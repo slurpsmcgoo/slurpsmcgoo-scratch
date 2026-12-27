@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TAPS, buildLevel, newPlayer, step } from '../core.js';
-import { SONGS, levelBeats, parseTrack } from '../songs.js';
+import { buildLevel, hopHeight, newPlayer, step } from '../core.js';
+import { SONGS, levelBeats, levelFor, parseTrack } from '../songs.js';
 import { makeTempo } from '../tempo.js';
 
 const TAP_MEMORY = 0.2; // 61 ms at the fastest tempo; the game allows at least 90
@@ -19,9 +19,9 @@ test('tempo: beats and seconds convert both ways, and speed only climbs', () => 
 
 /** Play a level, tapping `offset(beat)` beats away from each obstacle's beat. */
 function play(song, offset, pads = false) {
-  const beats = levelBeats(song);
-  const level = buildLevel(beats);
-  const taps = [...beats].flatMap((c, b) => ((pads ? `${TAPS}b` : TAPS).includes(c) ? [b + offset(b)] : []));
+  const level = levelFor(song);
+  const bells = pads ? [...levelBeats(song)].flatMap((c, b) => (c === 'b' ? [b] : [])) : [];
+  const taps = [...level.lights.map((l) => l.beat), ...bells].sort((a, b) => a - b).map((b) => b + offset(b));
   const p = newPlayer();
   let next = 0;
   while (!p.dead && !p.won) {
@@ -51,6 +51,40 @@ test('low arrows: must be jumped', () => {
   assert.ok(mini('..a.o...', [2, 4]).won);
   assert.ok(mini('..a.o...', [4]).dead);
 });
+test('gravity: hop length and height both scale as 1/g, and every hop lands on the beat', () => {
+  for (const hop of [0.5, 1, 2]) {
+    const level = buildLevel('........', { wells: [{ at: 0, len: 8, hop }] });
+    const p = newPlayer();
+    let top = 0;
+    let landed = 0;
+    while (!p.won) {
+      const was = p.grounded;
+      step(p, level, p.beat >= 2 && p.jumps === 0);
+      top = Math.max(top, p.y);
+      if (p.grounded && !was) landed = p.beat;
+    }
+    assert.ok(Math.abs(top - hopHeight(hop)) < 0.05, `height ${top} for hop ${hop}`);
+    assert.ok(Math.abs(landed - 2 - hop) < 0.02, `landed at ${landed} for hop ${hop}`);
+  }
+});
+test('Dies Irae: wells, loudness and level agree, and nobody is aloft across a border', () => {
+  const song = SONGS.find((s) => s.id === 'dies');
+  const level = levelFor(song);
+  for (const t of [song.wells, song.loud]) { const l = parseTrack(t).at(-1); assert.equal(l.at + l.len, level.length); }
+  for (const l of level.lights) {
+    const w = level.wells.findLast((k) => k.at <= l.beat);
+    assert.ok(l.beat + l.hop <= w.at + w.len, `hop at ${l.beat} crosses a border`);
+  }
+});
+test('comets: height follows the melody', () => {
+  const at = (high, taps) => {
+    const level = buildLevel('..c...', { isHigh: () => high });
+    const p = newPlayer();
+    while (!p.dead && !p.won) step(p, level, taps.some((t) => p.beat >= t && p.beat < t + 0.1));
+    return p.won;
+  };
+  assert.deepEqual([at(false, [2]), at(false, []), at(true, []), at(true, [2])], [true, false, true, false]);
+});
 test('archer: landing on him wins, meeting his front loses', () => {
   for (const o of [-0.15, 0, 0.15]) {
     const p = mini('....o...', [4 + o]);
@@ -69,7 +103,7 @@ for (const song of SONGS) {
   });
   test(`${song.title}: every tap falls on a melody note`, () => {
     const notes = new Set(parseTrack(song.tune).map((n) => n.at));
-    for (const l of buildLevel(levelBeats(song)).lights) assert.ok(notes.has(l.beat), `no note on beat ${l.beat}`);
+    for (const l of levelFor(song).lights) assert.ok(notes.has(l.beat), `no note on beat ${l.beat}`);
   });
   test(`${song.title}: tapping on bells as well still wins`, () => {
     for (const o of [-0.1, 0, 0.1]) { const p = play(song, () => o, true); assert.ok(p.won, `offset ${o} died at ${p.beat}`); }
@@ -84,7 +118,7 @@ for (const song of SONGS) {
   test(`${song.title}: never tapping, or always holding, loses`, () => {
     assert.ok(play(song, () => 1e9).dead);
     const p = newPlayer();
-    const level = buildLevel(levelBeats(song));
+    const level = levelFor(song);
     while (!p.dead && !p.won) step(p, level, true);
     assert.ok(p.dead);
   });

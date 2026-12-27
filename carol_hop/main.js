@@ -1,8 +1,9 @@
 // Loop, input, menus and drawing.
 import * as audio from './audio.js';
-import { ARCHER_H, BLOCKS_PER_BEAT as V, STEP, archerX, arrowX, buildLevel, newPlayer, step } from './core.js';
+import { ARCHER_H, BLOCKS_PER_BEAT as V, STEP, archerX, arrowX, hopHeight, newPlayer, step } from './core.js';
 import { drawGate, drawGloom, drawJourney, palette } from './scenery.js';
-import { SONGS, levelBeats } from './songs.js';
+import { SONGS, levelFor, midi, parseTrack } from './songs.js';
+import { SPACE_COLORS, drawArc, drawComet, drawPortal, drawRocket, drawRubble, drawSpace, drawWells, loudness, wellLook } from './space.js';
 import { drawArcher, drawArrow, drawBeam, drawTraveller } from './sprites.js';
 import { makeTempo } from './tempo.js';
 
@@ -21,7 +22,9 @@ const saveBest = () => { try { localStorage.setItem('carol-hop-best-2', JSON.str
 
 let mode = 'menu'; // menu | play | dead | paused | won | cal
 let song = SONGS[0];
-let level = buildLevel(levelBeats(song));
+let level = levelFor(song);
+let notes = []; // the melody, for the space level's constellation
+let loud = [];
 let tempo = makeTempo(song.bpm);
 let p = newPlayer(-LEAD);
 let clock = -LEAD; // beats, smoothed copy of the audio clock
@@ -39,7 +42,9 @@ let last = 0;
 // ---------- flow ----------
 function begin(s) {
   song = s;
-  level = buildLevel(levelBeats(s));
+  level = levelFor(s);
+  notes = parseTrack(s.tune).map((n) => ({ ...n, midi: midi(n.name) }));
+  loud = s.loud ? parseTrack(s.loud) : [];
   tempo = makeTempo(s.bpm, s.endBpm, level.length);
   tries = 1;
   bits = [];
@@ -221,7 +226,9 @@ function update(dt) {
   }
   for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy -= 14 * dt; b.life -= dt * 1.2; }
   bits = bits.filter((b) => b.life > 0);
-  camY += (Math.max(0, p.y - 2.4) - camY) * Math.min(1, dt * 6);
+  // Follow only when a hop would leave the screen, so the landing spot stays in view.
+  const room = (H * (H > W ? 0.7 : 0.8)) / U - 1.5;
+  camY += (Math.max(0, p.y - room) - camY) * Math.min(1, dt * 6);
 }
 
 // ---------- drawing ----------
@@ -293,17 +300,20 @@ function draw(now) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const x = p.beat * V;
   const t = Math.max(0, Math.min(1, p.beat / level.length));
-  const C = palette(song, t);
-  if (!song.journey) g.drawImage(sky, 0, 0, W, H);
+  const space = song.scene === 'space';
+  const themed = song.journey || space;
+  const C = space ? SPACE_COLORS : palette(song, t);
+  if (!themed) g.drawImage(sky, 0, 0, W, H);
   // Second colour fades in and out with each half of the song.
-  const mix = calm || song.journey ? 0 : 0.5 - 0.5 * Math.cos((Math.max(0, p.beat) / 64) * Math.PI);
+  const mix = calm || themed ? 0 : 0.5 - 0.5 * Math.cos((Math.max(0, p.beat) / 64) * Math.PI);
   if (mix > 0.01) { g.globalAlpha = mix * 0.55; g.fillStyle = song.skies[1].split(',')[1]; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
   const ground = H * (H > W ? 0.7 : 0.8) + camY * U;
   const left = W * (H > W ? 0.2 : 0.24);
   const SX = (wx) => left + (wx - x) * U;
   const SY = (wy) => ground - wy * U;
   const pulse = mode === 'play' && !calm ? Math.max(0, 1 - (((p.beat % 1) + 1) % 1) * 3) : 0;
-  if (song.journey) drawJourney(g, { W, H, U, x, ground, t, pulse, total: level.length * V, colors: C });
+  if (space) drawSpace(g, { W, H, U, x, beat: p.beat, left, ground, loud: loudness(loud, p.beat), pulse, level, notes, V });
+  else if (song.journey) drawJourney(g, { W, H, U, x, ground, t, pulse, total: level.length * V, colors: C });
   else {
     hills(x, ground, 0.08, 3.4, '#ffffff1f', false);
     hills(x, ground, 0.22, 1.5, '#0b2b3a66', true);
@@ -312,7 +322,7 @@ function draw(now) {
   // Snow falls; on the journey, drifting pollen turns into rising embers.
   const dt = Math.min(0.05, (now - drawn) / 1000);
   drawn = now;
-  if (!calm) drift += dt * (song.journey ? 0.4 - 3.4 * t : 1);
+  if (!calm && !space) drift += dt * (song.journey ? 0.4 - 3.4 * t : 1);
   g.fillStyle = song.journey ? (t < 0.35 ? '#fff3b0' : t < 0.6 ? '#c9b8b0' : '#ff8a3c') : '#fff';
   for (const f of flakes) {
     const fx = (((f.x * W - (calm ? 0 : x * U * f.s * 3)) % W) + W) % W;
@@ -322,15 +332,18 @@ function draw(now) {
   }
   g.globalAlpha = 1;
 
-  // Ground, with a mark on every beat.
-  g.fillStyle = C.ground;
-  g.fillRect(0, ground, W, H - ground + 400);
-  for (let b = Math.ceil((x - left / U) / V); SX(b * V) < W; b++) {
-    g.fillStyle = b % 4 ? C.beat : C.bar;
-    g.fillRect(SX(b * V) - 2, ground, 4, H);
+  if (space) drawWells(g, { W, H, U, SX, ground, level, V, x, left });
+  else {
+    // Ground, with a mark on every beat.
+    g.fillStyle = C.ground;
+    g.fillRect(0, ground, W, H - ground + 400);
+    for (let b = Math.ceil((x - left / U) / V); SX(b * V) < W; b++) {
+      g.fillStyle = b % 4 ? C.beat : C.bar;
+      g.fillRect(SX(b * V) - 2, ground, 4, H);
+    }
+    capColor = C.cap;
+    snowCap(-10, ground - 2, W + 20, U * 0.22 + pulse * 3);
   }
-  capColor = C.cap;
-  snowCap(-10, ground - 2, W + 20, U * 0.22 + pulse * 3);
 
   const seen = (wx, pad = 1) => SX(wx) > -pad * U && SX(wx) < W + pad * U;
   for (const r of level.roofs) {
@@ -348,8 +361,8 @@ function draw(now) {
   }
   for (const s of level.spikes) {
     if (!seen(s.x)) continue;
-    const a = SX(s.x), y = SY(s.y) + 2, w = U * 0.36, h = U * 0.92;
-    g.fillStyle = C.spike;
+    const a = SX(s.x), y = SY(s.y) + 2, w = U * 0.36 * s.size, h = U * 0.92 * s.size;
+    g.fillStyle = space ? wellLook(s.hop).spike : C.spike;
     g.strokeStyle = C.edge;
     g.lineWidth = Math.max(2, U * 0.06);
     g.lineJoin = 'round';
@@ -365,7 +378,10 @@ function draw(now) {
     g.lineWidth = 2;
     g.beginPath(); g.moveTo(a - s * 0.9, y); g.quadraticCurveTo(a - s * 0.5, y - s * 0.2, a - s * 0.45, y - s * 0.6); g.arc(a, y - s * 0.6, s * 0.45, Math.PI, 0); g.quadraticCurveTo(a + s * 0.5, y - s * 0.2, a + s * 0.9, y); g.closePath(); g.fill(); g.stroke();
   }
-  for (const b of level.beams) if (SX(b.x1) > -U && SX(b.x0) < W + U) drawBeam(g, SX(b.x0), SX(b.x1), SY(b.y), U, C);
+  for (const b of level.beams) if (SX(b.x1) > -U && SX(b.x0) < W + U) {
+    if (space) drawRubble(g, SX(b.x0), SX(b.x1), SY(b.y), U);
+    else drawBeam(g, SX(b.x0), SX(b.x1), SY(b.y), U, C);
+  }
   level.archers.forEach((a, i) => {
     const ax = archerX(a, p.beat);
     if (!seen(ax, 2)) return;
@@ -378,7 +394,10 @@ function draw(now) {
     drawArcher(g, SX(ax), SY(0), U, { stride: walking ? p.beat * TAU : 0, draw: shot ? 1 - (shot.beat - p.beat) : 0, aim: shot?.high ? 1 : 0, squash: gone });
     g.globalAlpha = 1;
   });
-  for (const a of level.arrows) if (p.beat >= a.beat && p.beat < a.beat + 2) {
+  if (space) {
+    for (const a of level.arrows) if (seen(arrowX(a, p.beat), 3)) drawComet(g, SX(arrowX(a, p.beat)), SY(a.y + (a.high ? 0 : 0.05)), U, a.high);
+    level.lights.filter((l) => l.beat > p.beat - 0.1).slice(0, 2).forEach((l, i) => seen(l.beat * V) && drawArc(g, l, SX, SY, V, hopHeight(l.hop), U, i ? 0.35 : 0.8));
+  } else for (const a of level.arrows) if (p.beat >= a.beat && p.beat < a.beat + 2) {
     // A high shot climbs from the bow to its line.
     const up = a.high ? Math.min(1, (p.beat - a.beat) * 4) : 1;
     drawArrow(g, SX(arrowX(a, p.beat)), SY(0.46 + (a.y - 0.46) * up), U, 1, a.high && up < 1 ? 0.6 : 0);
@@ -400,7 +419,8 @@ function draw(now) {
   }
   // Finish: a lit tree.
   const fx = SX(level.length * V + 2.2);
-  if (fx < W + 3 * U && song.journey) drawGate(g, fx, ground, U, pulse);
+  if (fx < W + 3 * U && space) drawPortal(g, fx, ground, U, now / 300);
+  else if (fx < W + 3 * U && song.journey) drawGate(g, fx, ground, U, pulse);
   else if (fx < W + 3 * U) {
     g.fillStyle = '#5b3420';
     g.fillRect(fx - U * 0.2, ground - U * 0.6, U * 0.4, U * 0.6);
@@ -411,7 +431,8 @@ function draw(now) {
     [[-0.8, 0.8], [0.1, 0.9], [0.9, 0.75], [-0.4, 1.6], [0.5, 1.7], [0, 2.5], [-0.3, 3], [0, 3.9]].forEach(([dx, dy], i) => { g.fillStyle = i === 7 ? '#ffd76a' : ['#ffd76a', '#ff6b7d', '#8fe3ff'][i % 3]; g.beginPath(); g.arc(fx + dx * U, ground - dy * U, U * (i === 7 ? 0.24 : 0.11), 0, TAU); g.fill(); });
   }
 
-  if (mode !== 'dead') drawTraveller(g, left, SY(p.y), U, { spin, stride: p.beat * TAU, air: !p.grounded, festive: !song.journey });
+  if (mode !== 'dead' && space) drawRocket(g, left, SY(p.y), U, { vy: p.vy, burn: p.grounded ? 0 : Math.max(0, p.vy / 9), beat: p.beat });
+  else if (mode !== 'dead') drawTraveller(g, left, SY(p.y), U, { spin, stride: p.beat * TAU, air: !p.grounded, festive: !song.journey });
   for (const b of bits) { g.globalAlpha = Math.max(0, b.life); g.fillStyle = b.c; g.beginPath(); g.arc(SX(b.x), SY(b.y), b.r * U, 0, TAU); g.fill(); }
   if (song.journey) drawGloom(g, W, H, t);
   if (note) {
