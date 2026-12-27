@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildLevel, hopHeight, newPlayer, step } from '../core.js';
+import { buildLevel, hopHeight, makeBot, newPlayer, step } from '../core.js';
 import { SONGS, leadLine, levelBeats, levelFor, parseTrack, scorePart } from '../songs.js';
 import { makeTempo } from '../tempo.js';
 
@@ -119,6 +119,21 @@ for (const song of SONGS) {
   });
   test(`${song.title}: tapping on bells as well still wins`, () => {
     for (const o of [-0.1, 0, 0.1]) { const p = play(song, () => o, true); assert.ok(p.won, `offset ${o} died at ${p.beat}`); }
+  });
+  test(`${song.title}: the bot plays it perfectly`, () => {
+    const level = levelFor(song);
+    const bot = makeBot(level);
+    const p = newPlayer(-2);
+    let used = 0;
+    while (!p.dead && !p.won) {
+      step(p, level, bot(p));
+      if (p.jumps > used) {
+        const off = Math.abs(p.beat - level.lights[used++].beat);
+        assert.ok(off < 0.02, `${off} beats off at ${p.beat}`);
+      }
+    }
+    assert.ok(p.won, `died at ${p.beat}`);
+    assert.equal(used, level.lights.length);
   });
   test(`${song.title}: tapping on the beat wins`, () => assert.ok(play(song, () => 0).won));
   test(`${song.title}: tapping consistently early or late still wins`, () => {
