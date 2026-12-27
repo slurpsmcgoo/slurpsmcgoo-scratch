@@ -575,6 +575,7 @@ if (gfx) {
   if (invited.length === 5) meet(invited);
   requestAnimationFrame(frame);
 } else {
+  watch();
   $('levels').hidden = $('row').hidden = true;
   $('head').textContent = 'This browser can’t show 3D';
   $('help').textContent = 'Cod needs WebGL 2. Try a newer browser.';
