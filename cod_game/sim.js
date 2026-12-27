@@ -1,6 +1,8 @@
 // The rules of Cod: arena, movement, shots and bots. Pure: no DOM, drawing or audio.
 // Metres and seconds. Yaw 0 looks along -z, and yaw grows to the left.
 
+import { mapById } from './maps.js';
+
 export const ARENA = 22; // half the side of the square floor
 export const RADIUS = 0.55;
 export const EYE = 1.15;
@@ -15,28 +17,14 @@ const SHOT_LIFE = 1.7;
 const RELOAD = 1.1;
 const RESPAWN = 2.2;
 const SHIELD = 1.3; // seconds of safety after a respawn
-
-/** Boxes: centre, half sizes and height. */
-export const BOXES = [
-  { x: 0, z: 0, w: 2.6, d: 2.6, h: 2.6 },
-  { x: -9, z: -6, w: 3.2, d: 0.7, h: 1.9 },
-  { x: 9, z: 6, w: 3.2, d: 0.7, h: 1.9 },
-  { x: 7, z: -9, w: 0.7, d: 3.2, h: 1.9 },
-  { x: -7, z: 9, w: 0.7, d: 3.2, h: 1.9 },
-  { x: -15, z: 3, w: 1.3, d: 1.3, h: 1.1 },
-  { x: 15, z: -3, w: 1.3, d: 1.3, h: 1.1 },
-  { x: 2, z: 14.5, w: 1.3, d: 1.3, h: 1.1 },
-  { x: -2, z: -14.5, w: 1.3, d: 1.3, h: 1.1 },
-  { x: -15.5, z: -14.5, w: 1.6, d: 0.7, h: 2.2 },
-  { x: 15.5, z: 14.5, w: 1.6, d: 0.7, h: 2.2 },
-];
-export const SPAWNS = [[-19, -19], [19, 19], [-19, 19], [19, -19], [0, -19], [0, 19], [-19, 0], [19, 0]];
-const GOLD_SPOTS = [[-12, 14], [12, -14], [-13, -2], [13, 2]];
+export const NADES = 2; // grenades per life; a golden cod refills them
+export const FUSE = 1.6;
+const BLAST = 4.2; // metres
 
 export const LEVELS = {
-  easy: { reaction: 1.1, error: 0.2, every: 1.15, turn: 3, lead: 0, onPlayer: 1 },
-  medium: { reaction: 0.7, error: 0.12, every: 0.85, turn: 5, lead: 0.5, onPlayer: 2 },
-  hard: { reaction: 0.35, error: 0.05, every: 0.6, turn: 8, lead: 0.95, onPlayer: 3 },
+  easy: { reaction: 1.1, error: 0.2, every: 1.15, turn: 3, lead: 0, toss: 0.02, onPlayer: 1 },
+  medium: { reaction: 0.7, error: 0.12, every: 0.85, turn: 5, lead: 0.5, toss: 0.07, onPlayer: 2 },
+  hard: { reaction: 0.35, error: 0.05, every: 0.6, turn: 8, lead: 0.95, toss: 0.13, onPlayer: 3 },
 };
 export const NAMES = ['Codrick', 'Codette', 'Codwin', 'Codelia', 'Codney', 'Codimir', 'Codrey'];
 
@@ -50,10 +38,10 @@ export const heading = (yaw, pitch = 0) => [-Math.sin(yaw) * Math.cos(pitch), Ma
 const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** How far along a ray (0..max) the first box or the floor is. */
-export function rayWorld(ox, oy, oz, dx, dy, dz, max) {
+export function rayWorld(map, ox, oy, oz, dx, dy, dz, max) {
   let best = max;
   if (dy < 0) best = Math.min(best, -oy / dy);
-  for (const b of BOXES) {
+  for (const b of map.boxes) {
     let near = 0;
     let far = best;
     for (const [o, d, lo, hi] of [[ox, dx, b.x - b.w, b.x + b.w], [oy, dy, 0, b.h], [oz, dz, b.z - b.d, b.z + b.d]]) {
@@ -71,10 +59,10 @@ export function rayWorld(ox, oy, oz, dx, dy, dz, max) {
   return Math.max(0, best);
 }
 /** Can a see b? */
-export function sees(a, b) {
+export function sees(map, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
   const len = Math.hypot(dx, dy, dz) || 1;
-  return rayWorld(a.x, a.y + EYE, a.z, dx / len, dy / len, dz / len, len) >= len - 0.01;
+  return rayWorld(map, a.x, a.y + EYE, a.z, dx / len, dy / len, dz / len, len) >= len - 0.01;
 }
 
 // Where every cod was over the last half second, so shots from far away players
@@ -100,8 +88,9 @@ function bodyDistance(e, x, y, z) {
 }
 
 /** open: leave seats empty rather than filling them with bots. */
-export function createGame({ level = 'medium', bots = 6, seed = 1, open = false } = {}) {
-  const g = { t: 0, seed, shotId: 0, past: [], level: LEVELS[level], ents: [], shots: [], events: [], winner: null, golds: GOLD_SPOTS.map(([x, z]) => ({ x, z, wait: 0 })) };
+export function createGame({ level = 'medium', bots = 6, seed = 1, open = false, map = 'flats' } = {}) {
+  const place = mapById(map);
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, golds: place.golds.map(([x, z]) => ({ x, z, wait: 0 })) };
   for (let i = 0; i <= bots; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0, remote: false, off: false, life: 0, score: 0, lost: 0 });
     if (open && i) empty(g.ents[i]);
@@ -117,15 +106,15 @@ export function empty(e) {
 }
 
 export function spawn(g, e) {
-  let best = SPAWNS[0];
+  let best = g.map.spawns[0];
   let far = -1;
-  for (const s of SPAWNS) {
+  for (const s of g.map.spawns) {
     let d = 99;
     for (const o of g.ents) if (o !== e && o.hp > 0) d = Math.min(d, Math.hypot(o.x - s[0], o.z - s[1]));
     d += random(g) * 6;
     if (d > far) [far, best] = [d, s];
   }
-  Object.assign(e, { x: best[0], y: 0, z: best[1], px: best[0], py: 0, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, mag: MAG, cool: 0.4, reload: 0, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
+  Object.assign(e, { x: best[0], y: 0, z: best[1], px: best[0], py: 0, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, mag: MAG, nades: NADES, tossed: 0, cool: 0.4, reload: 0, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
   e.off = false;
   e.life++;
   g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, yaw: e.yaw, life: e.life });
@@ -141,7 +130,7 @@ export function target(g, e, cone) {
     const yaw = turnTo(e.yaw, Math.atan2(-dx, -dz));
     const pitch = Math.asin(dy / dist) - e.pitch;
     const off = Math.hypot(yaw, pitch);
-    if (off < cone + 0.5 / dist && (!best || off < best.off) && sees(e, o)) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
+    if (off < cone + 0.5 / dist && (!best || off < best.off) && sees(g.map, e, o)) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
   }
   return best;
 }
@@ -159,7 +148,7 @@ export function fire(g, e, dir, ago = 0) {
   // Leaves the gun's mouth, aimed so that it meets the middle of the view.
   const [fx, , fz] = heading(e.yaw);
   const mx = e.x + fx * 0.7 - fz * 0.28, my = e.y + EYE - 0.24, mz = e.z + fz * 0.7 + fx * 0.28;
-  let reach = rayWorld(e.x, e.y + EYE, e.z, ...dir, 45);
+  let reach = rayWorld(g.map, e.x, e.y + EYE, e.z, ...dir, 45);
   for (const o of g.ents) {
     if (o === e || o.dead) continue;
     const q = seenAs(g, o, ago);
@@ -176,26 +165,89 @@ export function fire(g, e, dir, ago = 0) {
 
 function hit(g, e, s) {
   g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, hurt: !(e.shield > 0) });
+  wound(g, e, s.by, 1, Math.atan2(s.vx, s.vz));
+}
+function wound(g, e, by, amount, from) {
   if (e.shield > 0) return;
-  e.hp--;
+  e.hp = Math.max(0, e.hp - amount);
   e.hurt = 0.18;
-  e.hitFrom = Math.atan2(s.vx, s.vz); // yaw that faces the shooter
-  if (e.bot && !e.aim) e.aim = { id: s.by, wait: g.level.reaction };
+  e.hitFrom = from; // yaw that faces the shooter
+  if (e.bot && !e.aim && by !== e.id) e.aim = { id: by, wait: g.level.reaction };
   if (e.hp > 0) return;
   e.dead = RESPAWN;
   e.lost++;
-  const by = g.ents[s.by];
-  by.score++;
-  e.killer = by.name;
-  g.events.push({ type: 'cod', id: e.id, by: s.by });
-  if (by.score >= GOAL && !g.winner) {
-    g.winner = by;
-    g.events.push({ type: 'win', id: by.id });
+  const who = g.ents[by];
+  e.killer = who === e ? 'You' : who.name;
+  g.events.push({ type: 'cod', id: e.id, by });
+  if (who === e) return; // no points for that
+  who.score++;
+  if (who.score >= GOAL && !g.winner) {
+    g.winner = who;
+    g.events.push({ type: 'win', id: by });
+  }
+}
+
+// ---------- grenades: a very round cod on a short fuse ----------
+export function toss(g, e, dir, power = 11.5) {
+  if (!(e.nades > 0) || e.tossed > 0) return null;
+  e.nades--;
+  e.tossed = 0.7;
+  e.shield = 0;
+  const n = { id: ++g.shotId, by: e.id, x: e.x + dir[0] * 0.8, y: e.y + EYE, z: e.z + dir[2] * 0.8, vx: dir[0] * power + e.vx * 0.4, vy: dir[1] * power + 3.6, vz: dir[2] * power + e.vz * 0.4, fuse: FUSE };
+  g.nades.push(n);
+  g.events.push({ type: 'toss', id: e.id, nade: { ...n } });
+  return n;
+}
+/** Bounce every grenade about, and call onBoom for those whose time is up. */
+export function flyNades(g, dt, onBoom) {
+  const R = 0.2;
+  const inside = (x, y, z) => g.map.boxes.some((b) => y < b.h + R && Math.abs(x - b.x) < b.w + R && Math.abs(z - b.z) < b.d + R);
+  for (const n of g.nades) {
+    n.vy -= GRAVITY * dt;
+    const x = n.x + n.vx * dt;
+    if (Math.abs(x) > ARENA - R || inside(x, n.y, n.z)) n.vx *= -0.45; else n.x = x;
+    const z = n.z + n.vz * dt;
+    if (Math.abs(z) > ARENA - R || inside(n.x, n.y, z)) n.vz *= -0.45; else n.z = z;
+    const y = n.y + n.vy * dt;
+    if (y < R || inside(n.x, y, n.z)) {
+      n.vy *= Math.abs(n.vy) > 1.5 ? -0.42 : 0;
+      n.vx *= 0.8;
+      n.vz *= 0.8;
+    } else n.y = y;
+    n.fuse -= dt;
+  }
+  const done = g.nades.filter((n) => n.fuse <= 0);
+  g.nades = g.nades.filter((n) => n.fuse > 0);
+  done.forEach(onBoom);
+}
+/** How hard a blast at n hits a cod: 0 to MAX_HP. Boxes give cover. */
+export function blastOn(map, n, e) {
+  const dx = e.x - n.x, dy = e.y + 0.8 - n.y - 0.25, dz = e.z - n.z;
+  const d = Math.hypot(dx, dy, dz);
+  if (d > BLAST || (d > 0.8 && rayWorld(map, n.x, n.y + 0.25, n.z, dx / d, dy / d, dz / d, d) < d - 0.4)) return 0;
+  return d < 1.5 ? MAX_HP : d < 2.7 ? 3 : 1;
+}
+/** Throw a cod away from a blast. */
+export function shove(n, e) {
+  const dx = e.x - n.x, dz = e.z - n.z, d = Math.hypot(dx, dz) || 1;
+  e.vx += (dx / d) * 9;
+  e.vz += (dz / d) * 9;
+  e.vy = Math.max(e.vy, 4.5);
+}
+function explode(g, n) {
+  g.events.push({ type: 'boom', id: n.by, x: n.x, y: n.y, z: n.z, nade: n.id });
+  for (const e of g.ents) {
+    if (e.dead || e.off) continue;
+    const amount = blastOn(g.map, n, e);
+    if (!amount) continue;
+    g.events.push({ type: 'splat', x: e.x, y: e.y + 0.8, z: e.z, id: e.id, by: n.by, shot: n.id, hurt: !(e.shield > 0), blast: true });
+    if (!e.remote) shove(n, e);
+    wound(g, e, n.by, amount, Math.atan2(e.x - n.x, e.z - n.z));
   }
 }
 
 /** Walk, slide along boxes, jump and land. mx, mz is the wanted velocity 0..1. */
-export function move(e, mx, mz, jump, dt) {
+export function move(map, e, mx, mz, jump, dt) {
   const len = Math.hypot(mx, mz);
   const k = (len > 1 ? 1 / len : 1) * SPEED;
   const grip = 1 - Math.exp(-12 * dt);
@@ -207,7 +259,7 @@ export function move(e, mx, mz, jump, dt) {
   e.x = Math.max(-lim, Math.min(lim, e.x));
   e.z = Math.max(-lim, Math.min(lim, e.z));
   let floor = 0;
-  for (const b of BOXES) {
+  for (const b of map.boxes) {
     const cx = Math.max(b.x - b.w, Math.min(b.x + b.w, e.x)), cz = Math.max(b.z - b.d, Math.min(b.z + b.d, e.z));
     const dx = e.x - cx, dz = e.z - cz;
     const d = Math.hypot(dx, dz);
@@ -235,14 +287,18 @@ export function move(e, mx, mz, jump, dt) {
 // ---------- bots ----------
 const N = ARENA * 2;
 const cell = (v) => Math.max(0, Math.min(N - 1, Math.floor(v + ARENA)));
-const solid = new Uint8Array(N * N);
-for (let j = 0; j < N; j++)
-  for (let i = 0; i < N; i++) {
-    const x = i + 0.5 - ARENA, z = j + 0.5 - ARENA;
-    if (BOXES.some((b) => Math.abs(x - b.x) < b.w + RADIUS + 0.05 && Math.abs(z - b.z) < b.d + RADIUS + 0.05)) solid[j * N + i] = 1;
-  }
+const grids = new Map();
+/** Which one-metre cells of an arena are blocked: 1 where a cod can't stand. */
+export function openWater(map) {
+  if (!grids.has(map)) grids.set(map, Uint8Array.from({ length: N * N }, (_, c) => {
+    const x = (c % N) + 0.5 - ARENA, z = ((c / N) | 0) + 0.5 - ARENA;
+    return +map.boxes.some((b) => Math.abs(x - b.x) < b.w + RADIUS + 0.05 && Math.abs(z - b.z) < b.d + RADIUS + 0.05);
+  }));
+  return grids.get(map);
+}
 /** Steps to the goal from every open cell. */
-function flood(x, z) {
+export function flood(map, x, z) {
+  const solid = openWater(map);
   const field = new Int16Array(N * N).fill(-1);
   const queue = [cell(z) * N + cell(x)];
   field[queue[0]] = 0;
@@ -255,7 +311,8 @@ function flood(x, z) {
   }
   return field;
 }
-function downhill(field, x, z) {
+function downhill(map, field, x, z) {
+  const solid = openWater(map);
   const i = cell(x), j = cell(z);
   let best = field[j * N + i] < 0 ? 9999 : field[j * N + i];
   let to = null;
@@ -283,7 +340,7 @@ function runBot(g, e, dt) {
     for (const o of g.ents) {
       if (o === e || o.dead || (!o.bot && crowd(o.id) >= L.onPlayer)) continue;
       const d = Math.hypot(o.x - e.x, o.z - e.z) - (e.aim?.id === o.id ? 4 : 0);
-      if (d < near && sees(e, o)) [near, best] = [d, o];
+      if (d < near && sees(g.map, e, o)) [near, best] = [d, o];
     }
     if (best && e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction * (0.7 + random(g) * 0.6) };
     if (!best) e.aim = null;
@@ -292,10 +349,10 @@ function runBot(g, e, dt) {
     if (gold) e.goal = [gold.x, gold.z];
     else if (!e.goal || Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 2 || random(g) < 0.04) {
       let i;
-      do i = Math.floor(random(g) * N * N); while (solid[i]);
+      do i = Math.floor(random(g) * N * N); while (openWater(g.map)[i]);
       e.goal = [(i % N) + 0.5 - ARENA, ((i / N) | 0) + 0.5 - ARENA];
     }
-    e.field = flood(...e.goal);
+    e.field = flood(g.map, ...e.goal);
   }
   const foe = e.aim && g.ents[e.aim.id];
   let mx = 0;
@@ -308,7 +365,7 @@ function runBot(g, e, dt) {
     mx = (dx / d) * push - (dz / d) * e.side * 0.75;
     mz = (dz / d) * push + (dx / d) * e.side * 0.75;
   } else if (e.field) {
-    const to = downhill(e.field, e.x, e.z);
+    const to = downhill(g.map, e.field, e.x, e.z);
     if (to) {
       const d = Math.hypot(...to) || 1;
       mx = to[0] / d;
@@ -324,26 +381,28 @@ function runBot(g, e, dt) {
     want = Math.atan2(-tx, -tz);
     e.pitch = Math.atan2(foe.y + 0.8 - e.y - EYE, d);
     const off = turnTo(e.yaw, want);
-    if (e.aim.wait <= 0 && Math.abs(off) < 0.12 && sees(e, foe)) {
+    if (e.aim.wait <= 0 && Math.abs(off) < 0.12 && sees(g.map, e, foe)) {
+      if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt) toss(g, e, heading(want, 0.1), d * 0.95);
       const wobble = () => (random(g) + random(g) - 1) * L.error;
       fire(g, e, heading(want + wobble(), e.pitch + wobble() * 0.7));
     }
   }
   const off = turnTo(e.yaw, want);
   e.yaw += Math.max(-L.turn * dt, Math.min(L.turn * dt, off));
-  move(e, mx * 0.8, mz * 0.8, !!foe && random(g) < 0.004, dt);
+  move(g.map, e, mx * 0.8, mz * 0.8, !!foe && random(g) < 0.004, dt);
 }
 
 /** Keep the timers of one cod. */
 export function tick(e, dt) {
   [e.px, e.py, e.pz] = [e.x, e.y, e.z];
   e.cool = Math.max(0, e.cool - dt);
+  e.tossed = Math.max(0, e.tossed - dt);
   e.shield = Math.max(0, e.shield - dt);
   e.hurt = Math.max(0, e.hurt - dt);
   if (e.reload > 0 && (e.reload -= dt) <= 0) { e.reload = 0; e.mag = MAG; }
 }
 
-/** Advance the match. Remote cod are moved by online.js instead. input: { x: right, z: forward, yaw, pitch, fire, jump } */
+/** Advance the match. Remote cod are moved by online.js instead. input: { x: right, z: forward, yaw, pitch, fire, toss, jump } */
 export function step(g, input, dt) {
   g.t += dt;
   for (const e of g.ents) {
@@ -360,13 +419,15 @@ export function step(g, input, dt) {
       e.yaw = input.yaw;
       e.pitch = input.pitch;
       const [fx, , fz] = heading(e.yaw);
-      move(e, fx * input.z - fz * input.x, fz * input.z + fx * input.x, input.jump, dt);
+      move(g.map, e, fx * input.z - fz * input.x, fz * input.z + fx * input.x, input.jump, dt);
       if (input.fire) fire(g, e, heading(e.yaw, e.pitch));
+      if (input.toss) toss(g, e, heading(e.yaw, e.pitch));
     }
     for (const s of g.golds)
       if (!s.wait && e.hp < MAX_HP && Math.hypot(s.x - e.x, s.z - e.z) < 1.2 && e.y < 1) {
         s.wait = 14;
         e.hp = MAX_HP;
+        e.nades = NADES;
         g.events.push({ type: 'gold', id: e.id });
       }
   }
@@ -379,6 +440,7 @@ export function step(g, input, dt) {
   for (const s of g.golds) s.wait = Math.max(0, s.wait - dt);
   remember(g);
   flyShots(g, dt, (e, s) => hit(g, e, s));
+  flyNades(g, dt, (n) => explode(g, n));
   return g;
 }
 
@@ -387,7 +449,7 @@ export function flyShots(g, dt, onHit) {
   for (const s of g.shots) {
     s.life -= dt;
     const far = SHOT_SPEED * dt;
-    const free = rayWorld(s.x, s.y, s.z, s.vx / SHOT_SPEED, s.vy / SHOT_SPEED, s.vz / SHOT_SPEED, far);
+    const free = rayWorld(g.map, s.x, s.y, s.z, s.vx / SHOT_SPEED, s.vy / SHOT_SPEED, s.vz / SHOT_SPEED, far);
     const k = free / SHOT_SPEED;
     // Test the middle and end of the move, so fast cod can't pass through.
     for (const f of [0.5, 1]) {

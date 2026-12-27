@@ -55,5 +55,18 @@ export const hurt = () => { tone(300, 110, 0.2, 0.4, 'sawtooth'); wet(300, 0.15,
 export const codded = () => {
   if (grim) { tone(98, 49, 0.7, 0.45, 'sawtooth'); return; } for (const [i, f] of [523, 659, 784].entries()) tone(f, f * 1.02, 0.14, 0.2, 'triangle', i * 0.06); };
 export const gold = () => { for (const [i, f] of [659, 880, 1319].entries()) tone(f, f, 0.18, 0.18, 'sine', i * 0.07); };
+/** A grenade going off. */
+export const blast = (near) => { wet(grim ? 130 : 260, 0.7, 2.2 * near); wet(1200, 0.12, 0.9 * near); tone(110, 26, 0.6, 1.1 * near, grim ? 'sawtooth' : 'triangle'); if (!grim) tone(700, 180, 0.35, 0.2 * near, 'square', 0.05); };
+export const throwing = () => { wet(1400, 0.12, 0.35); tone(300, 520, 0.12, 0.14, 'triangle'); };
+/** The battle in the distance: always quieter than the match. */
+let busy = 0;
+export function distant(type, far) {
+  if (!ctx || ctx.currentTime < busy) return;
+  busy = ctx.currentTime + 0.05;
+  const v = Math.min(1, 26 / far) * (grim ? 1 : 0.6);
+  if (type === 'gun') { wet(300, 0.1, 0.22 * v); tone(105, 52, 0.1, 0.12 * v, 'triangle'); }
+  if (type === 'flak') wet(150, 0.35, 0.3 * v);
+  if (type === 'crash') { wet(90, 1.4, 0.9 * v); tone(70, 24, 1.1, 0.4 * v); }
+}
 export const reload = () => { tone(180, 420, 0.12, 0.2, 'triangle', 0.35); wet(700, 0.08, 0.25); };
 export const over = (won) => { for (const [i, f] of (won ? [523, 659, 784, 1047] : [392, 349, 311, 262]).entries()) tone(f, f, 0.3, 0.22, 'triangle', i * 0.15); };
