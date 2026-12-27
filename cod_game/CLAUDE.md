@@ -4,7 +4,7 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 
 - `sim.js`: rules, arena layout, shots and bots. Pure: no DOM, drawing or audio.
 - `online.js`: online matches. `Host` runs the real match, `Guest` moves itself at once and shows others 0.1 s late. Pure: no DOM or networking, tested with pretend lag and loss.
-- `net.js`: WebRTC links, found through PeerJS's public server by code. The live server never reports that a room is missing, so joiners ring until answered. PeerJS's own relays are gone; don't bring them back.
+- `net.js`: WebRTC links, found through PeerJS's public server by code. The live server only relays messages with every field the PeerJS library sends (`envelope`); it silently drops others, and local PeerServer doesn't, so test with a strict stand-in. PeerJS's own relays are gone; don't bring them back.
 - `cod.js`: the only 3D model in the game, and the same fish as an SVG icon.
 - `gl.js`: draws many copies of that model at once.
 - `world.js`: builds the arena and the title out of cod.
