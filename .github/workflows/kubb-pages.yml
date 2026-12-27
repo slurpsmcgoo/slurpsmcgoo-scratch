@@ -1,12 +1,14 @@
-name: Kubb Pages
+name: Games Pages
 
-# Builds kubb_game and publishes it to GitHub Pages. One-time setup: repo
-# Settings → Pages → Source: GitHub Actions.
+# Publishes both games as one GitHub Pages site (a deploy replaces the whole site):
+#   /            kubb_game
+#   /carol_hop/  carol_hop
+# One-time setup: repo Settings → Pages → Source: GitHub Actions.
 
 on:
   push:
     branches: [main]
-    paths: ["kubb_game/**", ".github/workflows/kubb-pages.yml"]
+    paths: ["kubb_game/**", "carol_hop/**", ".github/workflows/kubb-pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -35,6 +37,12 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Test Carol Hop and add it to the site
+        working-directory: carol_hop
+        run: |
+          npm test
+          mkdir -p ../kubb_game/dist/carol_hop
+          cp index.html *.js ../kubb_game/dist/carol_hop/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: kubb_game/dist

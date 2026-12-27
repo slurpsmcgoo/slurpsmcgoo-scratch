@@ -1,0 +1,19 @@
+# Carol Hop
+
+A one-button rhythm platformer for phones. Tap on the beat to hop a present over ice spikes. Hold to keep hopping. On a keyboard, use Space.
+
+Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/carol_hop/
+
+## Music
+
+The tunes are public domain and synthesised live in the browser, so there are no recordings to license.
+
+- *Jingle Bells*, James Lord Pierpont, 1857
+- *Deck the Halls*, traditional Welsh melody, 1700s
+- *God Rest Ye Merry, Gentlemen*, traditional English, 1700s
+
+## Run it
+
+`npm run dev`, then open http://localhost:5175. There is nothing to install. `npm test` checks that every level can be won.
+
+Pushes to `main` publish it with Kubb through `.github/workflows/kubb-pages.yml`.

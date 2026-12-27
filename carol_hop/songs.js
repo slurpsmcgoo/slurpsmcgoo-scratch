@@ -1,0 +1,113 @@
+// Tunes and levels. All three compositions are in the public domain, and the
+// audio is synthesised live (audio.js), so no recording is used either.
+//
+// tune:   "NOTE beats" pairs. R is a rest.
+// chords: "NAME beats" pairs.
+// level:  one character per beat, spaces ignored:
+//   .  nothing            s  spike            d  double spike
+//   1  step up to a height-1 roof     2  step up to a height-2 roof
+//   0  roof ends, drop to the ground  g  gap in the roof
+//   b  bell pad (bounces you automatically)
+// Every s, d, 1, 2 and g is cleared by tapping exactly on its own beat.
+
+const repeat = (text, n) => Array(n).fill(text).join(' ');
+
+const JINGLE_VERSE = `
+  G4 1 E5 1 D5 1 C5 1  G4 3 G4 .5 G4 .5  G4 1 E5 1 D5 1 C5 1  A4 4
+  A4 1 F5 1 E5 1 D5 1  B4 4  G5 1 G5 1 F5 1 D5 1  E5 4
+  G4 1 E5 1 D5 1 C5 1  G4 4  G4 1 E5 1 D5 1 C5 1  A4 3 A4 1
+  A4 1 F5 1 E5 1 D5 1  G5 1 G5 1 G5 1 G5 1  A5 1 G5 1 F5 1 D5 1  C5 2 G5 2`;
+const JINGLE_CHORUS = `
+  E5 1 E5 1 E5 2  E5 1 E5 1 E5 2  E5 1 G5 1 C5 1.5 D5 .5  E5 4
+  F5 1 F5 1 F5 1.5 F5 .5  F5 1 E5 1 E5 1 E5 .5 E5 .5  E5 1 D5 1 D5 1 E5 1  D5 2 G5 2
+  E5 1 E5 1 E5 2  E5 1 E5 1 E5 2  E5 1 G5 1 C5 1.5 D5 .5  E5 4
+  F5 1 F5 1 F5 1.5 F5 .5  F5 1 E5 1 E5 1 E5 .5 E5 .5  G5 1 G5 1 F5 1 D5 1  C5 4`;
+
+const DECK = `
+  G5 1.5 F5 .5 E5 1 D5 1  C5 1 D5 1 E5 1 C5 1
+  D5 .5 E5 .5 F5 .5 D5 .5 E5 1.5 D5 .5  C5 1 B4 1 C5 2
+  G5 1.5 F5 .5 E5 1 D5 1  C5 1 D5 1 E5 1 C5 1
+  D5 .5 E5 .5 F5 .5 D5 .5 E5 1.5 D5 .5  C5 1 B4 1 C5 2
+  D5 1.5 E5 .5 F5 1 D5 1  E5 1.5 F5 .5 G5 1 D5 1
+  E5 .5 F#5 .5 G5 1 A5 .5 B5 .5 C6 1  B5 1 A5 1 G5 2
+  G5 1.5 F5 .5 E5 1 D5 1  C5 1 D5 1 E5 1 C5 1
+  A5 .5 A5 .5 A5 .5 A5 .5 G5 1.5 F5 .5  E5 1 D5 1 C5 2`;
+const DECK_CHORDS = `
+  C 8 G 2 C 2 G 2 C 2  C 8 G 2 C 2 G 2 C 2
+  G 4 C 2 G 2 C 2 D 2 G 1 D 1 G 2  C 8 F 2 C 2 G 2 C 2`;
+
+const REST = `
+  E4 1  E4 1 B4 1 B4 1 A4 1  G4 1 F#4 1 E4 1 D4 1  E4 1 F#4 1 G4 1 A4 1  B4 3
+  E4 1  E4 1 B4 1 B4 1 A4 1  G4 1 F#4 1 E4 1 D4 1  E4 1 F#4 1 G4 1 A4 1  B4 3
+  B4 1  C5 1 A4 1 B4 1 C5 1  D5 1 E5 1 B4 1 A4 1  G4 1 E4 1 F#4 1 G4 1  A4 2 G4 1 A4 1
+  B4 2 C5 1 B4 1  B4 1 A4 1 G4 1 F#4 1  E4 2 G4 .5 F#4 .5 E4 1  A4 2 G4 1 A4 1
+  B4 1 C5 1 D5 1 E5 1  B4 1 A4 1 G4 1 F#4 1  E4 3`;
+const REST_CHORDS = `
+  Em 9 C 4 B 4  Em 8 C 4 B 4
+  Am 4 G 4 Em 4 D 4  G 4 B 4 Em 4 Am 4  G 4 B 4 Em 3`;
+
+export const SONGS = [
+  {
+    id: 'jingle',
+    title: 'Jingle Bells',
+    credit: 'James Lord Pierpont, 1857',
+    grade: 'Easy',
+    bpm: 144,
+    tune: JINGLE_VERSE + JINGLE_CHORUS,
+    chords: 'C 12 F 8 G 8 C 16 F 8 G 8 C 4  C 16 F 4 C 4 D 4 G 4 C 16 F 4 C 4 G 4 C 4',
+    level: `
+      .... .... s... s...  ..s. s... s.s. ....
+      1... ..0. .... s.s.  1... 2... 0... ....
+      s.s. s.s. s... ....  1.s. ..0. s... b...
+      ..s. s.s. s.s. 1.2.  0... s.s. ..s. ....`,
+    skies: ['#101a4a,#3b4fa0', '#2a1147,#a0467f'],
+  },
+  {
+    id: 'deck',
+    title: 'Deck the Halls',
+    credit: 'Traditional Welsh, 1700s',
+    grade: 'Medium',
+    bpm: 152,
+    tune: repeat(DECK, 2),
+    chords: repeat(DECK_CHORDS, 2),
+    level: `
+      .... .... s.s. s...  s.s. s.s. d... s...
+      1.s. ..2. ..0. ..s.  s.ss ..s. b... ..s.
+      s.s. d... s.s. 1.g.  ..2. g.0. ..s. s.d.
+      b... ..b. .... d.s.  s.s. 1.2. 0... ....`,
+    skies: ['#06302f,#2b8a6b', '#3a0f1d,#b04a3f'],
+  },
+  {
+    id: 'rest',
+    title: 'God Rest Ye Merry',
+    credit: 'Traditional English, 1700s',
+    grade: 'Hard',
+    bpm: 164,
+    tune: repeat(REST, 2),
+    chords: repeat(REST_CHORDS, 2),
+    level: `.
+      .... .... s.s. s.d.  s.ss ..s. 1.s. ..2.
+      ..g. g.0. ..d. s.ss  ..d. b... ..s. s.s.
+      d.d. s... ....
+      s.ss ..d. 1.s. s.g.  ..2. s.s. ..0. ..b.
+      ..b. ..ss s.d. d.s.  1.2. g.g. ..0. ..ss
+      s.d. d... ...`,
+    skies: ['#0b0b24,#4a3f86', '#1f0826,#7d2f6b'],
+  },
+];
+
+/** "NAME beats NAME beats" → [{ name, at, len }] */
+export function parseTrack(text) {
+  const words = text.trim().split(/\s+/);
+  const out = [];
+  let at = 0;
+  for (let i = 0; i < words.length; i += 2) {
+    const len = Number(words[i + 1]);
+    if (!(len > 0)) throw new Error(`Bad length after ${words[i]} at beat ${at}`);
+    out.push({ name: words[i], at, len });
+    at += len;
+  }
+  return out;
+}
+
+export const levelBeats = (song) => song.level.replace(/\s/g, '');
