@@ -1,12 +1,8 @@
 // Live-synthesised band: music-box lead, bass, chords, sleigh bells and drum.
-import { levelBeats, parseTrack } from './songs.js';
+import { levelBeats, midi, parseTrack } from './songs.js';
+import { loudness } from './space.js';
 import { makeTempo } from './tempo.js';
 
-const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-const midi = (n) => {
-  const [, l, s, o] = /^([A-G])(#?)(\d)$/.exec(n);
-  return 12 * (Number(o) + 1) + SEMI[l] + (s ? 1 : 0);
-};
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 const LOOKAHEAD = 0.25; // seconds of music queued ahead
 
@@ -51,6 +47,28 @@ function ping(out, freq, at, len, vol, type = 'sine') {
   o.start(at);
   o.stop(at + len + 0.02);
 }
+/** A few voices singing "ah". */
+function sing(out, freq, at, len, vol) {
+  const g = ctx.createGain();
+  const f = ctx.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = 1300;
+  f.Q.value = 2;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.linearRampToValueAtTime(vol, at + 0.03);
+  g.gain.setValueAtTime(vol, at + Math.max(0.04, len - 0.06));
+  g.gain.linearRampToValueAtTime(0.0001, at + len + 0.05);
+  for (const cents of [-9, 0, 8]) {
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = freq;
+    o.detune.value = cents;
+    o.connect(f);
+    o.start(at);
+    o.stop(at + len + 0.08);
+  }
+  f.connect(g).connect(out);
+}
 function hiss(out, at, len, vol, freq) {
   const s = ctx.createBufferSource();
   const f = ctx.createBiquadFilter();
@@ -81,6 +99,7 @@ function arrange(song) {
   const total = levelBeats(song).length;
   const beatLen = (b) => 60 / tempo.bpmAt(b);
   const add = (beat, play) => ev.push({ beat, play });
+  if (song.scene === 'space') return arrangeChant(song, total, beatLen, add, ev);
   for (const n of parseTrack(song.tune)) {
     if (n.name === 'R') continue;
     const f = hz(midi(n.name) + 12);
@@ -139,6 +158,42 @@ function arrange(song) {
       hiss(bus, t, 0.09, 0.05, 8500);
       for (const s of tones) ping(bus, hz(root + 24 + s), t, 0.2, 0.035, 'triangle');
     });
+  }
+  return ev.sort((a, b) => a.beat - b.beat);
+}
+
+function arrangeChant(song, total, beatLen, add, ev) {
+  const loud = parseTrack(song.loud);
+  const wells = parseTrack(song.wells);
+  const chords = parseTrack(song.chords);
+  const len = beatLen(0);
+  for (const n of parseTrack(song.tune)) {
+    const k = loudness(loud, n.at);
+    const f = hz(midi(n.name));
+    add(n.at, (t) => {
+      sing(bus, f, t, n.len * len * 0.92, 0.07 + 0.07 * k);
+      sing(bus, f / 2, t, n.len * len * 0.92, 0.05 + 0.05 * k);
+      ping(bus, f * 2, t, 0.4, 0.05 + 0.07 * k, 'triangle'); // a clear front edge to tap to
+    });
+  }
+  for (let b = 0; b < total; b++) {
+    const k = loudness(loud, b);
+    const c = chords.findLast((x) => x.at <= b);
+    const root = midi(`${c.name.replace('m', '')}2`);
+    const well = wells.findLast((w) => w.at <= b);
+    const heavy = well.name === '.5';
+    add(b, (t) => {
+      if (well.at === b && b) for (const [m, v] of [[1, 0.2], [2.4, 0.1], [3.9, 0.05]]) ping(bus, 147 * m, t, 2.2, v); // a bell at each border
+      ping(bus, hz(root), t, len * 0.95, 0.1 + 0.12 * k, 'triangle');
+      ping(bus, hz(root + 12), t, len * 0.6, 0.05 + 0.06 * k, 'triangle');
+      if (heavy || k > 0.55 || b % 2 === 0) kick(bus, t, (b % 4 ? 0.2 : 0.35) + 0.35 * k);
+      else hiss(bus, t, 0.04, 0.05, 6000);
+      if (k > 0.75 && b % 4 === 0) {
+        hiss(bus, t, 0.6, 0.12 * k, 2500);
+        for (const s of [0, c.name.endsWith('m') ? 3 : 4, 7]) ping(bus, hz(root + 12 + s), t, 0.5, 0.05, 'sawtooth');
+      }
+    });
+    if (heavy) add(b + 0.5, (t) => kick(bus, t, 0.35));
   }
   return ev.sort((a, b) => a.beat - b.beat);
 }
