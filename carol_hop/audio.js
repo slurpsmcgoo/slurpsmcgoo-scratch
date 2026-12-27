@@ -1,0 +1,163 @@
+// Live-synthesised band: music-box lead, bass, chords, sleigh bells and drum.
+import { levelBeats, parseTrack } from './songs.js';
+
+const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const midi = (n) => {
+  const [, l, s, o] = /^([A-G])(#?)(\d)$/.exec(n);
+  return 12 * (Number(o) + 1) + SEMI[l] + (s ? 1 : 0);
+};
+const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+const LOOKAHEAD = 0.25; // seconds of music queued ahead
+
+let ctx, master, noise, bus, timer;
+let events = [];
+let next = 0;
+let zero = 0; // audio time of beat 0
+let spb = 0.4;
+let muted = false;
+
+/** Must be called from a tap: phones only allow sound after one. */
+export function unlock() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // play even with the iPhone silent switch on
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+      const squash = ctx.createDynamicsCompressor();
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 0.8;
+      master.connect(squash).connect(ctx.destination);
+      noise = ctx.createBuffer(1, ctx.sampleRate / 2, ctx.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    ctx.resume();
+  } catch {
+    ctx = null; // no audio: the game still runs, silently
+  }
+}
+
+function ping(out, freq, at, len, vol, type = 'sine') {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+  o.connect(g).connect(out);
+  o.start(at);
+  o.stop(at + len + 0.02);
+}
+function hiss(out, at, len, vol, freq) {
+  const s = ctx.createBufferSource();
+  const f = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  s.buffer = noise;
+  f.type = 'highpass';
+  f.frequency.value = freq;
+  g.gain.setValueAtTime(vol, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+  s.connect(f).connect(g).connect(out);
+  s.start(at);
+  s.stop(at + len);
+}
+function kick(out, at, vol) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.frequency.setValueAtTime(140, at);
+  o.frequency.exponentialRampToValueAtTime(45, at + 0.11);
+  g.gain.setValueAtTime(vol, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.17);
+  o.connect(g).connect(out);
+  o.start(at);
+  o.stop(at + 0.2);
+}
+
+function arrange(song) {
+  const ev = [];
+  const total = levelBeats(song).length;
+  const add = (beat, play) => ev.push({ beat, play });
+  for (const n of parseTrack(song.tune)) {
+    if (n.name === 'R') continue;
+    const f = hz(midi(n.name) + 12);
+    add(n.at, (t) => {
+      const len = Math.max(0.45, n.len * spb * 1.3);
+      ping(bus, f, t, len, 0.24);
+      ping(bus, f / 2, t, len * 0.8, 0.13, 'triangle');
+      ping(bus, f * 2.76, t, 0.13, 0.05);
+    });
+  }
+  const chords = parseTrack(song.chords);
+  for (let b = 0; b < total; b++) {
+    const c = chords.findLast((k) => k.at <= b);
+    const root = midi(`${c.name[0]}2`);
+    const tones = [0, c.name.endsWith('m') ? 3 : 4, 7, 12];
+    add(b, (t) => {
+      kick(bus, t, b % 2 ? 0.3 : 0.55);
+      ping(bus, hz(root + (b % 2 ? 7 : 0)), t, spb * 0.9, 0.24, 'triangle');
+      hiss(bus, t, 0.05, 0.09, 7000);
+    });
+    add(b + 0.5, (t) => {
+      hiss(bus, t, 0.09, 0.05, 8500);
+      for (const s of tones) ping(bus, hz(root + 24 + s), t, 0.2, 0.035, 'triangle');
+    });
+  }
+  return ev.sort((a, b) => a.beat - b.beat);
+}
+
+function pump() {
+  while (next < events.length && zero + events[next].beat * spb < ctx.currentTime + LOOKAHEAD) {
+    const e = events[next++];
+    const t = zero + e.beat * spb;
+    if (t >= ctx.currentTime - 0.02) e.play(Math.max(t, ctx.currentTime));
+  }
+}
+
+export function startSong(song, leadBeats) {
+  stopSong();
+  if (!ctx) return;
+  spb = 60 / song.bpm;
+  events = arrange(song);
+  next = 0;
+  bus = ctx.createGain();
+  bus.connect(master);
+  zero = ctx.currentTime + leadBeats * spb;
+  for (let b = -leadBeats; b < 0; b++) events.push({ beat: b, play: (t) => ping(bus, 1568, t, 0.12, 0.12) });
+  events.sort((a, b) => a.beat - b.beat);
+  pump();
+  timer = setInterval(pump, 40);
+}
+export function stopSong(fade = 0.05) {
+  clearInterval(timer);
+  if (!bus) return;
+  const old = bus;
+  bus = null;
+  old.gain.setTargetAtTime(0, ctx.currentTime, fade / 3);
+  setTimeout(() => old.disconnect(), fade * 1000 + 100);
+}
+
+/** The beat being heard right now, or null if the audio clock isn't running. */
+export function heardBeat() {
+  if (!ctx || !bus || ctx.state !== 'running') return null;
+  const late = Math.min(0.3, ctx.outputLatency || ctx.baseLatency || 0);
+  return (ctx.currentTime - late - zero) / spb;
+}
+export const pauseAudio = () => ctx?.suspend();
+export const resumeAudio = () => ctx?.resume();
+export function setMuted(m) {
+  muted = m;
+  if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.8, ctx.currentTime, 0.02);
+}
+export function crash() {
+  if (!ctx) return;
+  hiss(master, ctx.currentTime, 0.3, 0.35, 900);
+  kick(master, ctx.currentTime, 0.7);
+}
+export function boing() {
+  if (!ctx) return;
+  for (const [i, f] of [1047, 1319, 1568].entries()) ping(master, f, ctx.currentTime + i * 0.04, 0.35, 0.1);
+}
+export function cheer() {
+  if (!ctx) return;
+  for (const [i, f] of [1047, 1319, 1568, 2093, 2637].entries()) ping(master, f, ctx.currentTime + i * 0.09, 0.9, 0.14);
+}

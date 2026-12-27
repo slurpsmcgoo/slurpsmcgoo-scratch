@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    paths: ["halloween/**", "kubb_game/**", ".github/workflows/ci.yml"]
+    paths: ["halloween/**", "kubb_game/**", "carol_hop/**", ".github/workflows/ci.yml"]
   pull_request:
-    paths: ["halloween/**", "kubb_game/**", ".github/workflows/ci.yml"]
+    paths: ["halloween/**", "kubb_game/**", "carol_hop/**", ".github/workflows/ci.yml"]
 
 jobs:
   halloween:
@@ -39,3 +39,15 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  carol_hop:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: carol_hop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: npm test

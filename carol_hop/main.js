@@ -1,0 +1,349 @@
+// Loop, input, menus and drawing.
+import * as audio from './audio.js';
+import { BLOCKS_PER_BEAT as V, STEP, buildLevel, newPlayer, step } from './core.js';
+import { SONGS, levelBeats } from './songs.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('stage');
+const g = canvas.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LEAD = 2; // count-in beats
+const RETRY_MS = 650;
+const TAU = Math.PI * 2;
+
+const best = (() => {
+  try { return JSON.parse(localStorage.getItem('carol-hop-best')) || {}; } catch { return {}; }
+})();
+const saveBest = () => { try { localStorage.setItem('carol-hop-best', JSON.stringify(best)); } catch { /* private mode */ } };
+
+let mode = 'menu'; // menu | play | dead | paused | won
+let song = SONGS[0];
+let level = buildLevel(levelBeats(song));
+let p = newPlayer(-LEAD);
+let clock = -LEAD; // beats, smoothed copy of the audio clock
+let hold = false; // finger is down
+let tapped = false; // a tap not yet used, so very quick taps always count
+let tries = 1;
+let died = 0;
+let spin = 0;
+let camY = 0;
+let bits = []; // particles
+let last = 0;
+
+// ---------- flow ----------
+function begin(s) {
+  song = s;
+  level = buildLevel(levelBeats(s));
+  tries = 1;
+  bits = [];
+  audio.unlock();
+  paintSky();
+  run();
+}
+function run() {
+  p = newPlayer(-LEAD);
+  clock = -LEAD;
+  spin = 0;
+  hold = tapped = false;
+  mode = 'play';
+  audio.startSong(song, LEAD);
+  $('menu').hidden = true;
+  $('hud').hidden = false;
+}
+const percent = () => Math.max(0, Math.min(100, Math.floor((p.beat / level.length) * 100)));
+function record() {
+  best[song.id] = Math.max(best[song.id] || 0, percent());
+  saveBest();
+}
+function showMenu(head, say, canResume = false) {
+  $('head').textContent = head;
+  $('say').textContent = say;
+  $('resume').hidden = !canResume;
+  $('songs').innerHTML = SONGS.map((s, i) => `<button class="go" data-i="${i}"><b>${s.title}</b><i>${s.credit}</i><span>${s.grade}<br>${best[s.id] || 0}%</span></button>`).join('');
+  $('menu').hidden = false;
+  $('hud').hidden = true;
+}
+function pause() {
+  if (mode !== 'play' && mode !== 'dead') return;
+  if (mode === 'dead') p = newPlayer(-LEAD);
+  const fresh = mode === 'dead';
+  mode = 'paused';
+  audio.pauseAudio();
+  showMenu('Paused', fresh ? 'Pick a carol to restart.' : `${song.title}, ${percent()}%`, !fresh);
+}
+$('songs').addEventListener('click', (e) => {
+  const b = e.target.closest('.go');
+  if (b) begin(SONGS[b.dataset.i]);
+});
+$('resume').addEventListener('click', () => {
+  audio.resumeAudio();
+  hold = tapped = false;
+  mode = 'play';
+  $('menu').hidden = true;
+  $('hud').hidden = false;
+});
+$('pause').addEventListener('click', pause);
+let muted = false;
+$('mute').addEventListener('click', () => {
+  muted = !muted;
+  audio.setMuted(muted);
+  $('mute').setAttribute('aria-pressed', muted);
+  $('mute').style.opacity = muted ? 0.45 : 1;
+});
+document.addEventListener('visibilitychange', () => document.hidden && pause());
+
+// ---------- input ----------
+const down = () => { hold = tapped = true; };
+const up = () => { hold = false; };
+canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); down(); });
+for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, up);
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false }); // no zoom or scroll
+addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') pause();
+  if (mode !== 'play' || !['Space', 'ArrowUp', 'KeyW'].includes(e.code)) return;
+  e.preventDefault();
+  if (!e.repeat) down();
+});
+addEventListener('keyup', up);
+
+// ---------- update ----------
+function burst(n, colors, x, y, power) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * TAU;
+    const s = power * (0.3 + Math.random());
+    bits.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s + power * 0.6, life: 1, c: colors[i % colors.length], r: 0.06 + Math.random() * 0.1 });
+  }
+}
+function update(dt) {
+  if (mode === 'play') {
+    clock += (dt * song.bpm) / 60;
+    const heard = audio.heardBeat();
+    if (heard !== null) {
+      const err = heard - clock;
+      clock += Math.abs(err) > 0.25 ? err : err * 0.1; // follow the music without jitter
+    }
+    while (p.beat < clock && mode === 'play') {
+      const jumps = p.jumps;
+      step(p, level, hold || (tapped && p.grounded));
+      if (p.jumps > jumps) {
+        tapped = false;
+        burst(5, ['#fff', '#dff1ff'], p.beat * V, p.y, 2);
+      }
+      if (p.bounced) { audio.boing(); burst(14, ['#ffd76a', '#fff'], p.beat * V, 0.3, 4); }
+      if (p.dead) {
+        mode = 'dead';
+        died = performance.now();
+        record();
+        audio.stopSong();
+        audio.crash();
+        burst(26, ['#e23b4e', '#ffd76a', '#fff'], p.beat * V, p.y + 0.5, 6);
+      } else if (p.won) {
+        mode = 'won';
+        record();
+        audio.cheer();
+        burst(90, ['#e23b4e', '#ffd76a', '#39c07f', '#fff'], p.beat * V + 2, p.y + 2, 9);
+        setTimeout(() => mode === 'won' && showMenu('You made it!', `${song.title} cleared in ${tries} ${tries === 1 ? 'try' : 'tries'}.`), 1300);
+      }
+    }
+    // A tap in mid-air is remembered only briefly, so it can't fire long after.
+    if (tapped && !hold) { if ((update.wait = (update.wait || 0) + dt) > 0.09) tapped = false; } else update.wait = 0;
+    spin = p.grounded ? Math.round(spin / (TAU / 4)) * (TAU / 4) : spin + (dt * song.bpm / 60) * (TAU / 4) / 0.94;
+  } else if (mode === 'dead' && performance.now() - died > RETRY_MS) {
+    tries++;
+    run();
+  }
+  for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy -= 14 * dt; b.life -= dt * 1.2; }
+  bits = bits.filter((b) => b.life > 0);
+  camY += (Math.max(0, p.y - 2.4) - camY) * Math.min(1, dt * 6);
+}
+
+// ---------- drawing ----------
+let W, H, U, dpr;
+const sky = document.createElement('canvas');
+const flakes = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), r: 0.6 + Math.random() * 2, s: 0.03 + Math.random() * 0.07 }));
+
+function resize() {
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth;
+  H = innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  U = Math.min(W / 9.5, H / 7.6, 74); // pixels per block
+  paintSky();
+}
+function paintSky() {
+  sky.width = W * dpr;
+  sky.height = H * dpr;
+  const c = sky.getContext('2d');
+  c.scale(dpr, dpr);
+  const [a, b] = song.skies[0].split(',');
+  const grad = c.createLinearGradient(0, 0, 0, H * 0.8);
+  grad.addColorStop(0, a);
+  grad.addColorStop(1, b);
+  c.fillStyle = grad;
+  c.fillRect(0, 0, W, H);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  c.fillStyle = '#fff';
+  for (let i = 0; i < 90; i++) { c.globalAlpha = 0.25 + rnd() * 0.6; c.beginPath(); c.arc(rnd() * W, rnd() * H * 0.6, 0.5 + rnd() * 1.1, 0, TAU); c.fill(); }
+  const mx = W * 0.76, my = H * 0.24, mr = Math.min(W, H) * 0.11;
+  c.globalAlpha = 0.12;
+  c.beginPath(); c.arc(mx, my, mr * 1.5, 0, TAU); c.fill();
+  c.globalAlpha = 1;
+  c.fillStyle = '#fff3cf';
+  c.beginPath(); c.arc(mx, my, mr, 0, TAU); c.fill();
+}
+function hills(x, ground, speed, height, color, trees) {
+  const off = x * U * speed;
+  const gap = trees ? U * 1.5 : 0;
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(0, H);
+  const top = (sx) => ground - height * U * (0.55 + 0.3 * Math.sin((sx + off) / (U * 3.1)) + 0.15 * Math.sin((sx + off) / (U * 1.3)));
+  for (let sx = 0; sx <= W + 12; sx += 12) g.lineTo(sx, top(sx));
+  g.lineTo(W + 12, H);
+  g.fill();
+  if (!trees) return;
+  for (let i = Math.floor(off / gap) - 1; i * gap - off < W + U; i++) {
+    const sx = i * gap - off + ((i * 37) % 11) * U * 0.06;
+    const s = U * (0.7 + (((i * 53) % 7) + 7) % 7 * 0.11);
+    const y = top(sx) + 5;
+    g.beginPath();
+    for (const [w, a, b] of [[0.62, 0, 0.9], [0.48, 0.5, 1.35], [0.32, 1, 1.75]]) { g.moveTo(sx - s * w, y - s * a); g.lineTo(sx, y - s * b); g.lineTo(sx + s * w, y - s * a); }
+    g.fill();
+  }
+}
+function snowCap(x, y, w, h) {
+  g.fillStyle = '#f4faff';
+  g.beginPath();
+  g.roundRect(x - 2, y, w + 4, h, h / 2);
+  g.fill();
+}
+function drawPresent(px, py) {
+  const s = U * 0.84;
+  g.save();
+  g.translate(px, py - s / 2);
+  g.rotate(spin);
+  g.fillStyle = '#e23b4e';
+  g.beginPath(); g.roundRect(-s / 2, -s / 2, s, s, s * 0.12); g.fill();
+  g.fillStyle = '#b3203a';
+  g.fillRect(-s / 2, s * 0.26, s, s * 0.12);
+  g.fillStyle = '#ffd76a';
+  g.fillRect(-s * 0.1, -s / 2, s * 0.2, s);
+  g.fillRect(-s / 2, -s * 0.1, s, s * 0.2);
+  g.strokeStyle = '#fff';
+  g.lineWidth = Math.max(1.5, s * 0.05);
+  g.beginPath(); g.roundRect(-s / 2, -s / 2, s, s, s * 0.12); g.stroke();
+  g.fillStyle = '#fff1b8';
+  for (const d of [-1, 1]) { g.beginPath(); g.ellipse(d * s * 0.17, -s * 0.12, s * 0.17, s * 0.1, d * 0.5, 0, TAU); g.fill(); }
+  g.fillStyle = '#e8a92e';
+  g.beginPath(); g.arc(0, -s * 0.06, s * 0.08, 0, TAU); g.fill();
+  g.restore();
+}
+function draw(now) {
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.drawImage(sky, 0, 0, W, H);
+  const x = p.beat * V;
+  // Second colour fades in and out with each half of the song.
+  const mix = calm ? 0 : 0.5 - 0.5 * Math.cos((Math.max(0, p.beat) / 64) * Math.PI);
+  if (mix > 0.01) { g.globalAlpha = mix * 0.55; g.fillStyle = song.skies[1].split(',')[1]; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+  const ground = H * (H > W ? 0.7 : 0.8) + camY * U;
+  const left = W * (H > W ? 0.2 : 0.24);
+  const SX = (wx) => left + (wx - x) * U;
+  const SY = (wy) => ground - wy * U;
+  const pulse = mode === 'play' && !calm ? Math.max(0, 1 - (((p.beat % 1) + 1) % 1) * 3) : 0;
+  hills(x, ground, 0.08, 3.4, '#ffffff1f', false);
+  hills(x, ground, 0.22, 1.5, '#0b2b3a66', true);
+
+  g.fillStyle = '#fff';
+  for (const f of flakes) {
+    const fx = (((f.x * W - (calm ? 0 : x * U * f.s * 3)) % W) + W) % W;
+    const fy = ((f.y + (calm ? 0 : (now / 1000) * f.s)) % 1) * H;
+    g.globalAlpha = 0.65;
+    g.beginPath(); g.arc(fx, fy, f.r, 0, TAU); g.fill();
+  }
+  g.globalAlpha = 1;
+
+  // Ground: packed snow with a mark on every beat.
+  g.fillStyle = '#b9d9f2';
+  g.fillRect(0, ground, W, H - ground + 400);
+  for (let b = Math.ceil((x - left / U) / V); SX(b * V) < W; b++) {
+    g.fillStyle = b % 4 ? '#a3c8e6' : '#86b3d8';
+    g.fillRect(SX(b * V) - 2, ground, 4, H);
+  }
+  snowCap(-10, ground - 2, W + 20, U * 0.22 + pulse * 3);
+
+  const seen = (wx, pad = 1) => SX(wx) > -pad * U && SX(wx) < W + pad * U;
+  for (const r of level.roofs) {
+    if (SX(r.x1) < -U || SX(r.x0) > W + U) continue;
+    const a = SX(r.x0), w = (r.x1 - r.x0) * U, y = SY(r.h);
+    g.fillStyle = '#8a4b2f';
+    g.fillRect(a, y, w, ground - y);
+    g.save();
+    g.beginPath(); g.rect(a, y, w, ground - y); g.clip();
+    g.fillStyle = '#a9623f';
+    for (let row = 0; row * U * 0.33 < ground - y; row++)
+      for (let k = Math.floor((-a - U) / (U * 0.8)); a + k * U * 0.8 < Math.min(W, a + w); k++) if (k >= -1) g.fillRect(a + (k + (row % 2) / 2) * U * 0.8 + 2, ground - (row + 1) * U * 0.33 + 2, U * 0.8 - 4, U * 0.33 - 4);
+    g.restore();
+    snowCap(a, y - 1, w, U * 0.2);
+  }
+  for (const s of level.spikes) {
+    if (!seen(s.x)) continue;
+    const a = SX(s.x), y = SY(s.y) + 2, w = U * 0.36, h = U * 0.92;
+    g.fillStyle = '#2fd4ff';
+    g.strokeStyle = '#fff';
+    g.lineWidth = Math.max(2, U * 0.06);
+    g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(a - w, y); g.lineTo(a, y - h); g.lineTo(a + w, y); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#0a6fa8';
+    g.beginPath(); g.moveTo(a, y - h * 0.85); g.lineTo(a + w * 0.8, y); g.lineTo(a, y); g.fill();
+  }
+  for (const d of level.pads) {
+    if (!seen(d.x)) continue;
+    const a = SX(d.x), y = SY(0), s = U * (0.5 + pulse * 0.05);
+    g.fillStyle = '#ffd76a';
+    g.strokeStyle = '#8a5a00';
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(a - s * 0.9, y); g.quadraticCurveTo(a - s * 0.5, y - s * 0.2, a - s * 0.45, y - s * 0.6); g.arc(a, y - s * 0.6, s * 0.45, Math.PI, 0); g.quadraticCurveTo(a + s * 0.5, y - s * 0.2, a + s * 0.9, y); g.closePath(); g.fill(); g.stroke();
+  }
+  // Finish: a lit tree.
+  const fx = SX(level.length * V + 2.2);
+  if (fx < W + 3 * U) {
+    g.fillStyle = '#5b3420';
+    g.fillRect(fx - U * 0.2, ground - U * 0.6, U * 0.4, U * 0.6);
+    g.fillStyle = '#157a4c';
+    g.beginPath();
+    for (const [w, a, b] of [[1.5, 0.5, 2.1], [1.2, 1.4, 3], [0.8, 2.3, 3.9]]) { g.moveTo(fx - w * U, ground - a * U); g.lineTo(fx, ground - b * U); g.lineTo(fx + w * U, ground - a * U); }
+    g.fill();
+    [[-0.8, 0.8], [0.1, 0.9], [0.9, 0.75], [-0.4, 1.6], [0.5, 1.7], [0, 2.5], [-0.3, 3], [0, 3.9]].forEach(([dx, dy], i) => { g.fillStyle = i === 7 ? '#ffd76a' : ['#ffd76a', '#ff6b7d', '#8fe3ff'][i % 3]; g.beginPath(); g.arc(fx + dx * U, ground - dy * U, U * (i === 7 ? 0.24 : 0.11), 0, TAU); g.fill(); });
+  }
+
+  if (mode !== 'dead') drawPresent(left, SY(p.y));
+  for (const b of bits) { g.globalAlpha = Math.max(0, b.life); g.fillStyle = b.c; g.beginPath(); g.arc(SX(b.x), SY(b.y), b.r * U, 0, TAU); g.fill(); }
+  g.globalAlpha = 1;
+  if ((mode === 'play' || mode === 'dead') && p.beat < 5) {
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.font = `900 ${U * 0.5}px Nunito, system-ui, sans-serif`;
+    g.fillText(tries === 1 ? 'Tap to jump' : `Try ${tries}`, SX(5), SY(4));
+  }
+  if (!$('hud').hidden) {
+    $('fill').style.transform = `scaleX(${Math.max(0, Math.min(1, p.beat / level.length))})`;
+    $('pct').textContent = `${percent()}%`;
+  }
+}
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000 || 0);
+  last = now;
+  update(dt);
+  draw(now);
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', resize);
+resize();
+showMenu('Carol Hop', 'Tap on the beat to jump the spikes.');
+requestAnimationFrame(frame);
+
+// For automated checks only.
+window.__carolHop = { state: () => ({ mode, beat: p.beat, y: p.y, tries, heard: audio.heardBeat() }), press: down, release: up, STEP };
