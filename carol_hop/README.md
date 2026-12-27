@@ -14,15 +14,18 @@ The tunes are public domain and synthesised live in the browser, so there are no
 - *Deck the Halls*, traditional Welsh melody, 1700s
 - *God Rest Ye Merry, Gentlemen*, traditional English, 1700s
 - *In the Hall of the Mountain King*, Edvard Grieg, 1875. Extra hard: it speeds up from 100 to 196 beats per minute while green hills turn into a volcano.
-- *Dies Irae*, Gregorian chant, 1200s
+- *Dies Irae* from the *Requiem*, Giuseppe Verdi, 1874: the opening 61 bars, then the opening again. Notes from the Choral Public Domain Library edition.
 
 ### How Dies Irae works
 
 You fly a rocket whose thrust never changes, so lighter gravity means longer, higher hops. Each part of the music drives something:
 
-- **Rhythm sets gravity.** Half gravity gives two-beat hops to long notes, double gravity gives half-beat hops to hammered ones. Every landing is still on the beat.
-- **Pitch sets altitude.** The tune is drawn as a constellation. Comets fly low on low notes (jump) and high on high notes (stay down).
-- **Loudness feeds the star**, which swells and reddens as the choir grows.
+- **Weight sets gravity.** Hammered chords get double gravity and half-beat hops, long held notes get half gravity and two-beat hops. Every landing is still on the beat.
+- **Pitch sets altitude.** The leading line is drawn as a constellation, and comets slide down with it. A comet on a low note must be jumped; on a high note, stay down.
+- **The bass drum** sends shockwaves through the ground between the chords. Jump them.
+- **Loudness feeds the star**, which swells and reddens, and fades when the choir drops to a whisper.
+
+Flags are checkpoints.
 
 ## Run it
 

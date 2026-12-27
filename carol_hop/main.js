@@ -2,8 +2,8 @@
 import * as audio from './audio.js';
 import { ARCHER_H, BLOCKS_PER_BEAT as V, STEP, archerX, arrowX, hopHeight, newPlayer, step } from './core.js';
 import { drawGate, drawGloom, drawJourney, palette } from './scenery.js';
-import { SONGS, levelFor, midi, parseTrack } from './songs.js';
-import { SPACE_COLORS, drawArc, drawComet, drawPortal, drawRocket, drawRubble, drawSpace, drawWells, loudness, wellLook } from './space.js';
+import { SONGS, leadLine, levelFor, parseTrack } from './songs.js';
+import { SPACE_COLORS, drawArc, drawBeacon, drawComet, drawPortal, drawRocket, drawRubble, drawShock, drawSpace, drawWells, loudness, wellLook } from './space.js';
 import { drawArcher, drawArrow, drawBeam, drawTraveller } from './sprites.js';
 import { makeTempo } from './tempo.js';
 
@@ -31,6 +31,8 @@ let clock = -LEAD; // beats, smoothed copy of the audio clock
 let hold = false; // finger is down
 let tapped = false; // a tap not yet used, so very quick taps always count
 let tries = 1;
+let from = 0; // beat of the last checkpoint reached
+let began = 0; // beat this try started from
 let died = 0;
 let spin = 0;
 let camY = 0;
@@ -43,24 +45,26 @@ let last = 0;
 function begin(s) {
   song = s;
   level = levelFor(s);
-  notes = parseTrack(s.tune).map((n) => ({ ...n, midi: midi(n.name) }));
+  notes = s.scene === 'space' ? leadLine(s) : [];
   loud = s.loud ? parseTrack(s.loud) : [];
   tempo = makeTempo(s.bpm, s.endBpm, level.length);
   tries = 1;
+  from = 0;
   bits = [];
   audio.unlock();
   paintSky();
   run();
 }
 function run() {
-  p = newPlayer(-LEAD);
-  clock = -LEAD;
+  began = from;
+  p = newPlayer(from - LEAD, from);
+  clock = from - LEAD;
   spin = 0;
   note = null;
   lit = new Set();
   hold = tapped = false;
   mode = 'play';
-  audio.startSong(song, LEAD);
+  audio.startSong(song, LEAD, undefined, from);
   $('menu').hidden = true;
   $('hud').hidden = false;
 }
@@ -202,6 +206,11 @@ function update(dt) {
       }
       if (p.bounced) { audio.boing(); burst(14, ['#ffd76a', '#fff'], p.beat * V, 0.3, 4); }
       if (p.stomped) { audio.stomp(); burst(18, ['#7fa04f', '#ffb52e', '#5b5f66'], p.beat * V, ARCHER_H, 5); }
+      const mark = song.checkpoints?.findLast((c) => c <= p.beat) ?? 0;
+      if (mark > from && !p.dead) {
+        from = mark;
+        note = { text: 'Checkpoint', good: true, x: p.beat * V, y: 3.4, life: 1.4 };
+      }
       if (p.dead) {
         mode = 'dead';
         died = performance.now();
@@ -236,6 +245,16 @@ let W, H, U, dpr;
 const sky = document.createElement('canvas');
 const flakes = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), r: 0.6 + Math.random() * 2, s: 0.03 + Math.random() * 0.07 }));
 
+/** A comet slides down with the melody, reaching its line on its own beat. */
+function dive(comet) {
+  if (p.beat >= comet.beat) return 0;
+  const i = notes.findLastIndex((n) => n.at <= p.beat);
+  if (i < 0 || !notes[i + 1]) return 0;
+  const f = (p.beat - notes[i].at) / (notes[i + 1].at - notes[i].at);
+  const now = notes[i].midi + (notes[i + 1].midi - notes[i].midi) * f;
+  const goal = notes.findLast((n) => n.at <= comet.beat).midi;
+  return Math.max(0, Math.min(4, (now - goal) * 0.4));
+}
 function resize() {
   dpr = Math.min(2, devicePixelRatio || 1);
   W = innerWidth;
@@ -361,6 +380,7 @@ function draw(now) {
   }
   for (const s of level.spikes) {
     if (!seen(s.x)) continue;
+    if (s.shock) { drawShock(g, SX(s.x), SY(s.y), U, pulse); continue; }
     const a = SX(s.x), y = SY(s.y) + 2, w = U * 0.36 * s.size, h = U * 0.92 * s.size;
     g.fillStyle = space ? wellLook(s.hop).spike : C.spike;
     g.strokeStyle = C.edge;
@@ -395,7 +415,8 @@ function draw(now) {
     g.globalAlpha = 1;
   });
   if (space) {
-    for (const a of level.arrows) if (seen(arrowX(a, p.beat), 3)) drawComet(g, SX(arrowX(a, p.beat)), SY(a.y + (a.high ? 0 : 0.05)), U, a.high);
+    for (const a of level.arrows) if (seen(arrowX(a, p.beat), 3)) drawComet(g, SX(arrowX(a, p.beat)), SY(a.y + dive(a)), U, a.high);
+    for (const c of song.checkpoints ?? []) if (seen(c * V)) drawBeacon(g, SX(c * V), ground, U, c <= from);
     level.lights.filter((l) => l.beat > p.beat - 0.1).slice(0, 2).forEach((l, i) => seen(l.beat * V) && drawArc(g, l, SX, SY, V, hopHeight(l.hop), U, i ? 0.35 : 0.8));
   } else for (const a of level.arrows) if (p.beat >= a.beat && p.beat < a.beat + 2) {
     // A high shot climbs from the bow to its line.
@@ -443,11 +464,11 @@ function draw(now) {
     g.fillText(note.text, SX(note.x + 0.5), SY(note.y + (1 - note.life) * 0.5));
   }
   g.globalAlpha = 1;
-  if ((mode === 'play' || mode === 'dead') && p.beat < 5) {
+  if ((mode === 'play' || mode === 'dead') && p.beat < began + 4) {
     g.fillStyle = '#fff';
     g.textAlign = 'center';
     g.font = `900 ${U * 0.5}px Nunito, system-ui, sans-serif`;
-    g.fillText(tries === 1 ? 'Tap at each light' : `Try ${tries}`, SX(5), SY(4));
+    g.fillText(tries === 1 ? 'Tap at each light' : `Try ${tries}`, SX(began * V + 5), SY(4));
   }
   if (!$('hud').hidden) {
     $('fill').style.transform = `scaleX(${Math.max(0, Math.min(1, p.beat / level.length))})`;

@@ -69,7 +69,7 @@ export function drawSpace(g, { W, H, U, x, beat, left, ground, loud, pulse, leve
 
   // The tune as a constellation: height is pitch, and each star lights as it is sung.
   const PX = (n) => left + (n.at * V - x) * U;
-  const PY = (n) => H * 0.46 - ((n.midi - 60) / 19) * H * 0.32;
+  const PY = (n) => H * 0.46 - (Math.max(0, Math.min(34, n.midi - 58)) / 34) * H * 0.36;
   g.lineWidth = 1.5;
   let prev = null;
   for (const n of notes) {
@@ -195,6 +195,23 @@ export function drawRubble(g, x0, x1, bottom, U) {
     for (let i = 0; i < 7; i++) { const t = (i / 7) * TAU + a * 9; const k = r * (i % 2 ? 0.86 : 1) * U; g.lineTo(x0 + a * w + Math.cos(t) * k, bottom - b * U + Math.sin(t) * k); }
     g.closePath(); g.fill(); g.stroke();
   }
+}
+
+/** A blow of the bass drum, running through the ground. */
+export function drawShock(g, x, y, U, pulse) {
+  g.lineWidth = Math.max(2, U * 0.09);
+  for (let i = 1; i < 4; i++) {
+    g.strokeStyle = ['#fff', '#ffd24a', '#ff6a2a'][i - 1];
+    g.beginPath(); g.arc(x, y, U * 0.17 * i * (1 + pulse * 0.2), Math.PI, 0); g.stroke();
+  }
+}
+
+/** A checkpoint. */
+export function drawBeacon(g, x, ground, U, reached) {
+  g.strokeStyle = g.fillStyle = reached ? '#ffe9a8' : '#ffffff99';
+  g.lineWidth = Math.max(2, U * 0.06);
+  g.beginPath(); g.moveTo(x, ground); g.lineTo(x, ground - U * 3); g.stroke();
+  g.beginPath(); g.moveTo(x, ground - U * 3); g.lineTo(x + U * 0.8, ground - U * 2.7); g.lineTo(x, ground - U * 2.4); g.fill();
 }
 
 /** Finish: a way out. */

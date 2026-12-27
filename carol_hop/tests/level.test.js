@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildLevel, hopHeight, newPlayer, step } from '../core.js';
-import { SONGS, levelBeats, levelFor, parseTrack } from '../songs.js';
+import { SONGS, leadLine, levelBeats, levelFor, parseTrack, scorePart } from '../songs.js';
 import { makeTempo } from '../tempo.js';
 
 const TAP_MEMORY = 0.2; // 61 ms at the fastest tempo; the game allows at least 90
@@ -68,12 +68,22 @@ test('gravity: hop length and height both scale as 1/g, and every hop lands on t
   }
 });
 test('Dies Irae: wells, loudness and level agree, and nobody is aloft across a border', () => {
-  const song = SONGS.find((s) => s.id === 'dies');
+  const song = SONGS.find((s) => s.id === 'verdi');
   const level = levelFor(song);
   for (const t of [song.wells, song.loud]) { const l = parseTrack(t).at(-1); assert.equal(l.at + l.len, level.length); }
   for (const l of level.lights) {
     const w = level.wells.findLast((k) => k.at <= l.beat);
     assert.ok(l.beat + l.hop <= w.at + w.len, `hop at ${l.beat} crosses a border`);
+  }
+});
+test('Dies Irae: every checkpoint can be finished from, and its run-up is safe', () => {
+  const song = SONGS.find((s) => s.id === 'verdi');
+  const level = levelFor(song);
+  for (const c of song.checkpoints) {
+    const p = newPlayer(c - 2, c);
+    const taps = level.lights.map((l) => l.beat).filter((b) => b >= c);
+    while (!p.dead && !p.won) step(p, level, taps.some((t) => p.beat >= t && p.beat < t + 0.1));
+    assert.ok(p.won, `from ${c} died at ${p.beat}`);
   }
 });
 test('comets: height follows the melody', () => {
@@ -96,13 +106,15 @@ test('archer: landing on him wins, meeting his front loses', () => {
 for (const song of SONGS) {
   const beats = levelBeats(song).length;
   const end = (t) => { const l = parseTrack(t).at(-1); return l.at + l.len; };
+  const onsets = () => new Set((song.score ? [...scorePart(song, 0), ...scorePart(song, 1)] : leadLine(song)).map((n) => n.at));
 
   test(`${song.title}: tune, chords and level are the same length`, () => {
+    if (song.score) return assert.equal(song.score.length * 4, beats);
     assert.equal(end(song.tune), beats);
     assert.equal(end(song.chords), beats);
   });
-  test(`${song.title}: every tap falls on a melody note`, () => {
-    const notes = new Set(parseTrack(song.tune).map((n) => n.at));
+  test(`${song.title}: every tap falls on a note`, () => {
+    const notes = onsets();
     for (const l of levelFor(song).lights) assert.ok(notes.has(l.beat), `no note on beat ${l.beat}`);
   });
   test(`${song.title}: tapping on bells as well still wins`, () => {

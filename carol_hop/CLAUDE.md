@@ -6,6 +6,7 @@ Plain ES modules, no build step and no dependencies.
 - `core.js`: level layout and physics. Pure: no DOM or audio. Units are beats and blocks.
 - `tempo.js`: beats to seconds and back, for songs that speed up (`endBpm`).
 - `sprites.js`: the player, the archer, arrows and beams.
+- `verdi.js`: generated note data for Dies Irae. Don't edit it by hand.
 - `space.js`: everything drawn in the Dies Irae level.
 - `scenery.js`: colours and backdrop for `journey` songs.
 - `audio.js`: synthesiser and scheduler. The audio clock is the master clock.
