@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cod</title>
+<meta name="claude:search" content="Cod is a cartoon first-person shooter where everything is a cod, the fish: the players, the gun, the ammo, the walls, the floor, even the sun. Play against six bots, first to 15. Works on phones with touch controls and on computers with mouse and keyboard.">
+<meta name="description" content="A cartoon first-person shooter where everything is a cod.">
+<meta name="theme-color" content="#2a85cc">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg stroke='%232a1c10' stroke-width='4' stroke-linejoin='round'%3E%3Cpath fill='%23e08a3c' d='M80 50l18-18v36zM40 32l14-12 10 14z'/%3E%3Cellipse cx='44' cy='50' rx='40' ry='21' fill='%23e08a3c'/%3E%3Ccircle cx='22' cy='43' r='9' fill='%23fff'/%3E%3Ccircle cx='19' cy='43' r='4' fill='%232a1c10'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#2a85cc}
+body{position:fixed;inset:0;color:#fff;font:700 16px/1.35 'Baloo 2',system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;--t:env(safe-area-inset-top);--b:env(safe-area-inset-bottom);--l:env(safe-area-inset-left);--r:env(safe-area-inset-right)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+svg{display:block;width:100%}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#hud,#touch{position:absolute;inset:0;pointer-events:none;text-shadow:0 2px 0 #0007}
+#cross{position:absolute;left:50%;top:50%;width:0;height:0}
+#cross i{position:absolute;width:24px;margin:-6px -12px;transform:rotate(var(--a)) translateX(var(--gap,20px));transition:transform .08s}
+#cross.hot svg path{fill:#ff5a4d!important}
+#score{position:absolute;left:50%;translate:-50% 0;top:max(10px,var(--t));display:flex;gap:14px;font-size:19px;white-space:nowrap}
+#score small{font-size:13px;opacity:.85}
+#feed{position:absolute;right:max(12px,var(--r));top:calc(max(10px,var(--t)) + 50px);display:grid;gap:4px;justify-items:end;font-size:14px}
+#feed div{display:flex;gap:6px;align-items:center}#feed svg{width:26px}
+#hp{position:absolute;left:max(14px,var(--l));top:calc(max(10px,var(--t)) + 50px);display:flex;gap:4px}#hp i{width:32px}
+#mag{position:absolute;right:max(14px,var(--r));bottom:max(12px,var(--b));display:grid;grid-template-columns:repeat(6,20px);gap:3px}
+#hp .gone,#mag .gone{opacity:.22;filter:grayscale(1)}
+#say{position:absolute;left:0;right:0;top:24%;text-align:center;font-size:26px;font-weight:800;padding:0 20px}
+#sting{position:absolute;inset:0;box-shadow:inset 0 0 90px 20px #ff3b2f;opacity:0;transition:opacity .25s}
+#pause{position:absolute;pointer-events:auto;left:max(12px,var(--l));top:max(6px,var(--t));width:44px;height:44px;border-radius:14px;background:#0005;display:grid;place-items:center}#pause svg{width:18px;fill:#fff}
+#stick{position:absolute;width:120px;height:120px;margin:-60px;border-radius:50%;background:#0003;border:3px solid #fff5;left:calc(92px + var(--l));bottom:calc(-28px + 60px + var(--b) + 36px)}
+#knob{position:absolute;left:50%;top:50%;width:74px;margin:-19px -37px}
+.key{position:absolute;pointer-events:auto;border-radius:50%;background:#0004;border:3px solid #fff7;display:grid;place-items:center;padding:12px;touch-action:none}
+.key:active,.key.on{background:#fff6}
+#fire{width:96px;height:96px;right:calc(26px + var(--r));bottom:calc(70px + var(--b))}
+#jump{width:68px;height:68px;right:calc(134px + var(--r));bottom:calc(46px + var(--b))}#jump svg{rotate:90deg}
+#menu{position:absolute;inset:0;overflow-y:auto;touch-action:pan-y;display:flex;padding:max(16px,var(--t)) max(16px,var(--r)) max(18px,var(--b)) max(16px,var(--l))}
+#card{margin:auto auto 0;width:min(420px,100%);display:grid;gap:10px;text-align:center;text-shadow:0 2px 0 #0006}
+#head{font-size:30px;font-weight:800;line-height:1.1}
+.go{display:flex;align-items:center;gap:14px;text-align:left;padding:9px 18px;border-radius:18px;font-size:21px;font-weight:800;color:#23180a;text-shadow:none;background:#ffd76a;box-shadow:0 5px 0 #b9822a}
+.go:nth-child(2){background:#ff9d5c;box-shadow:0 5px 0 #b85a20}.go:nth-child(3){background:#ff7a70;box-shadow:0 5px 0 #a83530}
+.go:active{translate:0 3px}.go svg{width:52px;flex:none}.go small{display:block;font-size:14px;font-weight:700;line-height:1.1}
+#levels{display:grid;gap:12px}
+.alt{padding:10px;border-radius:14px;background:#0007}
+#row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#board{display:grid;gap:3px;background:#0006;border-radius:16px;padding:10px 16px;font-size:16px}
+#board div{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;text-align:left}#board .me{color:#ffe28a}
+@media(orientation:landscape) and (max-height:520px){#card{width:min(720px,100%)}#levels{grid-template-columns:repeat(3,1fr)}.go{padding:6px 12px;font-size:18px;gap:8px}.go svg{width:38px}.go small{font-size:13px}#board{grid-template-columns:1fr 1fr;column-gap:24px}#help{font-size:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="The game"></canvas>
+<div id="hud" hidden>
+  <div id="sting"></div>
+  <div id="cross"></div>
+  <div id="score"></div><div id="hp" role="img"></div><div id="mag" role="img"></div><div id="feed"></div><div id="say"></div>
+  <button id="pause" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M4 2h4v16H4zM12 2h4v16h-4z"/></svg></button>
+</div>
+<div id="touch" hidden>
+  <div id="stick"><div id="knob"></div></div>
+  <button class="key" id="jump" aria-label="Jump"></button>
+  <button class="key" id="fire" aria-label="Fire cod"></button>
+</div>
+<div id="menu"><div id="card">
+  <h1 id="head"></h1>
+  <p id="help"></p>
+  <div id="board" hidden></div>
+  <button class="alt" id="resume" hidden>Resume</button>
+  <div id="levels"></div>
+  <div id="row"><button class="alt" id="auto" role="switch" aria-checked="true">Auto-fire: on</button><button class="alt" id="mute" role="switch" aria-checked="true">Sound: on</button></div>
+</div></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

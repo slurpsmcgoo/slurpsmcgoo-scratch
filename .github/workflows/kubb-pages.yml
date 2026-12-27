@@ -1,14 +1,15 @@
 name: Games Pages
 
-# Publishes both games as one GitHub Pages site (a deploy replaces the whole site):
+# Publishes every game as one GitHub Pages site (a deploy replaces the whole site):
 #   /            kubb_game
 #   /carol_hop/  carol_hop
+#   /cod/        cod_game
 # One-time setup: repo Settings → Pages → Source: GitHub Actions.
 
 on:
   push:
     branches: [main]
-    paths: ["kubb_game/**", "carol_hop/**", ".github/workflows/kubb-pages.yml"]
+    paths: ["kubb_game/**", "carol_hop/**", "cod_game/**", ".github/workflows/kubb-pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -46,6 +47,13 @@ jobs:
           # Phones keep old scripts for a while. A version on every script address
           # makes a new page always load the scripts it was released with.
           sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_SHA::7}\1#g" ../kubb_game/dist/carol_hop/*
+      - name: Test Cod and add it to the site
+        working-directory: cod_game
+        run: |
+          npm test
+          mkdir -p ../kubb_game/dist/cod
+          cp index.html *.js ../kubb_game/dist/cod/
+          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_SHA::7}\1#g" ../kubb_game/dist/cod/*
       - uses: actions/upload-pages-artifact@v3
         with:
           path: kubb_game/dist

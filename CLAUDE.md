@@ -8,6 +8,7 @@ A scratch monorepo. Each top-level folder is an independent project with its own
 - `halloween/` — rear-projected Halloween window show (TypeScript, Vite, MediaPipe).
 - `kubb_game/` — 3D physics kubb in the browser: teams, bots, online play, park and Moon (TypeScript, Vite, Three.js, Rapier, PeerJS).
 - `carol_hop/` — one-button rhythm platformer set to public-domain carols (plain JavaScript, no build or dependencies).
+- `cod_game/` — cartoon first-person shooter where everything is a cod (plain JavaScript, WebGL2, no build or dependencies).
 
 ## Rules for agents
 
