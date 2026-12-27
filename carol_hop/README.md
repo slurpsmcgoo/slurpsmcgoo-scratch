@@ -6,6 +6,8 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/carol_hop/
 
 If your taps read as early or late when they feel right, use **Match my phone's sound delay** in the menu. Redo it when you switch to or from Bluetooth.
 
+Turn on **Watch the bot play** in the menu, then pick a level, to see it played perfectly. The bot's runs don't count towards your scores.
+
 ## Music
 
 The tunes are public domain and synthesised live in the browser, so there are no recordings to license.

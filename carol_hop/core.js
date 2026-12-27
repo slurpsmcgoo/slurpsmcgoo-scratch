@@ -112,6 +112,17 @@ export function buildLevel(beats, { wells = [], isHigh = () => false } = {}) {
 /** Nothing can kill the player before beat `safe`, so checkpoints get a run-up. */
 export const newPlayer = (beat = 0, safe = 0) => ({ safe, beat, y: 0, vy: 0, g: GRAVITY, grounded: true, dead: false, won: false, jumps: 0, bounced: false, stomped: false, down: {} });
 
+/** A perfect player: returns hold(p), to be asked before every step. */
+export function makeBot(level) {
+  let next = 0;
+  let jumps = 0;
+  return (p) => {
+    if (p.jumps > jumps) next++; // that tap was used
+    jumps = p.jumps;
+    return !!level.lights[next] && p.beat >= level.lights[next].beat - STEP / 2;
+  };
+}
+
 /** Advance one STEP. `hold` is whether the button is down. Mutates and returns p. */
 export function step(p, level, hold) {
   if (p.dead || p.won) return p;
@@ -131,7 +142,7 @@ export function step(p, level, hold) {
   let floor = 0;
   for (const r of level.roofs) if (x + HALF > r.x0 && x - HALF < r.x1 && r.h > floor) floor = r.h;
   if (p.y < floor - SNAP) p.dead = true; // ran into a wall
-  else if (p.y <= floor && p.vy <= 0) {
+  else if (p.y <= floor + 1e-6 && p.vy <= 0) { // the margin absorbs rounding, so runs of hops never drift late
     p.y = floor;
     p.vy = 0;
     p.grounded = true;

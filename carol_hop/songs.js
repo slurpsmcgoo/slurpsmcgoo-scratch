@@ -78,10 +78,10 @@ export const SONGS = [
     tune: JINGLE_VERSE + JINGLE_CHORUS,
     chords: 'C 12 F 8 G 8 C 16 F 8 G 8 C 4  C 16 F 4 C 4 D 4 G 4 C 16 F 4 C 4 G 4 C 4',
     level: `
-      .... .... s.s. s...  s.s. b... s.s. s...
-      s.s. s... 1.s. s...  s.s. s.s. s.0. s.s.
+      .... .... s.s. s...  s.s. b... s.s. s.u.
+      s.s. s.u. 1.s. s...  s.s. s.s. s.0. s.s.
       s.s. s.s. s.s. b...  1.s. s.s. s.0. s.s.
-      s.s. s.s. 1.2. s...  s.0. s.s. s.s. ....`,
+      s.s. s.s. 1.2. s.u.  s.0. s.s. s.s. ....`,
     skies: ['#101a4a,#3b4fa0', '#2a1147,#a0467f'],
   },
   {

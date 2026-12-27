@@ -22,6 +22,8 @@ button:focus-visible{outline:3px solid #ffd76a;outline-offset:3px}
 #hud button{pointer-events:auto;width:44px;height:44px;border-radius:14px;background:#0006;display:grid;place-items:center}
 #hud svg{width:20px;fill:#fff}
 #pct{min-width:3ch;text-align:right;font-variant-numeric:tabular-nums}
+#tag{position:absolute;left:50%;translate:-50% 0;bottom:max(14px,env(safe-area-inset-bottom));padding:6px 14px;border-radius:99px;background:#ffd76a;color:#23180a;font-weight:900;pointer-events:none}
+#bot[aria-checked=true]{background:#ffd76a;color:#23180a}
 #cal{position:absolute;inset:34% 20px auto;text-align:center;pointer-events:none;font-size:19px;text-shadow:0 1px 3px #000a}#cal b{font-weight:900;font-size:27px}
 #menu{position:absolute;inset:0;overflow-y:auto;touch-action:pan-y;display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 #card{width:min(400px,100%);display:grid;gap:10px;text-align:center}
@@ -35,7 +37,7 @@ h1{font:700 clamp(46px,14vmin,76px)/1 'Mountains of Christmas',Georgia,serif;tex
 .go:active{transform:translateY(3px)}
 .go b{font-weight:900;font-size:19px}.go i{font-style:normal;font-size:13px;grid-column:1}.go span{grid-area:1/2/3/3;align-self:center;text-align:right;font-size:14px}
 .alt{padding:12px;border-radius:14px;background:#0007}
-@media(orientation:landscape) and (max-height:480px){#card{width:min(720px,100%);grid-template-columns:repeat(2,1fr);gap:8px}.go{padding:6px 14px}.alt{padding:8px}h1,#say,.alt{grid-column:1/-1}h1{font-size:36px}}
+@media(orientation:landscape) and (max-height:480px){#card{width:min(720px,100%);grid-template-columns:repeat(2,1fr);gap:8px}.go{padding:6px 14px}.alt{padding:8px}h1,#say,#resume{grid-column:1/-1}h1{font-size:36px}}
 </style>
 </head>
 <body>
@@ -45,12 +47,14 @@ h1{font:700 clamp(46px,14vmin,76px)/1 'Mountains of Christmas',Georgia,serif;tex
   <div id="bar"><div id="fill"></div></div><div id="pct">0%</div>
   <button id="mute" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M7 3v9.2A3.3 3.3 0 1 0 9 15V7h6v3.2a3.3 3.3 0 1 0 2 2.8V3z"/></svg></button>
 </div>
+<div id="tag" hidden>Bot playing</div>
 <div id="cal" hidden><b>Tap along with the clicks</b><p id="calsay"></p></div>
 <div id="menu"><div id="card">
   <h1 id="head">Carol Hop</h1>
   <p id="say">Tap at each light. No light? Stay low.</p>
   <button class="alt" id="resume" hidden>Resume</button>
   <div id="songs" style="display:contents"></div>
+  <button class="alt" id="bot" role="switch" aria-checked="false">Watch the bot play: off</button>
   <button class="alt" id="sync">Match my phone's sound delay</button>
 </div></div>
 <script type="module" src="./main.js"></script>

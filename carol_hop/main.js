@@ -1,6 +1,6 @@
 // Loop, input, menus and drawing.
 import * as audio from './audio.js';
-import { ARCHER_H, BLOCKS_PER_BEAT as V, STEP, archerX, arrowX, hopHeight, newPlayer, step } from './core.js';
+import { ARCHER_H, BLOCKS_PER_BEAT as V, STEP, archerX, arrowX, hopHeight, makeBot, newPlayer, step } from './core.js';
 import { drawGate, drawGloom, drawJourney, palette } from './scenery.js';
 import { SONGS, leadLine, levelFor, parseTrack } from './songs.js';
 import { SPACE_COLORS, drawArc, drawBeacon, drawComet, drawPortal, drawRocket, drawRubble, drawShock, drawSpace, drawWells, loudness, wellLook } from './space.js';
@@ -31,6 +31,8 @@ let clock = -LEAD; // beats, smoothed copy of the audio clock
 let hold = false; // finger is down
 let tapped = false; // a tap not yet used, so very quick taps always count
 let tries = 1;
+let watching = false; // the menu's bot switch
+let bot = null; // the bot's hold(p) while it plays
 let from = 0; // beat of the last checkpoint reached
 let began = 0; // beat this try started from
 let died = 0;
@@ -57,6 +59,7 @@ function begin(s) {
 }
 function run() {
   began = from;
+  bot = watching ? makeBot(level) : null;
   p = newPlayer(from - LEAD, from);
   clock = from - LEAD;
   spin = 0;
@@ -65,11 +68,13 @@ function run() {
   hold = tapped = false;
   mode = 'play';
   audio.startSong(song, LEAD, undefined, from);
+  $('tag').hidden = !bot;
   $('menu').hidden = true;
   $('hud').hidden = false;
 }
 const percent = () => Math.max(0, Math.min(100, Math.floor((p.beat / level.length) * 100)));
 function record() {
+  if (bot) return; // the bot's scores aren't yours
   best[song.id] = Math.max(best[song.id] || 0, percent());
   saveBest();
 }
@@ -77,6 +82,7 @@ function showMenu(head, say, canResume = false) {
   $('head').textContent = head;
   $('say').textContent = say;
   $('resume').hidden = !canResume;
+  $('tag').hidden = true;
   $('songs').innerHTML = SONGS.map((s, i) => `<button class="go" data-i="${i}"><b>${s.title}</b><i>${s.credit}</i><span>${s.grade}<br>${best[s.id] || 0}%</span></button>`).join('');
   $('menu').hidden = false;
   $('hud').hidden = true;
@@ -95,6 +101,7 @@ $('songs').addEventListener('click', (e) => {
   if (b) begin(SONGS[b.dataset.i]);
 });
 $('resume').addEventListener('click', () => {
+  $('tag').hidden = !bot;
   audio.resumeAudio();
   hold = tapped = false;
   mode = 'play';
@@ -150,11 +157,17 @@ function endCalibration() {
   showMenu('Carol Hop', steady ? `Matched: ${delayMs} ms. Pick a carol.` : 'Those taps were too uneven to use. Try again?');
 }
 $('sync').addEventListener('click', calibrate);
+$('bot').addEventListener('click', () => {
+  watching = !watching;
+  $('bot').setAttribute('aria-checked', watching);
+  $('bot').textContent = `Watch the bot play: ${watching ? 'on' : 'off'}`;
+  $('say').textContent = watching ? 'Pick a level and the bot will play it.' : 'Tap at each light. No light? Stay low.';
+});
 
 // ---------- input ----------
 const down = () => {
   if (mode === 'cal') calTap();
-  else hold = tapped = true;
+  else if (!bot) hold = tapped = true;
 };
 const up = () => { hold = false; };
 canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); down(); });
@@ -198,7 +211,7 @@ function update(dt) {
     }
     while (p.beat < clock && mode === 'play') {
       const jumps = p.jumps;
-      step(p, level, hold || (tapped && p.grounded));
+      step(p, level, bot ? bot(p) : hold || (tapped && p.grounded));
       if (p.jumps > jumps) {
         tapped = false;
         burst(5, ['#fff', '#dff1ff'], p.beat * V, p.y, 2);
@@ -223,7 +236,7 @@ function update(dt) {
         record();
         audio.cheer();
         burst(90, ['#e23b4e', '#ffd76a', '#39c07f', '#fff'], p.beat * V + 2, p.y + 2, 9);
-        setTimeout(() => mode === 'won' && showMenu('You made it!', `${song.title} cleared in ${tries} ${tries === 1 ? 'try' : 'tries'}.`), 1300);
+        setTimeout(() => mode === 'won' && (bot ? showMenu('That’s how!', `The bot cleared ${song.title}.`) : showMenu('You made it!', `${song.title} cleared in ${tries} ${tries === 1 ? 'try' : 'tries'}.`)), 1300);
       }
     }
     // A tap in mid-air is remembered only briefly, so it can't fire long after.
@@ -468,7 +481,7 @@ function draw(now) {
     g.fillStyle = '#fff';
     g.textAlign = 'center';
     g.font = `900 ${U * 0.5}px Nunito, system-ui, sans-serif`;
-    g.fillText(tries === 1 ? 'Tap at each light' : `Try ${tries}`, SX(began * V + 5), SY(4));
+    g.fillText(bot ? 'Bot playing' : tries === 1 ? 'Tap at each light' : `Try ${tries}`, SX(began * V + 5), SY(4));
   }
   if (!$('hud').hidden) {
     $('fill').style.transform = `scaleX(${Math.max(0, Math.min(1, p.beat / level.length))})`;
