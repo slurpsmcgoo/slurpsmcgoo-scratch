@@ -18,5 +18,6 @@ Rules:
 - Run `npm test` after changing `sim.js` or `online.js`.
 - Raise `VERSION` in `online.js` whenever the messages change.
 - Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`.
-- Keep it cartoonish: no blood. Codded fish go belly up and burst into smaller cod.
+- Two looks, chosen in the menu and saved on the device. Cartoon (the default) has no blood: codded fish go belly up and burst into smaller cod. Gritty has gore, and every bit of it is a cod too: blood, guts, bones, and bodies cut in half (`cut` in `gl.js`).
+- The look only changes drawing and sound, never the rules, so both can play in the same match.
 - Import scripts as `'./name.js'` (lowercase): the deploy adds a version to those addresses.

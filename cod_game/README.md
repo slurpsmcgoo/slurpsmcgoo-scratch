@@ -6,6 +6,7 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 
 - **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in the menu to use the fire button only.
 - **Computer:** WASD, mouse to aim and fire, Space to flop (jump), Escape to pause.
+- **Two looks:** Cartoon, or Gritty, which is dark and gory. Switch in the menu. Everyone in an online match can pick their own.
 - Golden cod restore your health. The gun reloads itself after 12 cod.
 
 ## Play with friends
