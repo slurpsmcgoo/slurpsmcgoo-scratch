@@ -4,6 +4,8 @@ Plain ES modules, no build step and no dependencies.
 
 - `songs.js`: tunes, chords and levels as text. The level key is at the top of the file.
 - `core.js`: level layout and physics. Pure: no DOM or audio. Units are beats and blocks.
+- `tempo.js`: beats to seconds and back, for songs that speed up (`endBpm`).
+- `scenery.js`: colours and backdrop for `journey` songs.
 - `audio.js`: synthesiser and scheduler. The audio clock is the master clock.
 - `main.js`: loop, input, menus, drawing.
 - `tests/`: a bot plays every level on the beat and up to 0.1 beats early or late.

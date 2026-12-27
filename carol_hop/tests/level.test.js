@@ -2,8 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildLevel, newPlayer, step } from '../core.js';
 import { SONGS, levelBeats, parseTrack } from '../songs.js';
+import { makeTempo } from '../tempo.js';
 
-const TAP_MEMORY = 0.2; // 73 ms at the fastest tempo; the game allows at least 90
+const TAP_MEMORY = 0.2; // 61 ms at the fastest tempo; the game allows at least 90
+
+test('tempo: beats and seconds convert both ways, and speed only climbs', () => {
+  const t = makeTempo(100, 196, 176);
+  for (let b = -2; b <= 176; b += 0.5) {
+    assert.ok(Math.abs(t.beatAt(t.timeAt(b)) - b) < 1e-9);
+    if (b > 0) assert.ok(t.timeAt(b + 1) - t.timeAt(b) < t.timeAt(b) - t.timeAt(b - 1));
+    const h = 1e-4; // the slope of timeAt must match the stated tempo
+    if (b > 0 && b < 176) assert.ok(Math.abs((t.timeAt(b + h) - t.timeAt(b - h)) / (2 * h) - 60 / t.bpmAt(b)) < 1e-6);
+  }
+  assert.equal(makeTempo(120).timeAt(4), 2);
+});
 
 /** Play a level, tapping `offset(beat)` beats away from each obstacle's beat. */
 function play(song, offset, pads = false) {
