@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildLevel, newPlayer, step } from '../core.js';
+import { TAPS, buildLevel, newPlayer, step } from '../core.js';
 import { SONGS, levelBeats, parseTrack } from '../songs.js';
 import { makeTempo } from '../tempo.js';
 
@@ -21,7 +21,7 @@ test('tempo: beats and seconds convert both ways, and speed only climbs', () => 
 function play(song, offset, pads = false) {
   const beats = levelBeats(song);
   const level = buildLevel(beats);
-  const taps = [...beats].flatMap((c, b) => ((pads ? 'sd12gb' : 'sd12g').includes(c) ? [b + offset(b)] : []));
+  const taps = [...beats].flatMap((c, b) => ((pads ? `${TAPS}b` : TAPS).includes(c) ? [b + offset(b)] : []));
   const p = newPlayer();
   let next = 0;
   while (!p.dead && !p.won) {
@@ -33,6 +33,31 @@ function play(song, offset, pads = false) {
   }
   return p;
 }
+
+/** Tap on the given beats of a small made-up level. */
+function mini(beats, taps) {
+  const level = buildLevel(beats);
+  const p = newPlayer();
+  while (!p.dead && !p.won) step(p, level, taps.some((t) => p.beat >= t && p.beat < t + 0.1));
+  return p;
+}
+test('beams and high arrows: safe on the ground, deadly to jump into', () => {
+  assert.ok(mini('..u...', []).won);
+  assert.ok(mini('..u...', [2]).dead);
+  assert.ok(mini('..h.o...', [4]).won);
+  assert.ok(mini('..h.o...', [2, 4]).dead);
+});
+test('low arrows: must be jumped', () => {
+  assert.ok(mini('..a.o...', [2, 4]).won);
+  assert.ok(mini('..a.o...', [4]).dead);
+});
+test('archer: landing on him wins, meeting his front loses', () => {
+  for (const o of [-0.15, 0, 0.15]) {
+    const p = mini('....o...', [4 + o]);
+    assert.ok(p.won && p.down[0] !== undefined, `offset ${o}`);
+  }
+  assert.ok(mini('....o...', []).dead);
+});
 
 for (const song of SONGS) {
   const beats = levelBeats(song).length;

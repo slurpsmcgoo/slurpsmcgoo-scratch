@@ -1,8 +1,9 @@
 // Loop, input, menus and drawing.
 import * as audio from './audio.js';
-import { BLOCKS_PER_BEAT as V, STEP, buildLevel, newPlayer, step } from './core.js';
+import { ARCHER_H, BLOCKS_PER_BEAT as V, STEP, archerX, arrowX, buildLevel, newPlayer, step } from './core.js';
 import { drawGate, drawGloom, drawJourney, palette } from './scenery.js';
 import { SONGS, levelBeats } from './songs.js';
+import { drawArcher, drawArrow, drawBeam, drawTraveller } from './sprites.js';
 import { makeTempo } from './tempo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -195,6 +196,7 @@ function update(dt) {
         judge();
       }
       if (p.bounced) { audio.boing(); burst(14, ['#ffd76a', '#fff'], p.beat * V, 0.3, 4); }
+      if (p.stomped) { audio.stomp(); burst(18, ['#7fa04f', '#ffb52e', '#5b5f66'], p.beat * V, ARCHER_H, 5); }
       if (p.dead) {
         mode = 'dead';
         died = performance.now();
@@ -212,7 +214,7 @@ function update(dt) {
     }
     // A tap in mid-air is remembered only briefly, so it can't fire long after.
     if (tapped && !hold) { if ((update.wait = (update.wait || 0) + dt) > 0.09) tapped = false; } else update.wait = 0;
-    spin = p.grounded ? Math.round(spin / (TAU / 4)) * (TAU / 4) : spin + (dt * tempo.bpmAt(p.beat) / 60) * (TAU / 4);
+    spin = p.grounded ? 0 : spin + (dt * tempo.bpmAt(p.beat) / 60) * TAU; // one somersault a beat
   } else if (mode === 'dead' && performance.now() - died > RETRY_MS) {
     tries++;
     run();
@@ -286,27 +288,6 @@ function snowCap(x, y, w, h) {
   g.beginPath();
   g.roundRect(x - 2, y, w + 4, h, h / 2);
   g.fill();
-}
-function drawPresent(px, py) {
-  const s = U * 0.84;
-  g.save();
-  g.translate(px, py - s / 2);
-  g.rotate(spin);
-  g.fillStyle = '#e23b4e';
-  g.beginPath(); g.roundRect(-s / 2, -s / 2, s, s, s * 0.12); g.fill();
-  g.fillStyle = '#b3203a';
-  g.fillRect(-s / 2, s * 0.26, s, s * 0.12);
-  g.fillStyle = '#ffd76a';
-  g.fillRect(-s * 0.1, -s / 2, s * 0.2, s);
-  g.fillRect(-s / 2, -s * 0.1, s, s * 0.2);
-  g.strokeStyle = '#fff';
-  g.lineWidth = Math.max(1.5, s * 0.05);
-  g.beginPath(); g.roundRect(-s / 2, -s / 2, s, s, s * 0.12); g.stroke();
-  g.fillStyle = '#fff1b8';
-  for (const d of [-1, 1]) { g.beginPath(); g.ellipse(d * s * 0.17, -s * 0.12, s * 0.17, s * 0.1, d * 0.5, 0, TAU); g.fill(); }
-  g.fillStyle = '#e8a92e';
-  g.beginPath(); g.arc(0, -s * 0.06, s * 0.08, 0, TAU); g.fill();
-  g.restore();
 }
 function draw(now) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -384,7 +365,25 @@ function draw(now) {
     g.lineWidth = 2;
     g.beginPath(); g.moveTo(a - s * 0.9, y); g.quadraticCurveTo(a - s * 0.5, y - s * 0.2, a - s * 0.45, y - s * 0.6); g.arc(a, y - s * 0.6, s * 0.45, Math.PI, 0); g.quadraticCurveTo(a + s * 0.5, y - s * 0.2, a + s * 0.9, y); g.closePath(); g.fill(); g.stroke();
   }
-  // Lights: tap as the present reaches each one.
+  for (const b of level.beams) if (SX(b.x1) > -U && SX(b.x0) < W + U) drawBeam(g, SX(b.x0), SX(b.x1), SY(b.y), U, C);
+  level.archers.forEach((a, i) => {
+    const ax = archerX(a, p.beat);
+    if (!seen(ax, 2)) return;
+    const fell = p.down[i];
+    const gone = fell === undefined ? 0 : Math.min(1, (p.beat - fell) * 2.5);
+    if (gone >= 1) return;
+    const walking = p.beat > a.from && ax < (a.tap + 0.88) * V;
+    const shot = level.arrows.find((k) => k.beat > p.beat && k.beat <= p.beat + 1 && k.beat < a.tap);
+    g.globalAlpha = 1 - gone * 0.6;
+    drawArcher(g, SX(ax), SY(0), U, { stride: walking ? p.beat * TAU : 0, draw: shot ? 1 - (shot.beat - p.beat) : 0, aim: shot?.high ? 1 : 0, squash: gone });
+    g.globalAlpha = 1;
+  });
+  for (const a of level.arrows) if (p.beat >= a.beat && p.beat < a.beat + 2) {
+    // A high shot climbs from the bow to its line.
+    const up = a.high ? Math.min(1, (p.beat - a.beat) * 4) : 1;
+    drawArrow(g, SX(arrowX(a, p.beat)), SY(0.46 + (a.y - 0.46) * up), U, 1, a.high && up < 1 ? 0.6 : 0);
+  }
+  // Lights: tap as the player reaches each one.
   for (const l of level.lights) {
     const wx = l.beat * V;
     if (!seen(wx)) continue;
@@ -412,7 +411,7 @@ function draw(now) {
     [[-0.8, 0.8], [0.1, 0.9], [0.9, 0.75], [-0.4, 1.6], [0.5, 1.7], [0, 2.5], [-0.3, 3], [0, 3.9]].forEach(([dx, dy], i) => { g.fillStyle = i === 7 ? '#ffd76a' : ['#ffd76a', '#ff6b7d', '#8fe3ff'][i % 3]; g.beginPath(); g.arc(fx + dx * U, ground - dy * U, U * (i === 7 ? 0.24 : 0.11), 0, TAU); g.fill(); });
   }
 
-  if (mode !== 'dead') drawPresent(left, SY(p.y));
+  if (mode !== 'dead') drawTraveller(g, left, SY(p.y), U, { spin, stride: p.beat * TAU, air: !p.grounded, festive: !song.journey });
   for (const b of bits) { g.globalAlpha = Math.max(0, b.life); g.fillStyle = b.c; g.beginPath(); g.arc(SX(b.x), SY(b.y), b.r * U, 0, TAU); g.fill(); }
   if (song.journey) drawGloom(g, W, H, t);
   if (note) {
@@ -443,7 +442,7 @@ function frame(now) {
 }
 addEventListener('resize', resize);
 resize();
-showMenu('Carol Hop', 'Tap as you reach each light, in time with the tune.');
+showMenu('Carol Hop', 'Tap at each light. No light? Stay low.');
 requestAnimationFrame(frame);
 
 // For automated checks only.
