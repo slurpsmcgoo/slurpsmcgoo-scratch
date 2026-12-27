@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Guest, Host, VERSION, cleanName } from '../online.js';
+import { heading, target } from '../sim.js';
+
+const DT = 1 / 60;
+const idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
+
+/** A pretend internet: `lag` seconds each way, some jitter, some fast messages lost. */
+function network(lag = 0.06, jitter = 0.03, loss = 0.05) {
+  let now = 0;
+  let seed = 3;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const air = [];
+  const pair = () => {
+    const ends = [0, 1].map(() => ({ msg: [], bye: [], shut: false, due: 0 }));
+    return ends.map((me, i) => {
+      const them = ends[1 - i];
+      return {
+        send(m, fast) {
+          if (me.shut || (fast && random() < loss)) return;
+          let at = now + lag + random() * jitter;
+          if (!fast) at = them.due = Math.max(them.due, at); // in order
+          air.push({ at, n: air.length, go: () => them.msg.forEach((f) => f(JSON.parse(JSON.stringify(m)))) });
+        },
+        onMessage: (f) => me.msg.push(f),
+        onClose: (f) => me.bye.push(f),
+        close() { if (me.shut) return; me.shut = them.shut = true; [...me.bye, ...them.bye].forEach((f) => f()); },
+      };
+    });
+  };
+  return { pair, run(dt) { now += dt; const due = air.filter((a) => a.at <= now).sort((a, b) => a.at - b.at); for (const d of due) { air.splice(air.indexOf(d), 1); d.go(); } } };
+}
+const quiet = { joined() {}, go() {}, who() {}, gone() {} };
+function room({ guests = 1, lag, bots = true, level = 'medium' } = {}) {
+  const net = network(lag);
+  const host = new Host({ name: 'Host', bots, level });
+  const all = Array.from({ length: guests }, (_, i) => {
+    const [a, b] = net.pair();
+    host.accept(a);
+    return new Guest(b, `Guest ${i + 1}`, { ...quiet });
+  });
+  const pass = (s, each = () => {}) => { for (let i = 0; i < s * 60; i++) { net.run(DT); each(i); } };
+  pass(0.5);
+  return { net, host, all, pass };
+}
+const calm = (host) => { for (const e of host.g.ents) if (e.bot) { e.think = 1e9; e.aim = null; e.field = null; } };
+
+test('a guest gets a seat, a name, and a place when the match starts', () => {
+  const { host, all: [a], pass } = room();
+  assert.equal(a.seat, 1);
+  assert.equal(host.g.ents[1].name, 'Guest 1');
+  host.start();
+  pass(1, () => { host.step(idle, DT); if (a.playing) a.step(idle, DT); });
+  assert.ok(a.playing && a.g.ents[1].life > 0);
+  assert.ok(Math.hypot(a.g.ents[1].x - host.g.ents[1].x, a.g.ents[1].z - host.g.ents[1].z) < 0.2);
+});
+test('host and guest agree where everyone is', () => {
+  const { host, all: [a], pass } = room();
+  host.start();
+  let worst = 0;
+  const trail = [];
+  pass(8, (i) => {
+    host.step({ ...idle, z: 1, yaw: i / 50 }, DT);
+    trail.push({ t: host.g.t, x: host.g.ents[0].x, z: host.g.ents[0].z, life: host.g.ents[0].life });
+    a.step({ ...idle, z: 1, yaw: -i / 60 }, DT);
+    if (i < 90) return;
+    const past = trail.findLast((p) => p.t <= a.t);
+    const seen = a.g.ents[0];
+    if (past.life === trail.at(-1).life && !seen.dead) worst = Math.max(worst, Math.hypot(seen.x - past.x, seen.z - past.z));
+  });
+  assert.ok(worst < 0.6, `out by ${worst.toFixed(2)} m`);
+});
+test('lag compensation: a guest who aims true hits a moving cod', () => {
+  for (const lag of [0.02, 0.08, 0.15]) {
+    const { host, all: [a], pass } = room({ lag });
+    host.start('easy');
+    calm(host);
+    for (const e of host.g.ents) if (e.id > 1) { e.dead = 1e6; e.hp = 0; }
+    Object.assign(host.g.ents[0], { x: -19, z: 18, shield: 0 });
+    let shots = 0;
+    let hits = 0;
+    pass(9, (i) => {
+      host.g.ents[0].hp = 5;
+      for (const e of host.step({ ...idle, x: Math.sin(i / 40) > 0 ? 1 : -1 }, DT)) if (e.by === 1 && e.id === 0) hits++;
+      const me = a.g.ents[1];
+      if (i === 60) { Object.assign(me, { x: -19, z: 8, y: 0 }); a.aim = { ...idle, yaw: Math.PI }; }
+      if (i <= 60) return void a.step(idle, DT);
+      const foe = a.g.ents[0];
+      const d = Math.hypot(foe.x - me.x, foe.z - me.z), lead = d / 34;
+      a.aim.yaw = Math.atan2(-(foe.x + foe.vx * lead - me.x), -(foe.z + foe.vz * lead - me.z));
+      a.aim.pitch = -0.035;
+      shots += a.step({ ...a.aim, fire: true }, DT).filter((e) => e.type === 'shot' && e.id === 1).length;
+    });
+    assert.ok(shots > 20 && hits / shots > 0.7, `lag ${lag}: ${hits} of ${shots}`);
+  }
+});
+test('being codded and coming back reaches the guest', () => {
+  const { host, all: [a], pass } = room();
+  host.start();
+  calm(host);
+  pass(1.5, () => { host.step(idle, DT); a.step(idle, DT); });
+  const seen = [];
+  Object.assign(host.g.ents[1], { hp: 1, shield: 0 });
+  Object.assign(host.g.ents[0], { x: a.g.ents[1].x + (a.g.ents[1].x > 0 ? -6 : 6), z: a.g.ents[1].z });
+  pass(4, () => {
+    const h = host.g.ents[0], v = host.g.ents[1];
+    host.step({ ...idle, yaw: Math.atan2(h.x - v.x, h.z - v.z), pitch: -0.05, fire: h.score < 1 }, DT);
+    seen.push(...a.step(idle, DT).filter((e) => e.id === 1).map((e) => e.type));
+  });
+  assert.ok(seen.includes('cod') && seen.includes('spawn'), seen.join());
+  assert.equal(a.g.ents[1].dead, 0);
+  assert.equal(a.g.ents[1].life, host.g.ents[1].life);
+});
+test('seven can play, the eighth is turned away, and a leaver becomes a bot', () => {
+  const { net, host, all, pass } = room({ guests: 6 });
+  assert.deepEqual(all.map((a) => a.seat).sort(), [1, 2, 3, 4, 5, 6]);
+  const [x, y] = net.pair();
+  let why;
+  host.accept(x);
+  new Guest(y, 'Late', { ...quiet, gone: (w) => { why = w; } });
+  pass(0.5);
+  assert.equal(why, 'full');
+  all.find((a) => a.seat === 3).close();
+  pass(0.5);
+  assert.equal(host.g.ents[3].bot, true);
+  assert.equal(all.find((a) => a.seat === 1).g.ents[3].name, 'Codwin');
+});
+test('without bots the other seats stay empty, and joining mid-match works', () => {
+  const { net, host, all: [a], pass } = room({ bots: false });
+  host.start();
+  pass(1, () => { host.step(idle, DT); a.step(idle, DT); });
+  assert.deepEqual(host.g.ents.map((e) => e.off), [false, false, true, true, true, true, true]);
+  const [x, y] = net.pair();
+  host.accept(x);
+  const late = new Guest(y, 'Late', quiet);
+  pass(1.5, () => { host.step(idle, DT); a.step(idle, DT); if (late.playing) late.step(idle, DT); });
+  assert.equal(late.seat, 2);
+  assert.ok(late.g.ents[2].life > 0 && !late.g.ents[2].dead && !a.g.ents[2].off);
+});
+test('nonsense from the network is ignored', () => {
+  const { net, host, all: [a], pass } = room();
+  host.start();
+  const [x, y] = net.pair();
+  host.accept(x);
+  const junk = [null, 5, 'x', {}, { k: 'at' }, { k: 'fire', life: 1, x: 'a' }, { k: 'at', life: 1, n: 1, x: NaN, y: 0, z: 1e9, yaw: 0, pitch: 0 }];
+  for (const j of junk) { y.send(j); a.link.send(j); }
+  y.send({ k: 'hello', v: VERSION + 1, name: 'Old' });
+  for (const j of [null, { k: 'now', e: [1, 2], t: 1 }, { k: 'ev', t: 1, ev: [null, { type: 'splat' }, { type: 'cod', id: 99, by: 0 }, { type: 'shot', id: 1 }] }, { k: 'who', who: 'x' }]) a.hear(j);
+  pass(2, () => { host.step(idle, DT); a.step(idle, DT); });
+  assert.ok(host.g.ents.every((e) => Number.isFinite(e.x)) && a.g.ents.every((e) => Number.isFinite(e.x)));
+  assert.equal(host.guests.size, 1);
+  assert.equal(cleanName('<img src=x onerror=alert(1)>'), 'img srcx one');
+});
+test('a whole match with three guests playing ends the same for all, then restarts', () => {
+  const { host, all, pass } = room({ guests: 3, level: 'hard' });
+  host.start();
+  const play = (a) => {
+    const me = a.g.ents[a.seat];
+    const t = target(a.g, me, 3.2);
+    a.look ??= { yaw: 0, pitch: 0 };
+    if (t) { a.look.yaw = me.yaw + t.yaw * 0.2; a.look.pitch = me.pitch + t.pitch * 0.2; }
+    a.step({ ...idle, ...a.look, x: Math.sin(a.t + a.seat), z: 0.5, fire: !!t && t.off < 0.08 }, DT);
+  };
+  let ticks = 0;
+  while (!host.g.winner && ticks++ < 600) pass(1, () => { host.step(idle, DT); all.forEach(play); });
+  pass(1, () => { host.step(idle, DT); all.forEach(play); });
+  for (const a of all) {
+    assert.equal(a.g.winner?.id, host.g.winner.id);
+    assert.deepEqual(a.g.ents.map((e) => e.score), host.g.ents.map((e) => e.score));
+  }
+  assert.ok(all.some((a) => host.g.ents[a.seat].score > 0), 'no guest scored');
+  host.start('easy');
+  pass(1, () => { host.step(idle, DT); all.forEach((a) => a.step(idle, DT)); });
+  assert.ok(all.every((a) => !a.g.winner && a.g.ents[a.seat].score === 0 && a.g.ents[a.seat].life > 0));
+});

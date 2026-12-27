@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cod</title>
-<meta name="claude:search" content="Cod is a cartoon first-person shooter where everything is a cod, the fish: the players, the gun, the ammo, the walls, the floor, even the sun. Play against six bots, first to 15. Works on phones with touch controls and on computers with mouse and keyboard.">
+<meta name="claude:search" content="Cod is a cartoon first-person shooter where everything is a cod, the fish: the players, the gun, the ammo, the walls, the floor, even the sun. Play against six bots or online with up to six friends using a code, first to 15. Works on phones with touch controls and on computers with mouse and keyboard.">
 <meta name="description" content="A cartoon first-person shooter where everything is a cod.">
 <meta name="theme-color" content="#2a85cc">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg stroke='%232a1c10' stroke-width='4' stroke-linejoin='round'%3E%3Cpath fill='%23e08a3c' d='M80 50l18-18v36zM40 32l14-12 10 14z'/%3E%3Cellipse cx='44' cy='50' rx='40' ry='21' fill='%23e08a3c'/%3E%3Ccircle cx='22' cy='43' r='9' fill='%23fff'/%3E%3Ccircle cx='19' cy='43' r='4' fill='%232a1c10'/%3E%3C/g%3E%3C/svg%3E">
@@ -47,9 +47,20 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #levels{display:grid;gap:12px}
 .alt{padding:10px;border-radius:14px;background:#0007}
 #row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#card .wide{background:#7ad0ff;box-shadow:0 5px 0 #2f7fae;justify-content:center;text-align:center}
+.panel{display:grid;gap:10px;background:#0007;border-radius:18px;padding:14px}
+.panel label{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;text-align:left}
+input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border:0;border-radius:12px;background:#fff;color:#23180a;-webkit-user-select:text;user-select:text}
+#join{display:grid;grid-template-columns:1fr auto;gap:10px}#code{font-size:24px;font-weight:800;letter-spacing:.18em;text-align:center;text-transform:uppercase}
+.big{padding:10px 22px;border-radius:14px;background:#ffd76a;color:#23180a;font-size:19px;font-weight:800}
+.big:disabled{opacity:.5}
+#ticket{display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:0 12px}#mycode{font-size:40px;font-weight:800;letter-spacing:.12em;line-height:1.05;color:#ffe28a}#share{grid-area:1/2/3/3;padding:10px 16px;background:#fff3}
+#who{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center}#who span{display:flex;gap:6px;align-items:center}#who svg{width:26px}
+#set{display:grid;gap:10px}#bots{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#bots button{padding:8px 2px;border-radius:12px;background:#fff2;font-size:15px}#bots [aria-checked=true]{background:#7ad0ff;color:#23180a}
+#note:empty{display:none}
 #board{display:grid;gap:3px;background:#0006;border-radius:16px;padding:10px 16px;font-size:16px}
 #board div{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;text-align:left}#board .me{color:#ffe28a}
-@media(orientation:landscape) and (max-height:520px){#card{width:min(720px,100%)}#levels{grid-template-columns:repeat(3,1fr)}.go{padding:6px 12px;font-size:18px;gap:8px}.go svg{width:38px}.go small{font-size:13px}#board{grid-template-columns:1fr 1fr;column-gap:24px}#help{font-size:14px}}
+@media(orientation:landscape) and (max-height:520px){#card{width:min(720px,100%)}#levels{grid-template-columns:repeat(3,1fr)}#meet:not([hidden]){grid-template-columns:1fr 1fr}#meet #host{grid-column:1/-1}#set{grid-template-columns:1fr auto}.go{padding:6px 12px;font-size:18px;gap:8px}.go svg{width:38px}.go small{font-size:13px}#board{grid-template-columns:1fr 1fr;column-gap:24px}#help{font-size:14px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -72,6 +83,19 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
   <div id="board" hidden></div>
   <button class="alt" id="resume" hidden>Resume</button>
   <div id="levels"></div>
+  <button class="go wide" id="online"><span>Play with friends<small>Online, with a code</small></span></button>
+  <div id="meet" class="panel" hidden>
+    <label>Your name <input id="name" maxlength="12" autocomplete="nickname" spellcheck="false"></label>
+    <form id="join"><input id="code" maxlength="8" placeholder="CODE" aria-label="Match code" autocapitalize="characters" autocomplete="off" spellcheck="false"><button class="big">Join</button></form>
+    <button class="big" id="host">Host a new match</button>
+  </div>
+  <div id="lobby" class="panel" hidden>
+    <div id="ticket"><span>Match code</span><b id="mycode"></b><button class="alt" id="share">Share link</button></div>
+    <div id="who"></div>
+    <div id="set"><div id="bots" role="radiogroup" aria-label="Bots"></div><button class="big" id="start">Start</button></div>
+  </div>
+  <p id="note" role="status"></p>
+  <button class="alt" id="leave" hidden>Back</button>
   <div id="row"><button class="alt" id="auto" role="switch" aria-checked="true">Auto-fire: on</button><button class="alt" id="mute" role="switch" aria-checked="true">Sound: on</button></div>
 </div></div>
 <script type="module" src="./main.js"></script>

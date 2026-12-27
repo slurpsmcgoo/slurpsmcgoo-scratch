@@ -3,6 +3,8 @@
 Plain ES modules and WebGL2, no build step and no dependencies.
 
 - `sim.js`: rules, arena layout, shots and bots. Pure: no DOM, drawing or audio.
+- `online.js`: online matches. `Host` runs the real match, `Guest` moves itself at once and shows others 0.1 s late. Pure: no DOM or networking, tested with pretend lag and loss.
+- `net.js`: WebRTC links, found through PeerJS's public server by code.
 - `cod.js`: the only 3D model in the game, and the same fish as an SVG icon.
 - `gl.js`: draws many copies of that model at once.
 - `world.js`: builds the arena and the title out of cod.
@@ -13,6 +15,8 @@ Rules:
 
 - **Everything you see is a cod.** New objects are copies of the one model, stretched and tinted. Don't add other shapes.
 - Collision boxes live in `BOXES` in `sim.js`; `world.js` draws cod around them. Keep them in step.
-- Run `npm test` after changing `sim.js`.
+- Run `npm test` after changing `sim.js` or `online.js`.
+- Raise `VERSION` in `online.js` whenever the messages change.
+- Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`.
 - Keep it cartoonish: no blood. Codded fish go belly up and burst into smaller cod.
 - Import scripts as `'./name.js'` (lowercase): the deploy adds a version to those addresses.

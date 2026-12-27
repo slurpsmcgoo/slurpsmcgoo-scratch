@@ -77,6 +77,20 @@ export function sees(a, b) {
   return rayWorld(a.x, a.y + EYE, a.z, dx / len, dy / len, dz / len, len) >= len - 0.01;
 }
 
+// Where every cod was over the last half second, so shots from far away players
+// can be judged against what those players saw.
+const PAST = 0.5;
+function remember(g) {
+  g.past.push({ t: g.t, at: g.ents.map((e) => ({ x: e.x, y: e.y, z: e.z, yaw: e.yaw })) });
+  while (g.past[0].t < g.t - PAST) g.past.shift();
+}
+/** A cod as it was `ago` seconds back. */
+function seenAs(g, e, ago) {
+  if (!ago) return e;
+  const p = g.past.findLast((q) => q.t <= g.t - ago) ?? g.past[0];
+  return p ? p.at[e.id] : e;
+}
+
 /** Squared distance from a point to a cod, treated as a line along its body. */
 function bodyDistance(e, x, y, z) {
   const [fx, , fz] = heading(e.yaw);
@@ -85,17 +99,24 @@ function bodyDistance(e, x, y, z) {
   return (rx - fx * s) ** 2 + (y - e.y - 0.8) ** 2 + (rz - fz * s) ** 2;
 }
 
-export function createGame({ level = 'medium', bots = 6, seed = 1 } = {}) {
-  const g = { t: 0, seed, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, golds: GOLD_SPOTS.map(([x, z]) => ({ x, z, wait: 0 })) };
+/** open: leave seats empty rather than filling them with bots. */
+export function createGame({ level = 'medium', bots = 6, seed = 1, open = false } = {}) {
+  const g = { t: 0, seed, shotId: 0, past: [], level: LEVELS[level], ents: [], shots: [], events: [], winner: null, golds: GOLD_SPOTS.map(([x, z]) => ({ x, z, wait: 0 })) };
   for (let i = 0; i <= bots; i++) {
-    g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0, score: 0, lost: 0 });
-    spawn(g, g.ents[i]);
+    g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0, remote: false, off: false, life: 0, score: 0, lost: 0 });
+    if (open && i) empty(g.ents[i]);
+    else spawn(g, g.ents[i]);
   }
   g.events.length = 0;
   return g;
 }
 
-function spawn(g, e) {
+/** Take a cod out of the game until someone sits down. */
+export function empty(e) {
+  Object.assign(e, { off: true, bot: false, remote: false, hp: 0, dead: 1, shield: 0, hurt: 0, cool: 0, reload: 0, mag: MAG, x: 0, y: -50, z: 0, px: 0, py: -50, pz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, aim: null, score: 0, lost: 0 });
+}
+
+export function spawn(g, e) {
   let best = SPAWNS[0];
   let far = -1;
   for (const s of SPAWNS) {
@@ -105,7 +126,9 @@ function spawn(g, e) {
     if (d > far) [far, best] = [d, s];
   }
   Object.assign(e, { x: best[0], y: 0, z: best[1], px: best[0], py: 0, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, mag: MAG, cool: 0.4, reload: 0, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
-  g.events.push({ type: 'spawn', id: e.id });
+  e.off = false;
+  e.life++;
+  g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, yaw: e.yaw, life: e.life });
 }
 
 /** What the player's crosshair is near, within `cone` radians: for aim help. */
@@ -123,7 +146,8 @@ export function target(g, e, cone) {
   return best;
 }
 
-function fire(g, e, dir) {
+/** ago: how far in the past the shooter saw everyone else. */
+export function fire(g, e, dir, ago = 0) {
   if (e.cool > 0 || e.reload > 0) return;
   e.cool = e.bot ? g.level.every * (0.8 + random(g) * 0.5) : 0.15;
   e.shield = 0;
@@ -138,18 +162,20 @@ function fire(g, e, dir) {
   let reach = rayWorld(e.x, e.y + EYE, e.z, ...dir, 45);
   for (const o of g.ents) {
     if (o === e || o.dead) continue;
-    const along = (o.x - e.x) * dir[0] + (o.y + 0.8 - e.y - EYE) * dir[1] + (o.z - e.z) * dir[2];
-    if (along > 1 && along < reach && bodyDistance(o, e.x + dir[0] * along, e.y + EYE + dir[1] * along, e.z + dir[2] * along) < 0.5) reach = along;
+    const q = seenAs(g, o, ago);
+    const along = (q.x - e.x) * dir[0] + (q.y + 0.8 - e.y - EYE) * dir[1] + (q.z - e.z) * dir[2];
+    if (along > 1 && along < reach && bodyDistance(q, e.x + dir[0] * along, e.y + EYE + dir[1] * along, e.z + dir[2] * along) < 0.5) reach = along;
   }
   reach = Math.max(reach, 2);
   const d = [e.x + dir[0] * reach - mx, e.y + EYE + dir[1] * reach - my, e.z + dir[2] * reach - mz];
   const len = Math.hypot(...d);
-  g.shots.push({ by: e.id, x: mx, y: my, z: mz, vx: (d[0] / len) * SHOT_SPEED, vy: (d[1] / len) * SHOT_SPEED, vz: (d[2] / len) * SHOT_SPEED, life: SHOT_LIFE, spin: random(g) * 6 });
-  g.events.push({ type: 'shot', id: e.id });
+  const s = { id: ++g.shotId, ago, by: e.id, x: mx, y: my, z: mz, vx: (d[0] / len) * SHOT_SPEED, vy: (d[1] / len) * SHOT_SPEED, vz: (d[2] / len) * SHOT_SPEED, life: SHOT_LIFE, spin: random(g) * 6 };
+  g.shots.push(s);
+  g.events.push({ type: 'shot', id: e.id, shot: { ...s } });
 }
 
 function hit(g, e, s) {
-  g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by });
+  g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, hurt: !(e.shield > 0) });
   if (e.shield > 0) return;
   e.hp--;
   e.hurt = 0.18;
@@ -169,7 +195,7 @@ function hit(g, e, s) {
 }
 
 /** Walk, slide along boxes, jump and land. mx, mz is the wanted velocity 0..1. */
-function move(e, mx, mz, jump, dt) {
+export function move(e, mx, mz, jump, dt) {
   const len = Math.hypot(mx, mz);
   const k = (len > 1 ? 1 / len : 1) * SPEED;
   const grip = 1 - Math.exp(-12 * dt);
@@ -250,12 +276,12 @@ function runBot(g, e, dt) {
   e.think -= dt;
   if (e.think <= 0) {
     e.think = 0.35 + random(g) * 0.3;
-    // Nearest opponent in sight, but only a few bots may gang up on the player.
-    const onPlayer = g.ents.filter((o) => o !== e && o.aim?.id === 0 && !o.dead).length;
+    // Nearest opponent in sight, but only a few bots may gang up on one player.
+    const crowd = (id) => g.ents.filter((o) => o !== e && o.bot && o.aim?.id === id && !o.dead).length;
     let best = null;
     let near = 30;
     for (const o of g.ents) {
-      if (o === e || o.dead || (o.id === 0 && onPlayer >= L.onPlayer)) continue;
+      if (o === e || o.dead || (!o.bot && crowd(o.id) >= L.onPlayer)) continue;
       const d = Math.hypot(o.x - e.x, o.z - e.z) - (e.aim?.id === o.id ? 4 : 0);
       if (d < near && sees(e, o)) [near, best] = [d, o];
     }
@@ -308,15 +334,21 @@ function runBot(g, e, dt) {
   move(e, mx * 0.8, mz * 0.8, !!foe && random(g) < 0.004, dt);
 }
 
-/** Advance the match. input: { x: right, z: forward, yaw, pitch, fire, jump } */
+/** Keep the timers of one cod. */
+export function tick(e, dt) {
+  [e.px, e.py, e.pz] = [e.x, e.y, e.z];
+  e.cool = Math.max(0, e.cool - dt);
+  e.shield = Math.max(0, e.shield - dt);
+  e.hurt = Math.max(0, e.hurt - dt);
+  if (e.reload > 0 && (e.reload -= dt) <= 0) { e.reload = 0; e.mag = MAG; }
+}
+
+/** Advance the match. Remote cod are moved by online.js instead. input: { x: right, z: forward, yaw, pitch, fire, jump } */
 export function step(g, input, dt) {
   g.t += dt;
   for (const e of g.ents) {
-    [e.px, e.py, e.pz] = [e.x, e.y, e.z];
-    e.cool = Math.max(0, e.cool - dt);
-    e.shield = Math.max(0, e.shield - dt);
-    e.hurt = Math.max(0, e.hurt - dt);
-    if (e.reload > 0 && (e.reload -= dt) <= 0) { e.reload = 0; e.mag = MAG; }
+    if (e.off) continue;
+    tick(e, dt);
     if (e.dead) {
       e.dead -= dt;
       if (e.dead <= 0) spawn(g, e);
@@ -324,7 +356,7 @@ export function step(g, input, dt) {
     }
     if (g.winner) continue;
     if (e.bot) runBot(g, e, dt);
-    else {
+    else if (!e.remote) {
       e.yaw = input.yaw;
       e.pitch = input.pitch;
       const [fx, , fz] = heading(e.yaw);
@@ -345,6 +377,13 @@ export function step(g, input, dt) {
     if (d > 0.001 && d < 1.1) { const k = (1.1 - d) / d / 2; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
   }
   for (const s of g.golds) s.wait = Math.max(0, s.wait - dt);
+  remember(g);
+  flyShots(g, dt, (e, s) => hit(g, e, s));
+  return g;
+}
+
+/** Move every shot, and call onHit(cod, shot) for each that lands on someone. */
+export function flyShots(g, dt, onHit) {
   for (const s of g.shots) {
     s.life -= dt;
     const far = SHOT_SPEED * dt;
@@ -353,8 +392,8 @@ export function step(g, input, dt) {
     // Test the middle and end of the move, so fast cod can't pass through.
     for (const f of [0.5, 1]) {
       const x = s.x + s.vx * k * f, y = s.y + s.vy * k * f, z = s.z + s.vz * k * f;
-      const e = g.ents.find((o) => o.id !== s.by && !o.dead && bodyDistance(o, x, y, z) < 0.62 ** 2);
-      if (e) { Object.assign(s, { x, y, z, life: 0 }); hit(g, e, s); break; }
+      const e = g.ents.find((o) => o.id !== s.by && !o.dead && bodyDistance(seenAs(g, o, s.ago), x, y, z) < 0.62 ** 2);
+      if (e) { Object.assign(s, { x, y, z, life: 0 }); onHit(e, s); break; }
     }
     if (s.life <= 0) continue;
     s.x += s.vx * k;
@@ -362,9 +401,8 @@ export function step(g, input, dt) {
     s.z += s.vz * k;
     if (free < far || Math.abs(s.x) > ARENA || Math.abs(s.z) > ARENA) {
       s.life = 0;
-      g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: -1, by: s.by });
+      g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: -1, by: s.by, shot: s.id });
     }
   }
   g.shots = g.shots.filter((s) => s.life > 0);
-  return g;
 }
