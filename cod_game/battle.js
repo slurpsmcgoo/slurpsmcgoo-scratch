@@ -6,7 +6,7 @@ import { put } from './gl.js';
 
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
-const GUNS = [0.45, 2.05, 3.5, 5.1].map((a, i) => ({ x: Math.cos(a) * 37, z: Math.sin(a) * 37, yaw: a, pitch: 1, wait: i * 0.8, burst: 0, kick: 0, side: 1 }));
+const GUNS = [0.45, 2.05, 3.5, 5.1].map((a, i) => ({ x: Math.cos(a) * 36, z: Math.sin(a) * 36, yaw: a, pitch: 1, wait: i * 0.8, burst: 0, kick: 0, side: 1 }));
 
 export function createBattle() {
   const planes = [], tracers = [], puffs = [], trails = [];
@@ -20,7 +20,7 @@ export function createBattle() {
       noises = [];
       if ((next -= dt) <= 0 && planes.length < 4) { // a new formation crosses over
         next = rnd(13, 20);
-        const a = rnd(0, TAU), off = rnd(-30, 30), h = rnd(38, 52);
+        const a = rnd(0, TAU), off = rnd(-1, 1) > 0 ? rnd(16, 42) : rnd(-42, -16), h = rnd(23, 33);
         for (let i = 0; i < 3; i++) {
           const back = 110 + (i ? 13 : 0), side = off + [0, 11, -11][i];
           planes.push({ x: -Math.cos(a) * back - Math.sin(a) * side, y: h + (i ? -1.5 : 0), z: -Math.sin(a) * back + Math.cos(a) * side, dx: Math.cos(a) * 13, dz: Math.sin(a) * 13, vy: 0, hit: false, roll: 0, life: 19, smoke: 0 });
@@ -44,7 +44,7 @@ export function createBattle() {
         g.kick = Math.max(0, g.kick - dt * 7);
         g.wait -= dt;
         const t = mark ? Math.hypot(mark.x - g.x, mark.y, mark.z - g.z) / 75 : 0;
-        const dx = mark ? mark.x + mark.dx * t - g.x : -g.x, dz = mark ? mark.z + mark.dz * t - g.z : -g.z, dy = mark ? mark.y - 6 : 40;
+        const dx = mark ? mark.x + mark.dx * t - g.x : -g.x, dz = mark ? mark.z + mark.dz * t - g.z : -g.z, dy = mark ? mark.y - 9 : 30;
         const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(dy, Math.hypot(dx, dz));
         g.yaw += Math.atan2(Math.sin(yaw - g.yaw), Math.cos(yaw - g.yaw)) * Math.min(1, dt * 2.5);
         g.pitch += (pitch - g.pitch) * Math.min(1, dt * 2.5);
@@ -56,14 +56,14 @@ export function createBattle() {
         g.side = -g.side;
         const c = Math.cos(g.pitch), jx = rnd(-0.045, 0.045), jy = rnd(-0.045, 0.045);
         const d = [-Math.sin(g.yaw + jx) * c, Math.sin(g.pitch + jy), -Math.cos(g.yaw + jx) * c];
-        tracers.push({ x: g.x + d[0] * 7 + Math.cos(g.yaw) * g.side * 0.8, y: 6 + d[1] * 7, z: g.z + d[2] * 7 - Math.sin(g.yaw) * g.side * 0.8, d, yaw: g.yaw + jx, pitch: g.pitch + jy, life: t + rnd(-0.16, 0.16) });
+        tracers.push({ x: g.x + d[0] * 11 + Math.cos(g.yaw) * g.side * 1.2, y: 9 + d[1] * 11, z: g.z + d[2] * 11 - Math.sin(g.yaw) * g.side * 1.2, d, yaw: g.yaw + jx, pitch: g.pitch + jy, life: t + rnd(-0.16, 0.16) });
         noises.push({ type: 'gun', far: Math.hypot(g.x, g.z) });
       }
       for (const t of tracers) {
         t.x += t.d[0] * 75 * dt; t.y += t.d[1] * 75 * dt; t.z += t.d[2] * 75 * dt;
         t.life -= dt;
         if (t.life > 0) continue;
-        boom(t.x, t.y, t.z, rnd(1.6, 2.6), false);
+        boom(t.x, t.y, t.z, rnd(2.6, 4.2), false);
         if (Math.random() < 0.3) noises.push({ type: 'flak', far: Math.hypot(t.x, t.y, t.z) });
         const p = planes.find((q) => !q.hit && Math.hypot(q.x - t.x, q.y - t.y, q.z - t.z) < 6);
         if (p && Math.random() < 0.09) { p.hit = true; boom(p.x, p.y, p.z, 5, true); noises.push({ type: 'crash', far: 70 }); }
@@ -80,12 +80,12 @@ export function createBattle() {
     /** Append every cod in the battle to a list. */
     draw(list, grit, time) {
       const iron = grit ? [0.32, 0.34, 0.33] : [0.42, 0.56, 0.5];
-      const smoke = grit ? [0.09, 0.085, 0.08] : [0.97, 0.95, 0.9];
+      const smoke = grit ? [0.09, 0.085, 0.08] : [0.42, 0.38, 0.5];
       for (const g of GUNS) {
-        for (let k = 0; k < 5; k++) put(list, [g.x + Math.cos(k * 1.26) * 1.7, 2.1, g.z + Math.sin(k * 1.26) * 1.7], [-k * 1.26, 1.3, 0], [1.5, 1.8, 5.2], iron); // legs
-        put(list, [g.x, 5, g.z], [g.yaw, 0, 0], [3, 2.6, 5], iron);
-        const c = Math.cos(g.pitch), out = 3.4 - g.kick * 0.8;
-        for (const s of [1, -1]) put(list, [g.x - Math.sin(g.yaw) * c * out + Math.cos(g.yaw) * s * 0.8, 6 + Math.sin(g.pitch) * out, g.z - Math.cos(g.yaw) * c * out - Math.sin(g.yaw) * s * 0.8], [g.yaw, g.pitch, 0], [0.75, 0.9, 7.6], iron, { flash: g.kick > 0.6 && g.side === s ? 0.5 : 0 });
+        for (let k = 0; k < 5; k++) put(list, [g.x + Math.cos(k * 1.26) * 2.3, 3.4, g.z + Math.sin(k * 1.26) * 2.3], [-k * 1.26, 1.3, 0], [2, 2.4, 8], iron); // legs
+        put(list, [g.x, 7.6, g.z], [g.yaw, 0, 0], [4, 3.4, 6.6], iron);
+        const c = Math.cos(g.pitch), out = 5.4 - g.kick * 1.3;
+        for (const s of [1, -1]) put(list, [g.x - Math.sin(g.yaw) * c * out + Math.cos(g.yaw) * s * 1.2, 9 + Math.sin(g.pitch) * out, g.z - Math.cos(g.yaw) * c * out - Math.sin(g.yaw) * s * 1.2], [g.yaw, g.pitch, 0], [1.1, 1.3, 11.5], iron, { flash: g.kick > 0.6 && g.side === s ? 0.5 : 0 });
       }
       for (const p of planes) {
         const yaw = Math.atan2(-p.dx, -p.dz), tip = p.hit ? Math.max(-0.9, p.vy * 0.05) : 0;
@@ -93,7 +93,7 @@ export function createBattle() {
         put(list, [p.x, p.y, p.z], [yaw, tip, p.roll], [2.4, 3, 11], c, { wiggle: p.hit ? 0.4 : 0.06, phase: p.x, speed: 3, wounds: grit && p.hit ? 0.8 : 0 });
         for (const s of [1, -1]) put(list, [p.x + Math.cos(yaw) * s * 3.6, p.y + (p.hit ? Math.sin(p.roll) * s * 2 : 0), p.z - Math.sin(yaw) * s * 3.6], [yaw + s * 1.25, 0, 0], [1.2, 0.9, 6.5], c); // wings
       }
-      for (const t of tracers) put(list, [t.x, t.y, t.z], [t.yaw, t.pitch, time * 9], [0.4, 0.5, 2.6], grit ? [1, 0.55, 0.2] : [1, 0.85, 0.3], { flash: grit ? 1.3 : 0.3 });
+      for (const t of tracers) put(list, [t.x, t.y, t.z], [t.yaw, t.pitch, time * 9], [0.5, 0.6, 3.4], grit ? [1, 0.55, 0.2] : [1, 0.85, 0.3], { flash: grit ? 1.3 : 0.3 });
       for (const p of puffs) {
         const grow = p.size * (0.5 + Math.min(1, p.age * 6) * 0.7 + p.age * 0.25), fade = Math.max(0, 1 - p.age / (p.hot ? 2.4 : 1.9));
         const fire = p.age < (p.hot ? 0.35 : 0.1);
