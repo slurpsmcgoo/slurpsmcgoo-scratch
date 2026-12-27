@@ -8,7 +8,7 @@ export const JUMP_HEIGHT = 2.2;
 export const PAD_BEATS = 2;
 export const PAD_HEIGHT = 4;
 export const STEP = 1 / 120; // beats
-export const TAPS = 'sd12gao'; // level characters you tap for
+export const TAPS = 'sd12gaow'; // level characters you tap for
 export const TALL = 0.85; // the player's height
 export const ARCHER_H = 0.9;
 const LEAD = 1.6; // beats the archer keeps ahead of the player
@@ -61,11 +61,16 @@ export function buildLevel(beats, { wells = [], isHigh = () => false } = {}) {
   [...beats].forEach((c, b) => {
     const mid = X(b + 0.5);
     const hop = hopAt({ wells }, b);
-    const spike = (x, y, small) => spikes.push(small ? { x, y, w: 0.08, t: 0.22, size: 0.5, hop } : { x, y, w: 0.22, t: 0.65, size: 1, hop });
-    if (hop !== 1 && !'.sucd'.includes(c)) throw new Error(`"${c}" needs normal gravity, beat ${b}`);
+    const spike = (x, y, small) => spikes.push(small ? { x, y, w: -0.05, t: 0.22, size: 0.5, hop } : { x, y, w: 0.22, t: 0.65, size: 1, hop });
+    if (hop !== 1 && !'.sucdw'.includes(c)) throw new Error(`"${c}" needs normal gravity, beat ${b}`);
     if (TAPS.includes(c) || (c === 'c' && !isHigh(b))) lights.push({ beat: b, y: h, hop });
     if (c === 's' && hop === 2) for (let i = -3; i <= 3; i++) spike(X(b + 1) + i * 0.8, h);
     else if (c === 's') spike(X(b + hop / 2), h, hop < 1);
+    else if (c === 'w') {
+      if (hop >= 1) throw new Error(`Shockwaves need heavy gravity, beat ${b}`);
+      spike(X(b + hop / 2), h, true);
+      spikes.at(-1).shock = true;
+    }
     else if (c === 'd') {
       if (hop !== 1) throw new Error(`"d" needs normal gravity, beat ${b}`);
       spike(mid - 0.38, h);
@@ -89,7 +94,7 @@ export function buildLevel(beats, { wells = [], isHigh = () => false } = {}) {
       pads.push({ x: X(b) });
       for (let i = -1; i <= 1; i++) spike(X(b + 1) + i * 0.76, 0);
     } else if (c === 'u') {
-      beams.push({ x0: X(b + 0.15), x1: X(b + 0.85), y: h + 1.5, top: wells.length ? h + 3.1 : Infinity });
+      beams.push({ x0: X(b + 0.2), x1: X(b + 0.85), y: h + 1.5, top: wells.length ? h + 3.1 : Infinity });
     } else if (c === 'a' || c === 'h') {
       if (h) throw new Error(`Archers need open ground, beat ${b}`);
       shots ??= b;
@@ -104,7 +109,8 @@ export function buildLevel(beats, { wells = [], isHigh = () => false } = {}) {
   return { wells, roofs, spikes, pads, beams, arrows, archers, lights, length: beats.length };
 }
 
-export const newPlayer = (beat = 0) => ({ beat, y: 0, vy: 0, g: GRAVITY, grounded: true, dead: false, won: false, jumps: 0, bounced: false, stomped: false, down: {} });
+/** Nothing can kill the player before beat `safe`, so checkpoints get a run-up. */
+export const newPlayer = (beat = 0, safe = 0) => ({ safe, beat, y: 0, vy: 0, g: GRAVITY, grounded: true, dead: false, won: false, jumps: 0, bounced: false, stomped: false, down: {} });
 
 /** Advance one STEP. `hold` is whether the button is down. Mutates and returns p. */
 export function step(p, level, hold) {
@@ -155,6 +161,7 @@ export function step(p, level, hold) {
       p.grounded = false;
       p.bounced = true;
     }
+  if (p.beat < p.safe) p.dead = false;
   if (!p.dead && p.beat >= level.length) p.won = true;
   return p;
 }

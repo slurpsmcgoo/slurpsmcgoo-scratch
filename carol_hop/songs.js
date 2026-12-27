@@ -1,4 +1,5 @@
 import { buildLevel } from './core.js';
+import { VERDI_BARS } from './verdi.js';
 
 // Tunes and levels. All the compositions are in the public domain, and the
 // audio is synthesised live (audio.js), so no recording is used either.
@@ -11,6 +12,7 @@ import { buildLevel } from './core.js';
 //   0  roof ends, you land on this beat  g  gap in the roof
 //   b  bell pad (bounces you automatically)
 //   u  hanging beam: don't jump       h  high arrow: don't jump
+//   w  shockwave from the bass drum: jump it (heavy gravity only)
 //   c  comet: its height follows the melody. A low note means jump it, a high
 //      note means stay down
 //   a  low arrow: jump it             o  the archer: jump and land on his head
@@ -65,19 +67,6 @@ const octaveUp = (tune) => tune.replace(/([A-G]#?)(\d)/g, (_, n, o) => n + (Numb
 const KING_RUN = 'B4 .5 C#5 .5 D5 .5 E5 .5 F#5 .5 D5 .5 F#5 1';
 const KING_A_CHORDS = 'Bm 4 C# 2 C 2 Bm 4 D 4';
 const KING_B_CHORDS = 'F# 4 Gm 2 F# 2 F# 4 Gm 2 F# 2';
-
-// The chant's first two lines, in halves (a, b) so they can change gravity midway.
-const DIES_1A = 'F4 1 E4 1 F4 1 D4 1';
-const DIES_1B = 'E4 1 C4 1 D4 1 D4 1';
-const DIES_2A = 'F4 1 F4 1 G4 .5 F4 .5 E4 .5 D4 .5';
-const DIES_2B = 'C4 1 E4 .5 F4 .5 E4 1 D4 1';
-const DIES_1 = `${DIES_1A} ${DIES_1B}`;
-const DIES_2 = `${DIES_2A} ${DIES_2B}`;
-const DIES_CHORDS = 'Dm 4 C 2 Dm 2  Dm 4 C 1 F 1 A 1 Dm 1';
-/** Twice as long: light gravity. */
-const slow = (track) => track.replace(/ (\d*\.?\d+)(?=\s|$)/g, (_, n) => ` ${Number(n) * 2}`);
-/** Every whole beat struck twice: heavy gravity. */
-const hammered = (track) => track.replace(/(\S+) 1(?=\s|$)/g, '$1 .5 $1 .5');
 
 export const SONGS = [
   {
@@ -147,31 +136,29 @@ export const SONGS = [
     skies: ['#58b4ea,#fdf0b8', '#0a0406,#9a200a'],
   },
   {
-    id: 'dies',
+    id: 'verdi',
     title: 'Dies Irae',
-    credit: 'Gregorian chant, 1200s',
-    grade: 'Hard',
-    bpm: 124,
+    credit: 'Giuseppe Verdi, Requiem, 1874',
+    grade: 'Extra hard',
+    bpm: 160, // Verdi's marking: 80 half notes a minute
     scene: 'space', // space.js draws this one
-    tune: [
-      'D4 2 D4 2 D4 2 D4 2', DIES_1, DIES_2, slow(DIES_1), slow(DIES_2), hammered(DIES_1), hammered(DIES_2),
-      octaveUp(`${DIES_1} ${DIES_2} ${slow(DIES_1)} ${slow(DIES_2)}`),
-      octaveUp(`${DIES_1A} ${hammered(DIES_1B)} ${slow(DIES_2A)} ${DIES_2B} ${hammered(DIES_1B)} ${slow(DIES_2B)}`),
-      'D5 2 D5 2 D5 4',
-    ].join(' '),
-    chords: ['Dm 8', DIES_CHORDS, slow(DIES_CHORDS), DIES_CHORDS, DIES_CHORDS, slow(DIES_CHORDS), 'Dm 4 C 2 Dm 2 Dm 4 C 4 C 1 F 1 A 1 Dm 1 C 2 Dm 2 C 2 F 2 A 2 Dm 2 Dm 8'].join(' '),
+    // Bars 1 to 61, then the opening again (as Verdi brings it back) and a last chord.
+    score: [...VERDI_BARS, ...VERDI_BARS.slice(10, 20), VERDI_BARS[0]],
+    checkpoints: [40, 80, 120, 152, 176, 212, 244],
     // Hop length in beats, then how many beats it lasts. 2 is half gravity, .5 is double.
-    wells: '1 24  2 32  .5 16  1 16  2 32  1 4 .5 4 2 8  1 4 .5 4 2 8  1 8',
-    loud: '8 8  3 16  2 32  6 16  7 16  8 32  10 32  10 8', // out of 10
+    // Hammered chords are heavy, held notes are light.
+    wells: '.5 8 1 8 2 16 1 8  .5 8 1 8 2 16 1 40  2 8 1 24 2 8 .5 16 1 8  2 20 1 32 2 16  .5 8 1 8 2 16 1 12',
+    loud: '10 8 8 8 9 16 8 8  10 8 8 8 9 16 8 8  7 32 5 8 8 24 10 8 7 16 8 8  9 36 4 16 2 16  10 8 8 8 9 16 10 12', // out of 10
     level: `
-      .... ....
-      s.s. s.s.  s.s. c.u.
-      s... s... s.s. s...  c... s.s. s.u. c...
-      ssss s.ss  s.s. ssu.
-      s.d. ssss  c.s. ss..
-      c.s. s... s.c. s...  s.s. u.s. s.c. s...
-      s.s. ss.s s.s. s...  s.s. sss. s.s. s...
-      s.s. ....`,
+      ..s. s.s.  s.s. s.ss  s.s. ...c ..s. s.s.  s.ss s.s.
+      swsw swsw  s.s. s.ss  s.s. u..c ..s. s.s.  s.ss ss..
+      .s.s .s.s ssss s..s  .s.s .d.s ssss s...
+      s.s. u.s.  s.ss ..c.  s.ss ..c.  s.ss ..c.  s.s. .s..
+      s... ss.. ss.s ss..  s.s. ssss
+      s.s.  c.s. s.u. c.s. s...  s.ss s.c. s.ss s...
+      s... s.u. s... s.c.  s.s. u.s. s.s. s...
+      swsw swsw  s.ss ssss  s.s. u..c ..s. s.s.  s.ss ssss
+      s...`,
     skies: ['#05060f,#1b1640', '#05060f,#5e1026'],
   },
 ];
@@ -198,11 +185,23 @@ export const midi = (note) => {
   return 12 * (Number(octave) + 1) + SEMITONE[l] + (sharp ? 1 : 0);
 };
 
+/** One packed line of a score bar → [{ at, len, midi }], see verdi.js. */
+const unpack = (text, bar) =>
+  text.split(' ').filter(Boolean).flatMap((token) => {
+    const [start, len, keys] = token.split(':');
+    return keys.split('+').map((k) => ({ at: bar * 4 + Number(start), len: Number(len), midi: Number(k) }));
+  });
+/** All the notes of a scored song: part 0 orchestra, 1 choir, 2 leading line. */
+export const scorePart = (song, part) => song.score.flatMap((bar, i) => unpack(bar[part], i));
+/** The tune as [{ at, len, midi }], whichever way the song is written. */
+export const leadLine = (song) =>
+  song.score ? scorePart(song, 2) : parseTrack(song.tune).filter((n) => n.name !== 'R').map((n) => ({ at: n.at, len: n.len, midi: midi(n.name) }));
+
 /** The playable level of a song, with everything the music decides filled in. */
 export function levelFor(song) {
-  const notes = parseTrack(song.tune);
+  const line = leadLine(song);
   const wells = song.wells ? parseTrack(song.wells).map((w) => ({ at: w.at, len: w.len, hop: Number(w.name) })) : [];
-  // The chant turns around E: F and above is its high side, in any octave.
-  const isHigh = (beat) => midi(notes.find((n) => n.at === beat).name) % 12 > 4;
+  // D5 divides the leading line's high side from its low side.
+  const isHigh = (beat) => line.findLast((n) => n.at <= beat).midi >= 74;
   return buildLevel(levelBeats(song), { wells, isHigh });
 }

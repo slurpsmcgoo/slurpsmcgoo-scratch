@@ -1,5 +1,5 @@
 // Live-synthesised band: music-box lead, bass, chords, sleigh bells and drum.
-import { levelBeats, midi, parseTrack } from './songs.js';
+import { levelBeats, midi, parseTrack, scorePart } from './songs.js';
 import { loudness } from './space.js';
 import { makeTempo } from './tempo.js';
 
@@ -99,7 +99,7 @@ function arrange(song) {
   const total = levelBeats(song).length;
   const beatLen = (b) => 60 / tempo.bpmAt(b);
   const add = (beat, play) => ev.push({ beat, play });
-  if (song.scene === 'space') return arrangeChant(song, total, beatLen, add, ev);
+  if (song.score) return arrangeScore(song, beatLen, add, ev);
   for (const n of parseTrack(song.tune)) {
     if (n.name === 'R') continue;
     const f = hz(midi(n.name) + 12);
@@ -162,40 +162,50 @@ function arrange(song) {
   return ev.sort((a, b) => a.beat - b.beat);
 }
 
-function arrangeChant(song, total, beatLen, add, ev) {
+/** Play a real score: orchestra and choir, with the drum taken from the level. */
+function arrangeScore(song, beatLen, add, ev) {
   const loud = parseTrack(song.loud);
-  const wells = parseTrack(song.wells);
-  const chords = parseTrack(song.chords);
-  const len = beatLen(0);
-  for (const n of parseTrack(song.tune)) {
+  const spb = beatLen(0);
+  for (const n of scorePart(song, 0)) {
     const k = loudness(loud, n.at);
-    const f = hz(midi(n.name));
+    const f = hz(n.midi);
     add(n.at, (t) => {
-      sing(bus, f, t, n.len * len * 0.92, 0.07 + 0.07 * k);
-      sing(bus, f / 2, t, n.len * len * 0.92, 0.05 + 0.05 * k);
-      ping(bus, f * 2, t, 0.4, 0.05 + 0.07 * k, 'triangle'); // a clear front edge to tap to
+      const len = Math.max(0.09, n.len * spb * 0.9);
+      if (n.midi < 48) {
+        ping(bus, f, t, len * 1.3, 0.05 + 0.09 * k, 'triangle');
+        ping(bus, f * 2, t, len, 0.02 + 0.03 * k, 'triangle'); // so phone speakers have something to play
+      } else ping(bus.strings, f, t, len * 1.2, 0.012 + 0.05 * k, 'sawtooth');
     });
   }
-  for (let b = 0; b < total; b++) {
+  const seen = new Set();
+  for (const n of scorePart(song, 1)) {
+    const id = `${n.at}:${n.midi}`; // voices in unison are sung once
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const k = loudness(loud, n.at);
+    add(n.at, (t) => sing(bus, hz(n.midi), t, n.len * spb * 0.95, 0.025 + 0.05 * k));
+  }
+  [...levelBeats(song)].forEach((c, b) => {
     const k = loudness(loud, b);
-    const c = chords.findLast((x) => x.at <= b);
-    const root = midi(`${c.name.replace('m', '')}2`);
-    const well = wells.findLast((w) => w.at <= b);
-    const heavy = well.name === '.5';
-    add(b, (t) => {
-      if (well.at === b && b) for (const [m, v] of [[1, 0.2], [2.4, 0.1], [3.9, 0.05]]) ping(bus, 147 * m, t, 2.2, v); // a bell at each border
-      ping(bus, hz(root), t, len * 0.95, 0.1 + 0.12 * k, 'triangle');
-      ping(bus, hz(root + 12), t, len * 0.6, 0.05 + 0.06 * k, 'triangle');
-      if (heavy || k > 0.55 || b % 2 === 0) kick(bus, t, (b % 4 ? 0.2 : 0.35) + 0.35 * k);
-      else hiss(bus, t, 0.04, 0.05, 6000);
-      if (k > 0.75 && b % 4 === 0) {
-        hiss(bus, t, 0.6, 0.12 * k, 2500);
-        for (const s of [0, c.name.endsWith('m') ? 3 : 4, 7]) ping(bus, hz(root + 12 + s), t, 0.5, 0.05, 'sawtooth');
-      }
-    });
-    if (heavy) add(b + 0.5, (t) => kick(bus, t, 0.35));
-  }
+    if (c === 'w') add(b, (t) => { boom(bus, t, 1); hiss(bus, t, 0.25, 0.12, 1200); }); // the bass drum, between the chords
+    else if (k > 0.95 && b % 2 === 0) add(b, (t) => { kick(bus, t, 0.7); hiss(bus, t, 0.12, 0.1, 3000); });
+    else if (k > 0.6 && b % 4 === 0) add(b, (t) => kick(bus, t, 0.45));
+  });
   return ev.sort((a, b) => a.beat - b.beat);
+}
+/** A very large drum. */
+function boom(out, at, vol) {
+  for (const [from, to, v] of [[95, 38, 1], [190, 80, 0.5]]) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.setValueAtTime(from, at);
+    o.frequency.exponentialRampToValueAtTime(to, at + 0.16);
+    g.gain.setValueAtTime(vol * v, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.4);
+    o.connect(g).connect(out);
+    o.start(at);
+    o.stop(at + 0.42);
+  }
 }
 
 function pump() {
@@ -211,7 +221,8 @@ export function startClicks(bpm, count) {
   const events = Array.from({ length: count }, (_, beat) => ({ beat, play: (t) => ping(bus, 1568, t, 0.12, 0.4) }));
   startSong({ bpm }, 2, events);
 }
-export function startSong(song, leadBeats, given) {
+/** `from` is the beat to start at, after a count-in of leadBeats. */
+export function startSong(song, leadBeats, given, from = 0) {
   stopSong();
   if (!ctx) return;
   tempo = makeTempo(song.bpm, song.endBpm, song.level ? levelBeats(song).length : 1);
@@ -219,8 +230,13 @@ export function startSong(song, leadBeats, given) {
   next = 0;
   bus = ctx.createGain();
   bus.connect(master);
-  zero = ctx.currentTime - tempo.timeAt(-leadBeats);
-  for (let b = -leadBeats; b < 0; b++) events.push({ beat: b, play: (t) => ping(bus, 1568, t, 0.12, 0.12) });
+  bus.strings = ctx.createBiquadFilter(); // takes the buzz off the orchestra
+  bus.strings.type = 'lowpass';
+  bus.strings.frequency.value = 3200;
+  bus.strings.connect(bus);
+  events = events.filter((e) => e.beat >= from);
+  zero = ctx.currentTime - tempo.timeAt(from - leadBeats);
+  for (let b = from - leadBeats; b < from; b++) events.push({ beat: b, play: (t) => ping(bus, 1568, t, 0.12, 0.12) });
   events.sort((a, b) => a.beat - b.beat);
   pump();
   timer = setInterval(pump, 40);
