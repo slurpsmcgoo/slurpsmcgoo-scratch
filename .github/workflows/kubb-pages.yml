@@ -43,6 +43,9 @@ jobs:
           npm test
           mkdir -p ../kubb_game/dist/carol_hop
           cp index.html *.js ../kubb_game/dist/carol_hop/
+          # Phones keep old scripts for a while. A version on every script address
+          # makes a new page always load the scripts it was released with.
+          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_SHA::7}\1#g" ../kubb_game/dist/carol_hop/*
       - uses: actions/upload-pages-artifact@v3
         with:
           path: kubb_game/dist

@@ -16,4 +16,5 @@ Rules:
 - Taps must fall on a melody note, and jumps last exactly one beat, so take-off and landing both hit the beat. Tests enforce the first.
 - Only add tunes that are in the public domain, and never add recordings.
 - Keep file paths relative: the game is served from `/slurpsmcgoo-scratch/carol_hop/`.
+- Import scripts as `'./name.js'` (lowercase). The deploy adds `?v=<commit>` to those addresses so phones don't mix old and new files.
 - New top-level `.js` files deploy automatically. Other file types need adding to the copy step in `.github/workflows/kubb-pages.yml`.
