@@ -8,7 +8,10 @@
 //   1  step up to a height-1 roof     2  step up to a height-2 roof
 //   0  roof ends, you land on this beat  g  gap in the roof
 //   b  bell pad (bounces you automatically)
-// Every s, d, 1, 2 and g is cleared by tapping exactly on its own beat, and that
+//   u  hanging beam: don't jump       h  high arrow: don't jump
+//   a  low arrow: jump it             o  the archer: jump and land on his head
+//   Arrows (a, h) belong to the next o. Archers need open ground.
+// Every s, d, 1, 2, g, a and o is cleared by tapping exactly on its own beat, and that
 // beat must start a melody note (tested), so the taps play the tune.
 
 const repeat = (text, n) => Array(n).fill(text).join(' ');
@@ -85,8 +88,8 @@ export const SONGS = [
     chords: repeat(DECK_CHORDS, 2),
     level: `
       .... .... s.s. sss.  s.s. s.s. s.s. sss.
-      1.s. s.s. s.0. sss.  s.s. d.s. b... sss.
-      s.s. d.d. s.s. sss.  1.s. g.s. s.0. sss.
+      1.s. s.s. s.0. sss.  s.su d.s. b... sss.
+      s.su d.d. s.su sss.  1.s. g.s. s.0. sss.
       1.2. s.s. g.0. sss.  d.s. d.d. b... ....`,
     skies: ['#06302f,#2b8a6b', '#3a0f1d,#b04a3f'],
   },
@@ -102,8 +105,8 @@ export const SONGS = [
       .... .... s.s. s..s  s.ss s.s. 1.s. s..s
       2.s. g.s. s.0. s.ss  b.ss s.d. s.ss b.ss
       d.d. ssss ...s
-      s.ss d.s. 1.ss s..s  2.s. g.g. s.0. s..s
-      d.ss s.d. ssss b.ss  b.ss d.d. s.ss b.ss
+      s.ss dus. 1.ss s..s  2.s. g.g. s.0. s..s
+      d.ss sud. ssss b.ss  b.ss d.d. s.ss b.ss
       d.ss ssss ...`,
     skies: ['#0b0b24,#4a3f86', '#1f0826,#7d2f6b'],
   },
@@ -118,12 +121,12 @@ export const SONGS = [
     tune: [KING_A, KING_A, KING_B, KING_B, ...[KING_A, KING_A, KING_B, KING_B, KING_A, KING_A].map(octaveUp), KING_RUN, KING_RUN, 'B5 2 B5 2 B5 4'].join(' '),
     chords: [KING_A_CHORDS, KING_A_CHORDS, KING_B_CHORDS, KING_B_CHORDS, KING_A_CHORDS, KING_A_CHORDS, KING_B_CHORDS, KING_B_CHORDS, KING_A_CHORDS, KING_A_CHORDS, 'Bm 16'].join(' '),
     level: `
-      .... .... s.s. s...  s.s. s.s. s.s. sss.
+      .... .... s.s. s...  s.s. s.u. s.s. sss.
       1.s. s.s. 2.s. s.s.  g.s. s.g. s.0. sss.
-      s.ss s.s. d.d. sss.  s.d. ssss s.s. d.s.
-      1.2. g.s. s.g. s.0.  b.s. ssss b.s. s.s.
-      d.ss d.d. ssss sss.  s.d. b.d. ssss d.s.
-      ssss d.d. s... ....`,
+      s.ss u.s. a.a. o.s.  s.d. suss s.u. d.s.
+      1.2. g.s. s.g. s.0.  b.s. a.aa h.a. o.s.
+      d.ss u.d. ssss sss.  s.a. aaha aah. o.d.
+      ssus d.d. s... ....`,
     skies: ['#58b4ea,#fdf0b8', '#0a0406,#9a200a'],
   },
 ];

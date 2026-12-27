@@ -102,6 +102,14 @@ function arrange(song) {
       ping(bus, f * 2.76, t, 0.13, 0.05);
     });
   }
+  // The bow is part of the band: a twang on the beat of every shot.
+  [...levelBeats(song)].forEach((c, b) => {
+    if (c !== 'a' && c !== 'h') return;
+    add(b, (t) => {
+      ping(bus, c === 'a' ? 196 : 294, t, 0.12, 0.2, 'sawtooth');
+      hiss(bus, t, 0.22, 0.2, 2200);
+    });
+  });
   const chords = parseTrack(song.chords);
   for (let b = 0; b < total; b++) {
     const c = chords.findLast((k) => k.at <= b);
@@ -187,6 +195,11 @@ export function crash() {
   if (!ctx) return;
   hiss(master, ctx.currentTime, 0.3, 0.35, 900);
   kick(master, ctx.currentTime, 0.7);
+}
+export function stomp() {
+  if (!ctx) return;
+  kick(master, ctx.currentTime, 0.8);
+  ping(master, 110, ctx.currentTime, 0.18, 0.2, 'sawtooth');
 }
 export function boing() {
   if (!ctx) return;
