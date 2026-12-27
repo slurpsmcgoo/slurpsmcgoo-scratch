@@ -5,13 +5,38 @@
 const BROKER = globalThis.__codBroker ?? 'wss://0.peerjs.com/peerjs?key=peerjs';
 const PREFIX = 'slurps-cod-1-';
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ23456789'; // no vowels or look-alikes: easy to read out, no words
-const ICE = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    // PeerJS's public relays, for networks that block direct connections.
-    { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
-  ],
-};
+
+// How devices find a way to each other. STUN servers tell a device its own public
+// address, which is enough for most home networks. When both networks refuse direct
+// connections, everything has to go through a relay (TURN) instead.
+const STUN = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
+// Metered's Open Relay, which publishes this secret for anyone to use (metered.ca/tools/openrelay).
+// It is shared and makes no promises. For a dependable one, make a free account there and put
+// the address of its credentials here: https://NAME.metered.live/api/v1/turn/credentials?apiKey=KEY
+const OWN_RELAY = '';
+const RELAY = 'staticauth.openrelay.metered.ca';
+const RELAY_SECRET = 'openrelayprojectsecret';
+
+/** The relay wants a login that expires: a date, signed with the shared secret. */
+export async function relayLogin(secret, expires) {
+  const username = `${expires}:cod`;
+  const bytes = (s) => new TextEncoder().encode(s);
+  const key = await crypto.subtle.importKey('raw', bytes(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const signed = new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes(username)));
+  return { username, credential: btoa(String.fromCharCode(...signed)) };
+}
+async function routes() {
+  if (globalThis.__codIce) return globalThis.__codIce; // tests
+  const servers = [{ urls: STUN }];
+  try {
+    if (OWN_RELAY) servers.push(...await (await fetch(OWN_RELAY, { signal: AbortSignal.timeout(4000) })).json());
+  } catch { /* fall back to the shared one */ }
+  try {
+    if (servers.length === 1) servers.push({ urls: [`turn:${RELAY}:80`, `turn:${RELAY}:443?transport=tcp`, `turns:${RELAY}:443?transport=tcp`], ...await relayLogin(RELAY_SECRET, Math.floor(Date.now() / 1000) + 86400) });
+  } catch { /* no relay, then */ }
+  return { iceServers: servers };
+}
+
 const text = (n, from = '0123456789abcdefghijklmnopqrstuvwxyz') => Array.from(crypto.getRandomValues(new Uint32Array(n)), (v) => from[v % from.length]).join('');
 export const tidyCode = (s) => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 
@@ -52,8 +77,8 @@ function broker(id, onSignal, stay) {
 }
 
 /** One connection to one device, as the kind of link online.js expects. */
-function connect(signal) {
-  const pc = new RTCPeerConnection(ICE);
+function connect(signal, ice) {
+  const pc = new RTCPeerConnection(ice);
   const sure = pc.createDataChannel('sure', { negotiated: true, id: 0 });
   const fast = pc.createDataChannel('fast', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
   const heard = [], gone = [], early = [];
@@ -95,10 +120,13 @@ function connect(signal) {
   };
   return {
     link, open,
+    dead: () => over,
     async offer() { await pc.setLocalDescription(); signal('OFFER', { sdp: pc.localDescription.toJSON() }); },
     /** Send the offer again, now with every route found so far. */
     ring() { if (!pc.remoteDescription) signal('OFFER', { sdp: pc.localDescription.toJSON() }); },
     async answer(sdp) { await describe(sdp); await pc.setLocalDescription(); signal('ANSWER', { sdp: pc.localDescription.toJSON() }); },
+    /** Our answer may have been lost: say it again, now with every route found. */
+    repeat() { if (pc.localDescription && pc.connectionState !== 'connected') signal('ANSWER', { sdp: pc.localDescription.toJSON() }); },
     describe,
     candidate(c) { if (pc.remoteDescription) pc.addIceCandidate(c).catch(() => {}); else early.push(c); },
   };
@@ -106,6 +134,7 @@ function connect(signal) {
 
 /** Open a room and call onLink for everyone who arrives. */
 export async function openRoom(onLink) {
+  const ice = await routes();
   for (let tries = 0; ; tries++) {
     const code = text(5, LETTERS);
     const callers = new Map();
@@ -113,13 +142,14 @@ export async function openRoom(onLink) {
       const { src, payload } = m;
       if (!src || !payload) return;
       if (m.type === 'OFFER' && payload.sdp && !callers.has(src) && callers.size < 40) {
-        const c = connect((type, p) => line.send(type, src, p));
+        const c = connect((type, p) => line.send(type, src, p), ice);
         callers.set(src, c);
         c.link.onClose(() => callers.delete(src));
-        const late = setTimeout(() => c.link.close(), 25000);
+        const late = setTimeout(() => c.link.close(), 40000);
         c.open.then((link) => { clearTimeout(late); onLink(link); });
         c.answer(payload.sdp).catch(() => c.link.close());
-      } else if (m.type === 'CANDIDATE') callers.get(src)?.candidate(payload.candidate);
+      } else if (m.type === 'OFFER') callers.get(src)?.repeat();
+      else if (m.type === 'CANDIDATE') callers.get(src)?.candidate(payload.candidate);
     }, true);
     try {
       await line.ready;
@@ -132,36 +162,65 @@ export async function openRoom(onLink) {
 }
 
 /** Join a room. Fails with 'offline', 'nobody' or 'blocked'. */
-export async function joinRoom(code) {
+export async function joinRoom(code, onFound = () => {}) {
   const host = PREFIX + code;
   let fail;
-  let rings = 0;
-  let rung = 0;
+  let answered = false;
+  let ring;
+  const ice = await routes();
   const failed = new Promise((_, reject) => { fail = (why) => reject(new Error(why)); });
   const line = broker(PREFIX + 'guest-' + text(14), (m) => {
-    // Nobody picked up within a few seconds. The host may be in another app, so ask again.
-    if (m.type === 'EXPIRE' && Date.now() - rung > 3000) {
-      rung = Date.now();
-      if (++rings < 3) c.ring(); else fail('nobody');
-    }
     if (m.src !== host || !m.payload) return;
-    if (m.type === 'ANSWER') c.describe(m.payload.sdp).catch(() => fail('blocked'));
+    if (m.type === 'ANSWER' && !answered) {
+      answered = true;
+      onFound();
+      c.describe(m.payload.sdp).catch(() => fail('blocked'));
+    }
     if (m.type === 'CANDIDATE') c.candidate(m.payload.candidate);
   }, false);
-  const c = connect((type, p) => line.send(type, host, p));
+  const c = connect((type, p) => line.send(type, host, p), ice);
   try {
     await line.ready;
     await c.offer();
-    rung = Date.now();
-    const late = setTimeout(() => fail('blocked'), 20000);
+    // The service doesn't say when nobody is there, so keep ringing until the host answers.
+    // The host may be in another app, sharing the code.
+    let waited = 0;
+    ring = setInterval(() => {
+      waited += 3;
+      if (!answered && waited < 24) c.ring();
+      else if (!answered) fail('nobody');
+      else if (waited > 45 || c.dead()) fail('blocked');
+    }, 3000);
     const link = await Promise.race([c.open, failed]);
-    clearTimeout(late);
     return link;
   } catch (e) {
     c.link.close();
     throw e;
   } finally {
+    clearInterval(ring);
     failed.catch(() => {});
     line.close();
   }
+}
+
+/** What this network allows: does a direct route exist, and can we reach a relay and the service? */
+export async function checkNetwork() {
+  const found = { direct: false, relay: false, service: false };
+  const pc = new RTCPeerConnection(await routes());
+  pc.createDataChannel('x');
+  const gathered = new Promise((resolve) => {
+    pc.onicecandidate = ({ candidate }) => {
+      if (!candidate) return resolve();
+      if (candidate.type === 'srflx') found.direct = true;
+      if (candidate.type === 'relay') found.relay = true;
+      if (found.direct && found.relay) resolve();
+    };
+    setTimeout(resolve, 10000);
+  });
+  await pc.setLocalDescription();
+  const line = broker(PREFIX + 'check-' + text(14), () => {}, false);
+  await Promise.all([gathered, line.ready.then(() => { found.service = true; }, () => {})]);
+  line.close();
+  pc.close();
+  return found;
 }

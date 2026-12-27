@@ -14,7 +14,8 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 One player taps **Play with friends**, then **Host a new match**, and shares the code or link. Up to seven can play, bots can fill the empty places, and friends can join after the start.
 
 - The host's device runs the match, so the host must keep the page open. If the host leaves, the match ends.
-- Devices connect directly with WebRTC. PeerJS's free public server introduces them, and its relays help on networks that block direct connections. No accounts.
+- Devices connect directly with WebRTC. PeerJS's free public server introduces them. No accounts.
+- Some pairs of networks refuse direct connections and need a relay. Cod uses Metered's free shared Open Relay, which may be busy or down. For a dependable one, make a free account at metered.ca and set `OWN_RELAY` in `net.js`. **Check my connection** shows what works from a device.
 - It is built for friends, not strangers: guests' positions are trusted, and connected devices can see each other's network addresses.
 
 ## Run it
