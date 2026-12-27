@@ -1,0 +1,180 @@
+// A small WebGL2 renderer that knows how to draw one thing, many times: a cod.
+import { codMesh } from './cod.js';
+
+const FLOATS = 24; // per cod: 4x4 matrix, colour + wiggle, phase + flash + speed + plainness (hides eyes and marks)
+const VERT = `#version 300 es
+layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in float part;
+layout(location=3) in mat4 m; layout(location=7) in vec4 tint; layout(location=8) in vec4 misc;
+uniform mat4 vp; uniform float time, line, aspect; uniform vec3 eye;
+out vec3 local, n; out float vpart, dist; out vec3 colour; out float flash, plain;
+void main() {
+  vec3 p = pos;
+  float bend = (p.z + 0.45) * (p.z + 0.45) * tint.w;
+  p.x += sin(time * misc.z + misc.x - p.z * 5.0) * bend; // swim
+  vec4 w = m * vec4(p, 1.0);
+  vec3 s = vec3(dot(m[0].xyz, m[0].xyz), dot(m[1].xyz, m[1].xyz), dot(m[2].xyz, m[2].xyz));
+  n = normalize(mat3(m) * (nor / max(s, vec3(1e-6))));
+  gl_Position = vp * w;
+  dist = distance(eye, w.xyz);
+  if (line > 0.0) { // the ink outline is the same cod, a little fatter
+    vec2 d = (vp * vec4(n, 0.0)).xy;
+    float l = length(d);
+    if (l > 1e-5) gl_Position.xy += d / l * vec2(1.0 / aspect, 1.0) * line * min(gl_Position.w, 14.0);
+  }
+  local = pos; vpart = part; colour = tint.rgb; flash = misc.y; plain = misc.w;
+}`;
+const FRAG = `#version 300 es
+precision highp float;
+in vec3 local, n; in float vpart, dist; in vec3 colour; in float flash, plain;
+uniform float line, fog; uniform vec3 haze;
+out vec4 o;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main() {
+  vec3 c;
+  if (line > 0.0) c = vec3(0.10, 0.07, 0.09);
+  else if (vpart > 2.5) c = mix(vec3(0.07), colour * 0.55, plain);
+  else if (vpart > 1.5) c = mix(vec3(1.0), colour * 1.06, plain);
+  else {
+    c = colour;
+    if (vpart > 0.5) c *= 0.8;
+    else {
+      vec2 g = vec2(local.z * 24.0, local.y * 24.0 + step(0.0, local.x) * 40.0);
+      vec2 f = fract(g) - 0.5;
+      float r = hash(floor(g));
+      if (r > 0.55 && local.y > -0.02) c *= mix(0.72, 1.0, smoothstep(0.2, 0.34, length(f))); // speckles
+      c = mix(c, vec3(1.0, 0.96, 0.87), smoothstep(-0.03, -0.075, local.y) * (1.0 - plain)); // pale belly
+      float stripe = abs(local.y - 0.035 - 0.03 * smoothstep(0.1, -0.3, local.z));
+      if (local.z > -0.3 && stripe < 0.007) c = mix(c, vec3(1.0, 0.98, 0.9), 0.75);
+      if (local.z < -0.43 && abs(local.y + 0.03) < 0.007) c = mix(vec3(0.2, 0.08, 0.08), colour * 0.7, plain); // mouth
+    }
+    float l = dot(normalize(n), normalize(vec3(0.35, 0.9, 0.3)));
+    c *= l > 0.45 ? 1.0 : l > -0.05 ? 0.84 : 0.66; // three flat tones
+  }
+  c = mix(c, vec3(1.0, 0.95, 0.85), flash);
+  o = vec4(mix(c, haze, fog * smoothstep(26.0, 90.0, dist)), 1.0);
+}`;
+const SKY = `#version 300 es
+precision highp float; uniform vec2 res; uniform float tilt, span; out vec4 o;
+void main() {
+  float a = tilt + (gl_FragCoord.y / res.y - 0.5) * span;
+  vec3 c = a > 0.0 ? mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.52, 0.80), smoothstep(0.0, 0.9, a)) : mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.45, 0.52), smoothstep(0.0, 0.35, -a));
+  o = vec4(c, 1.0);
+}`;
+
+export function createRenderer(canvas) {
+  const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
+  if (!gl) return null;
+  const program = (v, f) => {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {};
+    for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const { name } = gl.getActiveUniform(p, i); u[name] = gl.getUniformLocation(p, name); }
+    return { p, u };
+  };
+  const cod = program(VERT, FRAG);
+  const sky = program(`#version 300 es
+void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0), 0.0, 1.0); }`, SKY);
+  const empty = gl.createVertexArray();
+  const meshes = [[12], [6], [6, false]].map((d) => {
+    const data = codMesh(...d);
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    return { buffer, count: data.length / 7 };
+  });
+
+  /** A group of cod drawn together. */
+  const batch = (mesh, usage) => {
+    const vao = gl.createVertexArray();
+    const buffer = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+    for (const [i, size, at] of [[0, 3, 0], [1, 3, 12], [2, 1, 24]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 28, at); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    for (let i = 0; i < 6; i++) { gl.enableVertexAttribArray(3 + i); gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16); gl.vertexAttribDivisor(3 + i, 1); }
+    gl.bindVertexArray(null);
+    return {
+      n: 0,
+      set(list) {
+        this.n = list.length / FLOATS;
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), usage);
+      },
+      draw() {
+        if (!this.n) return;
+        gl.bindVertexArray(vao);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.count, this.n);
+      },
+    };
+  };
+
+  return {
+    fine: (moving) => batch(meshes[0], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
+    rough: (eyes = true) => batch(meshes[eyes ? 1 : 2], gl.STATIC_DRAW),
+    begin(w, h, tilt, span) {
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      gl.viewport(0, 0, w, h);
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(sky.p);
+      gl.uniform2f(sky.u.res, w, h);
+      gl.uniform1f(sky.u.tilt, tilt);
+      gl.uniform1f(sky.u.span, span);
+      gl.bindVertexArray(empty);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+    },
+    /** inked cod get an outline, plain ones don't. onTop draws over what is there. */
+    draw(vp, eye, time, { inked = [], plain = [], onTop = false, fog = 1, ink = 0.0032 }) {
+      if (onTop) gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(cod.p);
+      gl.uniformMatrix4fv(cod.u.vp, false, vp);
+      gl.uniform3fv(cod.u.eye, eye);
+      gl.uniform3f(cod.u.haze, 0.62, 0.86, 0.92);
+      gl.uniform1f(cod.u.time, time);
+      gl.uniform1f(cod.u.fog, fog);
+      gl.uniform1f(cod.u.aspect, canvas.width / canvas.height);
+      gl.uniform1f(cod.u.line, 0);
+      for (const b of [...plain, ...inked]) b.draw();
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.FRONT);
+      gl.uniform1f(cod.u.line, ink);
+      for (const b of inked) b.draw();
+      gl.disable(gl.CULL_FACE);
+    },
+  };
+}
+
+/** Append one cod to a list. rot is [yaw, pitch, roll]; size is [width, height, length]
+ *  in metres. A cod with yaw 0 faces -z, like a player. */
+export function put(list, [x, y, z], [yaw, pitch, roll], [w, h, l], [r, g, b], { wiggle = 0, phase = 0, speed = 8, flash = 0, plain = 0 } = {}) {
+  const sx = w / 0.236, sy = h / 0.316;
+  const cy = Math.cos(yaw), sY = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
+  // yaw * pitch * roll
+  const X = [cy * cr + sY * sp * sr, cp * sr, -sY * cr + cy * sp * sr];
+  const Y = [-cy * sr + sY * sp * cr, cp * cr, sY * sr + cy * sp * cr];
+  const Z = [sY * cp, -sp, cy * cp];
+  list.push(X[0] * sx, X[1] * sx, X[2] * sx, 0, Y[0] * sy, Y[1] * sy, Y[2] * sy, 0, Z[0] * l, Z[1] * l, Z[2] * l, 0, x, y, z, 1, r, g, b, wiggle, phase, flash, speed, plain);
+}
+
+export function viewProjection([x, y, z], yaw, pitch, roll, fovY, aspect, near, far) {
+  const f = 1 / Math.tan(fovY / 2);
+  const cy = Math.cos(yaw), sY = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
+  const X = [cy * cr + sY * sp * sr, cp * sr, -sY * cr + cy * sp * sr];
+  const Y = [-cy * sr + sY * sp * cr, cp * cr, sY * sr + cy * sp * cr];
+  const Z = [sY * cp, -sp, cy * cp];
+  const t = (v) => -(v[0] * x + v[1] * y + v[2] * z);
+  const a = f / aspect, c = (far + near) / (near - far), d = (2 * far * near) / (near - far);
+  return new Float32Array([
+    X[0] * a, Y[0] * f, Z[0] * c, -Z[0], X[1] * a, Y[1] * f, Z[1] * c, -Z[1],
+    X[2] * a, Y[2] * f, Z[2] * c, -Z[2], t(X) * a, t(Y) * f, t(Z) * c + d, -t(Z),
+  ]);
+}

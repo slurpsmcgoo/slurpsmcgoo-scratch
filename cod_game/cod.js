@@ -1,0 +1,82 @@
+// The one and only model in the game: an Atlantic cod. Nose at z = -0.5, tail at
+// z = 0.5, one unit long. Everything on screen is this mesh, moved and stretched.
+// Each vertex: position, normal, part (0 body, 1 fin, 2 eye white, 3 pupil).
+
+/** detail: how many sides the body has. The floor's cod can skip their eyes. */
+export function codMesh(detail = 10, eyes = true) {
+  const out = [];
+  const tri = (a, b, c, part, normal) => {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const flat = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    for (const p of [a, b, c]) {
+      const n = normal ? normal(p) : flat;
+      const l = Math.hypot(...n) || 1;
+      out.push(...p, n[0] / l, n[1] / l, n[2] / l, part);
+    }
+  };
+
+  // Body: rings from nose to the root of the tail. [z, half height, half width, centre y]
+  const rings = [[-0.5, 0.012, 0.012, -0.012], [-0.47, 0.058, 0.05, -0.008], [-0.4, 0.105, 0.085, 0], [-0.28, 0.145, 0.115, 0], [-0.12, 0.158, 0.118, -0.004], [0.06, 0.125, 0.092, 0], [0.22, 0.072, 0.05, 0.006], [0.36, 0.036, 0.024, 0.008], [0.41, 0.036, 0.014, 0.008]];
+  const at = (r, i) => {
+    const a = (i / detail) * Math.PI * 2;
+    return [Math.sin(a) * r[2], r[3] + Math.cos(a) * r[1], r[0]];
+  };
+  const round = (r) => (p) => [p[0] / r[2] ** 2, (p[1] - r[3]) / r[1] ** 2, p[2] < -0.46 ? -30 : 0];
+  for (let k = 0; k + 1 < rings.length; k++)
+    for (let i = 0; i < detail; i++) {
+      const [a, b, c, d] = [at(rings[k], i), at(rings[k], i + 1), at(rings[k + 1], i), at(rings[k + 1], i + 1)];
+      const n = (p) => round(p[2] === rings[k][0] ? rings[k] : rings[k + 1])(p);
+      tri(a, c, b, 0, n);
+      tri(b, c, d, 0, n);
+    }
+
+  // Fins are thin wedges, so they catch light on both sides.
+  const fin = (points) => {
+    for (let i = 1; i + 1 < points.length; i++) for (const s of [1, -1]) {
+      const p = [points[0], points[i], points[i + 1]].map(([y, z, x = 0]) => [x + s * 0.004, y, z]);
+      tri(p[0], p[s > 0 ? 1 : 2], p[s > 0 ? 2 : 1], 1, () => [s, 0.35, 0]);
+    }
+  };
+  fin([[0.13, -0.24], [0.245, -0.14], [0.2, -0.06], [0.14, -0.05]]); // three on the back
+  fin([[0.13, -0.03], [0.215, 0.05], [0.16, 0.13], [0.09, 0.14]]);
+  fin([[0.08, 0.16], [0.145, 0.23], [0.095, 0.32], [0.04, 0.33]]);
+  fin([[-0.12, 0.0], [-0.195, 0.09], [-0.12, 0.16], [-0.07, 0.15]]); // two below
+  fin([[-0.06, 0.18], [-0.13, 0.25], [-0.07, 0.33], [-0.03, 0.32]]);
+  fin([[0.008, 0.38], [0.13, 0.5], [0.06, 0.485], [0.008, 0.48], [-0.045, 0.485], [-0.115, 0.5]]); // square tail
+  for (const s of [1, -1]) { // one on each side
+    const p = [[s * 0.1, -0.03, -0.24], [s * 0.21, -0.07, -0.1], [s * 0.17, -0.11, -0.07], [s * 0.105, -0.07, -0.2]];
+    for (const side of [1, -1]) { tri(p[0], p[1], p[2], 1, () => [s * 0.4, side, 0]); tri(p[0], p[2], p[3], 1, () => [s * 0.4, side, 0]); }
+  }
+  // The barbel: the little whisker on a cod's chin.
+  tri([-0.012, -0.066, -0.445], [0.012, -0.066, -0.445], [0, -0.15, -0.425], 1);
+  tri([0, -0.066, -0.455], [0, -0.066, -0.432], [0, -0.15, -0.425], 1);
+
+  // Big cartoon eyes.
+  const ball = (cx, cy, cz, r, part) => {
+    const n = (p) => [p[0] - cx, p[1] - cy, p[2] - cz];
+    const S = detail > 8 ? 8 : 4, T = detail > 8 ? 6 : 3;
+    const pt = (i, j) => {
+      const a = (i / S) * Math.PI * 2, b = (j / T) * Math.PI;
+      return [cx + r * Math.sin(b) * Math.cos(a), cy + r * Math.cos(b), cz + r * Math.sin(b) * Math.sin(a)];
+    };
+    for (let j = 0; j < T; j++) for (let i = 0; i < S; i++) {
+      tri(pt(i, j), pt(i + 1, j), pt(i, j + 1), part, n);
+      tri(pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1), part, n);
+    }
+  };
+  if (eyes) for (const s of [1, -1]) {
+    ball(s * 0.07, 0.062, -0.385, 0.05, 2);
+    ball(s * 0.093, 0.068, -0.412, 0.026, 3);
+  }
+  return new Float32Array(out);
+}
+
+/** The same fish as a flat drawing, for buttons and gauges. Faces left. */
+export const codIcon = (body = '#c98f3c', extra = '') => `<svg viewBox="0 0 100 52" aria-hidden="true" ${extra}>
+<g stroke="#2a1c10" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+<path fill="${body}" d="M27 11 38 2l10 9zM50 12l9-7 9 9zM70 17l8-5 6 8zM50 40l9 9 7-11zM70 36l7 8 6-10zM84 26l14-13v26z"/>
+<path fill="${body}" d="M4 28C8 14 24 9 40 10c20 1 34 9 47 16-13 8-27 15-47 16C22 43 8 40 4 28z"/>
+<path fill="#fff4dc" stroke="none" d="M7 32c12 3 30 4 48 1 8-1 16-3 24-5-11 6-23 11-39 12-17 1-29-2-33-8z"/>
+<path fill="none" d="M4 30h9M14 41v7"/><path fill="none" stroke="#fff4dc" stroke-width="2" d="M36 22c14-3 30 1 46 4"/>
+<circle cx="22" cy="21" r="7" fill="#fff"/><circle cx="20" cy="21" r="3" fill="#2a1c10"/></g></svg>`;
