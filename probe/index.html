@@ -1,0 +1,21 @@
+<!DOCTYPE html><meta charset="utf-8"><title>probe</title><h1>Probe</h1><pre id="o">running</pre>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+const o=document.getElementById('o'),t0=performance.now();const log=s=>{o.textContent+='\n'+((performance.now()-t0)/1000).toFixed(1)+'s '+s};
+const id=()=>'slurps-probe-'+Math.random().toString(36).slice(2,9);
+const ws=(name,i,dst)=>new Promise(r=>{const w=new WebSocket(`wss://0.peerjs.com/peerjs?key=peerjs&id=${i}&token=${Math.random().toString(36).slice(2)}&version=1.5.5`);w.onmessage=e=>{const d=String(e.data);log(name+' got '+d.slice(0,170));if(d.includes('OPEN'))r(w)};w.onclose=e=>log(name+' closed '+e.code+' '+e.reason);w.onerror=()=>log(name+' error')});
+(async()=>{try{
+ const A=id(),B=id(),U=B+'-Upper-XY9';
+ const a=await ws('A',A),b=await ws('B',B),u=await ws('U',U);
+ const full={sdp:{type:'offer',sdp:'v=0'},type:'data',connectionId:'dc_abc',label:'dc_abc',reliable:true,serialization:'json'};
+ a.send(JSON.stringify({type:'OFFER',dst:B,payload:{sdp:{type:'offer',sdp:'plain'}}}));log('A sent plain offer to B');
+ a.send(JSON.stringify({type:'OFFER',payload:full,dst:B}));log('A sent library-style offer to B');
+ a.send(JSON.stringify({type:'OFFER',payload:{sdp:'x'.repeat(6000)},dst:B}));log('A sent 6 KB offer to B');
+ a.send(JSON.stringify({type:'CANDIDATE',payload:{candidate:{candidate:'c'}},dst:B}));log('A sent candidate to B');
+ a.send(JSON.stringify({type:'OFFER',payload:full,dst:U}));log('A sent offer to upper-case id');
+ a.send(JSON.stringify({type:'OFFER',payload:full,dst:'slurps-probe-nobody'}));log('A sent offer to nobody');
+}catch(e){log('failed '+e)}
+ try{const p=new Peer(id()),q=new Peer(id());p.on('error',e=>log('lib p error '+e.type));q.on('error',e=>log('lib q error '+e.type));q.on('connection',c=>{log('LIB q heard a connection');c.on('open',()=>log('LIB open'))});
+ q.on('open',()=>{log('lib q open');const go=()=>{log('lib p open, connecting');const c=p.connect(q.id);c.on('open',()=>log('LIB p connected'));p.connect('slurps-probe-nobody2')};p.open?go():p.on('open',go)})}catch(e){log('lib failed '+e)}
+ setTimeout(()=>log('DONE'),22000)})()
+</script>
