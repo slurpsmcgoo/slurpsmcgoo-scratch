@@ -3,13 +3,22 @@ import { test } from 'node:test';
 import { buildLevel, newPlayer, step } from '../core.js';
 import { SONGS, levelBeats, parseTrack } from '../songs.js';
 
+const TAP_MEMORY = 0.2; // 73 ms at the fastest tempo; the game allows at least 90
+
 /** Play a level, tapping `offset(beat)` beats away from each obstacle's beat. */
-function play(song, offset) {
+function play(song, offset, pads = false) {
   const beats = levelBeats(song);
   const level = buildLevel(beats);
-  const taps = [...beats].flatMap((c, b) => ('sd12g'.includes(c) ? [b + offset(b)] : []));
+  const taps = [...beats].flatMap((c, b) => ((pads ? 'sd12gb' : 'sd12g').includes(c) ? [b + offset(b)] : []));
   const p = newPlayer();
-  while (!p.dead && !p.won) step(p, level, taps.some((t) => p.beat >= t && p.beat < t + 0.1));
+  let next = 0;
+  while (!p.dead && !p.won) {
+    // Like the game: a tap is remembered for TAP_MEMORY beats and used once.
+    while (next < taps.length && p.beat > taps[next] + TAP_MEMORY) next++;
+    const jumps = p.jumps;
+    step(p, level, p.beat >= taps[next]);
+    if (p.jumps > jumps) next++;
+  }
   return p;
 }
 
@@ -20,6 +29,13 @@ for (const song of SONGS) {
   test(`${song.title}: tune, chords and level are the same length`, () => {
     assert.equal(end(song.tune), beats);
     assert.equal(end(song.chords), beats);
+  });
+  test(`${song.title}: every tap falls on a melody note`, () => {
+    const notes = new Set(parseTrack(song.tune).map((n) => n.at));
+    for (const l of buildLevel(levelBeats(song)).lights) assert.ok(notes.has(l.beat), `no note on beat ${l.beat}`);
+  });
+  test(`${song.title}: tapping on bells as well still wins`, () => {
+    for (const o of [-0.1, 0, 0.1]) { const p = play(song, () => o, true); assert.ok(p.won, `offset ${o} died at ${p.beat}`); }
   });
   test(`${song.title}: tapping on the beat wins`, () => assert.ok(play(song, () => 0).won));
   test(`${song.title}: tapping consistently early or late still wins`, () => {

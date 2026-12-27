@@ -22,6 +22,7 @@ button:focus-visible{outline:3px solid #ffd76a;outline-offset:3px}
 #hud button{pointer-events:auto;width:44px;height:44px;border-radius:14px;background:#0006;display:grid;place-items:center}
 #hud svg{width:20px;fill:#fff}
 #pct{min-width:3ch;text-align:right;font-variant-numeric:tabular-nums}
+#cal{position:absolute;inset:34% 20px auto;text-align:center;pointer-events:none;font-size:19px;text-shadow:0 1px 3px #000a}#cal b{font-weight:900;font-size:27px}
 #menu{position:absolute;inset:0;overflow-y:auto;touch-action:pan-y;display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 #card{width:min(400px,100%);display:grid;gap:10px;text-align:center}
 h1{font:700 clamp(46px,14vmin,76px)/1 'Mountains of Christmas',Georgia,serif;text-shadow:0 4px 0 #0005}
@@ -42,11 +43,13 @@ h1{font:700 clamp(46px,14vmin,76px)/1 'Mountains of Christmas',Georgia,serif;tex
   <div id="bar"><div id="fill"></div></div><div id="pct">0%</div>
   <button id="mute" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M7 3v9.2A3.3 3.3 0 1 0 9 15V7h6v3.2a3.3 3.3 0 1 0 2 2.8V3z"/></svg></button>
 </div>
+<div id="cal" hidden><b>Tap along with the clicks</b><p id="calsay"></p></div>
 <div id="menu"><div id="card">
   <h1 id="head">Carol Hop</h1>
-  <p id="say">Tap on the beat to jump the spikes.</p>
+  <p id="say">Tap as you reach each light, in time with the tune.</p>
   <button class="alt" id="resume" hidden>Resume</button>
   <div id="songs" style="display:contents"></div>
+  <button class="alt" id="sync">Match my phone's sound delay</button>
 </div></div>
 <script type="module" src="./main.js"></script>
 </body>

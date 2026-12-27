@@ -12,11 +12,11 @@ const RETRY_MS = 650;
 const TAU = Math.PI * 2;
 
 const best = (() => {
-  try { return JSON.parse(localStorage.getItem('carol-hop-best')) || {}; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem('carol-hop-best-2')) || {}; } catch { return {}; }
 })();
-const saveBest = () => { try { localStorage.setItem('carol-hop-best', JSON.stringify(best)); } catch { /* private mode */ } };
+const saveBest = () => { try { localStorage.setItem('carol-hop-best-2', JSON.stringify(best)); } catch { /* private mode */ } };
 
-let mode = 'menu'; // menu | play | dead | paused | won
+let mode = 'menu'; // menu | play | dead | paused | won | cal
 let song = SONGS[0];
 let level = buildLevel(levelBeats(song));
 let p = newPlayer(-LEAD);
@@ -28,6 +28,8 @@ let died = 0;
 let spin = 0;
 let camY = 0;
 let bits = []; // particles
+let note = null; // timing feedback { text, x, y, life }
+let lit = new Set(); // lights tapped on time
 let last = 0;
 
 // ---------- flow ----------
@@ -44,6 +46,8 @@ function run() {
   p = newPlayer(-LEAD);
   clock = -LEAD;
   spin = 0;
+  note = null;
+  lit = new Set();
   hold = tapped = false;
   mode = 'play';
   audio.startSong(song, LEAD);
@@ -64,6 +68,7 @@ function showMenu(head, say, canResume = false) {
   $('hud').hidden = true;
 }
 function pause() {
+  if (mode === 'cal') { taps = []; endCalibration(); }
   if (mode !== 'play' && mode !== 'dead') return;
   if (mode === 'dead') p = newPlayer(-LEAD);
   const fresh = mode === 'dead';
@@ -92,8 +97,51 @@ $('mute').addEventListener('click', () => {
 });
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 
+// ---------- sound delay ----------
+const CAL_BPM = 100;
+const CAL_CLICKS = 14;
+let taps = [];
+let delayMs = 0;
+try { delayMs = Number(localStorage.getItem('carol-hop-delay')) || 0; } catch { /* private mode */ }
+audio.setDelay(delayMs / 1000);
+const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+
+function calibrate() {
+  audio.unlock();
+  audio.setDelay(0);
+  audio.startClicks(CAL_BPM, CAL_CLICKS);
+  taps = [];
+  mode = 'cal';
+  $('menu').hidden = true;
+  $('cal').hidden = false;
+  $('calsay').textContent = 'Close your eyes if it helps.';
+}
+function calTap() {
+  const b = audio.heardBeat();
+  if (b === null || b < 1.5) return; // the first two are for finding the tempo
+  taps.push((b - Math.round(b)) * (60000 / CAL_BPM));
+  $('calsay').textContent = `${taps.length} taps`;
+}
+function endCalibration() {
+  audio.stopSong(0.2);
+  mode = 'menu';
+  $('cal').hidden = true;
+  const mid = taps.length ? median(taps) : 0;
+  const steady = taps.length >= 6 && median(taps.map((t) => Math.abs(t - mid))) < 45;
+  if (steady) {
+    delayMs = Math.round(mid);
+    try { localStorage.setItem('carol-hop-delay', delayMs); } catch { /* private mode */ }
+  }
+  audio.setDelay(delayMs / 1000);
+  showMenu('Carol Hop', steady ? `Matched: ${delayMs} ms. Pick a carol.` : 'Those taps were too uneven to use. Try again?');
+}
+$('sync').addEventListener('click', calibrate);
+
 // ---------- input ----------
-const down = () => { hold = tapped = true; };
+const down = () => {
+  if (mode === 'cal') calTap();
+  else hold = tapped = true;
+};
 const up = () => { hold = false; };
 canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); down(); });
 for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, up);
@@ -101,7 +149,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false }); // no zoom or scroll
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape') pause();
-  if (mode !== 'play' || !['Space', 'ArrowUp', 'KeyW'].includes(e.code)) return;
+  if (!['play', 'cal'].includes(mode) || !['Space', 'ArrowUp', 'KeyW'].includes(e.code)) return;
   e.preventDefault();
   if (!e.repeat) down();
 });
@@ -115,7 +163,18 @@ function burst(n, colors, x, y, power) {
     bits.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s + power * 0.6, life: 1, c: colors[i % colors.length], r: 0.06 + Math.random() * 0.1 });
   }
 }
+/** Say how close a jump was to its light. */
+function judge() {
+  const l = level.lights.find((k) => Math.abs(k.beat - p.beat) < 0.45);
+  if (!l) return;
+  const ms = ((p.beat - l.beat) * 60000) / song.bpm;
+  const good = Math.abs(ms) < 45;
+  if (good) lit.add(l.beat);
+  note = { text: good ? 'Perfect' : ms < 0 ? 'Early' : 'Late', good, x: l.beat * V, y: l.y + 3, life: 1 };
+}
 function update(dt) {
+  if (mode === 'cal' && (audio.heardBeat() ?? -9) > CAL_CLICKS - 0.4) endCalibration();
+  if (note && (note.life -= dt * 1.8) <= 0) note = null;
   if (mode === 'play') {
     clock += (dt * song.bpm) / 60;
     const heard = audio.heardBeat();
@@ -129,6 +188,7 @@ function update(dt) {
       if (p.jumps > jumps) {
         tapped = false;
         burst(5, ['#fff', '#dff1ff'], p.beat * V, p.y, 2);
+        judge();
       }
       if (p.bounced) { audio.boing(); burst(14, ['#ffd76a', '#fff'], p.beat * V, 0.3, 4); }
       if (p.dead) {
@@ -148,7 +208,7 @@ function update(dt) {
     }
     // A tap in mid-air is remembered only briefly, so it can't fire long after.
     if (tapped && !hold) { if ((update.wait = (update.wait || 0) + dt) > 0.09) tapped = false; } else update.wait = 0;
-    spin = p.grounded ? Math.round(spin / (TAU / 4)) * (TAU / 4) : spin + (dt * song.bpm / 60) * (TAU / 4) / 0.94;
+    spin = p.grounded ? Math.round(spin / (TAU / 4)) * (TAU / 4) : spin + (dt * song.bpm / 60) * (TAU / 4);
   } else if (mode === 'dead' && performance.now() - died > RETRY_MS) {
     tries++;
     run();
@@ -187,7 +247,7 @@ function paintSky() {
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   c.fillStyle = '#fff';
   for (let i = 0; i < 90; i++) { c.globalAlpha = 0.25 + rnd() * 0.6; c.beginPath(); c.arc(rnd() * W, rnd() * H * 0.6, 0.5 + rnd() * 1.1, 0, TAU); c.fill(); }
-  const mx = W * 0.76, my = H * 0.24, mr = Math.min(W, H) * 0.11;
+  const mx = W * 0.76, my = H * (H > W ? 0.15 : 0.24), mr = Math.min(W, H) * 0.11;
   c.globalAlpha = 0.12;
   c.beginPath(); c.arc(mx, my, mr * 1.5, 0, TAU); c.fill();
   c.globalAlpha = 1;
@@ -307,6 +367,21 @@ function draw(now) {
     g.lineWidth = 2;
     g.beginPath(); g.moveTo(a - s * 0.9, y); g.quadraticCurveTo(a - s * 0.5, y - s * 0.2, a - s * 0.45, y - s * 0.6); g.arc(a, y - s * 0.6, s * 0.45, Math.PI, 0); g.quadraticCurveTo(a + s * 0.5, y - s * 0.2, a + s * 0.9, y); g.closePath(); g.fill(); g.stroke();
   }
+  // Lights: tap as the present reaches each one.
+  for (const l of level.lights) {
+    const wx = l.beat * V;
+    if (!seen(wx)) continue;
+    const a = SX(wx), y = SY(l.y), on = lit.has(l.beat);
+    const near = Math.max(0, 1 - Math.abs(l.beat - p.beat) * 2.5);
+    g.fillStyle = '#ffd76a';
+    g.globalAlpha = 0.25 + near * 0.35 + (on ? 0.2 : 0);
+    g.beginPath(); g.arc(a, y, U * (0.42 + near * 0.3), Math.PI, 0); g.fill();
+    g.globalAlpha = 1;
+    g.fillStyle = on ? '#fff' : '#ff9f1c';
+    g.strokeStyle = '#7a3b00';
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(a, y, U * 0.25, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
+  }
   // Finish: a lit tree.
   const fx = SX(level.length * V + 2.2);
   if (fx < W + 3 * U) {
@@ -321,12 +396,19 @@ function draw(now) {
 
   if (mode !== 'dead') drawPresent(left, SY(p.y));
   for (const b of bits) { g.globalAlpha = Math.max(0, b.life); g.fillStyle = b.c; g.beginPath(); g.arc(SX(b.x), SY(b.y), b.r * U, 0, TAU); g.fill(); }
+  if (note) {
+    g.globalAlpha = Math.min(1, note.life * 2);
+    g.fillStyle = note.good ? '#ffe28a' : '#fff';
+    g.textAlign = 'center';
+    g.font = `900 ${U * 0.42}px Nunito, system-ui, sans-serif`;
+    g.fillText(note.text, SX(note.x + 0.5), SY(note.y + (1 - note.life) * 0.5));
+  }
   g.globalAlpha = 1;
   if ((mode === 'play' || mode === 'dead') && p.beat < 5) {
     g.fillStyle = '#fff';
     g.textAlign = 'center';
     g.font = `900 ${U * 0.5}px Nunito, system-ui, sans-serif`;
-    g.fillText(tries === 1 ? 'Tap to jump' : `Try ${tries}`, SX(5), SY(4));
+    g.fillText(tries === 1 ? 'Tap at each light' : `Try ${tries}`, SX(5), SY(4));
   }
   if (!$('hud').hidden) {
     $('fill').style.transform = `scaleX(${Math.max(0, Math.min(1, p.beat / level.length))})`;
@@ -342,7 +424,7 @@ function frame(now) {
 }
 addEventListener('resize', resize);
 resize();
-showMenu('Carol Hop', 'Tap on the beat to jump the spikes.');
+showMenu('Carol Hop', 'Tap as you reach each light, in time with the tune.');
 requestAnimationFrame(frame);
 
 // For automated checks only.

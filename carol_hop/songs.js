@@ -6,9 +6,10 @@
 // level:  one character per beat, spaces ignored:
 //   .  nothing            s  spike            d  double spike
 //   1  step up to a height-1 roof     2  step up to a height-2 roof
-//   0  roof ends, drop to the ground  g  gap in the roof
+//   0  roof ends, you land on this beat  g  gap in the roof
 //   b  bell pad (bounces you automatically)
-// Every s, d, 1, 2 and g is cleared by tapping exactly on its own beat.
+// Every s, d, 1, 2 and g is cleared by tapping exactly on its own beat, and that
+// beat must start a melody note (tested), so the taps play the tune.
 
 const repeat = (text, n) => Array(n).fill(text).join(' ');
 
@@ -56,10 +57,10 @@ export const SONGS = [
     tune: JINGLE_VERSE + JINGLE_CHORUS,
     chords: 'C 12 F 8 G 8 C 16 F 8 G 8 C 4  C 16 F 4 C 4 D 4 G 4 C 16 F 4 C 4 G 4 C 4',
     level: `
-      .... .... s... s...  ..s. s... s.s. ....
-      1... ..0. .... s.s.  1... 2... 0... ....
-      s.s. s.s. s... ....  1.s. ..0. s... b...
-      ..s. s.s. s.s. 1.2.  0... s.s. ..s. ....`,
+      .... .... s.s. s...  s.s. b... s.s. s...
+      s.s. s... 1.s. s...  s.s. s.s. s.0. s.s.
+      s.s. s.s. s.s. b...  1.s. s.s. s.0. s.s.
+      s.s. s.s. 1.2. s...  s.0. s.s. s.s. ....`,
     skies: ['#101a4a,#3b4fa0', '#2a1147,#a0467f'],
   },
   {
@@ -71,10 +72,10 @@ export const SONGS = [
     tune: repeat(DECK, 2),
     chords: repeat(DECK_CHORDS, 2),
     level: `
-      .... .... s.s. s...  s.s. s.s. d... s...
-      1.s. ..2. ..0. ..s.  s.ss ..s. b... ..s.
-      s.s. d... s.s. 1.g.  ..2. g.0. ..s. s.d.
-      b... ..b. .... d.s.  s.s. 1.2. 0... ....`,
+      .... .... s.s. sss.  s.s. s.s. s.s. sss.
+      1.s. s.s. s.0. sss.  s.s. d.s. b... sss.
+      s.s. d.d. s.s. sss.  1.s. g.s. s.0. sss.
+      1.2. s.s. g.0. sss.  d.s. d.d. b... ....`,
     skies: ['#06302f,#2b8a6b', '#3a0f1d,#b04a3f'],
   },
   {
@@ -86,12 +87,12 @@ export const SONGS = [
     tune: repeat(REST, 2),
     chords: repeat(REST_CHORDS, 2),
     level: `.
-      .... .... s.s. s.d.  s.ss ..s. 1.s. ..2.
-      ..g. g.0. ..d. s.ss  ..d. b... ..s. s.s.
-      d.d. s... ....
-      s.ss ..d. 1.s. s.g.  ..2. s.s. ..0. ..b.
-      ..b. ..ss s.d. d.s.  1.2. g.g. ..0. ..ss
-      s.d. d... ...`,
+      .... .... s.s. s..s  s.ss s.s. 1.s. s..s
+      2.s. g.s. s.0. s.ss  b.ss s.d. s.ss b.ss
+      d.d. ssss ...s
+      s.ss d.s. 1.ss s..s  2.s. g.g. s.0. s..s
+      d.ss s.d. ssss b.ss  b.ss d.d. s.ss b.ss
+      d.ss ssss ...`,
     skies: ['#0b0b24,#4a3f86', '#1f0826,#7d2f6b'],
   },
 ];
