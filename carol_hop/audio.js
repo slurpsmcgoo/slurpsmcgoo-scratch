@@ -15,6 +15,8 @@ let next = 0;
 let zero = 0; // audio time of beat 0
 let spb = 0.4;
 let muted = false;
+let delay = 0; // extra seconds between scheduling a sound and the player hearing it
+export const setDelay = (seconds) => { delay = seconds; };
 
 /** Must be called from a tap: phones only allow sound after one. */
 export function unlock() {
@@ -113,11 +115,16 @@ function pump() {
   }
 }
 
-export function startSong(song, leadBeats) {
+/** A plain click track, for measuring the player's sound delay. */
+export function startClicks(bpm, count) {
+  const events = Array.from({ length: count }, (_, beat) => ({ beat, play: (t) => ping(bus, 1568, t, 0.12, 0.4) }));
+  startSong({ bpm }, 2, events);
+}
+export function startSong(song, leadBeats, given) {
   stopSong();
   if (!ctx) return;
   spb = 60 / song.bpm;
-  events = arrange(song);
+  events = given || arrange(song);
   next = 0;
   bus = ctx.createGain();
   bus.connect(master);
@@ -140,7 +147,7 @@ export function stopSong(fade = 0.05) {
 export function heardBeat() {
   if (!ctx || !bus || ctx.state !== 'running') return null;
   const late = Math.min(0.3, ctx.outputLatency || ctx.baseLatency || 0);
-  return (ctx.currentTime - late - zero) / spb;
+  return (ctx.currentTime - late - delay - zero) / spb;
 }
 export const pauseAudio = () => ctx?.suspend();
 export const resumeAudio = () => ctx?.resume();

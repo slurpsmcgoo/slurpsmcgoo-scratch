@@ -1,8 +1,10 @@
 # Carol Hop
 
-A one-button rhythm platformer for phones. Tap on the beat to hop a present over ice spikes. Hold to keep hopping. On a keyboard, use Space.
+A one-button rhythm platformer for phones. Tap as the present reaches each light, in time with the tune, to hop the ice spikes. Hold to keep hopping. On a keyboard, use Space.
 
 Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/carol_hop/
+
+If your taps read as early or late when they feel right, use **Match my phone's sound delay** in the menu. Redo it when you switch to or from Bluetooth.
 
 ## Music
 
