@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Guest, Host, VERSION, cleanName } from '../online.js';
-import { heading, target } from '../sim.js';
+import { NADES, target } from '../sim.js';
 
 const DT = 1 / 60;
 const idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
@@ -94,6 +94,28 @@ test('lag compensation: a guest who aims true hits a moving cod', () => {
     });
     assert.ok(shots > 20 && hits / shots > 0.7, `lag ${lag}: ${hits} of ${shots}`);
   }
+});
+test('the map and grenades reach everyone', () => {
+  const { host, all: [a, b], pass } = room({ guests: 2 });
+  host.start('medium', false, 'reef');
+  pass(1.5, () => { host.step(idle, DT); a.step(idle, DT); b.step(idle, DT); });
+  assert.equal(a.g.map.id, 'reef');
+  const me = a.g.ents[a.seat];
+  Object.assign(me, { x: 0, z: 19, y: 0 });
+  pass(0.3, () => { host.step(idle, DT); a.step(idle, DT); b.step(idle, DT); });
+  const v = host.g.ents[0];
+  Object.assign(v, { x: 0, z: 16, shield: 0 });
+  const log = { a: [], b: [], host: [] };
+  pass(3, (i) => {
+    log.host.push(...host.step(idle, DT));
+    log.a.push(...a.step({ ...idle, pitch: -0.9, toss: i === 0 }, DT));
+    log.b.push(...b.step(idle, DT));
+  });
+  for (const [who, l] of Object.entries(log)) for (const type of ['toss', 'boom']) assert.equal(l.filter((e) => e.type === type).length, 1, `${who} ${type}`);
+  assert.ok(v.hp < 5 || v.dead, 'missed');
+  assert.equal(me.nades, NADES - 1);
+  assert.equal(host.g.ents[a.seat].nades, NADES - 1);
+  assert.equal(a.g.nades.length + b.g.nades.length + host.g.nades.length, 0);
 });
 test('being codded and coming back reaches the guest', () => {
   const { host, all: [a], pass } = room();

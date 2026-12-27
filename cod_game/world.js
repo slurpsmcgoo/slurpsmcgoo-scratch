@@ -1,14 +1,10 @@
 // The arena, built out of cod.
-import { ARENA, BOXES } from './sim.js';
+import { ARENA } from './sim.js';
 import { put } from './gl.js';
 
 const HALF = Math.PI / 2;
 const rand = (() => { let s = 5; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 const shade = ([r, g, b], by) => { const k = 1 + (rand() - 0.5) * by; return [r * k, g * k, b * k]; };
-
-const SAND = [0.93, 0.8, 0.55];
-const WALL = [0.36, 0.56, 0.72];
-const CRATES = [[0.86, 0.52, 0.3], [0.45, 0.64, 0.5], [0.8, 0.66, 0.36], [0.58, 0.5, 0.72]];
 
 /** A wall of cod lying nose to tail in rows, from a to b. */
 function stack(list, ax, az, bx, bz, height, color) {
@@ -23,13 +19,13 @@ function stack(list, ax, az, bx, bz, height, color) {
 }
 
 /** Fills the lists with everything that never moves. */
-export function buildArena(floor, solid) {
+export function buildArena(map, floor, solid) {
   for (let j = -15; j <= 15; j++) for (let i = -18; i <= 18; i++)
-    put(floor, [i * 1.32 + (j % 2 ? 0.66 : 0), -0.13 + (i % 2) * 0.012, j * 1.62], [0, 0.035, 0], [2, 0.3, 3.5], shade(SAND, 0.12), { plain: 0.85 });
+    put(floor, [i * 1.32 + (j % 2 ? 0.66 : 0), -0.13 + (i % 2) * 0.012, j * 1.62], [0, 0.035, 0], [2, 0.3, 3.5], shade(map.floor, 0.12), { plain: 0.85 });
   const e = ARENA + 0.35;
-  for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3, WALL);
-  BOXES.forEach((b, k) => {
-    const color = CRATES[k % CRATES.length];
+  for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3, map.wall);
+  map.boxes.forEach((b, k) => {
+    const color = map.crates[k % map.crates.length];
     const w = b.w - 0.2, d = b.d - 0.2;
     stack(solid, b.x - w, b.z - d, b.x + w, b.z - d, b.h - 0.12, color);
     stack(solid, b.x + w, b.z + d, b.x - w, b.z + d, b.h - 0.12, color);

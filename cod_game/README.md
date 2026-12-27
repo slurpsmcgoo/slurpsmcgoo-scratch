@@ -7,7 +7,10 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 - **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in the menu to use the fire button only.
 - **Computer:** WASD, mouse to aim and fire, Space to flop (jump), Escape to pause.
 - **Two looks:** Cartoon, or Gritty, which is dark and gory. Switch in the menu. Everyone in an online match can pick their own.
-- Golden cod restore your health. The gun reloads itself after 12 cod.
+- **Four arenas:** The Flats, The Trawler (long lanes and climbable cargo), The Reef (a forest of pillars) and The Cannery (a tower with steps). Pick one in the menu; online, the host picks.
+- **Grenades:** a very round cod, two per life. The green button, or G or right-click on a computer. They hurt you too.
+- Anti-aircraft guns fight bombers overhead. It's only scenery.
+- Golden cod restore your health and grenades. The gun reloads itself after 12 cod.
 
 ## Play with friends
 

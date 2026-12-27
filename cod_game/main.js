@@ -1,9 +1,11 @@
 // Loop, controls, menus and what goes where on screen.
+import { createBattle } from './battle.js';
 import { codIcon } from './cod.js';
 import { createRenderer, put, viewProjection } from './gl.js';
+import { MAPS, mapById } from './maps.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, cleanName } from './online.js';
-import { ARENA, EYE, GOAL, MAG, MAX_HP, createGame, heading, step, target } from './sim.js';
+import { ARENA, EYE, FUSE, GOAL, MAG, MAX_HP, NADES, createGame, heading, step, target } from './sim.js';
 import * as sound from './sound.js';
 import { buildArena, writeTitle } from './world.js';
 
@@ -20,13 +22,14 @@ const LEVELS = [['easy', 'Tiddler', 'Easy bots'], ['medium', 'Catch of the day',
 
 let mode = 'menu'; // menu | lobby | play | paused | over
 let net = null; // the Host or Guest of an online match
+let mapId = 'flats'; // the arena picked in the menu
 let room = null; // the host's open room: { code, close }
 let seat = 0; // which cod is ours
 let g = null; // the match on screen; bots play one behind the menu
 const self = () => g.ents[seat];
 const label = (e) => (e.id === seat && mode !== 'menu' ? 'You' : e.name);
 const safe = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); // names come from other players
-const input = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
+const input = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, toss: false, jump: false };
 let auto = touch;
 let clock = 0; // seconds since load
 let left = 0; // unsimulated time
@@ -42,16 +45,21 @@ const BLOOD = [0.52, 0.015, 0.015], GUTS = [0.72, 0.3, 0.3], BONE = [0.85, 0.8, 
 let lines = [];
 let quality = Math.min(1.75, devicePixelRatio || 1);
 
-const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false);
-if (gfx) {
+const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false), war = gfx?.fine(true);
+const battle = createBattle();
+let built = null; // the arena the graphics chip currently holds
+function build(map) {
   const a = [], b = [];
-  buildArena(a, b);
+  buildArena(map, a, b);
   floor.set(a);
   solid.set(b);
+  built = map;
+  stains = [];
+  stained = true;
 }
 
 // ---------- menus ----------
-const PARTS = ['look', 'board', 'resume', 'levels', 'online', 'meet', 'lobby', 'leave', 'row'];
+const PARTS = ['map', 'look', 'board', 'resume', 'levels', 'online', 'meet', 'lobby', 'leave', 'row'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   $('head').textContent = head;
@@ -66,7 +74,7 @@ function showMenu(head, help, ...parts) {
 }
 /** Seven bots, to look at behind the menu. */
 function watch() {
-  g = createGame({ level: 'easy', seed: (clock * 1000) | 0 });
+  g = createGame({ level: 'easy', seed: (clock * 1000) | 0, map: mapId });
   Object.assign(g.ents[0], { bot: true, name: 'Codbert' });
 }
 const demo = () => mode === 'menu' || mode === 'lobby';
@@ -74,7 +82,7 @@ const goHome = (note = '') => {
   mode = 'menu';
   seat = 0;
   watch();
-  showMenu('Everything is a cod', HELP, 'levels', 'online', 'look', 'row');
+  showMenu('Everything is a cod', HELP, 'levels', 'map', 'online', 'look', 'row');
   $('note').textContent = note;
 };
 function play() {
@@ -84,7 +92,7 @@ function play() {
   $('hud').hidden = false;
   $('touch').hidden = !touch;
   input.x = input.z = 0;
-  input.fire = input.jump = false;
+  input.fire = input.jump = input.toss = false;
   keys.clear();
   if (!touch) { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* drag to look instead */ } }
 }
@@ -94,6 +102,7 @@ function enter(game, mine) {
   seat = mine;
   Object.assign(input, { yaw: self().yaw, pitch: 0 });
   bits = [];
+  blasts.length = 0;
   stains = [];
   stained = true;
   lines = [];
@@ -102,8 +111,8 @@ function enter(game, mine) {
   shown = '';
   play();
 }
-const begin = (l) => enter(createGame({ level: l, seed: (Date.now() % 1e9) | 0 }), 0);
-const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, space to flop. First to 15.';
+const begin = (l) => enter(createGame({ level: l, seed: (Date.now() % 1e9) | 0, map: mapId }), 0);
+const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, G to throw, space to flop. First to 15.';
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (b) begin(b.dataset.l); });
 $('resume').addEventListener('click', play);
@@ -153,6 +162,7 @@ function lobby(board = false) {
   const { winner } = g;
   showMenu(board && winner ? (winner.id === seat ? 'You are the top cod!' : `${winner.name} is the top cod`) : hosting ? 'Your match' : 'You’re in', hosting ? 'Keep Cod open on screen while friends join.' : 'Waiting for the host to start.', ...(board ? ['board'] : []), 'lobby', 'leave', 'look', 'row');
   $('ticket').hidden = $('set').hidden = !hosting;
+  $('map').hidden = !hosting;
   $('mycode').textContent = room?.code ?? '';
   $('start').textContent = board ? 'Play again' : 'Start';
   $('bots').innerHTML = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['', 'No bots']].map(([v, n]) => `<button role="radio" data-b="${v}" aria-checked="${v === botLevel}">${n}</button>`).join('');
@@ -209,7 +219,7 @@ $('join').addEventListener('submit', async (e) => {
   } catch (err) { if (mine === attempt) busy(false, WHY[err.message] ?? WHY.blocked); }
 });
 $('bots').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { botLevel = b.dataset.b; for (const o of $('bots').children) o.setAttribute('aria-checked', o === b); } });
-$('start').addEventListener('click', () => { net.start(botLevel || 'medium', !!botLevel); enter(net.g, 0); });
+$('start').addEventListener('click', () => { net.start(botLevel || 'medium', !!botLevel, mapId); enter(net.g, 0); });
 $('share').addEventListener('click', async () => {
   const url = `${location.origin}${location.pathname}#${room.code}`;
   try {
@@ -218,6 +228,17 @@ $('share').addEventListener('click', async () => {
   } catch (err) { if (err.name !== 'AbortError') $('note').textContent = url; }
 });
 addEventListener('pagehide', () => { if (net) { net.close(); room?.close(); } });
+
+// ---------- arena ----------
+const showMap = () => { $('map').innerHTML = MAPS.map((m) => `<button role="radio" data-m="${m.id}" aria-checked="${m.id === mapId}">${m.name.replace('The ', '')}</button>`).join(''); };
+$('map').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  mapId = b.dataset.m;
+  store('cod-map', mapId);
+  showMap();
+  if (demo()) watch(); // show it off behind the menu
+});
 
 // ---------- cartoon or gritty ----------
 function setLook(on) {
@@ -242,6 +263,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') pause();
   if (mode !== 'play') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (['KeyG', 'KeyQ'].includes(e.code) && !e.repeat) input.toss = true;
   keys.add(e.code);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -258,14 +280,17 @@ const home = () => { $('stick').style.cssText = ''; $('knob').style.transform = 
 function press(e, role) {
   if (mode !== 'play') return;
   e.preventDefault();
+  if (e.pointerType === 'mouse' && e.button === 2) { input.toss = true; return; }
   if (e.pointerType === 'mouse') { input.fire = true; if (!document.pointerLockElement) { fingers.set(e.pointerId, { role: 'look', x: e.clientX, y: e.clientY }); try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* keep dragging */ } } return; }
   fingers.set(e.pointerId, { role, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY });
   if (role === 'move') $('stick').style.cssText = `left:${e.clientX}px;top:${e.clientY}px;bottom:auto`;
   if (role === 'fire') input.fire = true;
   if (role === 'jump') input.jump = true;
+  if (role === 'toss') input.toss = true;
 }
 canvas.addEventListener('pointerdown', (e) => press(e, e.clientX < innerWidth * 0.45 && ![...fingers.values()].some((f) => f.role === 'move') ? 'move' : 'look'));
 $('fire').addEventListener('pointerdown', (e) => press(e, 'fire'));
+$('toss').addEventListener('pointerdown', (e) => press(e, 'toss'));
 $('jump').addEventListener('pointerdown', (e) => press(e, 'jump'));
 addEventListener('pointermove', (e) => {
   if (mode !== 'play') return;
@@ -300,15 +325,21 @@ $('jump').innerHTML = codIcon('#7ad0ff');
 $('cross').innerHTML = [0, 90, 180, 270].map((a) => `<i style="--a:${a}deg">${codIcon('#fff')}</i>`).join('');
 $('hp').innerHTML = `<i>${codIcon('#ff7a70')}</i>`.repeat(MAX_HP);
 $('mag').innerHTML = `<i>${codIcon('#ffd76a')}</i>`.repeat(MAG);
+const FAT = codIcon('#8fd06a', 'preserveAspectRatio="none" class="fat"'); // a very round cod
+$('toss').innerHTML = FAT;
+$('bag').innerHTML = `<i>${FAT}</i>`.repeat(NADES);
 let shown = '';
 function hud(me) {
   const rest = g.ents.filter((e) => e !== me && !e.off).reduce((a, b) => (b.score > (a?.score ?? -1) ? b : a), null);
-  const say = g.winner ? '' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? `${me.killer} codded you` : '') : me.reload ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
-  const now = [me.hp, me.mag, me.score, rest?.score, rest?.name, say].join();
+  const say = g.winner ? '' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? 'You codded yourself' : `${me.killer} codded you`) : '') : me.reload ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
+  const now = [me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say].join();
   if (now === shown) return;
   shown = now;
   [...$('hp').children].forEach((c, i) => c.classList.toggle('gone', i >= me.hp || !!me.dead));
   [...$('mag').children].forEach((c, i) => c.classList.toggle('gone', me.reload > 0 || i >= me.mag));
+  [...$('bag').children].forEach((c, i) => c.classList.toggle('gone', i >= me.nades));
+  $('toss').classList.toggle('none', !me.nades);
+  $('bag').setAttribute('aria-label', `${me.nades} grenades`);
   $('hp').setAttribute('aria-label', `Health ${me.hp} of ${MAX_HP}`);
   $('mag').setAttribute('aria-label', `${me.mag} cod loaded`);
   $('score').innerHTML = `<span>You ${me.score}</span>${rest ? `<span>${safe(rest.name)} ${rest.score}</span>` : ''}<small>first to ${GOAL}</small>`;
@@ -358,6 +389,15 @@ function stain(x, z, size) {
   if (stains.length > MOST_STAINS) stains.shift();
   stained = true;
 }
+const blasts = [];
+/** A grenade: a ball of burning cod, then the pieces. */
+function explosion({ x, y, z }) {
+  blasts.push({ x, y: y + 0.4, z, t: clock });
+  if (grit) {
+    spray(16, x, y + 0.3, z, 8, [0.12, 0.11, 0.1], 0.32, { shape: [0.4, 0.4], life: 1.2 });
+    spray(10, x, y + 0.3, z, 10, [1, 0.5, 0.15], 0.16, { life: 0.7 });
+  } else for (const c of [[1, 0.8, 0.25], [1, 0.5, 0.25], [0.56, 0.82, 0.42]]) burst(x, y + 0.3, z, 9, 7, c);
+}
 /** Blood on the visor: small red cod, sliding down. */
 function splashScreen(n) {
   for (let i = 0; i < n; i++) {
@@ -378,6 +418,11 @@ function react(events, playing) {
     if (e.type === 'shot') {
       if (e.id === seat) kick = 1;
       sound.shot(e.id === seat ? 0.8 * +playing : near(who.x, who.z) * 0.5);
+    } else if (e.type === 'toss') { if (playing && e.id === seat) sound.throwing(); } else if (e.type === 'boom') {
+      explosion(e);
+      const loud = playing ? Math.max(0, 1 - Math.hypot(e.x - me.x, e.z - me.z) / 40) ** 1.3 : 0;
+      sound.blast(loud);
+      if (loud > 0.7 && !calm) { canvas.classList.remove('shake'); void canvas.offsetWidth; canvas.classList.add('shake'); }
     } else if (e.type === 'splat') {
       if (grit && who && e.hurt) {
         const by = g.ents[e.by], d = Math.hypot(who.x - by.x, who.z - by.z) || 1;
@@ -403,7 +448,7 @@ function react(events, playing) {
       setTimeout(() => {
         if (mode !== 'over') return;
         if (net) lobby(true);
-        else showMenu(e.id === seat ? 'You are the top cod!' : `${who.name} is the top cod`, 'Go again?', 'board', 'levels', 'online', 'look', 'row');
+        else showMenu(e.id === seat ? 'You are the top cod!' : `${who.name} is the top cod`, 'Go again?', 'board', 'levels', 'map', 'online', 'look', 'row');
       }, 1200);
     }
   }
@@ -423,6 +468,7 @@ function update(dt) {
   kick = Math.max(0, kick - dt * 8);
   const live = !!net?.playing && mode !== 'menu' && mode !== 'lobby'; // an online match never stops
   if (mode === 'paused' && !live) return;
+  for (const n of battle.update(dt)) if (mode === 'play') sound.distant(n.type, n.far);
   if (net?.quiet > 20) return net.end('lost');
   if (live) g = net.g;
   const me = self();
@@ -450,8 +496,9 @@ function update(dt) {
   while (left >= DT) {
     const events = live ? net.step(asked, DT) : step(g, asked, DT).events.splice(0);
     left -= DT;
+    input.toss = false;
     react(events, mode === 'play' || (live && mode === 'paused'));
-    asked = { ...asked, yaw: input.yaw, pitch: input.pitch };
+    asked = { ...asked, toss: false, yaw: input.yaw, pitch: input.pitch };
   }
   if (demo() && g.winner) watch();
   fallen += ((me.dead && !demo() ? 1 : 0) - fallen) * Math.min(1, dt * 7);
@@ -512,6 +559,15 @@ function draw() {
     const [fx, , fz] = heading(e.yaw);
     for (const roll of [0, 1.57]) put(list, [e.x + fx * 1.3 - fz * 0.42, e.y + 0.7, e.z + fz * 1.3 + fx * 0.42], [e.yaw, 0, roll + clock * 30], [0.1, 0.5, 0.5], [1, 0.8, 0.4], { flash: 1.4 });
   }
+  for (const n of g.nades) { // blinking faster as the fuse runs down
+    const left = Math.max(0, n.fuse), blink = Math.sin((FUSE - left) * (9 + (FUSE - left) * 16)) > 0.3;
+    put(list, [n.x, n.y, n.z], [n.id + clock * 7, clock * 5, 0], [0.4, 0.44, 0.5], grit ? [0.36, 0.42, 0.28] : [0.56, 0.82, 0.42], { flash: blink ? (grit ? 0.9 : 0.6) : 0 });
+  }
+  while (blasts.length && clock - blasts[0].t > 0.5) blasts.shift();
+  for (const b of blasts) {
+    const t = (clock - b.t) / 0.5, k = 3.4 * Math.sqrt(t), thin = 1 - t * t;
+    for (let i = 0; i < 12; i++) { const a = i * 2.4, up = 1 - (i + 0.5) / 6, r = Math.sqrt(Math.max(0, 1 - up * up)); put(list, [b.x + Math.cos(a) * r * k * 0.6, b.y + Math.max(-0.2, up * k * 0.6), b.z + Math.sin(a) * r * k * 0.6], [a, up * 1.4, a], [k * 0.5 * thin, k * 0.55 * thin, k * 0.95 * thin], t < 0.45 ? [1, 0.75, 0.25] : grit ? [0.14, 0.12, 0.11] : [1, 0.5, 0.25], { flash: t < 0.45 ? (grit ? 1.3 : 0.45) : 0, plain: 1 }); }
+  }
   crowd.set(list);
   if (stained) {
     const s = [];
@@ -525,9 +581,14 @@ function draw() {
   for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 0.006; put(sky, [Math.cos(a) * (75 + (i % 3) * 18), 32 + (i * 7) % 19, Math.sin(a) * (75 + (i % 3) * 18)], [-a, 0, 0], [9 + (i % 4), 7, 24 + (i % 3) * 7], [1, 1, 1], { wiggle: 0.06, phase: i, speed: 0.8, flash: 0.45 }); }
   for (let i = 0; i < 16; i++) { const a = clock * 0.22 - i * 0.09 + (i % 3) * 0.05; put(sky, [Math.cos(a) * 28, 15 + Math.sin(i * 2.1 + clock) * 1.6, Math.sin(a) * 28], [Math.PI - a, 0, 0], [0.7, 0.9, 2.1], [0.5, 0.68, 0.74], { wiggle: 0.5, phase: i, speed: 6 }); }
   aloft.set(sky);
+  const fight = [];
+  battle.draw(fight, grit, clock);
+  war.set(fight);
+  if (built !== g.map) build(g.map);
 
   const vp = viewProjection(eye, yaw, pitch, roll, fov, aspect, 0.08, 260);
   gfx.draw(vp, eye, clock, { plain: [aloft], fog: grit ? 0.7 : 0, grit });
+  gfx.draw(vp, eye, clock, { plain: [war], fog: grit ? 0.42 : 0.12, grit });
   gfx.draw(vp, eye, clock, { plain: [floor, pools], inked: [solid, crowd], grit });
 
   if (menu) {
@@ -569,7 +630,10 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 if (gfx) {
+  mapId = mapById(store('cod-map')).id;
+  showMap();
   setLook(store('cod-gritty') === '1');
+  document.body.classList.toggle('touch', touch);
   goHome();
   const invited = tidyCode(location.hash.slice(1));
   if (invited.length === 5) meet(invited);
