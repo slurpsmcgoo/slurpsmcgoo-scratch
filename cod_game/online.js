@@ -17,13 +17,13 @@ const r2 = (v) => Math.round(v * 100) / 100;
 export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} '._-]/gu, '').trim().slice(0, 12) || 'Mystery cod';
 
 export class Host {
-  /** changed() is called when someone sits down or leaves. */
-  constructor({ name, level = 'medium', bots = true, changed = () => {} }) {
-    Object.assign(this, { name: cleanName(name), level, bots, changed, playing: false, guests: new Map(), wait: 0, seat: 0, tick: 0 });
+  /** changed() is called when someone sits down or leaves. seed is for repeatable tests. */
+  constructor({ name, level = 'medium', bots = true, seed, changed = () => {} }) {
+    Object.assign(this, { name: cleanName(name), level, bots, seed, changed, playing: false, guests: new Map(), wait: 0, seat: 0, tick: 0 });
     this.build();
   }
   build() {
-    this.g = createGame({ level: this.level, open: !this.bots, seed: (Math.random() * 1e9) | 0 });
+    this.g = createGame({ level: this.level, open: !this.bots, seed: this.seed ?? (Math.random() * 1e9) | 0 });
     this.g.ents[0].name = this.name;
     for (const [seat, p] of this.guests) this.sit(seat, p);
   }
@@ -107,7 +107,7 @@ export class Host {
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait += SEND_EVERY;
-      this.tell({ k: 'now', n: ++this.tick, t: g.t, e: g.ents.map((e) => (e.off ? 0 : [r2(e.x), r2(e.y), r2(e.z), r2(e.yaw), r2(e.pitch), e.hp, r2(e.dead), r2(e.shield), e.score, e.lost, e.life])), gold: g.golds.map((s) => +(s.wait > 0)) }, true);
+      this.tell({ k: 'now', n: ++this.tick, t: g.t, e: g.ents.map((e) => (e.off ? 0 : [r2(e.x), r2(e.y), r2(e.z), r2(e.yaw), r2(e.pitch), e.hp, e.dead ? Math.max(0.01, r2(e.dead)) : 0, r2(e.shield), e.score, e.lost, e.life])), gold: g.golds.map((s) => +(s.wait > 0)) }, true);
     }
     return ev;
   }
