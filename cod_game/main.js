@@ -1,7 +1,7 @@
 // Loop, controls, menus and what goes where on screen.
 import { codIcon } from './cod.js';
 import { createRenderer, put, viewProjection } from './gl.js';
-import { joinRoom, openRoom, tidyCode } from './net.js';
+import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, cleanName } from './online.js';
 import { ARENA, EYE, GOAL, MAG, MAX_HP, createGame, heading, step, target } from './sim.js';
 import * as sound from './sound.js';
@@ -129,7 +129,7 @@ $('auto').setAttribute('aria-checked', auto);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private mode */ } return null; };
 $('name').value = store('cod-name') || ['Codbert', 'Codabel', 'Codwick', 'Codson', 'Codalina'][Math.floor(Math.random() * 5)];
 const myName = () => { const n = cleanName($('name').value); store('cod-name', n); return n; };
-const WHY = { offline: 'Couldn’t reach the matchmaking service. Check your connection and try again.', nobody: 'No match with that code. Check it with your host.', blocked: 'Found the match, but your networks wouldn’t connect. Try the same Wi-Fi, or switch between Wi-Fi and mobile data.', full: 'That match is full.', version: 'You and the host have different versions. Both refresh the page.', closed: 'The host ended the match.', lost: 'Lost the connection to the host.' };
+const WHY = { offline: 'Couldn’t reach the matchmaking service. Check your connection and try again.', nobody: 'No answer from that match. Check the code, and ask the host to have Cod open on screen, then try again.', blocked: 'The host answered, but your two networks wouldn’t connect. Try switching one phone between Wi-Fi and mobile data, or turning off any VPN.', full: 'That match is full.', version: 'You and the host have different versions. Both refresh the page.', closed: 'The host ended the match.', lost: 'Lost the connection to the host.' };
 let botLevel = 'medium';
 let attempt = 0; // so an abandoned connection can't come back to life
 
@@ -151,7 +151,7 @@ function lobby(board = false) {
   mode = board ? 'over' : 'lobby';
   const hosting = net instanceof Host;
   const { winner } = g;
-  showMenu(board && winner ? (winner.id === seat ? 'You are the top cod!' : `${winner.name} is the top cod`) : hosting ? 'Your match' : 'You’re in', hosting ? 'Friends can join now or after you start.' : 'Waiting for the host to start.', ...(board ? ['board'] : []), 'lobby', 'leave', 'look', 'row');
+  showMenu(board && winner ? (winner.id === seat ? 'You are the top cod!' : `${winner.name} is the top cod`) : hosting ? 'Your match' : 'You’re in', hosting ? 'Keep Cod open on screen while friends join.' : 'Waiting for the host to start.', ...(board ? ['board'] : []), 'lobby', 'leave', 'look', 'row');
   $('ticket').hidden = $('set').hidden = !hosting;
   $('mycode').textContent = room?.code ?? '';
   $('start').textContent = board ? 'Play again' : 'Start';
@@ -164,6 +164,16 @@ function people() {
 }
 const busy = (on, note = '') => { for (const b of [$('host'), $('join').querySelector('button')]) b.disabled = on; $('note').textContent = note; };
 
+$('test').addEventListener('click', async () => {
+  $('test').disabled = true;
+  $('note').textContent = 'Checking your connection…';
+  try {
+    const f = await checkNetwork();
+    const say = (ok) => (ok ? 'yes' : 'no');
+    $('note').textContent = `Matchmaking: ${say(f.service)}. Direct route: ${say(f.direct)}. Relay: ${say(f.relay)}. ${!f.service ? WHY.offline : f.relay ? 'You should be able to play with anyone.' : f.direct ? 'You can play with most people, but some pairs of networks won’t connect.' : 'This network blocks online play. Try mobile data or other Wi-Fi.'}`;
+  } catch { $('note').textContent = 'This browser can’t connect to other players.'; }
+  $('test').disabled = false;
+});
 $('online').addEventListener('click', () => meet());
 $('leave').addEventListener('click', () => leave());
 $('host').addEventListener('click', async () => {
@@ -188,7 +198,7 @@ $('join').addEventListener('submit', async (e) => {
   const mine = ++attempt;
   busy(true, 'Looking for the match…');
   try {
-    const link = await joinRoom(code);
+    const link = await joinRoom(code, () => mine === attempt && busy(true, 'Found it. Connecting…'));
     if (mine !== attempt) return link.close();
     const guest = new Guest(link, myName(), {
       joined: (playing) => { net = guest; busy(false); if (playing) enter(guest.g, guest.seat); else lobby(); },

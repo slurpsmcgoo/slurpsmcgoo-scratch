@@ -71,7 +71,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
 .grit #hud svg,.grit #touch svg,.grit #menu svg{filter:saturate(.55) brightness(.72) sepia(.25)}
 #board{display:grid;gap:3px;background:#0006;border-radius:16px;padding:10px 16px;font-size:16px}
 #board div{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;text-align:left}#board .me{color:#ffe28a}
-@media(orientation:landscape) and (max-height:520px){#card{width:min(720px,100%);grid-template-columns:1fr 1fr}#card>*{grid-column:1/-1}#card>#look{grid-column:1}#card>#row{grid-column:2}#levels{grid-template-columns:repeat(3,1fr)}#meet:not([hidden]){grid-template-columns:1fr 1fr}#meet #host{grid-column:1/-1}#set{grid-template-columns:1fr auto}.go{padding:6px 12px;font-size:18px;gap:8px}.go svg{width:38px}.go small{font-size:13px}#board{grid-template-columns:1fr 1fr;column-gap:24px}#help{font-size:14px}}
+@media(orientation:landscape) and (max-height:520px){#card{width:min(720px,100%);grid-template-columns:1fr 1fr}#card>*{grid-column:1/-1}#card>#look{grid-column:1}#card>#row{grid-column:2}#levels{grid-template-columns:repeat(3,1fr)}#meet:not([hidden]){grid-template-columns:1fr 1fr}#meet #host{grid-column:1}#meet #test{grid-column:2}#set{grid-template-columns:1fr auto}.go{padding:6px 12px;font-size:18px;gap:8px}.go svg{width:38px}.go small{font-size:13px}#board{grid-template-columns:1fr 1fr;column-gap:24px}#help{font-size:14px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -99,6 +99,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
     <label>Your name <input id="name" maxlength="12" autocomplete="nickname" spellcheck="false"></label>
     <form id="join"><input id="code" maxlength="8" placeholder="CODE" aria-label="Match code" autocapitalize="characters" autocomplete="off" spellcheck="false"><button class="big">Join</button></form>
     <button class="big" id="host">Host a new match</button>
+    <button class="alt" id="test">Check my connection</button>
   </div>
   <div id="lobby" class="panel" hidden>
     <div id="ticket"><span>Match code</span><b id="mycode"></b><button class="alt" id="share">Share link</button></div>
