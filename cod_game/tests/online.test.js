@@ -32,9 +32,9 @@ function network(lag = 0.06, jitter = 0.03, loss = 0.05) {
   return { pair, run(dt) { now += dt; const due = air.filter((a) => a.at <= now).sort((a, b) => a.at - b.at); for (const d of due) { air.splice(air.indexOf(d), 1); d.go(); } } };
 }
 const quiet = { joined() {}, go() {}, who() {}, gone() {} };
-function room({ guests = 1, lag, bots = true, level = 'medium' } = {}) {
+function room({ guests = 1, lag, bots = true, level = 'medium', seed = 7 } = {}) {
   const net = network(lag);
-  const host = new Host({ name: 'Host', bots, level });
+  const host = new Host({ name: 'Host', bots, level, seed });
   const all = Array.from({ length: guests }, (_, i) => {
     const [a, b] = net.pair();
     host.accept(a);
@@ -55,8 +55,8 @@ test('a guest gets a seat, a name, and a place when the match starts', () => {
   assert.ok(a.playing && a.g.ents[1].life > 0);
   assert.ok(Math.hypot(a.g.ents[1].x - host.g.ents[1].x, a.g.ents[1].z - host.g.ents[1].z) < 0.2);
 });
-test('host and guest agree where everyone is', () => {
-  const { host, all: [a], pass } = room();
+for (let seed = 1; seed <= 25; seed++) test(`host and guest agree where everyone is, match ${seed}`, () => {
+  const { host, all: [a], pass } = room({ seed });
   host.start();
   let worst = 0;
   const trail = [];
