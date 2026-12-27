@@ -40,6 +40,10 @@ async function routes() {
 const text = (n, from = '0123456789abcdefghijklmnopqrstuvwxyz') => Array.from(crypto.getRandomValues(new Uint32Array(n)), (v) => from[v % from.length]).join('');
 export const tidyCode = (s) => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 
+/** Wrap a message the way the PeerJS library does. The live server drops anything that lacks
+ *  one of these fields, and hangs up, without a word. (PeerServer from npm accepts anything.) */
+const envelope = (type, body, id) => ({ ...body, type: 'data', connectionId: id, ...(type === 'OFFER' ? { label: id, reliable: true, serialization: 'json' } : {}) });
+
 /** A line to the matchmaking server under our own id. */
 function broker(id, onSignal, stay) {
   const token = text(12);
@@ -142,7 +146,7 @@ export async function openRoom(onLink) {
       const { src, payload } = m;
       if (!src || !payload) return;
       if (m.type === 'OFFER' && payload.sdp && !callers.has(src) && callers.size < 40) {
-        const c = connect((type, p) => line.send(type, src, p), ice);
+        const c = connect((type, p) => line.send(type, src, envelope(type, p, String(payload.connectionId))), ice);
         callers.set(src, c);
         c.link.onClose(() => callers.delete(src));
         const late = setTimeout(() => c.link.close(), 40000);
@@ -166,10 +170,12 @@ export async function joinRoom(code, onFound = () => {}) {
   const host = PREFIX + code;
   let fail;
   let answered = false;
+  let absent = false; // the server says nobody has that code, at least for now
   let ring;
   const ice = await routes();
   const failed = new Promise((_, reject) => { fail = (why) => reject(new Error(why)); });
   const line = broker(PREFIX + 'guest-' + text(14), (m) => {
+    if (m.type === 'EXPIRE') absent = true;
     if (m.src !== host || !m.payload) return;
     if (m.type === 'ANSWER' && !answered) {
       answered = true;
@@ -178,16 +184,16 @@ export async function joinRoom(code, onFound = () => {}) {
     }
     if (m.type === 'CANDIDATE') c.candidate(m.payload.candidate);
   }, false);
-  const c = connect((type, p) => line.send(type, host, p), ice);
+  const id = `dc_${text(12)}`;
+  const c = connect((type, p) => line.send(type, host, envelope(type, p, id)), ice);
   try {
     await line.ready;
     await c.offer();
-    // The service doesn't say when nobody is there, so keep ringing until the host answers.
-    // The host may be in another app, sharing the code.
+    // Keep ringing for a while: the host may be in another app, sharing the code.
     let waited = 0;
     ring = setInterval(() => {
       waited += 3;
-      if (!answered && waited < 24) c.ring();
+      if (!answered && waited < (absent ? 13 : 24)) c.ring();
       else if (!answered) fail('nobody');
       else if (waited > 45 || c.dead()) fail('blocked');
     }, 3000);
