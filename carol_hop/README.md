@@ -13,6 +13,7 @@ The tunes are public domain and synthesised live in the browser, so there are no
 - *Jingle Bells*, James Lord Pierpont, 1857
 - *Deck the Halls*, traditional Welsh melody, 1700s
 - *God Rest Ye Merry, Gentlemen*, traditional English, 1700s
+- *In the Hall of the Mountain King*, Edvard Grieg, 1875. Extra hard: it speeds up from 100 to 196 beats per minute while green hills turn into a volcano.
 
 ## Run it
 

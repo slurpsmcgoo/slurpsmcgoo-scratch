@@ -47,6 +47,18 @@ const REST_CHORDS = `
   Em 9 C 4 B 4  Em 8 C 4 B 4
   Am 4 G 4 Em 4 D 4  G 4 B 4 Em 4 Am 4  G 4 B 4 Em 3`;
 
+// The A phrase climbs from the key note; B is the same shape a fifth higher.
+const KING_A = `
+  B3 .5 C#4 .5 D4 .5 E4 .5 F#4 .5 D4 .5 F#4 1  F4 .5 C#4 .5 F4 1 E4 .5 C4 .5 E4 1
+  B3 .5 C#4 .5 D4 .5 E4 .5 F#4 .5 D4 .5 F#4 .5 B4 .5  A4 .5 F#4 .5 D4 .5 F#4 .5 A4 2`;
+const KING_B = `
+  F#4 .5 G#4 .5 A#4 .5 B4 .5 C#5 .5 A#4 .5 C#5 1  D5 .5 A#4 .5 D5 1 C#5 .5 A#4 .5 C#5 1
+  F#4 .5 G#4 .5 A#4 .5 B4 .5 C#5 .5 A#4 .5 C#5 1  D5 .5 A#4 .5 D5 1 C#5 2`;
+const octaveUp = (tune) => tune.replace(/([A-G]#?)(\d)/g, (_, n, o) => n + (Number(o) + 1));
+const KING_RUN = 'B4 .5 C#5 .5 D5 .5 E5 .5 F#5 .5 D5 .5 F#5 1';
+const KING_A_CHORDS = 'Bm 4 C# 2 C 2 Bm 4 D 4';
+const KING_B_CHORDS = 'F# 4 Gm 2 F# 2 F# 4 Gm 2 F# 2';
+
 export const SONGS = [
   {
     id: 'jingle',
@@ -94,6 +106,25 @@ export const SONGS = [
       d.ss s.d. ssss b.ss  b.ss d.d. s.ss b.ss
       d.ss ssss ...`,
     skies: ['#0b0b24,#4a3f86', '#1f0826,#7d2f6b'],
+  },
+  {
+    id: 'king',
+    title: 'In the Hall of the Mountain King',
+    credit: 'Edvard Grieg, 1875',
+    grade: 'Extra hard',
+    bpm: 100,
+    endBpm: 196, // speeds up evenly all the way through
+    journey: true, // scenery.js draws this one
+    tune: [KING_A, KING_A, KING_B, KING_B, ...[KING_A, KING_A, KING_B, KING_B, KING_A, KING_A].map(octaveUp), KING_RUN, KING_RUN, 'B5 2 B5 2 B5 4'].join(' '),
+    chords: [KING_A_CHORDS, KING_A_CHORDS, KING_B_CHORDS, KING_B_CHORDS, KING_A_CHORDS, KING_A_CHORDS, KING_B_CHORDS, KING_B_CHORDS, KING_A_CHORDS, KING_A_CHORDS, 'Bm 16'].join(' '),
+    level: `
+      .... .... s.s. s...  s.s. s.s. s.s. sss.
+      1.s. s.s. 2.s. s.s.  g.s. s.g. s.0. sss.
+      s.ss s.s. d.d. sss.  s.d. ssss s.s. d.s.
+      1.2. g.s. s.g. s.0.  b.s. ssss b.s. s.s.
+      d.ss d.d. ssss sss.  s.d. b.d. ssss d.s.
+      ssss d.d. s... ....`,
+    skies: ['#58b4ea,#fdf0b8', '#0a0406,#9a200a'],
   },
 ];
 

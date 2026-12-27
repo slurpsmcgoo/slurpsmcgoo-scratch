@@ -1,7 +1,9 @@
 // Loop, input, menus and drawing.
 import * as audio from './audio.js';
 import { BLOCKS_PER_BEAT as V, STEP, buildLevel, newPlayer, step } from './core.js';
+import { drawGate, drawGloom, drawJourney, palette } from './scenery.js';
 import { SONGS, levelBeats } from './songs.js';
+import { makeTempo } from './tempo.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
@@ -19,6 +21,7 @@ const saveBest = () => { try { localStorage.setItem('carol-hop-best-2', JSON.str
 let mode = 'menu'; // menu | play | dead | paused | won | cal
 let song = SONGS[0];
 let level = buildLevel(levelBeats(song));
+let tempo = makeTempo(song.bpm);
 let p = newPlayer(-LEAD);
 let clock = -LEAD; // beats, smoothed copy of the audio clock
 let hold = false; // finger is down
@@ -36,6 +39,7 @@ let last = 0;
 function begin(s) {
   song = s;
   level = buildLevel(levelBeats(s));
+  tempo = makeTempo(s.bpm, s.endBpm, level.length);
   tries = 1;
   bits = [];
   audio.unlock();
@@ -167,7 +171,7 @@ function burst(n, colors, x, y, power) {
 function judge() {
   const l = level.lights.find((k) => Math.abs(k.beat - p.beat) < 0.45);
   if (!l) return;
-  const ms = ((p.beat - l.beat) * 60000) / song.bpm;
+  const ms = ((p.beat - l.beat) * 60000) / tempo.bpmAt(p.beat);
   const good = Math.abs(ms) < 45;
   if (good) lit.add(l.beat);
   note = { text: good ? 'Perfect' : ms < 0 ? 'Early' : 'Late', good, x: l.beat * V, y: l.y + 3, life: 1 };
@@ -176,7 +180,7 @@ function update(dt) {
   if (mode === 'cal' && (audio.heardBeat() ?? -9) > CAL_CLICKS - 0.4) endCalibration();
   if (note && (note.life -= dt * 1.8) <= 0) note = null;
   if (mode === 'play') {
-    clock += (dt * song.bpm) / 60;
+    clock += (dt * tempo.bpmAt(clock)) / 60;
     const heard = audio.heardBeat();
     if (heard !== null) {
       const err = heard - clock;
@@ -208,7 +212,7 @@ function update(dt) {
     }
     // A tap in mid-air is remembered only briefly, so it can't fire long after.
     if (tapped && !hold) { if ((update.wait = (update.wait || 0) + dt) > 0.09) tapped = false; } else update.wait = 0;
-    spin = p.grounded ? Math.round(spin / (TAU / 4)) * (TAU / 4) : spin + (dt * song.bpm / 60) * (TAU / 4);
+    spin = p.grounded ? Math.round(spin / (TAU / 4)) * (TAU / 4) : spin + (dt * tempo.bpmAt(p.beat) / 60) * (TAU / 4);
   } else if (mode === 'dead' && performance.now() - died > RETRY_MS) {
     tries++;
     run();
@@ -274,8 +278,11 @@ function hills(x, ground, speed, height, color, trees) {
     g.fill();
   }
 }
+let capColor = '#f4faff';
+let drift = 0;
+let drawn = 0;
 function snowCap(x, y, w, h) {
-  g.fillStyle = '#f4faff';
+  g.fillStyle = capColor;
   g.beginPath();
   g.roundRect(x - 2, y, w + 4, h, h / 2);
   g.fill();
@@ -303,46 +310,56 @@ function drawPresent(px, py) {
 }
 function draw(now) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.drawImage(sky, 0, 0, W, H);
   const x = p.beat * V;
+  const t = Math.max(0, Math.min(1, p.beat / level.length));
+  const C = palette(song, t);
+  if (!song.journey) g.drawImage(sky, 0, 0, W, H);
   // Second colour fades in and out with each half of the song.
-  const mix = calm ? 0 : 0.5 - 0.5 * Math.cos((Math.max(0, p.beat) / 64) * Math.PI);
+  const mix = calm || song.journey ? 0 : 0.5 - 0.5 * Math.cos((Math.max(0, p.beat) / 64) * Math.PI);
   if (mix > 0.01) { g.globalAlpha = mix * 0.55; g.fillStyle = song.skies[1].split(',')[1]; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
   const ground = H * (H > W ? 0.7 : 0.8) + camY * U;
   const left = W * (H > W ? 0.2 : 0.24);
   const SX = (wx) => left + (wx - x) * U;
   const SY = (wy) => ground - wy * U;
   const pulse = mode === 'play' && !calm ? Math.max(0, 1 - (((p.beat % 1) + 1) % 1) * 3) : 0;
-  hills(x, ground, 0.08, 3.4, '#ffffff1f', false);
-  hills(x, ground, 0.22, 1.5, '#0b2b3a66', true);
+  if (song.journey) drawJourney(g, { W, H, U, x, ground, t, pulse, total: level.length * V, colors: C });
+  else {
+    hills(x, ground, 0.08, 3.4, '#ffffff1f', false);
+    hills(x, ground, 0.22, 1.5, '#0b2b3a66', true);
+  }
 
-  g.fillStyle = '#fff';
+  // Snow falls; on the journey, drifting pollen turns into rising embers.
+  const dt = Math.min(0.05, (now - drawn) / 1000);
+  drawn = now;
+  if (!calm) drift += dt * (song.journey ? 0.4 - 3.4 * t : 1);
+  g.fillStyle = song.journey ? (t < 0.35 ? '#fff3b0' : t < 0.6 ? '#c9b8b0' : '#ff8a3c') : '#fff';
   for (const f of flakes) {
     const fx = (((f.x * W - (calm ? 0 : x * U * f.s * 3)) % W) + W) % W;
-    const fy = ((f.y + (calm ? 0 : (now / 1000) * f.s)) % 1) * H;
+    const fy = (((f.y + drift * f.s) % 1) + 1) % 1 * H;
     g.globalAlpha = 0.65;
     g.beginPath(); g.arc(fx, fy, f.r, 0, TAU); g.fill();
   }
   g.globalAlpha = 1;
 
-  // Ground: packed snow with a mark on every beat.
-  g.fillStyle = '#b9d9f2';
+  // Ground, with a mark on every beat.
+  g.fillStyle = C.ground;
   g.fillRect(0, ground, W, H - ground + 400);
   for (let b = Math.ceil((x - left / U) / V); SX(b * V) < W; b++) {
-    g.fillStyle = b % 4 ? '#a3c8e6' : '#86b3d8';
+    g.fillStyle = b % 4 ? C.beat : C.bar;
     g.fillRect(SX(b * V) - 2, ground, 4, H);
   }
+  capColor = C.cap;
   snowCap(-10, ground - 2, W + 20, U * 0.22 + pulse * 3);
 
   const seen = (wx, pad = 1) => SX(wx) > -pad * U && SX(wx) < W + pad * U;
   for (const r of level.roofs) {
     if (SX(r.x1) < -U || SX(r.x0) > W + U) continue;
     const a = SX(r.x0), w = (r.x1 - r.x0) * U, y = SY(r.h);
-    g.fillStyle = '#8a4b2f';
+    g.fillStyle = C.mortar;
     g.fillRect(a, y, w, ground - y);
     g.save();
     g.beginPath(); g.rect(a, y, w, ground - y); g.clip();
-    g.fillStyle = '#a9623f';
+    g.fillStyle = C.brick;
     for (let row = 0; row * U * 0.33 < ground - y; row++)
       for (let k = Math.floor((-a - U) / (U * 0.8)); a + k * U * 0.8 < Math.min(W, a + w); k++) if (k >= -1) g.fillRect(a + (k + (row % 2) / 2) * U * 0.8 + 2, ground - (row + 1) * U * 0.33 + 2, U * 0.8 - 4, U * 0.33 - 4);
     g.restore();
@@ -351,12 +368,12 @@ function draw(now) {
   for (const s of level.spikes) {
     if (!seen(s.x)) continue;
     const a = SX(s.x), y = SY(s.y) + 2, w = U * 0.36, h = U * 0.92;
-    g.fillStyle = '#2fd4ff';
-    g.strokeStyle = '#fff';
+    g.fillStyle = C.spike;
+    g.strokeStyle = C.edge;
     g.lineWidth = Math.max(2, U * 0.06);
     g.lineJoin = 'round';
     g.beginPath(); g.moveTo(a - w, y); g.lineTo(a, y - h); g.lineTo(a + w, y); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = '#0a6fa8';
+    g.fillStyle = C.shade;
     g.beginPath(); g.moveTo(a, y - h * 0.85); g.lineTo(a + w * 0.8, y); g.lineTo(a, y); g.fill();
   }
   for (const d of level.pads) {
@@ -384,7 +401,8 @@ function draw(now) {
   }
   // Finish: a lit tree.
   const fx = SX(level.length * V + 2.2);
-  if (fx < W + 3 * U) {
+  if (fx < W + 3 * U && song.journey) drawGate(g, fx, ground, U, pulse);
+  else if (fx < W + 3 * U) {
     g.fillStyle = '#5b3420';
     g.fillRect(fx - U * 0.2, ground - U * 0.6, U * 0.4, U * 0.6);
     g.fillStyle = '#157a4c';
@@ -396,6 +414,7 @@ function draw(now) {
 
   if (mode !== 'dead') drawPresent(left, SY(p.y));
   for (const b of bits) { g.globalAlpha = Math.max(0, b.life); g.fillStyle = b.c; g.beginPath(); g.arc(SX(b.x), SY(b.y), b.r * U, 0, TAU); g.fill(); }
+  if (song.journey) drawGloom(g, W, H, t);
   if (note) {
     g.globalAlpha = Math.min(1, note.life * 2);
     g.fillStyle = note.good ? '#ffe28a' : '#fff';
