@@ -53,13 +53,13 @@ const LETTERS = {
   D: [...Array.from({ length: 4 }, (_, i) => [-0.75, -0.75 + i * 0.5, HALF]), ...Array.from({ length: 7 }, (_, i) => { const a = -HALF * 0.92 + (i / 6) * Math.PI * 0.92; return [-0.5 + Math.cos(a) * 1.35, Math.sin(a), a + HALF]; })],
 };
 /** The title, written by a school of cod. Centred on the origin, facing +z. */
-export function writeTitle(list, time) {
+export function writeTitle(list, time, grit) {
   [...'COD'].forEach((c, k) => {
     for (const [x, y, a] of LETTERS[c]) {
       const bob = Math.sin(time * 2 + x * 2 + k) * 0.05;
       // Swim along the stroke: point the nose along the angle a in the x-y plane.
       const dx = Math.cos(a), dy = Math.sin(a);
-      put(list, [(k - 1) * 2.75 + x, y + bob, 0], [dx < 0 ? HALF : -HALF, Math.asin(Math.max(-1, Math.min(1, dy))), 0], [0.3, 0.42, 1], [[0.95, 0.55, 0.25], [0.95, 0.75, 0.3], [0.9, 0.42, 0.4]][k], { wiggle: 0.5, phase: x * 3 + y * 5, speed: 7 });
+      put(list, [(k - 1) * 2.75 + x, y + bob, 0], [dx < 0 ? HALF : -HALF, Math.asin(Math.max(-1, Math.min(1, dy))), 0], [0.3, 0.42, 1], grit ? [0.8, 0.16, 0.12] : [[0.95, 0.55, 0.25], [0.95, 0.75, 0.3], [0.9, 0.42, 0.4]][k], { wiggle: grit ? 0.12 : 0.5, phase: x * 3 + y * 5, speed: grit ? 2 : 7, wounds: grit ? 0.75 : 0 });
     }
   });
 }

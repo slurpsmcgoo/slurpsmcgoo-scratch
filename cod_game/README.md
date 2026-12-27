@@ -6,7 +6,16 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 
 - **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in the menu to use the fire button only.
 - **Computer:** WASD, mouse to aim and fire, Space to flop (jump), Escape to pause.
+- **Two looks:** Cartoon, or Gritty, which is dark and gory. Switch in the menu. Everyone in an online match can pick their own.
 - Golden cod restore your health. The gun reloads itself after 12 cod.
+
+## Play with friends
+
+One player taps **Play with friends**, then **Host a new match**, and shares the code or link. Up to seven can play, bots can fill the empty places, and friends can join after the start.
+
+- The host's device runs the match, so the host must keep the page open. If the host leaves, the match ends.
+- Devices connect directly with WebRTC. PeerJS's free public server introduces them, and its relays help on networks that block direct connections. No accounts.
+- It is built for friends, not strangers: guests' positions are trusted, and connected devices can see each other's network addresses.
 
 ## Run it
 

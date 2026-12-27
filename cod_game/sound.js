@@ -1,6 +1,8 @@
 // Wet, silly noises, made on the spot.
 let ctx, out, hiss;
 let muted = false;
+let grim = false;
+export const gritty = (on) => { grim = on; };
 export function unlock() {
   try {
     if (navigator.audioSession) navigator.audioSession.type = 'playback';
@@ -42,11 +44,16 @@ function wet(freq, len, vol) {
   s.stop(t + len);
 }
 /** near is 0..1: how close the noise is. */
-export const shot = (near) => { tone(240, 620, 0.09, 0.32 * near, 'triangle'); wet(900, 0.07, 0.4 * near); };
-export const splat = (near) => { wet(420, 0.13, 0.6 * near); tone(190, 80, 0.1, 0.25 * near); };
-export const land = () => tone(900, 1300, 0.06, 0.16, 'square');
+export const shot = (near) => {
+  if (grim) { wet(1700, 0.05, 1.1 * near); wet(260, 0.32, 1.3 * near); tone(150, 38, 0.2, 0.7 * near); return; } tone(240, 620, 0.09, 0.32 * near, 'triangle'); wet(900, 0.07, 0.4 * near); };
+export const splat = (near) => {
+  if (grim) { wet(240, 0.24, 1.3 * near); wet(900, 0.1, 0.7 * near); tone(120, 45, 0.16, 0.4 * near, 'sawtooth'); return; } wet(420, 0.13, 0.6 * near); tone(190, 80, 0.1, 0.25 * near); };
+/** A body coming apart. */
+export const gore = (near) => { for (let i = 0; i < 5; i++) setTimeout(() => wet(160 + Math.random() * 500, 0.22, 1.1 * near), i * 55); tone(85, 28, 0.45, 0.8 * near, 'sawtooth'); };
+export const land = () => (grim ? tone(1500, 700, 0.04, 0.12, 'square') : tone(900, 1300, 0.06, 0.16, 'square'));
 export const hurt = () => { tone(300, 110, 0.2, 0.4, 'sawtooth'); wet(300, 0.15, 0.5); };
-export const codded = () => { for (const [i, f] of [523, 659, 784].entries()) tone(f, f * 1.02, 0.14, 0.2, 'triangle', i * 0.06); };
+export const codded = () => {
+  if (grim) { tone(98, 49, 0.7, 0.45, 'sawtooth'); return; } for (const [i, f] of [523, 659, 784].entries()) tone(f, f * 1.02, 0.14, 0.2, 'triangle', i * 0.06); };
 export const gold = () => { for (const [i, f] of [659, 880, 1319].entries()) tone(f, f, 0.18, 0.18, 'sine', i * 0.07); };
 export const reload = () => { tone(180, 420, 0.12, 0.2, 'triangle', 0.35); wet(700, 0.08, 0.25); };
 export const over = (won) => { for (const [i, f] of (won ? [523, 659, 784, 1047] : [392, 349, 311, 262]).entries()) tone(f, f, 0.3, 0.22, 'triangle', i * 0.15); };
