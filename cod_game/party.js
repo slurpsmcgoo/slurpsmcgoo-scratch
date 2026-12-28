@@ -29,8 +29,10 @@ const LAST = BARS - PLAN.at(-1)[0]; // a tie: play the last part again until som
 export const stepAt = (t) => Math.floor((t - INTRO) / STEP + 1e-6);
 const barOf = (step) => { const b = Math.floor(step / 16); return b < BARS ? b : LAST + ((b - LAST) % (BARS - LAST)); };
 const partOf = (bar) => { for (const [i, [n]] of PLAN.entries()) { if (bar < n) return i; bar -= n; } return PLAN.length - 1; };
-/** Who is playing at a step, or will be before long. */
-export const playing = (step) => PLAN[partOf(barOf(Math.max(0, step)))][1];
+/** In the song, but nobody's weapon. */
+export const BACKING = [STABS];
+/** Which weapons play at a step. */
+export const playing = (step) => PLAN[partOf(barOf(Math.max(0, step)))][1].filter((w) => !BACKING.includes(w));
 /** Is it a part without a kick drum? */
 export const quiet = (step) => step >= 0 && !playing(step).includes(KICK);
 
@@ -60,5 +62,8 @@ export function noteBefore(w, t) {
   for (let s = step; s > step - 6 && s >= 0; s--) if (noteAt(w, s)) return INTRO + s * STEP;
   return t;
 }
+const HOP = 0.6; // metres
+/** How far off the ground everybody is: one hop to a beat, landing on it. */
+export const hopAt = (t) => { const b = (t - INTRO) / STEP / 4, f = b - Math.floor(b); return 4 * HOP * f * (1 - f); };
 /** 1 on each beat, fading until the next. For lights and dancing. */
 export const beatAt = (t) => { const b = (t - INTRO) / STEP / 4, f = b - Math.floor(b); return (1 - f) ** 2; };

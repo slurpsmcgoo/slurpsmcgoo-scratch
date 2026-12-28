@@ -4,7 +4,7 @@
 import { DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
 import { RANGE as YARD, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanRules, played } from './rules.js';
-import { INTRO, LEAD, LENGTH, STEP as SIXTEENTH, noteAt, playing, stepAt } from './party.js';
+import { INTRO, LEAD, LENGTH, STEP as SIXTEENTH, hopAt, noteAt, playing, stepAt } from './party.js';
 
 export const RADIUS = 0.55;
 export const EYE = 1.15;
@@ -118,7 +118,10 @@ function rayEdge(map, ox, oy, oz, dx, dy, dz) {
   return Math.max(0, far);
 }
 /** Height of a cod's middle and eyes above its feet: lower while sliding. */
-export const middle = (e) => 0.8 - 0.36 * (e.low || 0);
+export const middle = (e) => 0.8 - 0.36 * (e.low || 0) + (e.lift || 0);
+/** In a party everybody hops to the beat, unless sliding. It comes from the clock alone, so all agree on it, and
+ *  hits follow it. Whoever is aiming keeps a steady eye: only what others see and hit goes up and down. */
+export const hop = (g) => { if (g.rules.mode === 'party') for (const e of g.ents) e.lift = e.dead ? 0 : hopAt(g.t) * (1 - (e.low || 0)); };
 export const eyes = (e) => EYE - 0.52 * (e.low || 0);
 /** Can a see b? */
 export function sees(map, a, b) {
@@ -131,7 +134,7 @@ export function sees(map, a, b) {
 // can be judged against what those players saw.
 const PAST = 0.5;
 function remember(g) {
-  g.past.push({ t: g.t, at: g.ents.map((e) => ({ x: e.x, y: e.y, z: e.z, yaw: e.yaw, low: e.low })) });
+  g.past.push({ t: g.t, at: g.ents.map((e) => ({ x: e.x, y: e.y, z: e.z, yaw: e.yaw, low: e.low, lift: e.lift })) });
   while (g.past[0].t < g.t - PAST) g.past.shift();
 }
 /** A cod as it was `ago` seconds back. */
@@ -1241,6 +1244,7 @@ export function step(g, input, dt) {
         g.events.push({ type: 'gold', id: e.id });
       }
   }
+  hop(g);
   // Cod don't share the same water: nudge overlapping ones apart.
   for (const a of g.ents) for (const b of g.ents) {
     if (a.id >= b.id || a.dead || b.dead || Math.abs(a.y - b.y) > 1.2) continue;
