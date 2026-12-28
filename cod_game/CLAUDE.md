@@ -10,6 +10,9 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `RANGE` in `maps.js` is the test range. It isn't in `MAPS`, so it is never offered as an arena. Its targets are `dummy` cod.
 - `rank.js`: ratings and merging of boards. Pure.
 - `stats.js`: what each person did in a match on the server, and the points for it. Pure. Only the server may count: never accept stats or points from a page.
+- `server/setups.js`: match settings people save, share and rate. Changing a saved one's settings clears its ratings. Only the server counts plays, after checking that the match really uses those settings. The owner's account can remove anyone's.
+- Cod party (`mode: 'party'`): `party.js` is the song's score, `techno.js` plays it, and `sim.js` fires from it (`cue`, `strike`), so sound and shots can't drift apart. One weapon, one instrument: notes that come often belong to weak weapons. Everything follows the match's clock `g.t`: each player fires and hears on their own, the host checks that there was a note, and other people's shots are shown on theirs (`noteBefore`). `played` in `rules.js` fixes what the song decides. `dj.js` draws the DJ and has the camera for the introduction.
+- Lighting at night (`club` in `gl.js`, `night` in `main.js`): keep it at soft pulses, never above three flashes a second, and still for people who ask for less movement.
 - `usage.js`, `server/usage.js`, `usage.html`: how much the game is played. Totals only: never send or keep anything that tells one person or device from another. New names go in `hear`, which refuses what it doesn't know.
 - `rules.js`: the match settings and presets. To add one, add it to `OPTIONS` and read `g.rules.<id>` in `sim.js`; the menu and online play pick it up.
 - `battle.js`: the air battle in the sky. Scenery only, and different on every device.
@@ -47,7 +50,7 @@ Rules:
 - Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`. On the server, nothing outside a `try` may throw at bad input: one such request would end every match. `tests/hostile.test.js` tries.
 - `index.html` has a content security policy: no inline scripts, and only the listed addresses can be reached. Add to it when the page needs a new one.
 - The Railcod's shot through walls must not show who is behind them: no outlines, aim help or red crosshair through walls.
-- One look: flat cartoon colours with ink outlines. Gore is a switch in Settings, off until someone turns it on, saved on the device. Without it, codded fish go belly up and burst into smaller cod. It only changes drawing and sound, never the rules.
+- One look: flat cartoon colours with ink outlines. Gore is a switch in Settings, on until someone turns it off, saved on the device. Without it, codded fish go belly up and burst into smaller cod. It only changes drawing and sound, never the rules.
 - The main menu (`#nav`) holds only destinations: play online, play against bots, My cod, Friends, Rankings, Settings, and one line with the Ko-fi link. Put new things inside one of those pages. Each page is a list of parts given to `showMenu`, and has one way back.
 - The corner of the screen shows the version: the Pages workflow's run number, read from the `?v=` it adds to script addresses. Nothing to update by hand; on your machine it says `dev`.
 - Import scripts as `'./name.js'` (lowercase): the deploy adds a version to those addresses.

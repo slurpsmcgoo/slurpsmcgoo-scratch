@@ -15,14 +15,14 @@ const CHATTY = ['wear', 'swap', 'plan', 'open', 'start'];
 const FASTEST = 40; // metres a second: more than any slide or rocket gives
 
 export class Room extends Host {
-  constructor(code, accounts) {
+  constructor(code, accounts, setups = null) {
     super({ name: '', bots: true, level: 'medium', headless: true });
-    Object.assign(this, { code, accounts, left: 0, empty: Date.now(), used: false, open: true, tallies: new Map() });
+    Object.assign(this, { code, accounts, setups, setup: null, left: 0, empty: Date.now(), used: false, open: true, tallies: new Map() });
   }
   /** For the list of matches: nothing that isn't on everyone's screen in there. */
   about() {
     const { rules, map } = this.playing && !this.g.winner ? this : { rules: this.next?.rules ?? this.rules, map: this.next?.map ?? this.map };
-    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, people: this.guests.size, most: SEATS, playing: this.playing && !this.g.winner };
+    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, people: this.guests.size, most: SEATS, playing: this.playing && !this.g.winner, ...(this.playing && !this.g.winner && this.setup?.shared ? { setup: this.setup.name } : {}) };
   }
   admit(m, link) {
     const me = this.accounts.whose(m.token);
@@ -30,6 +30,12 @@ export class Room extends Host {
     if (me) return { link, name: me.name, id: me.id };
     const name = cleanName(m.name);
     return { link, name: this.accounts.taken(name) ? `guest ${name}`.slice(0, 12) : name, id: null };
+  }
+  /** Start, and if these are settings somebody saved, say so: people can rate them afterwards. */
+  begin(setup, ...how) {
+    this.start(...how);
+    try { this.setup = this.setups?.played(setup, this.map, this.rules, this.guests.size, this.guests.get(this.boss)?.id) ?? null; } catch (err) { this.setup = null; console.error('setup', err); }
+    if (this.setup) this.tell({ k: 'setup', ...this.setup });
   }
   everyone() { return { ...super.everyone(), open: this.open }; }
   hear(seat, m) {
@@ -42,7 +48,7 @@ export class Room extends Host {
     }
     if (m.k === 'open' && seat === this.boss) { this.open = !!m.open; return this.tell(this.everyone()); }
     if (seat === this.boss && (!this.playing || this.g.winner)) {
-      if (m.k === 'start') return this.start(LEVELS[m.level] ? m.level : 'medium', !!m.bots, MAPS.some((q) => q.id === m.map) ? m.map : 'flats', m.rules);
+      if (m.k === 'start') return this.begin(m.setup, LEVELS[m.level] ? m.level : 'medium', !!m.bots, MAPS.some((q) => q.id === m.map) ? m.map : 'flats', m.rules);
       if (m.k === 'plan') return this.plan(m.rules, MAPS.some((q) => q.id === m.map) ? m.map : 'flats');
     }
     if (typeof m.x === 'number') { // nobody can be somewhere they couldn't have reached
@@ -93,7 +99,7 @@ export class Room extends Host {
   }
 }
 
-export function openRooms(accounts, { most = 30 } = {}) {
+export function openRooms(accounts, { most = 30, setups = null } = {}) {
   const rooms = new Map();
   let last = performance.now();
   let worst = [0, 0], minute = 0, busy = 0, load = 0; // for /health: the longest gap between steps, and how hard it is working
@@ -128,7 +134,7 @@ export function openRooms(accounts, { most = 30 } = {}) {
       if (rooms.size >= most || [...rooms.values()].filter((r) => r.by === by).length >= each) return null;
       let code;
       do code = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
-      const room = new Room(code, accounts);
+      const room = new Room(code, accounts, setups);
       room.by = by;
       rooms.set(code, room);
       return room;

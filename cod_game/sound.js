@@ -1,10 +1,14 @@
 // Wet, silly noises, made on the spot, and a recorded announcer.
+import { INTRO, STEP, stepAt } from './party.js';
+import { makeBand } from './techno.js';
 import { DAYUM, GUNS, SHOTGUN, SLAP, VOICE } from './voice.js';
 
 let ctx, out, hiss;
 let muted = false;
 let bloody = false;
 let stale = false; // the page was hidden, after which iPhones may play nothing though all looks well
+let dancing = false; // in a party the song is the sound of the guns
+const gunfire = (f) => (...how) => { if (!dancing) f(...how); };
 export const gory = (on) => { bloody = on; };
 /** Start the sound, or start it again. Browsers only allow this during a tap or click. */
 export function unlock() {
@@ -94,11 +98,11 @@ function wet(freq, len, vol) {
 /** near is 0..1: how close the noise is. */
 let last = 0;
 /** The cod gun. Never the same one twice running. */
-export const shot = (near) => clip(`gun${(last = (last + 1 + (Math.random() < 0.5)) % 3) + 1}`, 1.05 * near, 0.95 + Math.random() * 0.1);
+export const shot = gunfire((near) => clip(`gun${(last = (last + 1 + (Math.random() < 0.5)) % 3) + 1}`, 1.05 * near, 0.95 + Math.random() * 0.1));
 /** The minigun: the same guns, tighter and higher, since they run together. */
-export const mini = (near) => clip(`gun${(last = (last + 1) % 3) + 1}`, 0.62 * near, 1.35 + Math.random() * 0.15);
+export const mini = gunfire((near) => clip(`gun${(last = (last + 1) % 3) + 1}`, 0.62 * near, 1.35 + Math.random() * 0.15));
 /** And its barrels going round. */
-export const whirr = (speed) => tone(70 + speed * 190, 80 + speed * 200, 0.06, 0.05, 'sawtooth');
+export const whirr = gunfire((speed) => tone(70 + speed * 190, 80 + speed * 200, 0.06, 0.05, 'sawtooth'));
 export const splat = (near) => {
   if (bloody) { wet(240, 0.24, 1.3 * near); wet(900, 0.1, 0.7 * near); tone(120, 45, 0.16, 0.4 * near, 'sawtooth'); return; } wet(420, 0.13, 0.6 * near); tone(190, 80, 0.1, 0.25 * near); };
 /** A body coming apart. */
@@ -142,19 +146,19 @@ export function announce(n) {
 }
 /** Hot ground: the hiss of fish in a pan. */
 export const sizzle = (near) => { wet(4200, 0.9, 0.5 * near); wet(2600, 0.5, 0.3 * near); };
-export const charge = (near, deep) => { if (deep) { tone(55, 900, 2.2, 0.32 * near, 'sawtooth'); tone(82, 1350, 2.2, 0.2 * near, 'square'); tone(40, 120, 2.2, 0.4 * near); return; } tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); };
-export const rail = (near, deep) => clip(deep ? 'through' : 'snap', 1.18 * near);
+export const charge = gunfire((near, deep) => { if (deep) { tone(55, 900, 2.2, 0.32 * near, 'sawtooth'); tone(82, 1350, 2.2, 0.2 * near, 'square'); tone(40, 120, 2.2, 0.4 * near); return; } tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); });
+export const rail = gunfire((near, deep) => clip(deep ? 'through' : 'snap', 1.18 * near));
 /** A body arriving at a wall. */
 export const spike = (near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); tone(160, 60, 0.18, 0.7 * near, 'square'); }, 110); };
-export const rocket = (near) => clip('launch', 1.25 * near, 0.95 + Math.random() * 0.1);
+export const rocket = gunfire((near) => clip('launch', 1.25 * near, 0.95 + Math.random() * 0.1));
 /** Part of a building coming down. */
 export const crumble = (near) => { for (let i = 0; i < 9; i++) setTimeout(() => wet(120 + Math.random() * 700, 0.1 + Math.random() * 0.22, 1.5 * near * (1 - i * 0.07)), i * 60 + Math.random() * 50); tone(70, 28, 0.7, 0.6 * near); };
 /** A plate: thrown, bouncing, broken, and through somebody. */
-export const plate = (near) => clip('throw', 1.1 * near, 0.95 + Math.random() * 0.1);
+export const plate = gunfire((near) => clip('throw', 1.1 * near, 0.95 + Math.random() * 0.1));
 export const clink = (near, last) => clip(last ? 'smash' : 'ting', (last ? 1 : 0.75) * near, 0.9 + Math.random() * 0.2);
 export const slice = (near) => clip('slice', 1.05 * near);
 /** A microwave running, a tenth of a second at a time, and done. */
-export const hum = (near, heat) => { for (const [f, v] of [[120, 0.34], [240, 0.2], [361, 0.1], [2450, 0.02]]) tone(f * (1 + heat * 0.25), f * (1 + heat * 0.25), 0.2, v * near, f > 1000 ? 'sine' : 'sawtooth'); };
+export const hum = gunfire((near, heat) => { for (const [f, v] of [[120, 0.34], [240, 0.2], [361, 0.1], [2450, 0.02]]) tone(f * (1 + heat * 0.25), f * (1 + heat * 0.25), 0.2, v * near, f > 1000 ? 'sine' : 'sawtooth'); });
 export const ding = (near) => { clip('pop', 1.12 * near); setTimeout(() => clip('ding', 0.7 * near), 260); };
 /** The bomb, counting down. */
 export const beep = (near, high) => tone(high ? 1320 : 990, high ? 1320 : 990, 0.07, 0.3 * near, 'square');
@@ -169,9 +173,9 @@ function clip(n, vol, rate = 1) {
   s.start();
 }
 /** A shotgun: one barrel, or both. */
-export const scatter = (near, both) => clip(both ? 'two' : 'one', (both ? 1.28 : 1.22) * near, 0.95 + Math.random() * 0.1);
+export const scatter = gunfire((near, both) => clip(both ? 'two' : 'one', (both ? 1.28 : 1.22) * near, 0.95 + Math.random() * 0.1));
 /** Broken open, two in, and shut. */
-export const reopen = () => clip('reload', 0.8);
+export const reopen = gunfire(() => clip('reload', 0.8));
 export function slap(near) {
   if (!ctx || ctx.state !== 'running' || near < 0.004) return;
   if (!clips?.slap) { wet(2100, 0.07, 1.6 * near); wet(500, 0.16, 1.1 * near); return; } // not decoded yet
@@ -187,3 +191,16 @@ export const slide = () => { wet(800, 0.4, 0.55); wet(350, 0.45, 0.4); };
 export const guard = (near) => { tone(1250, 520, 0.16, 0.35 * near, 'triangle'); wet(1800, 0.08, 0.6 * near); };
 export const pick = () => { for (const [i, f] of [392, 523, 784].entries()) tone(f, f * 1.03, 0.13, 0.2, 'triangle', i * 0.05); };
 export const change = () => { tone(420, 640, 0.07, 0.14, 'triangle'); };
+
+// ---------- cod party ----------
+let band = null, ahead = 0, upto = 0; // ahead: our clock minus the match's
+/** Keep the band playing at time t of the match, w being the weapon we hold. null stops it. Call every frame. */
+export function dance(t, w) {
+  dancing = t !== null;
+  if (t === null || !ctx || ctx.state !== 'running') { band?.stop(); band = null; return; }
+  const lag = Math.min(0.3, ctx.outputLatency || 0), now = ctx.currentTime, want = now - t - lag; // wireless earphones are late, so play early
+  if (!band || band.ctx !== ctx) { band?.stop(); band = makeBand(ctx, out); ahead = want; upto = stepAt(t); }
+  if (Math.abs(want - ahead) > 0.09) { ahead = want; upto = Math.max(upto, stepAt(t + lag)); if (upto > stepAt(t + lag) + 4) upto = stepAt(t + lag); } else ahead += (want - ahead) * 0.03;
+  band.focus(w);
+  for (let when; (when = ahead + INTRO + (upto + 1) * STEP) < now + 0.2; upto++) if (when > now - 0.03) band.play(upto + 1, Math.max(now, when));
+}

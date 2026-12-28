@@ -9,7 +9,7 @@ const VERT = `#version 300 es
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in float part;
 layout(location=3) in mat4 raw; layout(location=7) in vec4 tint; layout(location=8) in vec4 misc;
 uniform mat4 vp; uniform float line, aspect; uniform highp float time; uniform vec3 eye;
-out vec3 local, n; out float vpart, dist; out vec3 colour; out float flash, plain, cut, wounds; out vec3 seed;
+out vec3 local, n, world; out float vpart, dist; out vec3 colour; out float flash, plain, cut, wounds; out vec3 seed;
 flat out vec3 belly, marks, fins, eyes; flat out float pattern;
 vec3 open(float v) { return vec3(floor(v / 65536.0), floor(mod(v, 65536.0) / 256.0), mod(v, 256.0)) / 255.0; }
 void main() {
@@ -25,7 +25,7 @@ void main() {
   vec3 s = vec3(dot(m[0].xyz, m[0].xyz), dot(m[1].xyz, m[1].xyz), dot(m[2].xyz, m[2].xyz));
   n = normalize(mat3(m) * (nor / max(s, vec3(1e-6))));
   gl_Position = vp * w;
-  dist = distance(eye, w.xyz);
+  dist = distance(eye, w.xyz); world = w.xyz;
   if (line > 0.0) { // the ink outline is the same cod, a little fatter
     vec2 d = (vp * vec4(n, 0.0)).xy;
     float l = length(d);
@@ -36,15 +36,29 @@ void main() {
 }`;
 const FRAG = `#version 300 es
 precision highp float;
-in vec3 local, n; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds; in vec3 seed;
+in vec3 local, n, world; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds; in vec3 seed;
 flat in vec3 belly, marks, fins, eyes; flat in float pattern;
-uniform float line, fog; uniform vec3 haze;
+uniform float line, fog; uniform vec3 haze; uniform vec4 club; // night: how much, the beat, which beat it is, and time
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+vec3 hue(float h) { return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+/** The lights of a night club: dim violet, four roaming spots, and a floor of squares that light up. */
+vec3 lit(vec3 c) {
+  vec3 light = vec3(0.60, 0.53, 0.86) * (0.9 + 0.22 * club.y);
+  if (club.x < 1.5) {
+    for (int i = 0; i < 4; i++) {
+      float k = float(i), a = club.w * (0.42 + 0.07 * k) + k * 1.57;
+      float d = distance(world.xz, vec2(cos(a), sin(a * 1.21 + k)) * (8.0 + 3.0 * k)) / 4.6;
+      light += hue(k * 0.25 + club.z * 0.09) * smoothstep(1.0, 0.25, d) * (0.45 + 0.75 * club.y);
+    }
+    if (world.y < 0.12) { float h = hash(floor(world.xz / 2.2) + club.z * 3.7); if (h > 0.66) light += hue(h * 9.0) * (0.25 + 0.75 * club.y); }
+  }
+  return c * light;
 }
 /** Half the height of the body at z, as in cod.js. */
 float tall(float z) { return z < -0.12 ? mix(0.012, 0.158, smoothstep(-0.52, -0.16, z)) : mix(0.158, 0.036, clamp((z + 0.12) / 0.48, 0.0, 1.0)); }
@@ -168,15 +182,17 @@ void main() {
     c *= l > 0.45 ? 1.0 : l > -0.05 ? 0.84 : 0.66; // three flat tones
     if (blood || lump) c += l > 0.955 ? 0.4 : l > 0.9 ? 0.12 : 0.0; // wet
   }
+  if (club.x > 0.5 && line == 0.0) c = lit(c);
   c = mix(c, vec3(1.0, 0.95, 0.85), flash);
   o = vec4(mix(c, haze, fog * smoothstep(26.0, 90.0, dist)), 1.0);
 }`;
 const SKY = `#version 300 es
-precision highp float; uniform vec2 res; uniform float tilt, span; out vec4 o;
+precision highp float; uniform vec2 res; uniform float tilt, span; uniform vec2 night; out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
   float a = tilt + (gl_FragCoord.y / res.y - 0.5) * span;
   vec3 c = a > 0.0 ? mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.52, 0.80), smoothstep(0.0, 0.9, a)) : mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.45, 0.52), smoothstep(0.0, 0.35, -a));
+  if (night.x > 0.5) c = mix(vec3(0.20, 0.10, 0.34) * (1.0 + 0.35 * night.y), vec3(0.03, 0.02, 0.10), smoothstep(0.0, 0.7, abs(a)));
   o = vec4(c, 1.0);
 }`;
 
@@ -249,7 +265,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
   return {
     fine: (moving) => batch(meshes[0], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
     rough: (eyes = true, moving = false) => batch(meshes[eyes ? 1 : 2], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
-    begin(w, h, tilt, span) {
+    begin(w, h, tilt, span, club) {
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       gl.viewport(0, 0, w, h);
       gl.disable(gl.DEPTH_TEST);
@@ -257,18 +273,20 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform2f(sky.u.res, w, h);
       gl.uniform1f(sky.u.tilt, tilt);
       gl.uniform1f(sky.u.span, span);
+      gl.uniform2f(sky.u.night, club ? 1 : 0, club?.[1] ?? 0);
       gl.bindVertexArray(empty);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.DEPTH_TEST);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     },
     /** inked cod get an outline, plain ones don't. onTop draws over what is there. */
-    draw(vp, eye, time, { inked = [], plain = [], onTop = false, fog = 1, ink = 0.0032 }) {
+    draw(vp, eye, time, { inked = [], plain = [], onTop = false, fog = 1, ink = 0.0032, club = null }) {
       if (onTop) gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(cod.p);
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
       gl.uniform3fv(cod.u.eye, eye);
-      gl.uniform3f(cod.u.haze, 0.62, 0.86, 0.92);
+      gl.uniform3f(cod.u.haze, ...(club ? [0.16, 0.09, 0.28] : [0.62, 0.86, 0.92]));
+      gl.uniform4f(cod.u.club, ...(club ?? [0, 0, 0, 0]));
       gl.uniform1f(cod.u.time, time);
       gl.uniform1f(cod.u.fog, fog);
       gl.uniform1f(cod.u.aspect, canvas.width / canvas.height);

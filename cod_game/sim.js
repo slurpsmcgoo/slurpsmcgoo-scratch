@@ -3,7 +3,8 @@
 
 import { DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
 import { RANGE as YARD, groundAt, mapById, slopeAt } from './maps.js';
-import { cleanRules } from './rules.js';
+import { cleanRules, played } from './rules.js';
+import { INTRO, LEAD, LENGTH, STEP as SIXTEENTH, noteAt, playing, stepAt } from './party.js';
 
 export const RADIUS = 0.55;
 export const EYE = 1.15;
@@ -158,11 +159,11 @@ function bodyDistance(e, x, y, z) {
 
 /** open: leave seats empty rather than filling them with bots. seats: how many there are
  *  in all; those beyond the bots stay empty. sides: { id: team } for those who have chosen. */
-export function createGame({ level = 'medium', rules, bots = cleanRules(rules).cods - 1, seats = bots + 1, seed = 1, open = false, map = 'flats', sides = {}, ghost = false } = {}) { // ghost: seat 0 is nobody, for watching
-  const place = ownMap(mapById(map));
-  rules = cleanRules(rules);
+export function createGame({ level = 'medium', rules, bots = played(cleanRules(rules)).cods - 1, seats = bots + 1, seed = 1, open = false, map = 'flats', sides = {}, ghost = false } = {}) { // ghost: seat 0 is nobody, for watching
+  rules = played(cleanRules(rules));
+  const place = ownMap(mapById(rules.mode === 'party' ? 'club' : map));
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, teams: rules.mode === 'solo' ? null : [0, 0], won: null, bomb: null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, teams: ['solo', 'party'].includes(rules.mode) ? null : [0, 0], won: null, bomb: null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
@@ -491,7 +492,7 @@ export function rail(g, e, dir, ago = 0) {
 }
 /** A slap with a wet fish. From behind it is fatal. */
 export function slap(g, e, ago = 0) {
-  if (e.slapped > 0 || e.charge > 0) return null;
+  if (party(g) || e.slapped > 0 || e.charge > 0) return null;
   e.slapped = 0.55;
   e.shield = 0;
   g.events.push({ type: 'slap', id: e.id });
@@ -568,6 +569,12 @@ function hit(g, e, s) {
 /** how: what did it, for the news. A guest's copy of the match never hurts anyone. */
 function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   if (e.shield > 0 || e.dead || g.guest || spared(g, e, by)) return;
+  if (party(g)) { // nobody chooses when to fire, so nobody hurts themselves
+    if (by === e.id) return;
+    if (how === 'shell') amount = Math.max(0.5, Math.round(amount * 1.2) / 2);
+    if (how === 'mini') amount = 1;
+    if (how === 'plate') amount = 3; // one a second is too many to be fatal every time
+  }
   if (amount < MAX_HP && by !== e.id) amount *= g.rules.damage;
   if (e.armor > 0 && !['rail', 'deep', 'zap'].includes(how)) { // the shield goes first, but a railcod goes through it
     const saved = Math.min(e.armor, amount);
@@ -1049,7 +1056,7 @@ function runBot(g, e, dt) {
     if (best && e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction * (0.7 + random(g) * 0.6) };
     if (!best) e.aim = null;
     if (random(g) < 0.35) e.side = -e.side;
-    if (!(e.charge > 0)) { // now and then, reach for something bigger
+    if (party(g)) { const now = playing(stepAt(g.t)); if (!(e.charge > 0) && (e.tune !== e.life || !now.includes(e.w) || random(g) < 0.06)) [e.tune, e.w] = [e.life, now[Math.floor(random(g) * now.length)]]; } else if (!(e.charge > 0)) { // now and then, reach for something bigger
       const big = best && random(g) < L.fancy;
       e.w = (big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : e.watts && near < 7 && (big || e.w === 5) ? 5 : big && near > 3 && near < 16 && e.plates ? 4 : e.belt && near > 3 && near < 22 && (big || e.w === 6) ? 6 : 0);
       if (!e.w && !allows(g, 0)) e.w = [near < 7 && e.shells && 3, near < 7 && e.watts && 5, near > 5 && e.rockets && 2, near < 22 && e.belt && 6, e.plates && 4, e.rails && 1, loaded(e)].find((w) => w > 0) ?? 0; // no cod gun to fall back on
@@ -1105,7 +1112,7 @@ function runBot(g, e, dt) {
     want = Math.atan2(-tx, -tz);
     e.pitch = Math.atan2(aim.y + (e.w === 2 ? 0.15 : middle(foe)) - e.y - eyes(e), keg ? Math.hypot(tx, tz) : d);
     const off = turnTo(e.yaw, want);
-    if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slaps && sees(g.map, e, foe)) {
+    if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slaps && !party(g) && sees(g.map, e, foe)) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt) toss(g, e, heading(want, 0.1), d * 0.95);
       const wobble = () => (random(g) + random(g) - 1) * L.error;
       if (e.w === 3) e.deep = d < 4;
@@ -1119,6 +1126,7 @@ function runBot(g, e, dt) {
   }
   const off = turnTo(e.yaw, want);
   e.yaw += Math.max(-L.turn * dt, Math.min(L.turn * dt, off));
+  if (party(g) && !(e.charge > 0)) perform(g, e, heading(e.yaw + (random(g) + random(g) - 1) * L.error, e.pitch + (random(g) + random(g) - 1) * L.error * 0.7));
   if (e.charge > 0 && (e.charge -= dt) <= 0) rail(g, e, heading(e.yaw + (random(g) + random(g) - 1) * L.error * 0.4, e.pitch));
   move(g, e, mx * 0.8, mz * 0.8, (!!foe && random(g) < 0.004) || (roaming && random(g) < 0.03), dt, random(g) < 0.12 * dt);
 }
@@ -1141,7 +1149,28 @@ export function tick(e, dt) {
 /** One player's controls for one step. told(what) hears about anything others need to know. */
 /** The minigun's barrels, up to speed or slowing down. */
 function wind(e, on, dt) { e.spin = Math.max(0, Math.min(1.01, (e.spin || 0) + (on && e.w === 6 ? dt / SPIN : -dt / 0.5))); }
+// ---------- cod party ----------
+export const party = (g) => g.rules.mode === 'party';
+/** Fire now, whatever the weapon was doing, because its instrument has a note. */
+export function strike(g, e, dir, ago = 0) {
+  const { shield } = e;
+  Object.assign(e, { cool: 0, reload: 0, barrels: 2, burst: 0, spin: 1, deep: false });
+  const did = fire(g, e, dir, ago);
+  e.shield = shield; // it fires by itself, so that mustn't cost the safety after a respawn
+  if (did === 'charge') e.charge = LEAD * SIXTEENTH; // goes off exactly on the note
+  return did;
+}
+/** Is there a note for weapon w at this step? A railcod has to start humming before its own. */
+export const cue = (w, step) => !!noteAt(w, w === 1 ? step + LEAD : step) && step >= 0;
+/** On each new sixteenth, fire what e is holding if its instrument plays. */
+function perform(g, e, dir) {
+  const step = stepAt(g.t);
+  if (step <= (e.beat ?? -1)) return null;
+  e.beat = step;
+  return cue(e.w, step) ? strike(g, e, dir) : null;
+}
 export function act(g, e, input, dt, told = () => {}) {
+  if (party(g)) input = { ...input, fire: false, deep: false, toss: false, slap: false, ...(g.t < INTRO ? { x: 0, z: 0, jump: false, slide: false } : {}) };
   e.yaw = input.yaw;
   e.pitch = input.pitch;
   const held = e.charge > 0 || e.burst > 0; // in the middle of something
@@ -1153,8 +1182,8 @@ export function act(g, e, input, dt, told = () => {}) {
   const dir = heading(e.yaw, e.pitch);
   if (e.charge > 0) {
     if ((e.charge -= dt) <= 0) { rail(g, e, dir); told('rail'); }
-  } else if (input.fire || e.burst > 0) {
-    const did = fire(g, e, dir);
+  } else if (party(g) || input.fire || e.burst > 0) {
+    const did = party(g) ? perform(g, e, dir) : fire(g, e, dir);
     if (did) told(did);
   }
   if (input.toss && toss(g, e, dir)) told('toss');
@@ -1179,6 +1208,8 @@ function hold(g, e) {
   Object.assign(e, { z, y: floorAt(g.map, e.x, z, Math.max(y, e.y)), vx: sway ? (e.x - was) * 60 : 0, vy: 0, vz: 0 });
 }
 
+/** When the match ends by the clock, or 0. A party ends with the song. */
+export const timeOf = (g) => (party(g) ? INTRO + LENGTH : g.rules.time * 60);
 export function step(g, input, dt) {
   g.t += dt;
   for (const e of g.ents) {
@@ -1192,7 +1223,7 @@ export function step(g, input, dt) {
     }
     if (g.winner) continue;
     if (e.dummy) { hold(g, e); continue; }
-    if (e.bot) runBot(g, e, dt);
+    if (e.bot) { if (!party(g) || g.t >= INTRO) runBot(g, e, dt); }
     else if (!e.remote) act(g, e, input, dt);
     else e.charge = Math.max(0, e.charge - dt); // online.js fires for them
     const topped = e.hp >= MAX_HP && e.nades >= g.rules.nades;
@@ -1223,7 +1254,8 @@ export function step(g, input, dt) {
   remember(g);
   flyShots(g, dt, (e, s) => (s.rocket ? explode(g, { id: s.id, by: s.by, x: s.x, y: s.y, z: s.z, rocket: true, big: s.big }) : hit(g, e, s)));
   flyNades(g, dt, (n) => explode(g, n));
-  if (g.rules.time && !g.bomb && !g.winner && g.t >= g.rules.time * 60) { // out of time: the leader wins, or the next to lead
+  const limit = timeOf(g);
+  if (limit && !g.bomb && !g.winner && g.t >= limit) { // out of time: the leader wins, or the next to lead
     const best = g.ents.filter((e) => !e.off).sort((p, q) => q.score - p.score);
     if (!g.teams) { if (!best[1] || best[0].score > best[1].score) win(g, best[0]); } else if (g.teams[0] !== g.teams[1]) win(g, best.find((e) => e.team === +(g.teams[1] > g.teams[0])) ?? best[0]);
   }
