@@ -6,9 +6,9 @@
 import { groundAt, mapById } from './maps.js';
 import { cleanBoard, isId, mergeBoards, settle } from './rank.js';
 import { cleanRules } from './rules.js';
-import { NAMES, WEAPONS, act, blastOn, blow, createGame, dropFlag, empty, fire, flyNades, flyShots, give, heading, isPick, kit, rail, restock, shove, slap, spawn, step, tick, toss, usable } from './sim.js';
+import { NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, empty, fire, flyNades, flyShots, give, heading, isPick, kit, rail, restock, shove, slap, spawn, step, tick, toss, usable } from './sim.js';
 
-export const VERSION = 6; // raise when the messages change
+export const VERSION = 7; // raise when the messages change
 export const SEATS = 12;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past
@@ -17,7 +17,7 @@ const MAX_REWIND = 0.4;
 
 const num = (v, lo, hi) => (typeof v === 'number' && v >= lo && v <= hi ? v : null);
 /** Weapon, charging and sliding in one small number. */
-const pose = (e) => e.w + (e.charge > 0 ? 4 : 0) + (e.slide > 0 ? 8 : 0);
+const pose = (e) => e.w + (e.charge > 0 ? 4 : 0) + (e.slide > 0 ? 8 : 0) + (e.deep ? 16 : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
 /** Names come from strangers: keep them short and plain. */
 export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} '._-]/gu, '').trim().slice(0, 12) || 'Mystery cod';
@@ -132,8 +132,8 @@ export class Host {
       if (m.k === 'toss') toss(g, e, dir);
       if (m.k === 'slap') slap(g, e, ago);
       if (m.k === 'fire' && w !== 1 && usable(g, e, w)) { e.w = w; fire(g, e, dir, ago); }
-      if (m.k === 'charge') { e.w = 1; if (fire(g, e, dir)) e.primed = g.t; }
-      if (m.k === 'rail' && e.primed !== undefined && g.t - e.primed > 0.5) { e.primed = undefined; rail(g, e, dir, ago); } // no skipping the charge
+      if (m.k === 'charge') { e.w = 1; e.deep = !!m.deep; if (fire(g, e, dir)) e.primed = g.t; }
+      if (m.k === 'rail' && e.primed !== undefined && g.t - e.primed > chargeOf(e) - 0.25) { e.primed = undefined; rail(g, e, dir, ago); } // no skipping the charge
     }
   }
   start(level = this.level, bots = this.bots, map = this.map, rules = this.rules) {
@@ -278,7 +278,7 @@ export class Guest {
     if (!me.dead && !g.winner && me.life) {
       const place = () => ({ life: me.life, x: r2(me.x), y: r2(me.y), z: r2(me.z), yaw: me.yaw, pitch: me.pitch });
       // Shown at once here; the host decides what it hits.
-      act(g, me, input, dt, (k) => this.link.send({ k, w: me.w, ...place(), t: this.t }));
+      act(g, me, input, dt, (k) => this.link.send({ k, w: me.w, deep: me.deep, ...place(), t: this.t }));
       this.wait -= dt;
       if (this.wait <= 0) {
         this.wait += SEND_EVERY * 0.66;
@@ -308,7 +308,7 @@ export class Guest {
       if (i === this.seat) return;
       e.dead = now[6];
       e.shield = now[7];
-      Object.assign(e, { w: now[11] & 3, charge: now[11] & 4 ? 0.3 : 0, slide: now[11] & 8 ? 0.2 : 0 });
+      Object.assign(e, { w: now[11] & 3, charge: now[11] & 4 ? 0.3 : 0, slide: now[11] & 8 ? 0.2 : 0, deep: !!(now[11] & 16) });
       const same = p[10] === q[10] && !(p[6] > 0) && !(q[6] > 0);
       const k = same ? f : 0, from = same ? p : now;
       const mix = (n) => from[n] + (q[n] - from[n]) * k;

@@ -2,7 +2,8 @@
 import { codMesh } from './cod.js';
 
 const FLOATS = 24; // per cod: 4x4 matrix, colour + wiggle, phase + flash + speed + kind (0..1 hides eyes and marks,
-// 4 to 8 are parts of a body: head, chest, belly, tail, all but the head; 9 is a lump of meat; 11 to 13 fill the cuts)
+// 4 to 8 are parts of a body: head, chest, belly, tail, all but the head; 9 is a lump of meat; 11 to 13 fill the cuts;
+// 14 and 15 are a left and a right side, 16 the meat between them, 17 only the back)
 const VERT = `#version 300 es
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in float part;
 layout(location=3) in mat4 m; layout(location=7) in vec4 tint; layout(location=8) in vec4 misc;
@@ -44,6 +45,26 @@ vec3 raw(vec2 p) {
   float line = abs(fract(p.x * 2.6 + noise(p * 4.0 + seed.xy) * 0.9) - 0.5);
   return line < 0.07 ? vec3(0.99, 0.74, 0.68) : c;
 }
+/** A cod split from nose to tail: brain, backbone, ribs, gut, and muscle in the zigzags fish have. */
+vec3 split(vec2 p) { // z, y
+  float h = tall(p.x), r = abs(p.y) / h, up = p.y - 0.012;
+  float zig = abs(fract(p.x * 15.0 + abs(abs(p.y / h) - 0.45) * 1.7) - 0.5);
+  vec3 c = zig < 0.09 ? vec3(0.99, 0.74, 0.68) : mix(vec3(0.76, 0.11, 0.13), vec3(0.93, 0.37, 0.35), smoothstep(0.35, 0.65, noise(p * 26.0 + seed.xy)));
+  if (r > 0.84) c = vec3(1.0, 0.88, 0.80);
+  if (r > 0.94) c = colour * 0.72;
+  vec2 gut = (p - vec2(-0.13, -0.066)) / vec2(0.155, 0.056);
+  if (dot(gut, gut) < 1.0) { // the belly, and what is in it
+    c = vec3(0.30, 0.01, 0.04);
+    float loops = abs(fract(p.x * 17.0 + sin(p.y * 90.0) * 0.35) - 0.5);
+    if (loops > 0.2) c = vec3(0.93, 0.52, 0.52);
+    if (length((p - vec2(-0.225, -0.055)) * vec2(1.0, 1.3)) < 0.03) c = vec3(0.62, 0.03, 0.10); // heart
+    if (length((p - vec2(-0.10, -0.045)) * vec2(0.6, 1.5)) < 0.028) c = vec3(0.45, 0.16, 0.10); // liver
+  }
+  if (p.x > -0.25 && p.x < 0.12 && up < 0.0 && p.y > -h * 0.8 && abs(fract(p.x * 19.0 + p.y * 3.0) - 0.5) < 0.09) c = vec3(0.99, 0.95, 0.84);
+  if (p.x > -0.27 && abs(up) < 0.013) c = abs(fract(p.x * 27.0) - 0.5) > 0.42 ? vec3(0.55, 0.05, 0.07) : vec3(0.99, 0.95, 0.84);
+  if (length((p - vec2(-0.34, 0.052)) * vec2(1.0, 1.25)) < 0.042) c = abs(fract(p.x * 60.0 + p.y * 40.0) - 0.5) < 0.14 ? vec3(0.80, 0.36, 0.44) : vec3(0.98, 0.70, 0.72); // not much of a brain
+  return c;
+}
 /** The face of a cut, at a point on it: skin, fat, muscle, the gut and the backbone. */
 vec3 face(vec3 q) {
   float h = tall(q.z);
@@ -59,23 +80,31 @@ vec3 face(vec3 q) {
 }
 void main() {
   float end = cut < 11.5 ? -0.23 : cut < 12.5 ? -0.03 : 0.15; // for the meat across a cut, which is a cod pressed flat
-  if (cut > 10.5 && (vpart > 0.5 || length(vec2(local.x / 0.74, local.y) * 1.25) > tall(end) * 0.99)) discard;
+  if (cut > 10.5 && cut < 13.5 && (vpart > 0.5 || length(vec2(local.x / 0.74, local.y) * 1.25) > tall(end) * 0.99)) discard;
   float lo = -9.0, hi = 9.0; // which stretch of the body this piece is
   if (cut > 3.5 && cut < 8.5) {
     if (cut < 4.5) hi = -0.23; else if (cut < 5.5) { lo = -0.23; hi = -0.03; } else if (cut < 6.5) { lo = -0.03; hi = 0.15; } else lo = cut < 7.5 ? 0.15 : -0.23;
     float tear = 0.055 * (noise(vec2(local.y * 30.0 + seed.x * 9.0, local.x * 34.0)) - 0.5);
     if (local.z < lo + tear || local.z > hi + tear) discard;
   }
+  bool side = cut > 13.5 && cut < 15.5; // split lengthwise: one side of a cod
+  float rip = 0.01 * (noise(local.zy * 34.0 + seed.xy) - 0.5);
+  if (side && (cut < 14.5 ? local.x > rip : local.x < rip)) discard;
+  if (cut > 16.5 && local.y < -0.012 + rip * 3.0) discard; // only the top: gutted from below
+  if (cut > 15.5 && cut < 16.5 && vpart > 0.5) discard;
   vec3 c;
   if (line > 0.0) c = vec3(0.10, 0.07, 0.09);
-  else if (cut > 10.5) c = face(vec3(local.xy * 1.25, end));
+  else if (cut > 15.5 && cut < 16.5) c = split(local.zy);
+  else if (cut > 10.5 && cut < 13.5) c = face(vec3(local.xy * 1.25, end));
+  else if ((side || cut > 16.5) && !gl_FrontFacing && vpart < 0.5) c = abs(fract(local.z * 19.0) - 0.5) < 0.12 && cut > 16.5 ? vec3(0.95, 0.88, 0.78) : vec3(0.45, 0.02, 0.04);
   else if (cut > 3.5 && cut < 8.5 && !gl_FrontFacing) c = vec3(0.45, 0.02, 0.04); // the inside of the skin
   else if (vpart > 2.5) c = mix(vec3(0.07), colour * 0.55, plain);
   else if (vpart > 1.5) c = mix(vec3(1.0), colour * 1.06, plain);
   else {
     c = colour;
     bool blood = colour.r > colour.g * 12.0;
-    if (cut > 8.5) c = noise(local.yz * 11.0 + seed.xy * 3.0) > 0.66 ? colour * 0.85 : raw(local.zy * 5.0); // a lump, some skin still on
+    bool lump = cut > 8.5 && cut < 9.5;
+    if (lump) c = noise(local.yz * 11.0 + seed.xy * 3.0) > 0.66 ? colour * 0.85 : raw(local.zy * 5.0); // a lump, some skin still on
     else if (vpart > 0.5) c *= wounds > 0.3 && hash(floor(local.zy * 60.0)) < wounds * 0.4 ? 0.45 : 0.8;
     else {
       vec2 g = vec2(local.z * 24.0, local.y * 24.0 + step(0.0, local.x) * 40.0);
@@ -99,7 +128,7 @@ void main() {
     }
     float l = dot(normalize(n), normalize(vec3(0.35, 0.9, 0.3)));
     c *= l > 0.45 ? 1.0 : l > -0.05 ? 0.84 : 0.66; // three flat tones
-    if (blood || cut > 8.5) c += l > 0.955 ? 0.4 : l > 0.9 ? 0.12 : 0.0; // wet
+    if (blood || lump) c += l > 0.955 ? 0.4 : l > 0.9 ? 0.12 : 0.0; // wet
   }
   c = mix(c, vec3(1.0, 0.95, 0.85), flash);
   o = vec4(mix(c, haze, fog * smoothstep(26.0, 90.0, dist)), 1.0);

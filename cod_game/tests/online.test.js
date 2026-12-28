@@ -318,3 +318,25 @@ test('everyone has the same holes, and so do late joiners', () => {
     assert.deepEqual(g.map.dents, host.g.map.dents);
   }
 });
+test('a guest’s deep shot works through a wall, and its longer charge can’t be skipped', () => {
+  const { host, all: [a], pass } = room();
+  host.start('easy', false, 'flats', { guns: 'all' });
+  const heard = [];
+  let act = idle;
+  const [h, me] = [() => host.g.ents[0], () => a.g.ents[1]];
+  const put = () => { Object.assign(h(), { x: 0, z: -8, y: 0, hp: 5, shield: 0 }); Object.assign(me(), { x: 0, z: 8, y: 0 }); };
+  const go = (s, each = () => {}) => pass(s, (i) => { each(i); host.step(idle, DT); heard.push(...a.step(act, DT)); });
+  go(1.6); put();
+  act = { ...idle, yaw: 0, w: 1, deep: true, pitch: -0.02 };
+  go(0.6, put);
+  const e = host.g.ents[1], from = { life: e.life, x: 0, y: 0, z: 8, yaw: 0, pitch: -0.02 };
+  act = { ...act, fire: true };
+  go(0.2, put);
+  act = { ...act, fire: false };
+  go(0.8, put);
+  host.hear(1, { k: 'rail', w: 1, deep: true, ...from, t: host.g.t }); // too soon
+  assert.equal(e.score, 0);
+  go(1.6, put);
+  assert.equal(e.score, 1);
+  assert.ok(heard.some((v) => v.type === 'cod' && v.how === 'deep'));
+});
