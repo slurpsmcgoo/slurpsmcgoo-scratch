@@ -340,3 +340,29 @@ test('a guest’s deep shot works through a wall, and its longer charge can’t 
   assert.equal(e.score, 1);
   assert.ok(heard.some((v) => v.type === 'cod' && v.how === 'deep'));
 });
+test('search and destroy online: everyone sees the bomb, and latecomers wait a round', () => {
+  const { net, host, all: [a], pass } = room();
+  host.start('medium', true, 'flats', { mode: 'bomb', cods: 4 });
+  const seen = [];
+  let late = null;
+  const all = (s) => pass(s, () => { calm(host); host.step(idle, DT); seen.push(...a.step(idle, DT).filter((e) => e.type === 'bomb').map((e) => e.what)); if (late?.playing) late.step(idle, DT); });
+  all(1.5);
+  assert.ok(seen.includes('start'));
+  assert.deepEqual([a.g.bomb.by, a.g.bomb.attack, a.g.bomb.round], [host.g.bomb.by, host.g.bomb.attack, 1]);
+  assert.ok(Math.abs(a.g.bomb.left - host.g.bomb.left) < 0.5);
+  const [x, y] = net.pair();
+  host.accept(x);
+  late = new Guest(y, 'Late', quiet);
+  all(1.5);
+  assert.ok(host.g.ents[2].dead && late.g.ents[2].dead && !host.g.ents[2].off, 'out until the next round');
+  // the guest is codded: no second life this round
+  Object.assign(host.g.ents[1], { hp: 0, dead: 2 });
+  host.tell({ k: 'ev', t: host.g.t, ev: [{ type: 'cod', id: 1, by: 0, how: 'shot' }] });
+  all(5);
+  if (host.g.bomb.round === 1) { assert.ok(a.g.ents[1].dead); host.g.bomb.left = 0; }
+  all(6);
+  assert.equal(host.g.bomb.round, 2);
+  assert.ok(seen.includes('round'));
+  assert.ok(!a.g.ents[1].dead && !late.g.ents[2].dead, 'everyone back');
+  assert.equal(a.g.teams[0] + a.g.teams[1], 1);
+});

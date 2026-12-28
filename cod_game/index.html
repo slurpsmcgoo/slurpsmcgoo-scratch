@@ -25,7 +25,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulat
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #hud,#touch{position:absolute;inset:0;pointer-events:none;text-shadow:0 2px 0 #0007}
 #cross{position:absolute;left:50%;top:50%;width:0;height:0}
-#cross i{position:absolute;width:24px;margin:-6px -12px;transform:rotate(var(--a)) translateX(var(--gap,20px));transition:transform .08s}
+#cross i{position:absolute;width:24px;margin:-6px -12px;transform:rotate(var(--a)) translateX(calc(var(--gap,20px) + var(--more,0px)));transition:transform .08s}
 #cross.hot svg path{fill:#ff5a4d!important}
 #score{position:absolute;left:50%;translate:-50% 0;top:max(10px,var(--t));display:flex;gap:14px;font-size:19px;white-space:nowrap}
 #score small{font-size:13px;opacity:.85}
@@ -53,7 +53,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #armor{position:absolute;left:max(14px,var(--l));top:calc(max(10px,var(--t)) + 74px);display:flex;gap:4px}#armor i{width:26px}
 #rules{gap:7px;background:#04121ce0}#rules label{grid-template-columns:1fr minmax(150px,46%)}#rules select{font:inherit;font-size:16px;width:100%;padding:7px 10px;border:0;border-radius:10px;background:#fff;color:#23180a}#rules .changed span{color:#ffe28a}#presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px}#presets button{padding:8px 4px;border-radius:12px;background:#fff3;font-size:15px}
 #map{display:grid;grid-template-columns:5fr 6fr;gap:8px}#map label{display:grid;text-align:left;font-size:14px;line-height:1.2;gap:2px}#map select{font:inherit;font-size:16px;width:100%;padding:9px 4px 9px 8px;border:0;border-radius:12px;background:#fff;color:#23180a}
-#flags{position:absolute;left:0;right:0;top:calc(max(10px,var(--t)) + 30px);text-align:center;font-size:15px;color:#ffe28a;padding:0 60px}.team0{color:#ff9a8f}.team1{color:#9cc4ff}
+#marks b{position:absolute;left:0;top:0;padding:1px 9px;border-radius:12px;background:#04121cb0;font-size:15px;line-height:1.35;white-space:nowrap;text-align:center;will-change:transform}#marks .hot{background:#c22a1ee0}#flags{position:absolute;left:0;right:0;top:calc(max(10px,var(--t)) + 30px);text-align:center;font-size:15px;color:#ffe28a;padding:0 60px}.team0{color:#ff9a8f}.team1{color:#9cc4ff}
 #ladder{text-align:left;background:#04121ce0}#ladder ol{list-style:none;padding:0;display:grid;gap:8px;counter-reset:n}#ladder li{display:grid;grid-template-columns:30px 1fr auto;align-items:center;font-size:18px;counter-increment:n}#ladder li::before{content:counter(n)}#ladder small{display:block;font-size:13px;opacity:.85;line-height:1.3}#ladder .me{color:#ffe28a}
 #account{background:#04121ce0}#account form{display:grid;gap:10px}#account .alt{background:#fff2}#account small:empty{display:none}#account small{font-size:14px;line-height:1.3}.steps{text-align:left;padding-left:24px;display:grid;gap:8px}#recovery{font-size:19px;letter-spacing:.03em;color:#ffe28a;-webkit-user-select:all;user-select:all;overflow-wrap:anywhere}.panel label[hidden]{display:none}
 #who button{display:flex;gap:6px;align-items:center;background:#fff2;border-radius:10px;padding:5px 10px}#who small{flex-basis:100%;font-size:13px;opacity:.85}
@@ -61,7 +61,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #pals{background:#04121ce0}#pal-add{display:grid;grid-template-columns:1fr auto;gap:10px}#pal-list{list-style:none;padding:0;display:grid;gap:8px}#pal-list li{display:flex;gap:8px;align-items:center;text-align:left}#pal-list li>span{flex:1;min-width:0;line-height:1.15}#pal-list .away{opacity:.6}#pal-list .playing b::before,#pal-list .lobby b::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:50%;background:#7be36a}#pal-list button{min-width:44px;min-height:40px;padding:4px 10px;border-radius:12px;background:#fff2;font-size:15px}#pal-list .yes{background:#ffd76a;color:#23180a;text-shadow:none}
 #skin{gap:12px;background:#04121ce0;min-width:0}#themes{display:flex;gap:8px;overflow-x:auto;touch-action:pan-x;padding-bottom:4px}#themes button{flex:none;width:82px;padding:6px 4px;border-radius:12px;background:#fff2;font-size:13px;line-height:1.15;border:2px solid transparent}#themes [aria-pressed=true]{border-color:#ffe28a}#themes svg{width:52px;margin:0 auto 2px}#dyes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}#skin #dyes label{display:grid;grid-template-columns:1fr;gap:3px;justify-items:center;font-size:13px}#dyes input{width:100%;height:42px;padding:3px;border-radius:12px;cursor:pointer}#cuts,#skin-end{display:grid;grid-template-columns:1fr 1fr;gap:10px}#cuts label:last-child{grid-column:1/-1}#skin #cuts label{grid-template-columns:1fr;gap:2px;font-size:13px}#cuts select{font:inherit;font-size:16px;width:100%;padding:8px 10px;border:0;border-radius:10px;background:#fff;color:#23180a}
 #deep.none{opacity:.4}
-#view.shake{animation:shake .32s linear}@keyframes shake{20%{translate:-7px 5px}40%{translate:6px -6px}60%{translate:-5px -3px}80%{translate:3px 4px}}
+#cross.wide i{width:30px;margin:-7px -15px;--more:20px}#view.jolt{animation:shake .18s linear}#view.shake{animation:shake .32s linear}@keyframes shake{20%{translate:-7px 5px}40%{translate:6px -6px}60%{translate:-5px -3px}80%{translate:3px 4px}}
 #menu{position:absolute;inset:0;overflow-y:auto;touch-action:pan-y;display:flex;padding:max(16px,var(--t)) max(16px,var(--r)) max(18px,var(--b)) max(16px,var(--l))}
 #card{margin:auto auto 0;width:min(420px,100%);display:grid;gap:10px;text-align:center;text-shadow:0 2px 0 #0006}
 #head{font-size:30px;font-weight:800;line-height:1.1}
@@ -98,7 +98,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
 <canvas id="view" aria-label="The game"></canvas>
 <div id="hud" hidden>
   <div id="sting"></div><div id="gorecam"></div>
-  <div id="cross"></div>
+  <div id="cross"></div><div id="marks" aria-hidden="true"></div>
   <div id="score"></div><div id="flags"></div><div id="hp" role="img"></div><div id="armor" aria-hidden="true"></div><div id="mag" role="img"></div><div id="bag" role="img"></div><div id="feed"></div><div id="shout" role="status"></div><div id="guns" role="radiogroup" aria-label="Weapon"></div><div id="say"></div>
   <button id="pause" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M4 2h4v16H4zM12 2h4v16h-4z"/></svg></button>
 </div>

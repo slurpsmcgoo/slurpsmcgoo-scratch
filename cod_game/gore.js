@@ -203,9 +203,9 @@ export function createGore() {
         scraps(4, at, 3, [dx * 12, 1, dz * 12], bone);
         stain2(e, 1.2);
       } else if (how === 'both' && far < 6) { // both barrels, close: nothing left between the head and the tail
-        drip(150, ...at, 5, [dx * 13, 2.5, dz * 13], 0.15);
-        const head = chunk(HEAD, tint, 2.1, spot(0.7), go(3.5, 6, 5), { ...facing, spurt: 1.4 });
-        const tail = chunk(TAIL, tint, 2.1, spot(-0.7), go(-3.5, 6, 4.5), { ...facing, spurt: 1.2 });
+        drip(190, ...at, 6, [dx * 17, 3, dz * 17], 0.16);
+        const head = chunk(HEAD, tint, 2.1, spot(0.7), go(3.5, 11, 6.5), { ...facing, spurt: 1.6 });
+        const tail = chunk(TAIL, tint, 2.1, spot(-0.7), go(-3.5, 11, 5.5), { ...facing, spurt: 1.4 });
         scraps(24, at, 5, [dx * 13, 2, dz * 13], meat(tint, 0.12, 0.42));
         scraps(12, at, 5, [dx * 12, 2, dz * 12], bone);
         rope(at, go(0, 8, 4), 12, head);
@@ -213,15 +213,15 @@ export function createGore() {
         chunk([0, 0], BONE, 0.9, at, go(0, 7, 5), { ribs: true });
         stain2(e, 2.8);
       } else if (['shell', 'both'].includes(how) && far < 6) { // one barrel, close: blown in two, and not neatly
-        const front = chunk(FRONT_HALF, tint, 2.1, spot(0.45), go(1.6, 6, 3.6), { ...facing, turn: [rnd(-3, 3), -3.5, rnd(-3, 3)], spurt: 2.4, wounds: 0.9 });
-        const back = chunk(BACK_HALF, tint, 2.1, spot(-0.35), go(-1.6, 5, 3), { ...facing, turn: [rnd(-3, 3), 3.5, rnd(-3, 3)], spurt: 1.8, wounds: 0.9 });
+        const front = chunk(FRONT_HALF, tint, 2.1, spot(0.45), go(1.6, 10, 5), { ...facing, turn: [rnd(-3, 3), -3.5, rnd(-3, 3)], spurt: 2.4, wounds: 0.9 });
+        const back = chunk(BACK_HALF, tint, 2.1, spot(-0.35), go(-1.6, 9, 4.2), { ...facing, turn: [rnd(-3, 3), 3.5, rnd(-3, 3)], spurt: 1.8, wounds: 0.9 });
         drip(100, ...at, 3.4, [dx * 11, 2, dz * 11], 0.14);
         scraps(13, at, 3.5, [dx * 10, 1.5, dz * 10], meat(tint, 0.12, 0.34));
         scraps(7, at, 4, [dx * 10, 2, dz * 10], bone);
         rope(at, go(0, 5, 3), 12, front, back);
         stain2(e, 2.4);
       } else if (['shell', 'both'].includes(how)) { // from further off: full of holes, all of them leaking
-        corpse(WHOLE, [dx * 5, 3.4, dz * 5], { turn: [rnd(-3, 3), rnd(-1, 1), rnd(-4, 4)], wounds: 0.85, spurt: 3.4, twitch: rnd(1, 2) });
+        corpse(WHOLE, [dx * 9, 4.6, dz * 9], { turn: [rnd(-3, 3), rnd(-1, 1), rnd(-4, 4)], wounds: 0.85, spurt: 3.4, twitch: rnd(1, 2) });
         for (let k = 0; k < 9; k++) drip(5, at[0] + fx * rnd(-0.7, 0.7), at[1] + rnd(-0.2, 0.2), at[2] + fz * rnd(-0.7, 0.7), 0.8, [dx * 6, 1.4, dz * 6], 0.09);
         stain2(e, 2);
       } else if (where > 0.4) { // shot in the head: out through the back of it, and straight down
