@@ -1,5 +1,5 @@
 // The arena, built out of cod.
-import { brickAt, brickPlace, dentAt, dug, hash } from './dig.js';
+import { brickAt, brickPlace, dentAt, dug, hash, holds } from './dig.js';
 import { groundAt, mapById, slopeAt } from './maps.js';
 import { put } from './gl.js';
 
@@ -128,6 +128,14 @@ export function buildArena(map) {
       put(solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, b.h - 0.14, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.45, 0.3, (b.d * 2 / nz) * 1.2], shade(color, 0.2));
   };
   originals.forEach((b, of) => { const list = b.roof ? roof : solid, from = list.length; whole({ ...b, of }); spans[of] = [list, from, list.length]; });
+  // Ladders: a long cod up each side, and small ones to step on.
+  const rungs = [];
+  for (const l of map.ladders) {
+    const [px, pz] = [-l.dz, l.dx], x = l.x + l.dx * 0.55, z = l.z + l.dz * 0.55, base = groundAt(map, l.x, l.z), side = Math.atan2(px, pz);
+    const piece = (y, ...how) => { rungs.push([l, y, solid.length]); put(solid, ...how); };
+    for (let y = base; y < l.top - 0.2; y += 2.6) for (const s of [-1, 1]) piece(y + 1.2, [x + px * s * 0.44, Math.min(l.top - 1.1, y + 1.3), z + pz * s * 0.44], [side, (s * HALF), 0], [0.17, 0.2, 2.95], [0.95, 0.76, 0.3], { plain: 0.6 });
+    for (let y = base + 0.4, i = 0; y < l.top; y += 0.62, i++) piece(y, [x, y, z], [side + (i % 2 ? Math.PI : 0), 0, 0], [0.13, 0.17, 0.98], [0.9, 0.52, 0.24], { plain: 0.4 });
+  }
   // Weed: tall thin cod on their noses, swaying. Nothing solid, but good to hide in.
   for (const [bx, bz, r] of map.beds) for (let i = 0, n = Math.round(r * r * 6.5); i < n; i++) {
     const a = i * 2.4, d = r * Math.sqrt((i + 0.5) / n), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d, tall = 1.5 + rand() * 0.9, from = solid.length;
@@ -173,6 +181,7 @@ export function buildArena(map) {
         } else if (fresh) { floor.fill(0, i * FLOATS, (i + 1) * FLOATS); changed.floor = true; }
       });
       for (const p of plants) if (p[2] >= 0 && Math.abs(p[0] - x) < reach + 3 && Math.abs(p[1] - z) < reach + 3 && dug(map, p[0], p[1])) { solid.fill(0, p[2], p[2] + FLOATS); p[2] = -1; changed.solid = true; }
+      for (const r of rungs) if (r[2] >= 0 && Math.abs(r[0].x - x) < reach + 3 && Math.abs(r[0].z - z) < reach + 3 && !holds(map, r[0], r[1])) { solid.fill(0, r[2], r[2] + FLOATS); r[2] = -1; changed.solid = true; }
       rubble.length = 0;
       map.walls.forEach((w, of) => {
         if (!w) return;

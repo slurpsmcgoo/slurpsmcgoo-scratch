@@ -13,6 +13,7 @@ const best = (t, name, n) => { t.facts[name] = Math.max(t.facts[name] ?? 0, n); 
 /** Note what just happened. tallies: seat -> tally, for people only. ents: everyone in the match. */
 export function count(tallies, events, ents, teams) {
   for (const e of events) {
+    if (e.type === 'wave' && e.what === 'clear') for (const t of tallies.values()) best(t, 'best.wave', e.n);
     const mine = tallies.get(e.id);
     if (e.type === 'cod') {
       if (mine) { add(mine, 'deaths'); mine.life = 0; }
