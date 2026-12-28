@@ -9,16 +9,17 @@ import { cleanRules } from './rules.js';
 import { cleanSkin } from './skin.js';
 import { NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, empty, fire, flyNades, flyShots, give, heading, isPick, kit, rail, restock, shove, slap, spawn, step, tick, toss, usable } from './sim.js';
 
-export const VERSION = 9; // raise when the messages change
+export const VERSION = 10; // raise when the messages change
 export const SEATS = 12;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
-export const DELAY = 0.1; // seconds guests see other cod in the past
+export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
+const MOST_DELAY = 0.3; // and at the most, when messages arrive unevenly
 const SEND_EVERY = 0.05;
-const MAX_REWIND = 0.4;
+const MAX_REWIND = 0.5;
 
 const num = (v, lo, hi) => (typeof v === 'number' && v >= lo && v <= hi ? v : null);
 /** Weapon, charging and sliding in one small number. */
-const pose = (e) => e.w + (e.charge > 0 ? 4 : 0) + (e.slide > 0 ? 8 : 0) + (e.deep ? 16 : 0);
+const pose = (e) => e.w + (e.charge > 0 ? 8 : 0) + (e.slide > 0 ? 16 : 0) + (e.deep ? 32 : 0); // up to eight weapons
 const r2 = (v) => Math.round(v * 100) / 100;
 /** Names come from strangers: keep them short and plain. */
 export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} '._-]/gu, '').trim().slice(0, 12) || 'Mystery cod';
@@ -122,6 +123,7 @@ export class Host {
   /** A guest reports where it is, or that it fired. Trust it, within reason. */
   hear(seat, m) {
     const e = this.g.ents[seat];
+    if (m.k === 'ping') return this.guests.get(seat).link.send({ k: 'pong', at: num(m.at, 0, 1e9) }, true);
     if (m.k === 'wear') return this.wear(seat, m.skin);
     if (m.k === 'swap') return this.swap(seat === this.boss && Number.isInteger(m.seat) ? m.seat : seat);
     if (!this.playing || e.dead || m.life !== e.life) return;
@@ -130,7 +132,7 @@ export class Host {
     if (x === null || y === null || z === null || yaw === null || pitch === null) return;
     if (m.k === 'at' && m.n > (this.guests.get(seat).n ?? -1)) {
       this.guests.get(seat).n = m.n;
-      Object.assign(e, { nx: x, ny: y, nz: z, yaw, pitch, vx: num(m.vx, -40, 40) ?? 0, vz: num(m.vz, -40, 40) ?? 0, w: WEAPONS[m.p & 3] ? m.p & 3 : 0, slide: m.p & 8 ? 0.15 : 0 });
+      Object.assign(e, { nx: x, ny: y, nz: z, yaw, pitch, vx: num(m.vx, -40, 40) ?? 0, vz: num(m.vz, -40, 40) ?? 0, w: WEAPONS[m.p & 7] ? m.p & 7 : 0, slide: m.p & 16 ? 0.15 : 0 });
     } else if (['fire', 'charge', 'rail', 'slap', 'toss'].includes(m.k)) {
       const { g } = this;
       const w = WEAPONS[m.w] ? m.w : 0;
@@ -142,7 +144,7 @@ export class Host {
       if (e.reload < 0.3 && e.reload > 0) { e.reload = 0; e.mag = 12; }
       if (m.k === 'toss') toss(g, e, dir);
       if (m.k === 'slap') slap(g, e, ago);
-      if (m.k === 'fire' && w !== 1 && usable(g, e, w)) { e.w = w; fire(g, e, dir, ago); }
+      if (m.k === 'fire' && w !== 1 && usable(g, e, w)) { Object.assign(e, { w, deep: !!m.deep }); fire(g, e, dir, ago); }
       if (m.k === 'charge') { e.w = 1; e.deep = !!m.deep; if (fire(g, e, dir)) e.primed = g.t; }
       if (m.k === 'rail' && e.primed !== undefined && g.t - e.primed > chargeOf(e) - 0.25) { e.primed = undefined; rail(g, e, dir, ago); } // no skipping the charge
     }
@@ -190,12 +192,12 @@ export class Host {
 }
 
 /** Things a guest shows for itself without waiting for the host. */
-const OWN = ['shot', 'reload', 'toss', 'charge', 'rail', 'slap'];
+const OWN = ['shot', 'reload', 'toss', 'charge', 'rail', 'slap', 'scatter', 'break'];
 
 export class Guest {
   /** on: { joined, go, who, gone(why), ranked(board, change), plan(rules, map) }. me: { id, board, skin } */
   constructor(link, name, on, me = {}) {
-    Object.assign(this, { link, on, boss: -1, code: '', seat: -1, playing: false, g: null, snaps: [], queue: [], t: 0, quiet: 0, n: 0, wait: 0, mine: new Set(), over: false });
+    Object.assign(this, { link, on, boss: -1, code: '', seat: -1, playing: false, g: null, snaps: [], queue: [], t: 0, quiet: 0, now: 0, delay: DELAY, late: 0, soonest: [Infinity, Infinity], since: 0, ping: 0, n: 0, wait: 0, asked: 0, mine: new Set(), over: false });
     link.onMessage((m) => this.hear(m));
     link.onClose(() => this.end('lost'));
     link.send({ k: 'hello', v: VERSION, name, ...me });
@@ -219,7 +221,7 @@ export class Guest {
     this.g = createGame({ seed: 1, map: this.map, rules: this.rules, bots: SEATS - 1 });
     this.g.events.length = 0;
     this.g.guest = true;
-    Object.assign(this, { snaps: [], queue: [], t, quiet: 0 });
+    Object.assign(this, { snaps: [], queue: [], t, quiet: 0, soonest: [Infinity, Infinity], since: this.now });
     Object.assign(this.g.ents[this.seat], { bot: false, dead: 1 }); // until the host places us
   }
   hear(m) {
@@ -238,6 +240,7 @@ export class Guest {
       if (m.next) this.on.plan?.(cleanRules(m.next.rules), mapById(m.next.map).id);
     } else if (m.k === 'no') this.end(['full', 'busy', 'spent', 'nobody'].includes(m.why) ? m.why : 'version');
     else if (m.k === 'bye') this.end('closed');
+    else if (m.k === 'pong') { if (num(m.at, 0, this.now) !== null) this.ping = this.ping ? this.ping * 0.7 + (this.now - m.at) * 0.3 : this.now - m.at; }
     else if (m.k === 'ranks') this.on.ranked?.(cleanBoard(m.board, cleanName), m.change && typeof m.change === 'object' ? Object.fromEntries(Object.entries(m.change).filter(([id, n]) => isId(id) && Number.isInteger(n))) : null);
     else if (m.k === 'plan') this.on.plan?.(cleanRules(m.rules), mapById(m.map).id);
     else if (this.seat < 0) return;
@@ -250,7 +253,12 @@ export class Guest {
       if (m.e.length !== SEATS || !m.e.every((q) => q === 0 || (Array.isArray(q) && q.length === 13 && q.every(Number.isFinite)))) return;
       this.snaps.push(m);
       this.quiet = 0;
-      if (!last || Math.abs(m.t - DELAY - this.t) > 0.6) this.t = Math.max(0, m.t - DELAY);
+      // How late is this one, next to the quickest of the last few seconds? Wait long enough to cover it.
+      const took = this.now - m.t;
+      if (this.now - this.since > 5) Object.assign(this, { soonest: [this.soonest[1], Infinity], since: this.now });
+      this.soonest = this.soonest.map((v) => Math.min(v, took));
+      this.late = Math.max(this.late, took - Math.min(...this.soonest));
+      if (!last || Math.abs(m.t - this.delay - this.t) > 0.6) this.t = Math.max(0, m.t - this.delay);
       if (this.snaps.length > 40) this.snaps.shift();
     }
   }
@@ -261,6 +269,7 @@ export class Guest {
     if (e.type === 'splat') return at(e) && Number.isFinite(e.y) && seat(e.by) && (e.id === -1 || seat(e.id));
     if (e.type === 'cod') return seat(e.id) && seat(e.by) && (e.how !== 'rail' || [e.at, e.dir].every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)));
     if (e.type === 'rail') return seat(e.id) && ['x', 'y', 'z', 'tx', 'ty', 'tz'].every((k) => Number.isFinite(e[k]));
+    if (e.type === 'scatter') return seat(e.id) && ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])) && Array.isArray(e.to) && e.to.length <= 54 && e.to.length % 3 === 0 && e.to.every(Number.isFinite);
     if (e.type === 'streak') return seat(e.id) && Number.isInteger(e.n);
     if (e.type === 'ended') return seat(e.id) && seat(e.who) && Number.isInteger(e.n);
     if (e.type === 'spawn') return seat(e.id) && at(e) && Number.isFinite(e.yaw) && Number.isInteger(e.life);
@@ -269,17 +278,21 @@ export class Guest {
     if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y);
     if (e.type === 'flag') return ['take', 'drop', 'home', 'score'].includes(e.what) && (e.team === 0 || e.team === 1) && (e.id === -1 || seat(e.id));
     if (e.type === 'pick') return seat(e.id) && isPick(e.kind);
-    return ['guard', 'gold', 'reload', 'win', 'charge', 'slap'].includes(e.type) && seat(e.id);
+    return ['guard', 'gold', 'reload', 'win', 'charge', 'slap', 'break', 'rush'].includes(e.type) && seat(e.id);
   }
 
   step(input, dt) {
     const { g } = this;
     const me = g.ents[this.seat];
     this.quiet += dt;
+    this.now += dt;
+    this.late = Math.max(0, this.late - dt * 0.012); // forget a bad patch slowly
+    this.delay += Math.max(-dt * 0.02, Math.min(dt * 0.25, Math.max(DELAY, Math.min(MOST_DELAY, SEND_EVERY + 0.02 + this.late)) - this.delay));
+    if (this.now > this.asked) { this.asked = this.now + 1; this.link.send({ k: 'ping', at: this.now }, true); }
     // Run just behind the host's clock, speeding or slowing a touch to stay there.
     const last = this.snaps.at(-1);
     if (last && this.quiet < 1) {
-      const off = last.t + this.quiet - DELAY - this.t;
+      const off = this.now - Math.min(...this.soonest) - this.delay - this.t;
       this.t += dt * (1 + Math.max(-0.15, Math.min(0.15, off * 2)));
     }
     g.t = this.t;
@@ -319,7 +332,7 @@ export class Guest {
       if (i === this.seat) return;
       e.dead = now[6];
       e.shield = now[7];
-      Object.assign(e, { w: now[11] & 3, charge: now[11] & 4 ? 0.3 : 0, slide: now[11] & 8 ? 0.2 : 0, deep: !!(now[11] & 16) });
+      Object.assign(e, { w: now[11] & 7, charge: now[11] & 8 ? 0.3 : 0, slide: now[11] & 16 ? 0.2 : 0, deep: !!(now[11] & 32) });
       const same = p[10] === q[10] && !(p[6] > 0) && !(q[6] > 0);
       const k = same ? f : 0, from = same ? p : now;
       const mix = (n) => from[n] + (q[n] - from[n]) * k;

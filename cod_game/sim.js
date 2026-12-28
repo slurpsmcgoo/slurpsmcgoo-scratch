@@ -21,7 +21,11 @@ export const ARMOR = 3;
 export const FUSE = 1.6;
 const BLAST = 4.2; // metres
 /** Weapons, in the order of the number keys. special: where the big two keep their shots. */
-export const WEAPONS = [{ name: 'Cod gun' }, { name: 'Railcod', special: 'rails' }, { name: 'Rocket cod', special: 'rockets' }];
+export const WEAPONS = [{ name: 'Cod gun' }, { name: 'Railcod', special: 'rails' }, { name: 'Rocket cod', special: 'rockets' }, { name: 'Double-barrelled cod', special: 'shells' }];
+export const SHELLS = 8;
+const RUSH = 2; // seconds to get three kills in, for a "coddayum"
+export const BREAK = 1.25; // seconds to put two more in
+const RANGE = 20; // how far its pellets carry
 export const SPECIALS = 3;
 export const CHARGE = 0.75; // seconds a railcod hums before it goes off
 export const DEEP = 2.2; // and for its other way of firing, which goes through everything
@@ -159,20 +163,21 @@ export function empty(e) {
   Object.assign(e, { off: true, bot: false, remote: false, hp: 0, dead: 1, shield: 0, hurt: 0, cool: 0, reload: 0, mag: MAG, x: 0, y: -50, z: 0, px: 0, py: -50, pz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, aim: null, score: 0, lost: 0, streak: 0, w: 0, charge: 0, slide: 0, low: 0, armor: 0 });
 }
 
-const ONLY = { rails: 1, rockets: 2 }; // weapon rules that leave a single gun
+const ONLY = { rails: 1, rockets: 2, shells: 3 };
+const LOADS = { rails: SPECIALS, rockets: SPECIALS, shells: SHELLS }; // weapon rules that leave a single gun
 /** Can this cod use weapon w now? */
 export const usable = (g, e, w) => (w ? e[WEAPONS[w].special] > 0 : !(g.rules.guns in ONLY));
 /** Do the big weapons never run out? */
 export const endless = (g) => g.rules.ammo === 'endless' || g.rules.guns in ONLY;
 /** What a cod starts a life with. */
-export const kit = (g) => ({ mag: MAG, nades: g.rules.nades, rails: ['all', 'rails'].includes(g.rules.guns) ? SPECIALS : 0, rockets: ['all', 'rockets'].includes(g.rules.guns) ? SPECIALS : 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: ONLY[g.rules.guns] ?? 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false });
+export const kit = (g) => ({ mag: MAG, nades: g.rules.nades, rails: ['all', 'rails'].includes(g.rules.guns) ? SPECIALS : 0, rockets: ['all', 'rockets'].includes(g.rules.guns) ? SPECIALS : 0, shells: ['all', 'shells'].includes(g.rules.guns) ? SHELLS : 0, barrels: 2, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: ONLY[g.rules.guns] ?? 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false });
 /** A killstreak tops up grenades and any big weapon you hold. */
 export function restock(g, e) {
   e.nades = Math.max(e.nades, g.rules.nades);
-  for (const n of ['rails', 'rockets']) if (e[n] > 0) e[n] = Math.max(e[n], SPECIALS);
+  for (const n in LOADS) if (e[n] > 0) e[n] = Math.max(e[n], LOADS[n]);
 }
 /** Things lying about: which number each one fills, and how full. */
-const PICKS = { rail: ['rails', SPECIALS], rocket: ['rockets', SPECIALS], armor: ['armor', ARMOR] };
+const PICKS = { rail: ['rails', SPECIALS], rocket: ['rockets', SPECIALS], shell: ['shells', SHELLS], armor: ['armor', ARMOR] };
 export const isPick = (kind) => Object.hasOwn(PICKS, kind);
 const wants = (e, kind) => e[PICKS[kind][0]] < PICKS[kind][1];
 export const give = (e, kind) => { const [n, full] = PICKS[kind]; e[n] = full; };
@@ -260,6 +265,18 @@ export function fire(g, e, dir, ago = 0) {
     launch(g, e, dir, ago, ROCKET_SPEED, { rocket: true, life: 3 });
     return 'fire';
   }
+  if (e.w === 3) {
+    const both = !!e.deep && e.barrels > 1 && (endless(g) || e.shells > 1);
+    e.barrels -= both ? 2 : 1;
+    if (!endless(g)) e.shells -= both ? 2 : 1;
+    e.cool = 0.3;
+    if (e.barrels <= 0 || !(e.shells > 0)) { // break it open: two fresh ones
+      Object.assign(e, { barrels: 2, cool: BREAK });
+      g.events.push({ type: 'break', id: e.id });
+    }
+    scatter(g, e, dir, ago, both);
+    return 'fire';
+  }
   e.cool = e.bot ? g.level.every * (0.8 + random(g) * 0.5) : 0.15;
   if (g.rules.ammo === 'normal') e.mag--;
   if (e.mag <= 0) {
@@ -269,6 +286,44 @@ export function fire(g, e, dir, ago = 0) {
   launch(g, e, dir, ago, SHOT_SPEED);
   return 'fire';
 }
+/** One barrel, or both: a cone of small cod, there at once. The closer, the worse. */
+function scatter(g, e, dir, ago, both) {
+  const n = both ? 18 : 9, wide = both ? 0.115 : 0.085, top = e.y + eyes(e), turn = random(g) * 6.3;
+  const right = [Math.cos(e.yaw), 0, -Math.sin(e.yaw)], up = [right[1] * dir[2] - right[2] * dir[1], right[2] * dir[0] - right[0] * dir[2], right[0] * dir[1] - right[1] * dir[0]];
+  const struck = new Map(), to = [];
+  for (let i = 0; i < n; i++) {
+    const r = wide * Math.sqrt((i + 0.4) / n), a = turn + i * 2.4, [cr, sr] = [Math.cos(a) * r, Math.sin(a) * r];
+    const d = dir.map((v, k) => v + right[k] * cr + up[k] * sr), len = Math.hypot(...d);
+    for (let k = 0; k < 3; k++) d[k] /= len;
+    let reach = rayWorld(g.map, e.x, top, e.z, ...d, RANGE), who = null;
+    for (const o of g.ents) {
+      if (o === e || o.dead || o.off || spared(g, o, e.id)) continue;
+      const q = seenAs(g, o, ago), along = (q.x - e.x) * d[0] + (q.y + middle(q) - top) * d[1] + (q.z - e.z) * d[2];
+      if (along > 0 && along < reach && bodyDistance(q, e.x + d[0] * along, top + d[1] * along, e.z + d[2] * along) < 0.4) [reach, who] = [along, o];
+    }
+    const at = [e.x + d[0] * reach, top + d[1] * reach, e.z + d[2] * reach];
+    to.push(...at.map(r2));
+    if (!who) continue;
+    const s = struck.get(who) ?? struck.set(who, { n: 0, hurt: 0, at }).get(who);
+    s.n++;
+    s.hurt += 0.7 - 0.55 * Math.max(0, Math.min(1, (reach - 3.5) / 12));
+  }
+  g.events.push({ type: 'scatter', id: e.id, x: r2(e.x), y: r2(top), z: r2(e.z), to, both });
+  if (both && !e.remote) { // it kicks: aim at the floor and you leave it
+    e.vx -= dir[0] * 9;
+    e.vz -= dir[2] * 9;
+    e.vy = Math.max(e.vy, -dir[1] * 9);
+    e.launch = true;
+  }
+  if (g.guest) return;
+  for (const [o, s] of struck) {
+    const far = Math.hypot(o.x - e.x, o.z - e.z);
+    g.events.push({ type: 'splat', x: s.at[0], y: s.at[1], z: s.at[2], id: o.id, by: e.id, shot: -2, n: s.n, hurt: hurts(g, o, e.id) });
+    if (!o.remote && s.n > 3) shove(e, o, both ? 0.9 : 0.5);
+    wound(g, o, e.id, Math.max(0.5, Math.round(s.hurt * 2) / 2), Math.atan2(o.x - e.x, o.z - e.z), both ? 'both' : 'shell', { far: r2(far) });
+  }
+}
+
 /** The charged railcod lets go: instant, through every cod in line, and always fatal. */
 export function rail(g, e, dir, ago = 0) {
   if (!(e.rails > 0)) return;
@@ -356,10 +411,14 @@ function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   if (who === e || allies(g, who, e)) return; // no points for that
   who.score++;
   who.streak++;
+  who.kills = [...(who.kills ?? []).filter((t) => g.t - t <= RUSH), g.t];
+  const rush = who.kills.length >= 3 && g.rules.streaks;
+  if (rush) who.kills = []; // three more for another
   if (STREAKS[who.streak] && g.rules.streaks) {
     restock(g, who);
     g.events.push({ type: 'streak', id: by, n: who.streak });
   }
+  if (rush) g.events.push({ type: 'rush', id: by });
   if (g.rules.mode === 'teams') g.teams[who.team]++;
   if (g.rules.mode !== 'flag' && (g.teams ? g.teams[who.team] : who.score) >= g.rules.goal) win(g, who);
 }
@@ -641,7 +700,8 @@ function runBot(g, e, dt) {
     if (random(g) < 0.35) e.side = -e.side;
     if (!(e.charge > 0)) { // now and then, reach for something bigger
       const big = best && random(g) < L.fancy;
-      e.w = ONLY[g.rules.guns] ?? (big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : 0);
+      e.w = ONLY[g.rules.guns] ?? (big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : 0);
+      e.deep = false;
     }
     const gold = e.hp <= 2 && g.golds.filter((s) => !s.wait).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
     const find = g.picks.filter((s) => !s.wait && wants(e, s.kind)).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
@@ -665,7 +725,7 @@ function runBot(g, e, dt) {
   if (foe && !foe.dead && !passing && !(e.hp <= 2 && g.golds.some((s) => !s.wait))) {
     const dx = foe.x - e.x, dz = foe.z - e.z;
     const d = Math.hypot(dx, dz) || 1;
-    const push = slapping ? 1 : d > 12 ? 0.8 : d < 6 ? -0.8 : 0;
+    const push = slapping ? 1 : d > (e.w === 3 ? 4 : 12) ? 0.8 : d < 6 && e.w !== 3 ? -0.8 : 0;
     mx = (dx / d) * push - (dz / d) * e.side * (slapping ? 0.3 : 0.75);
     mz = (dz / d) * push + (dx / d) * e.side * 0.75;
   } else if (e.field) {
@@ -689,6 +749,7 @@ function runBot(g, e, dt) {
     if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slapping && sees(g.map, e, foe)) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt) toss(g, e, heading(want, 0.1), d * 0.95);
       const wobble = () => (random(g) + random(g) - 1) * L.error;
+      if (e.w === 3) e.deep = d < 4;
       fire(g, e, heading(want + wobble(), e.pitch + wobble() * 0.7));
     }
   }

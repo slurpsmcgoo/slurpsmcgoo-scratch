@@ -58,18 +58,24 @@ export class Room extends Host {
 export function openRooms(accounts, { most = 30 } = {}) {
   const rooms = new Map();
   let last = performance.now();
+  let worst = [0, 0], minute = 0, busy = 0, load = 0; // for /health: the longest gap between steps, and how hard it is working
   const timer = setInterval(() => {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
+    worst[1] = Math.max(worst[1], dt * 1000);
+    if ((minute += dt) > 30) { load = busy / minute; worst = [worst[1], 0]; minute = busy = 0; }
     for (const [code, room] of rooms) {
       if (room.guests.size) Object.assign(room, { empty: Date.now(), used: true });
       else if (Date.now() - room.empty > (room.used ? EMPTY_FOR : NEVER_USED)) { rooms.delete(code); continue; }
       if (!room.playing || !room.guests.size) continue;
       try { room.run(dt); } catch (err) { console.error('room', code, err); room.close(); rooms.delete(code); } // one bad match mustn't end the rest
     }
+    busy += (performance.now() - now) / 1000;
   }, 1000 / 60);
   return {
     get: (code) => rooms.get(code),
+    /** The longest wait between steps lately, in ms (17 is perfect), and the share of the time spent on matches. */
+    get strain() { return { gap: Math.round(Math.max(...worst)), load: Math.round(load * 100) / 100 }; },
     get size() { return rooms.size; },
     get people() { return [...rooms.values()].reduce((n, r) => n + r.guests.size, 0); },
     /** Matches anyone may join, fullest first. */

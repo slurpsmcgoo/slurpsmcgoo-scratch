@@ -7,7 +7,7 @@ export const OPTIONS = [
   { id: 'goal', name: 'Win at', normal: 15, choices: [[5, '5'], [10, '10'], [15, '15'], [25, '25'], [50, '50']] },
   { id: 'time', name: 'Time limit', normal: 0, choices: [[0, 'None'], [3, '3 minutes'], [5, '5 minutes'], [10, '10 minutes']] },
   { id: 'cods', name: 'Cod in the match', normal: 7, choices: [[2, '2'], [4, '4'], [7, '7'], [10, '10'], [12, '12']] },
-  { id: 'guns', name: 'Weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['all', 'Start with all'], ['gun', 'Cod gun only'], ['rails', 'Railcods only'], ['rockets', 'Rockets only'], ['slaps', 'Slaps only']] },
+  { id: 'guns', name: 'Weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['all', 'Start with all'], ['gun', 'Cod gun only'], ['rails', 'Railcods only'], ['rockets', 'Rockets only'], ['shells', 'Shotguns only'], ['slaps', 'Slaps only']] },
   { id: 'ammo', name: 'Ammo', normal: 'normal', choices: [['normal', 'Normal'], ['bottomless', 'Bottomless clip'], ['endless', 'Endless everything']] },
   { id: 'nades', name: 'Grenades', normal: 2, choices: [[0, 'None'], [2, '2'], [5, '5']] },
   { id: 'back', name: 'Pickups return in', normal: 20, choices: [[8, '8 seconds'], [20, '20 seconds'], [45, '45 seconds']] },
@@ -25,6 +25,7 @@ export const PRESETS = [
   ['Normal', {}],
   ['Insta-cod', { guns: 'rails', nades: 0, armor: 0, respawn: 1, speed: 1.3 }],
   ['Moon rockets', { guns: 'rockets', gravity: 0.3 }],
+  ['Shotgun party', { guns: 'shells', nades: 0, respawn: 1 }],
   ['Slapfest', { guns: 'slaps', nades: 0, speed: 1.3 }],
 ];
 /** A full set of rules from a partial, old or untrusted one. */
