@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VOICE } from '../voice.js';
 import { DEEPEST } from '../dig.js';
-import { OPTIONS, PRESETS, cleanRules, describeRules } from '../rules.js';
+import { OPTIONS, PRESETS, cleanRules, describeRules, keptRules, toKeep } from '../rules.js';
 import { dig, floorAt, ownMap } from '../dig.js';
 import { MAPS, groundAt, mapById } from '../maps.js';
-import { ARMOR, BOUNCES, CHARGE, COOK, DEEP, FUSE, MAG, MAX_HP, PLATES, RADIUS, ROUND, SHELLS, SPECIALS, STREAKS, WATTS, blow, createGame, createRange, fire, flood, heading, levels, openWater, placeAt, rail, rayWorld, sees, sitesOf, slap, step, target } from '../sim.js';
+import { ARMOR, BELT, BOUNCES, CHARGE, COOK, DEEP, FUSE, MAG, MAX_HP, PLATES, RADIUS, ROUND, SHELLS, SPECIALS, SPIN, STREAKS, WATTS, blastOn, blow, createGame, createRange, fire, flood, heading, levels, openWater, placeAt, rail, rayWorld, sees, sitesOf, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
 const ALL = { guns: 'all' };
@@ -741,11 +741,15 @@ test('without the cod gun you slap until you find something, and fall back on wh
 });
 test('settings saved before there were checkboxes still work', () => {
   for (const [guns, arms] of [['gun', 1], ['rails', 2], ['slaps', 0]]) assert.equal(cleanRules({ guns }).arms, arms);
-  for (const arms of [64, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 63);
+  for (const arms of [128, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 127);
   assert.equal(cleanRules({ arms: 0 }).arms, 0);
+  assert.equal(keptRules({ arms: 63 }).arms, 127, 'all of them then is all of them now');
+  assert.equal(keptRules(toKeep(cleanRules({ arms: 63 }))).arms, 63, 'but leaving out the minigun is remembered');
+  assert.equal(keptRules({ arms: 9 }).arms, 9);
+  assert.deepEqual(keptRules(null), cleanRules());
 });
 test('bots finish a match with any choice of weapons', () => {
-  for (const arms of [0, 1, 2, 4, 8, 16, 32, 2 | 32, 4 | 8 | 16]) for (const guns of ['pickups', 'streaks', 'all']) {
+  for (const arms of [0, 1, 2, 4, 8, 16, 32, 64, 2 | 32, 4 | 8 | 16]) for (const guns of ['pickups', 'streaks', 'all']) {
     const g = createGame({ level: 'hard', map: 'cannery', seed: 2, rules: { arms, guns, goal: 5 } });
     g.ents[0].bot = true;
     while (!g.winner && g.t < 900) { step(g, idle, DT); g.events.length = 0; }
@@ -787,4 +791,71 @@ test('weapons can be earned: one with every second kill in a life, then a refill
   kill();
   assert.deepEqual(kill().map((e) => [e.kind, e.full]), [['plate', true], ['shell', true]]);
   assert.deepEqual([a.plates, a.shells], [PLATES, SHELLS]);
+});
+
+// ---------- the big one ----------
+const heave = (more = {}, pitch = 0.1) => {
+  const g = createGame({ bots: 1, rules: { ...ALL, ...more } }), [a, b] = g.ents;
+  Object.assign(a, { x: -12, z: 18, y: 0, yaw: 0, shield: 0, cool: 0 });
+  Object.assign(b, { x: 0, z: -18, y: 0, bot: false, shield: 0 });
+  const seen = [];
+  let t = 0;
+  for (; t < 6 && !seen.some((e) => e.type === 'boom'); t += DT) seen.push(...step(g, { ...idle, w: 2, deep: true, pitch, fire: t < 0.1 }, DT).events.splice(0));
+  return { g, a, b, seen, t, boom: seen.find((e) => e.type === 'boom') };
+};
+test('the big one takes three rockets, and won’t go with fewer', () => {
+  const { a, seen, boom, t } = heave();
+  assert.equal(a.rockets, 0);
+  assert.ok(boom.big && boom.rocket && seen.filter((e) => e.type === 'shot').length === 1);
+  const far = 18 - boom.z;
+  assert.ok(far > 8 && far < 20 && far / t < 13, `slow: ${far} m in ${t} s`);
+  assert.equal(heave({ ammo: 'endless' }).a.rockets, SPECIALS);
+  const g = createGame({ bots: 1, rules: ALL }), e = g.ents[0];
+  Object.assign(e, { rockets: 2, cool: 0, w: 2 });
+  const ev = step(g, { ...idle, w: 2, deep: true, fire: true }, DT).events;
+  assert.ok(ev.some((v) => v.type === 'short') && e.rockets === 2 && !g.shots.length);
+});
+test('the big one reaches the cube root of three times as far, and digs about three times as much', () => {
+  const map = ownMap(FLATS), at = (d, big) => blastOn(map, { x: -12, y: 0.5, z: 18, big }, { x: -12 + d, y: 0, z: 18 });
+
+  assert.deepEqual([at(3.5), at(3.5, true), at(5.5), at(5.5, true), at(6.5, true)], [1, 3, 0, 1, 0]);
+  const bricks = (big) => { const g = createGame({ bots: 0, map: 'house' }); blow(g, -18, 1.5, -9, big); return g.map.walls.reduce((n, w) => n + (w ? w.up.length - w.left : 0), 0); };
+  const [small, large] = [bricks(false), bricks(true)];
+  assert.ok(large > small * 1.8, `${small} and ${large} bricks`);
+  const pit = (big) => { const g = createGame({ bots: 0 }); blow(g, -12, 0, 18, big); let v = 0; for (let x = -18; x < -6; x += 0.25) for (let z = 12; z < 21; z += 0.25) v -= groundAt(g.map, x, z); return v; };
+  assert.ok(pit(true) / pit(false) > 2.5 && pit(true) / pit(false) < 3.5, `${pit(true) / pit(false)}`);
+});
+test('it hurts its thrower more than a rocket does, but not to death', () => {
+  const { a } = heave({}, -1.3);
+  assert.ok(a.hp === MAX_HP - 3 && a.vy !== 0 || a.y > 0, `hp ${a.hp}`);
+});
+test('the minigun spins up, then pours; the other trigger only spins it', () => {
+  const run = (input, seconds, more = {}) => {
+    const g = createGame({ bots: 1, rules: { ...ALL, ...more } }), [a, b] = g.ents, seen = [];
+    Object.assign(a, { x: -12, z: 18, y: 0, yaw: 0, shield: 0, cool: 0 });
+    Object.assign(b, { x: 19, z: 19, y: 0, bot: false, shield: 0 });
+    for (let t = 0; t < seconds; t += DT) for (const e of step(g, { ...idle, w: 6, ...(typeof input === 'function' ? input(t) : input) }, DT).events.splice(0)) if (e.type === 'shot' && e.id === 0) seen.push(t);
+    return { a, seen, g };
+  };
+  const { seen, a } = run({ fire: true, pitch: 0.3 }, 3);
+  assert.ok(Math.abs(seen[0] - SPIN) < 0.05, `first after ${seen[0]}`);
+  const rate = (seen.length - 1) / (seen.at(-1) - seen[0]);
+  assert.ok(rate > 13 && rate < 18, `${rate} a second`);
+  assert.equal(a.belt, BELT - seen.length);
+  assert.equal(run({ fire: true, deep: true }, 2).seen.length, 0);
+  const ready = run((t) => ({ fire: true, deep: t < 1 }), 1.5).seen;
+  assert.ok(ready[0] < 1.05, 'at once when it is already spinning');
+  assert.equal(run({ fire: true, pitch: 0.3 }, 12).a.belt, 0);
+  assert.equal(run({ fire: true, pitch: 0.3 }, 9, { ammo: 'endless' }).a.belt, BELT);
+  const swim = (w) => { const g = createGame({ bots: 0, rules: ALL }), e = g.ents[0]; Object.assign(e, { x: -12, z: 18, y: 0 }); for (let t = 0; t < 1.5; t += DT) step(g, { ...idle, w, z: 1, fire: true, deep: w === 6, pitch: 0.5 }, DT); return 18 - e.z; };
+  assert.ok(swim(6) < swim(0) * 0.8, 'and it is heavy');
+});
+test('the minigun cods someone in under two seconds, half a health at a time', () => {
+  const g = duel(6), [a, b] = g.ents;
+  a.belt = BELT;
+  let t = 0;
+  const seen = [];
+  while (!a.score && t < 4) { Object.assign(b, { x: -12, z: 12, vx: 0, vz: 0 }); seen.push(...step(g, { ...idle, w: 6, fire: true, pitch: -0.03 }, DT).events.splice(0)); t += DT; }
+  assert.ok(t > SPIN + 0.5 && t < 2.2, `${t} s`);
+  assert.equal(seen.find((e) => e.type === 'cod').how, 'mini');
 });

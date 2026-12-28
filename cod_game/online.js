@@ -7,9 +7,9 @@ import { groundAt, mapById } from './maps.js';
 import { cleanBoard, isId, mergeBoards, settle } from './rank.js';
 import { cleanRules } from './rules.js';
 import { cleanSkin } from './skin.js';
-import { NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, dropKegs, empty, fire, flyNades, flyShots, give, heading, isPick, kit, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable } from './sim.js';
+import { BOUNCES, NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, dropKegs, empty, fire, flyNades, flyShots, give, heading, isPick, kit, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable } from './sim.js';
 
-export const VERSION = 16; // raise when the messages change
+export const VERSION = 17; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -53,6 +53,17 @@ export function unpackAll(text) {
     if (o >= raw.length || n(10) === OFF) return 0;
     return [v.getInt16(o) / 100, v.getInt16(o + 2) / 100, v.getInt16(o + 4) / 100, v.getInt16(o + 6) / 1e4, v.getInt16(o + 8) / 1e4, n(10) / 40, v.getUint16(o + 11) / 100, n(13) / 50, n(16), n(17), v.getUint16(o + 18), n(15), n(14) / 40];
   });
+}
+/** A shot, as a short list: a minigun sends sixteen a second to everyone. */
+const KIND = ['rocket', 'big', 'plate', 'edge', 'tight', 'mini'];
+export const packShot = ({ id, shot: s }) => ({ type: 'shot', s: [id, s.id, r2(s.x), r2(s.y), r2(s.z), r2(s.vx), r2(s.vy), r2(s.vz), r2(s.life), Math.round(s.spin * 10) / 10, KIND.reduce((n, k, i) => n + (s[k] ? 1 << i : 0), 0)] });
+/** And back. Anything that isn't right fails the check for shots. */
+export function unpackShot({ s }) {
+  if (!Array.isArray(s) || s.length !== 11 || !s.every(Number.isFinite)) return { type: 'nonsense' };
+  const [id, n, x, y, z, vx, vy, vz, life, spin, kind] = s, shot = { id: n, by: id, x, y, z, vx, vy, vz, life, spin };
+  KIND.forEach((k, i) => { if ((kind >> i) & 1) shot[k] = true; });
+  if (shot.plate) shot.left = BOUNCES;
+  return { type: 'shot', id, shot };
 }
 /** Names come from strangers: keep them short and plain. */
 export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} '._-]/gu, '').trim().slice(0, 12) || 'Mystery cod';
@@ -130,7 +141,7 @@ export class Host {
         this.guests.set(seat, p);
         this.sit(seat, p);
         const news = this.everyone();
-        link.send({ k: 'hi', seat, boss: this.boss, code: this.code, level: this.level, map: this.map, rules: this.g.rules, playing: this.playing, t: this.g.t, who: this.roster(), next: this.next, digs: this.playing ? this.g.map.digs.flatMap((d) => d.slice(0, 3)) : [] });
+        link.send({ k: 'hi', seat, boss: this.boss, code: this.code, level: this.level, map: this.map, rules: this.g.rules, playing: this.playing, t: this.g.t, who: this.roster(), next: this.next, digs: this.playing ? this.g.map.digs.flatMap(([x, y, z, power]) => [x, y, z, +(power > this.g.rules.dig * 1.01)]) : [] });
         if (!this.headless) {
           this.board = mergeBoards(this.board, cleanBoard(m.board, cleanName));
           this.ranked(this.board, null);
@@ -175,6 +186,10 @@ export class Host {
       const ago = Math.max(0, Math.min(MAX_REWIND, g.t - (num(m.t, 0, 1e6) ?? g.t)));
       Object.assign(e, { x, y, z, nx: x, ny: y, nz: z, yaw, pitch });
       // Messages bunch up on the way, so allow things that are a hair early.
+      if (e.w === 6 && w === 6 && m.k === 'fire') { // so fast that being early can't be told from cheating: count them instead
+        if (e.due > g.t) return;
+        e.due = Math.max(e.due ?? 0, g.t - 0.4) + 0.055;
+      }
       for (const c of ['cool', 'tossed', 'slapped']) if (e[c] < 0.12) e[c] = 0;
       if (e.reload < 0.3 && e.reload > 0) { e.reload = 0; e.mag = 12; }
       if (m.k === 'toss') toss(g, e, dir);
@@ -205,7 +220,7 @@ export class Host {
     step(g, input, dt);
     const ev = g.events.splice(0);
     for (const e of ev) if (e.type === 'spawn') Object.assign(g.ents[e.id], { nx: undefined });
-    if (ev.length) this.tell({ k: 'ev', t: slim(g.t), ev: ev.map((e) => (e.type === 'boom' ? e : slim(e))) }); // blasts exactly: everyone digs the same hole
+    if (ev.length) this.tell({ k: 'ev', t: slim(g.t), ev: ev.map((e) => (e.type === 'boom' ? e : e.type === 'shot' ? packShot(e) : slim(e))) }); // blasts exactly: everyone digs the same hole
     if (ev.some((e) => e.type === 'win')) this.settle();
     this.wait -= dt;
     if (this.wait <= 0) {
@@ -269,7 +284,7 @@ export class Guest {
       this.map = mapById(m.map).id;
       this.rules = cleanRules(m.rules);
       this.fresh(num(m.t, 0, 1e6) ?? 0);
-      if (Array.isArray(m.digs) && m.digs.length < 5000 && m.digs.every(Number.isFinite)) for (let i = 0; i + 2 < m.digs.length; i += 3) blow(this.g, m.digs[i], m.digs[i + 1], m.digs[i + 2]);
+      if (Array.isArray(m.digs) && m.digs.length < 6500 && m.digs.every(Number.isFinite)) for (let i = 0; i + 3 < m.digs.length; i += 4) blow(this.g, m.digs[i], m.digs[i + 1], m.digs[i + 2], m.digs[i + 3] === 1);
       this.who(m.who);
       this.on.joined(this.playing);
       if (m.next) this.on.plan?.(cleanRules(m.next.rules), mapById(m.next.map).id);
@@ -282,7 +297,7 @@ export class Guest {
     else if (this.seat < 0) return;
     else if (m.k === 'go') { this.playing = true; this.map = mapById(m.map).id; this.rules = cleanRules(m.rules); this.fresh(); this.who(m.who); this.on.go(); } else if (m.k === 'who') { this.boss = num(m.boss, 0, SEATS - 1) ?? -1; this.open = m.open !== false; this.who(m.who); }
     else if (m.k === 'ev' && Array.isArray(m.ev) && num(m.t, 0, 1e6) !== null) {
-      for (const e of m.ev) if (e && this.sound(e)) this.queue.push({ t: m.t, e });
+      for (const sent of m.ev) { const e = sent?.type === 'shot' ? unpackShot(sent) : sent; if (e && this.sound(e)) this.queue.push({ t: m.t, e }); }
     } else if (m.k === 'now' && num(m.t, 0, 1e6) !== null) {
       const last = this.snaps.at(-1);
       if (last && m.n <= last.n) return; // late
@@ -410,8 +425,8 @@ export class Guest {
       if (i >= 0 && g.nades[i].fuse < 0.5) g.nades.splice(i, 1);
       const me = g.ents[this.seat];
       if (e.rocket) g.shots = g.shots.filter((s) => s.id !== e.nade || s.by === this.seat);
-      if (!me.dead && blastOn(g.map, e, me)) shove(e, me, e.rocket ? 1.5 : 1);
-      blow(g, e.x, e.y, e.z);
+      if (!me.dead && blastOn(g.map, e, me)) shove(e, me, push(e));
+      blow(g, e.x, e.y, e.z, e.big === true);
     }
     if (e.type === 'zap' && e.to >= 0) Object.assign(g.ents[e.to], { heat: Math.max(0, Math.min(1, e.heat)), warm: 0.25 });
     if (e.type === 'gold' && mine) who.nades = Math.max(who.nades, g.rules.nades);
