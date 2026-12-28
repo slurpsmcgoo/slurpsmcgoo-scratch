@@ -10,6 +10,15 @@ import { openMail } from './mail.js';
 import { openRooms } from './rooms.js';
 import { upgrade } from './ws.js';
 
+/** One home has a whole block of the newer, longer addresses, so those count by their first half. */
+export function household(address) {
+  if (!address.includes(':') || address.includes('.')) return address;
+  const [head, tail] = address.split('::'), a = head.split(':'), b = tail ? tail.split(':') : [];
+  return (tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b]).slice(0, 4).map((p) => p.replace(/^0+(?=.)/, '') || '0').join(':');
+}
+const LINKS = 40; // open connections from one address: a big party on one Wi-Fi, but not all there are
+const HOSTING = 5; // matches one address may have opened that are still there
+
 export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB = 75, most = 30, owner = '', mail = null } = {}) {
   const accounts = openAccounts(data, Date.now, mail);
   const rooms = openRooms(accounts, { most });
@@ -17,7 +26,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
   let sent = 0; // bytes not yet written down
   const count = (n) => { sent += n; };
   const note = () => { const n = sent; sent = 0; if (n) usage.add('bytes', n); usage.peak('peak', rooms.people); return accounts.traffic(n); };
-  const ledger = setInterval(note, 30e3);
+  const ledger = setInterval(() => { try { note(); } catch (err) { console.error('ledger', err); } }, 30e3);
   // The host charges for traffic. Past this much in a month, no new matches: it keeps the bill down.
   const spent = () => accounts.traffic() + sent > monthlyGB * 1e9;
 
@@ -25,7 +34,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
   /** The visitor's address, only for slowing down floods; it is never stored. Render sits behind
    *  Cloudflare, which sets the first of these. The others could be made up, so wrong
    *  passwords are limited by name too. */
-  const from = (req) => String(req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
+  const from = (req) => household(String(req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim());
   const recent = new Map(); // requests in the last minute, by address
   const often = (key, limit) => { const n = (recent.get(key) ?? 0) + 1; recent.set(key, n); return n > limit; };
   const clear = setInterval(() => recent.clear(), 60e3);
@@ -54,7 +63,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/signout': async (req) => { accounts.signOut(token(req)); return {}; },
     'POST /api/delete': async (req) => { const b = await body(req); return accounts.leave(token(req), b.password, from(req)); },
     'GET /api/me': async (req) => { const me = accounts.whose(token(req)); return { me, mails: accounts.mails, email: me && accounts.email(me.id) }; },
-    'POST /api/forgot': async (req) => { const b = await body(req); if (often(`mail ${from(req)}`, 5)) throw new Refusal(429, 'Slow down a little, then try again.'); return accounts.forgot(b.name); },
+    'POST /api/forgot': async (req) => { const b = await body(req); if (often(`mail ${from(req)}`, 5)) throw new Refusal(429, 'Slow down a little, then try again.'); return accounts.forgot(b.name, from(req)); },
     'POST /api/email': async (req) => { const b = await body(req); if (often(`mail ${from(req)}`, 5)) throw new Refusal(429, 'Slow down a little, then try again.'); return accounts.askEmail(token(req), b.email, b.password, from(req)); },
     'POST /api/confirm': async (req) => { const b = await body(req); return accounts.addEmail(token(req), b.code, from(req)); },
     'POST /api/noemail': async (req) => accounts.dropEmail(token(req)),
@@ -68,7 +77,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/usage': async (req) => { if (!allowed(req.headers.origin) || often(`use ${from(req)}`, 30) || !usage.hear(await body(req))) throw new Refusal(400, 'Not counted.'); return {}; },
     'GET /api/usage': async (req) => {
       if (!accounts.owns(known(req).id, owner)) throw new Refusal(403, 'Only the owner of the game can see this.');
-      const days = Number(new URL(req.url, 'http://x').searchParams.get('days'));
+      const days = Number(new URLSearchParams(req.url.split('?')[1]).get('days'));
       return { ...usage.report([7, 30, 90, 365].includes(days) ? days : 30), online: rooms.people, bytes: accounts.traffic() + sent, limit: monthlyGB * 1e9 };
     },
     'GET /health': async () => ({ ok: true, version: VERSION, commit: (process.env.RENDER_GIT_COMMIT ?? '').slice(0, 7), rooms: rooms.size, people: rooms.people, ...rooms.strain }),
@@ -94,21 +103,25 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
   server.requestTimeout = 15e3;
 
   let links = 0;
+  const each = new Map(); // open connections, by address
   server.on('upgrade', (req, socket, first) => {
     socket.on('error', () => {});
-    const url = new URL(req.url, 'http://x');
-    if (url.pathname !== '/play' || !allowed(req.headers.origin) || links >= 250 || often(`play ${from(req)}`, 40)) return void socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    const [path, search] = req.url.split('?'), who = from(req); // not new URL(), which throws at nonsense
+    if (path !== '/play' || !allowed(req.headers.origin) || links >= 250 || (each.get(who) ?? 0) >= LINKS || often(`play ${who}`, 40)) return void socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
     const link = upgrade(req, socket, first, count);
     if (!link) return;
     links++;
+    each.set(who, (each.get(who) ?? 0) + 1);
     let tokens = 200; // at most about 150 messages a second, with some to spare
     const refill = setInterval(() => { tokens = Math.min(300, tokens + 75); }, 500);
     link.onMessage(() => { if (--tokens < 0) link.close(1008); });
-    link.onClose(() => { links--; clearInterval(refill); });
+    const shy = setTimeout(() => link.close(1008), 15e3); // connected, but never says a word
+    link.onMessage(() => clearTimeout(shy));
+    link.onClose(() => { links--; clearInterval(refill); clearTimeout(shy); if (each.get(who) > 1) each.set(who, each.get(who) - 1); else each.delete(who); });
     const no = (why) => { link.send({ k: 'no', why }); setTimeout(() => link.close(), 300); };
-    const code = url.searchParams.get('code');
+    const code = new URLSearchParams(search).get('code');
     if (!code && spent()) return no('spent');
-    const room = code ? rooms.get(code.toUpperCase()) : rooms.create();
+    const room = code ? rooms.get(code.toUpperCase()) : rooms.create(who, HOSTING);
     if (!room) return no(code ? 'nobody' : 'busy');
     link.send({ k: 'room', code: room.code });
     room.accept(link);

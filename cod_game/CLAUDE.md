@@ -44,7 +44,8 @@ Rules:
 - Up to 32 cod (`SEATS`). Updates go to everyone twenty times a second, so they are packed (`packAll`, 20 bytes a cod); keep them small, since traffic is what the server's owner pays for. With more than 12 in a match, cod also appear in `clearings`, not only at the arena's eight spawns.
 - Watching bots (`fly` in `main.js`): seat 0 is an empty seat (`ghost`) whose place is the camera's, so sounds come from the right side.
 - Raise `VERSION` in `online.js` whenever the messages change.
-- Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`.
+- Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`. On the server, nothing outside a `try` may throw at bad input: one such request would end every match. `tests/hostile.test.js` tries.
+- `index.html` has a content security policy: no inline scripts, and only the listed addresses can be reached. Add to it when the page needs a new one.
 - The Railcod's shot through walls must not show who is behind them: no outlines, aim help or red crosshair through walls.
 - One look: flat cartoon colours with ink outlines. Gore is a switch in Settings, off until someone turns it on, saved on the device. Without it, codded fish go belly up and burst into smaller cod. It only changes drawing and sound, never the rules.
 - The main menu (`#nav`) holds only destinations: play online, play against bots, My cod, Friends, Rankings, Settings, and one line with the Ko-fi link. Put new things inside one of those pages. Each page is a list of parts given to `showMenu`, and has one way back.

@@ -35,13 +35,14 @@ export function upgrade(req, socket, first, count = () => {}) {
   socket.setNoDelay(true);
   socket.setTimeout(0);
   const hears = [], ends = [];
+  let pings = 0;
   let shut = false, alive = true, parts = [], size = 0, op = 0;
   let waiting = first?.length ? first : Buffer.alloc(0);
   const write = (f) => { if (shut || socket.destroyed) return; count(f.length); socket.write(f); };
   const push = (kind, body) => write(frame(kind, body));
   const end = () => { if (shut) return; shut = true; clearInterval(beat); for (const f of ends) f(); };
   const close = (code = 1000) => { if (!shut) { const b = Buffer.alloc(2); b.writeUInt16BE(code); push(8, b); } end(); socket.end(); setTimeout(() => socket.destroy(), 2000).unref(); };
-  const beat = setInterval(() => { if (!alive) { socket.destroy(); end(); return; } alive = false; push(9, Buffer.alloc(0)); }, 20000);
+  const beat = setInterval(() => { if (!alive) { socket.destroy(); end(); return; } alive = false; pings = 0; push(9, Buffer.alloc(0)); }, 20000);
   beat.unref();
 
   function read() {
@@ -58,7 +59,7 @@ export function upgrade(req, socket, first, count = () => {}) {
       for (let i = 0; i < n; i++) body[i] ^= mask[i & 3];
       alive = true;
       if (kind === 8) return close();
-      if (kind === 9) { push(10, body); continue; }
+      if (kind === 9) { if (++pings > 60) return close(1008); push(10, body); continue; } // each costs us an answer
       if (kind === 10) continue;
       if (kind === 0 ? !op : kind !== 1 || op) return close(1002);
       if (kind) op = kind;
@@ -69,7 +70,7 @@ export function upgrade(req, socket, first, count = () => {}) {
       parts = []; size = 0; op = 0;
       let m;
       try { m = JSON.parse(text); } catch { continue; }
-      for (const f of hears) f(m);
+      try { for (const f of hears) f(m); } catch (err) { console.error('message', err); return close(1011); } // whoever sent it goes, not the server
     }
   }
   socket.on('data', (d) => { waiting = waiting.length ? Buffer.concat([waiting, d]) : d; read(); });
