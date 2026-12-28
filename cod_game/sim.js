@@ -1332,6 +1332,8 @@ export function bury(e) {
 }
 /** Who defends: everyone who isn't one. */
 export const folk = (g) => g.ents.filter((e) => !e.off && !e.zombie);
+/** How many the waves reckon with: a bot is half a person, so that it is easier alone than with friends. */
+export const might = (g) => folk(g).reduce((n, e) => n + (e.bot ? 0.5 : 1), 0);
 /** What comes up next: on every tenth wave, the big one first. */
 function pickKind(g, w) {
   if (g.wave.boss) { g.wave.boss = false; return BOSS; }
@@ -1350,7 +1352,7 @@ function rise(g, e, w, kind = pickKind(g, w)) {
   }
   if (!best) return false;
   const [x, z] = best, y = groundAt(g.map, x, z);
-  Object.assign(e, { ...kit(g), rails: 0, rockets: 0, shells: 0, plates: 0, watts: 0, belt: 0, slugs: 0, rounds: 0, fuel: 0, w: 0, x, y, z, px: x, py: y, pz: z, vx: 0, vy: 0, vz: 0, hp: w.hp * breed.tough * (kind === BOSS ? 0.4 + 0.15 * folk(g).length : 1), lift: breed.lift ?? 0, fuse: 0, wind: 0, next: g.t + 4, dead: 0, shield: 0, hurt: 0, pitch: 0, yaw: random(g) * 6.28, score: kind, lost: 0, big: breed.big, name: breed.name, skin: LOOKS[kind][e.id % 2], rise: RISE, gnaw: 0, foe: null, think: 0, stuck: 0, far: 0, from: [x, z], pace: w.pace * breed.pace * (0.9 + random(g) * 0.2) });
+  Object.assign(e, { ...kit(g), rails: 0, rockets: 0, shells: 0, plates: 0, watts: 0, belt: 0, slugs: 0, rounds: 0, fuel: 0, w: 0, x, y, z, px: x, py: y, pz: z, vx: 0, vy: 0, vz: 0, hp: w.hp * breed.tough * (kind === BOSS ? 0.4 + 0.15 * might(g) : 1), lift: breed.lift ?? 0, fuse: 0, wind: 0, next: g.t + 4, dead: 0, shield: 0, hurt: 0, pitch: 0, yaw: random(g) * 6.28, score: kind, lost: 0, big: breed.big, name: breed.name, skin: LOOKS[kind][e.id % 2], rise: RISE, gnaw: 0, foe: null, think: 0, stuck: 0, far: 0, from: [x, z], pace: w.pace * breed.pace * (0.9 + random(g) * 0.2) });
   e.life++;
   g.events.push({ type: 'spawn', id: e.id, x, z, yaw: e.yaw, life: e.life });
   return true;
@@ -1462,7 +1464,7 @@ function runWaves(g, dt) {
     if ((w.rest -= dt) > 0) return;
     w.n++;
     w.rest = 0;
-    w.kind = waveOf(w.n, us.length, g.grade);
+    w.kind = waveOf(w.n, might(g), g.grade);
     w.left = w.kind.total;
     w.boss = w.n % 10 === 0;
     for (const p of g.picks) if (TIERS[p.kind] === w.n) p.wait = 0; // the better guns come later

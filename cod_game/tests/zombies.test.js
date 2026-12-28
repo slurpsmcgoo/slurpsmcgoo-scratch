@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Guest, Host } from '../online.js';
 import { cleanRules, describeRules, standard } from '../rules.js';
-import { MAX_HP, allies, createGame, folk, step, target } from '../sim.js';
+import { MAX_HP, allies, createGame, folk, might, step, target } from '../sim.js';
 import { BOSS, CRAB, FIRST, JELLY, KINDS, LOOKS, PUFFER, SPITTER, TIERS, waveOf } from '../zombies.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
@@ -184,4 +184,10 @@ test('better guns turn up as the waves go by', () => {
     const want = Object.keys(TIERS).filter((k) => TIERS[k] <= n).length;
     assert.equal(out().size, want, `wave ${n}: ${[...out()]}`);
   }
+});
+
+test('the more people, the bigger the waves, and a bot is half of one', () => {
+  const wave = (people, bots) => { const g = start({}, { bots: 0 }); for (let i = 1; i < people + bots; i++) Object.assign(g.ents[i], { zombie: false, off: false, bot: i >= people, dead: 0, hp: 5 }); g.wave.rest = 0.001; assert.equal(might(g), people + bots / 2); step(g, idle, DT); return g.wave.kind.total; };
+  const sizes = [wave(1, 0), wave(1, 3), wave(2, 2), wave(3, 1), wave(4, 0), wave(8, 0)];
+  assert.ok(sizes.every((v, i) => !i || v > sizes[i - 1]), sizes.join());
 });

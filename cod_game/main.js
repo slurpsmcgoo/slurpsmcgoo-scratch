@@ -5,6 +5,8 @@ import { codIcon, copterIcon } from './cod.js';
 import { BAND, SONGS } from './party.js';
 import { BOSS, KINDS as BREEDS, RISE, TIERS } from './zombies.js';
 import { creature } from './creatures.js';
+import { levelOf, together } from './levels.js';
+import { count, newTally, reckon } from './stats.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
@@ -147,13 +149,16 @@ function watch() {
 }
 const demo = () => mode === 'menu' || mode === 'lobby';
 const goHome = (note = '') => {
+  bank(false);
   mode = 'menu';
   seat = 0;
   watch();
   showMenu('Everything is a cod', '', 'nav');
-  $('note').textContent = note;
+  $('note').textContent = note || levelNews;
+  levelNews = '';
   checkVersion();
   seePals();
+  showLevel();
 };
 /** Everything about a match against bots. */
 function openSolo() {
@@ -211,11 +216,14 @@ function reportPlay(what) {
   if (first) store('cod-visits', JSON.stringify({ ...saved, played: opened }));
   report({ k: 'play', what, first, ...(what === 'range' ? {} : { map: g.map.id, mode: g.rules.mode }) });
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) reportTime(); else arrive(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { reportTime(); jot(); } else arrive(); });
 
 function enter(game, mine, watching = false) {
+  bank(false);
   g = game;
   seat = mine;
+  levelNews = '';
+  run = watching || game.range ? null : { game, seat: mine, tally: newTally(), from: game.t, served: !!(SERVER && net?.code && account) };
   fresh = told = false;
   dented = '';
   reportPlay(watching ? 'watch' : game.range ? 'range' : net ? 'online' : 'solo');
@@ -342,6 +350,60 @@ function showFar() {
 }
 /** Every arena, on the rankings page. */
 const farTable = () => `<details id="furthest"><summary>Zombies: furthest wave on each arena</summary><ol>${MAPS.map((m) => { const best = furthest(anyFar.filter((r) => r.map === m.id)), own = ownFar(m.id); return `<li><span><b>${safe(m.name)}</b><small>${best ? `${best.level} · ${safe(heldBy(best))}` : 'Nobody online yet'}${own ? ` · You: wave ${own.wave}, ${own.level}` : ''}</small></span><b>${best ? `Wave ${best.wave}` : '–'}</b></li>`; }).join('')}</ol><small>From matches on the server with the normal rules. Yours are kept on this device.</small></details>`;
+// ---------- points and levels: from every match, on this device or on the server ----------
+let career = { points: 0, stats: {} }; // matches this device counted for itself
+let served = null; // what the server has counted for an account: { id, points, stats }
+let run = null; // the match being counted: { game, seat, tally, from, served }
+let levelNews = ''; // what the last match did for our level
+const theirs = () => (account && served?.id === account.id ? served : null);
+const allPoints = () => career.points + (theirs()?.points ?? 0);
+const showLevel = () => { $('dress').innerHTML = `My cod<small>Level ${levelOf(allPoints()).level}</small>`; };
+/** Say what a match was worth. was: the points before it. */
+function levelled(points, was) {
+  const a = levelOf(was), b = levelOf(allPoints());
+  levelNews = points ? `+${points} points. ${b.level > a.level ? `Level up! You’re level ${b.level}${b.title === a.title ? '' : `: ${b.title}`}.` : `Level ${b.level}, ${b.span - b.into} to the next.`}` : '';
+  if (b.level > a.level) sound.trophy();
+  showLevel();
+  if (mode === 'over' && !$('menu').hidden && levelNews) $('note').textContent = [rankNews, levelNews].filter(Boolean).join(' ');
+}
+const worth = (ended) => { const { game, tally, from, seat: at } = run, e = game.ents[at]; return reckon(tally, game.t - from, ended, !!game.winner && (game.won === null ? game.winner === e : game.won === e.team)); };
+function add({ facts, points }) {
+  career = { points: career.points + points, stats: together(career.stats, facts) };
+  store('cod-career', JSON.stringify(career));
+  store('cod-pending', '');
+}
+/** The match is over, or we have left it. The server keeps its own count. */
+function bank(ended) {
+  if (!run) return;
+  const was = allPoints(), done = worth(ended), mine = !run.served && run.game.t - run.from >= 5;
+  run = null;
+  if (!mine) return;
+  add(done);
+  levelled(done.points, was);
+}
+/** A phone may close the page without another word, so note how it stands. It is added next time. */
+const jot = () => { if (run && !run.served && run.game.t - run.from >= 5) store('cod-pending', JSON.stringify(worth(false))); };
+/** Ask the server how much it has counted. */
+async function askServed() {
+  if (!account || !SERVER) return;
+  const { id } = account;
+  try { const { earned, stats } = await ask('stats', null, account.token); if (account?.id !== id) return; served = { id, points: Number(earned) || 0, stats: together(stats) }; store('cod-served', JSON.stringify(served)); know(Math.min(100, served.stats['best.wave'] ?? 0)); showLevel(); } catch { /* what we knew will do */ }
+}
+/** Rows of what somebody has done. */
+const rowsOf = (list) => `<dl>${list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+function deeds(stats) {
+  const n = (k) => Number(stats[k]) || 0, hours = n('seconds') / 3600, big = (v) => Math.round(v).toLocaleString('en');
+  const guns = LABELS.map(([k, ...hows]) => [k, hows.reduce((t, h) => t + n(`with.${h}`), 0)]).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, big(v)]);
+  const main = [['Matches', big(n('matches'))], ['Wins', big(n('wins'))], ['Cod codded', big(n('kills.people') + n('kills.bots') + n('kills.zombies'))], ['Times codded', big(n('deaths'))], ['Best streak', n('best.streak')], ['Time played', hours < 1 ? `${Math.round(hours * 60)} min` : `${hours.toFixed(1)} h`]];
+  const rest = [['People codded', big(n('kills.people'))], ['Bots codded', big(n('kills.bots'))], ['Zombies codded', big(n('kills.zombies'))], ['Waves beaten', big(n('waves'))], ['Furthest wave', n('best.wave')], ['Coddayums', n('coddayums')], ['Cod captured', n('captures')], ['Bombs planted', n('plants')], ['Bombs defused', n('defuses')]];
+  return { main, rest, guns };
+}
+let allDeeds = false; // is the full list open?
+/** Our level and what we have done, at the top of My cod. */
+function levelCard() {
+  const p = allPoints(), { level, title, into, span } = levelOf(p), { main, rest, guns } = deeds(together(career.stats, theirs()?.stats));
+  return `<section id="level"><div><b aria-hidden="true">${level}</b><span><strong>Level ${level}: ${title}</strong><progress max="${span}" value="${into}"></progress><small>${p.toLocaleString('en')} points · ${(span - into).toLocaleString('en')} to level ${level + 1}</small></span></div><details${allDeeds ? ' open' : ''}><summary>My stats</summary>${rowsOf(main)}${rowsOf(rest)}${guns.length ? `<small>Codded with</small>${rowsOf(guns)}` : ''}<small>From every match on this device${theirs() ? ', and all your matches on the server' : SERVER && !account ? '. Sign in, and matches on the server count on your other devices too' : ''}.</small></details></section>`;
+}
 /** Who won, in words. */
 const verdict = () => (g.wave ? `${fresh ? 'New record! ' : ''}You got to wave ${g.wave.n}` : g.won !== null ? `${TEAMS[g.won].name} win${!fly && self().team === g.won ? '. That’s you!' : ''}` : g.winner.id === seat ? 'You are the top cod!' : `${g.winner.name} is the top cod`);
 const triumph = () => !!fly || (g.wave ? !!fresh : g.won !== null ? self().team === g.won : g.winner.id === seat);
@@ -444,9 +506,8 @@ const ladder = (list, mine, foot) => { $('ladder').innerHTML = `${list.length ? 
 const LABELS = [['Cod gun', 'shot'], ['Railcod', 'rail', 'deep'], ['Rockets', 'rocket', 'lob'], ['Shotgun', 'shell', 'both'], ['Plates', 'plate'], ['Microwave', 'zap'], ['Minigun', 'mini'], ['Silenced SMG', 'smg'], ['Sniper', 'snipe'], ['Chainsaw', 'saw'], ['Cod copter', 'copter'], ['Grenades', 'nade'], ['Barrels', 'keg'], ['Slaps', 'slap']];
 /** Your points and what you have done, above the rankings. Only you are shown them. */
 function statsCard({ points, stats, owner }) {
-  const n = (k) => Number(stats[k]) || 0, hours = n('seconds') / 3600, rows = (list) => `<dl>${list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-  const people = n('kills.people'), guns = LABELS.map(([k, ...hows]) => [k, hows.reduce((s, h) => s + n(`with.${h}`), 0)]).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
-  return `<section id="mine">${owner ? '<a class="alt" href="usage.html">How much Cod is played</a>' : ''}<b>${Number(points) || 0} points</b><small>From online matches on the server, while you’re signed in. Not spendable yet.</small>${rows([['Matches', n('matches')], ['Wins', n('wins')], ['People codded', people], ['Bots codded', n('kills.bots')], ['Times codded', n('deaths')], ['Best streak', n('best.streak')], ['Coddayums', n('coddayums')], ['Cod captured', n('captures')], ['Bombs planted', n('plants')], ['Bombs defused', n('defuses')], ['Time played', hours < 1 ? `${Math.round(hours * 60)} min` : `${hours.toFixed(1)} h`]])}${guns.length ? `<small>Codded with</small>${rows(guns)}` : ''}</section>`;
+  const { main, rest, guns } = deeds(stats);
+  return `<section id="mine">${owner ? '<a class="alt" href="usage.html">How much Cod is played</a>' : ''}<b>${Number(points) || 0} points</b><small>From online matches on the server, while you’re signed in. Your level, under My cod, counts the rest as well.</small>${rowsOf([...main, ...rest])}${guns.length ? `<small>Codded with</small>${rowsOf(guns)}` : ''}</section>`;
 }
 $('rankings').addEventListener('click', async () => {
   mode = 'menu';
@@ -501,7 +562,7 @@ function lobby(board = false) {
   $('start').textContent = board ? 'Play again' : 'Start';
   $('bots').innerHTML = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['', 'No bots']].map(([v, n]) => `<button role="radio" data-b="${v}" aria-checked="${v === botLevel}">${n}</button>`).join('');
   people();
-  $('note').textContent = rankNews;
+  $('note').textContent = [rankNews, levelNews].filter(Boolean).join(' ');
 }
 let planned = ''; // what the host is setting up, for guests to read
 let sided = false; // is it a team match?
@@ -544,7 +605,7 @@ function sitDown(link, mine, me) {
       if (net === guest && ['lobby', 'over'].includes(mode) && !$('menu').hidden && !$('lobby').hidden && ($('set').hidden === leading() || $('open').getAttribute('aria-checked') !== String(net.open !== false))) lobby(mode === 'over'); // the one in charge has left, and it is us now
     },
     ranked: (board, change) => (SERVER && guest.code ? rated(board, change) : ranked(board, change)),
-    earned: (n, total) => { if (!n) return; rankNews = `${rankNews} +${n} points (${total} in all).`.trim(); if (!$('lobby').hidden) $('note').textContent = rankNews; },
+    earned: (n, total) => { if (!account) return; const was = allPoints(); served = { ...(theirs() ?? { id: account.id, stats: {} }), points: Math.max(total, theirs()?.points ?? 0) }; levelled(n, was); askServed(); },
     plan: (r, m) => { planned = `${OPTIONS[0].choices.find(([v]) => v === r.mode)[1]}, ${mapById(m).name}`; sided = !['solo', 'party', 'zombies'].includes(r.mode); people(); if (mode === 'lobby' && !leading()) $('help').textContent = `Host picked: ${planned}`; },
     gone: (why) => { if (mine === attempt) { busy(false); leave(WHY[why]); } },
   }, me);
@@ -679,7 +740,7 @@ setInterval(() => { // only while someone is looking at the menu
 // ---------- accounts ----------
 let afterSignIn = null; // where to go next, if not back to the match screen
 let account = SERVER ? saved('cod-account') : null; // { id, name, token }
-const keep = (a) => { account = a; pals = null; palsAt = -1e9; store('cod-account', JSON.stringify(a)); showAccount(); };
+const keep = (a) => { account = a; showLevel(); askServed(); pals = null; palsAt = -1e9; store('cod-account', JSON.stringify(a)); showAccount(); };
 function showAccount() {
   $('account-open').hidden = !SERVER;
   $('account-open').textContent = $('account-too').textContent = account ? `Signed in as ${account.name}` : 'Sign in or create an account';
@@ -910,7 +971,7 @@ const saveSkin = () => { if (account) ask('skin', { skin }, account.token).catch
 function showSkin() {
   const s = skin ?? THEMES[0][1];
   const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => (id === 'build' || i === at || mayUse(beaten, { [id]: i }) ? `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>` : '')).join('')}</select></label>`;
-  $('skin').innerHTML = `<div id="themes"><button type="button" data-t="-1" aria-pressed="${!skin}">${codIcon(css(TINTS[0]))}Default</button>${THEMES.map(([n, t], i) => `<button type="button" data-t="${i}" aria-pressed="${!!skin && JSON.stringify(cleanSkin(t)) === JSON.stringify(skin)}">${codIcon(t.body)}${n}</button>`).join('')}</div>
+  $('skin').innerHTML = `${levelCard()}<div id="themes"><button type="button" data-t="-1" aria-pressed="${!skin}">${codIcon(css(TINTS[0]))}Default</button>${THEMES.map(([n, t], i) => `<button type="button" data-t="${i}" aria-pressed="${!!skin && JSON.stringify(cleanSkin(t)) === JSON.stringify(skin)}">${codIcon(t.body)}${n}</button>`).join('')}</div>
     <p id="prizes">${nextTrophy(beaten) ? `Beat wave ${nextTrophy(beaten)[0]} of zombies for the next one. ${beaten ? `Your best is ${beaten}.` : ''}` : 'You have won them all. Good cod.'}</p><div class="shelf">${TROPHIES.map(([w, n, t], i) => { const mine = w <= beaten; return `<button type="button" data-t="${100 + i}" ${mine ? '' : 'disabled '}aria-pressed="${!!skin && JSON.stringify(cleanSkin(t)) === JSON.stringify(skin)}">${codIcon(mine ? t.body : '#4a5560')}${mine ? n : `Wave ${w}`}</button>`; }).join('')}</div>
     <div id="dyes">${COLOURS.map(([k, n]) => `<label><input type="color" data-k="${k}" value="${s[k]}">${n}</label>`).join('')}</div>
     <div id="cuts">${pick('pattern', 'Pattern', PATTERNS, s.pattern)}${pick('build', 'Build', BUILDS.map(([n]) => n), s.build)}${pick('gear', 'Wearing', GEAR, s.gear)}</div>
@@ -923,9 +984,10 @@ for (const id of ['dress', 'dress-too']) $(id).addEventListener('click', () => {
   mode = net ? was : 'menu';
   if (over && !net) { seat = 0; watch(); }
   showSkin();
-  if (account) ask('stats', null, account.token).then(({ stats }) => { if (know(Math.min(100, Number(stats?.['best.wave']) || 0)) && !$('skin').hidden) showSkin(); }).catch(() => {}); // won on another device
+  askServed().then(() => { if (!$('skin').hidden && account) { const { scrollTop } = $('menu'); showSkin(); $('menu').scrollTop = scrollTop; } });
 });
 $('skin').addEventListener('click', (e) => {
+  if (e.target.closest('summary')) allDeeds = !allDeeds;
   const t = e.target.closest('[data-t]')?.dataset.t;
   if (!t) return;
   if (t === 'done') { saveSkin(); return backTo(); }
@@ -1581,7 +1643,7 @@ function react(events, playing) {
       setTimeout(() => {
         if (mode !== 'over') return;
         if (net) lobby(true);
-        else { showMenu(verdict(), 'Go again?', 'board', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave'); showRate(setup); }
+        else { showMenu(verdict(), levelNews || 'Go again?', 'board', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave'); showRate(setup); }
       }, 1200);
     }
   }
@@ -1663,6 +1725,10 @@ function update(dt) {
   while (left >= DT) {
     const events = live ? net.step(asked, DT) : step(g, asked, DT).events.splice(0);
     left -= DT;
+    if (run?.game === g) {
+      count(new Map([[run.seat, run.tally]]), events, g.ents, g.teams, standard(g.rules));
+      if (events.some((e) => e.type === 'win')) bank(true);
+    }
     input.toss = input.slap = input.call = false;
     react(events, mode === 'play' || (live && mode === 'paused'));
     asked = { ...asked, toss: false, slap: false, call: false, w: input.w, yaw: input.yaw, pitch: input.pitch };
@@ -2068,6 +2134,9 @@ if (gfx) {
   try { rules = keptRules(JSON.parse(store('cod-rules'))); } catch { /* keep the normal ones */ }
   showTune();
   showMap();
+  career = { points: Number(saved('cod-career')?.points) || 0, stats: together(saved('cod-career')?.stats) };
+  served = saved('cod-served');
+  if (saved('cod-pending')?.facts) add(saved('cod-pending'));
   mineFar = saved('cod-waves') ?? {};
   beaten = Math.max(+store('cod-beaten') || 0, ...Object.values(mineFar).flatMap((m) => Object.values(m)).map((n) => n - 1));
   if (store('cod-music') === 'off') $('music').click();
