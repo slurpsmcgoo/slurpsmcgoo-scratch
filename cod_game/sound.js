@@ -2,6 +2,7 @@
 let ctx, out, hiss;
 let muted = false;
 let grim = false;
+let spoken = false;
 export const gritty = (on) => { grim = on; };
 export function unlock() {
   try {
@@ -16,6 +17,12 @@ export function unlock() {
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     ctx.resume().catch(() => {});
+    if (!spoken && globalThis.speechSynthesis) { // phones only allow a voice that first spoke on a tap
+      spoken = true;
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      speechSynthesis.speak(u);
+    }
   } catch { ctx = null; }
 }
 export function mute(m) { muted = m; if (ctx) out.gain.value = m ? 0 : 0.6; }
@@ -70,3 +77,25 @@ export function distant(type, far) {
 }
 export const reload = () => { tone(180, 420, 0.12, 0.2, 'triangle', 0.35); wet(700, 0.08, 0.25); };
 export const over = (won) => { for (const [i, f] of (won ? [523, 659, 784, 1047] : [392, 349, 311, 262]).entries()) tone(f, f, 0.3, 0.22, 'triangle', i * 0.15); };
+/** The announcer: a fanfare, then the device's own voice, as deep as it goes. */
+export function announce(text, n) {
+  for (const [i, f] of [196, 262, 330, 392].entries()) { tone(f, f, 0.32, 0.2, grim ? 'sawtooth' : 'square', i * 0.07); tone(f / 2, f / 2, 0.36, 0.22, 'triangle', i * 0.07); }
+  if (n >= 7) tone(65, 40, 1, 0.6, 'sawtooth', 0.1);
+  try {
+    if (muted || !globalThis.speechSynthesis) return;
+    speechSynthesis.cancel(); // the newest streak wins
+    const u = new SpeechSynthesisUtterance(`${text}!`);
+    u.lang = 'en-US';
+    u.pitch = grim ? 0.1 : 0.4;
+    u.rate = 0.85;
+    speechSynthesis.speak(u);
+  } catch { /* the banner still shows it */ }
+}
+export const charge = (near) => { tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); };
+export const rail = (near) => { wet(3200, 0.16, 1.5 * near); tone(2600, 90, 0.28, 0.6 * near, 'sawtooth'); tone(90, 30, 0.5, 0.8 * near); };
+/** A body arriving at a wall. */
+export const spike = (near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); tone(160, 60, 0.18, 0.7 * near, 'square'); }, 110); };
+export const rocket = (near) => { wet(620, 0.5, 1.2 * near); tone(180, 60, 0.35, 0.5 * near, 'sawtooth'); };
+export const slap = (near) => { wet(2100, 0.07, 1.6 * near); wet(500, 0.16, 1.1 * near); };
+export const slide = () => { wet(800, 0.4, 0.55); wet(350, 0.45, 0.4); };
+export const change = () => { tone(420, 640, 0.07, 0.14, 'triangle'); };

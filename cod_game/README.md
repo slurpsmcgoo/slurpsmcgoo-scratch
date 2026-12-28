@@ -5,12 +5,16 @@ A cartoon first-person shooter where everything is a cod: you, the bots, the gun
 Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 
 - **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in the menu to use the fire button only.
-- **Computer:** WASD, mouse to aim and fire, Space to flop (jump), Escape to pause.
+- **Computer:** WASD, mouse to aim and fire, 1 2 3 or the wheel to change weapon, F to slap, G or right-click to throw, Shift to slide, Space to jump, Escape to pause.
 - **Two looks:** Cartoon, or Gritty, which is dark and gory. Switch in the menu. Everyone in an online match can pick their own.
-- **Four arenas:** The Flats, The Trawler (long lanes and climbable cargo), The Reef (a forest of pillars) and The Cannery (a tower with steps). Pick one in the menu; online, the host picks.
+- **Weapons:** the cod gun; the Railcod, which hums for 0.75 s, then kills instantly through everyone in line and spikes them to the wall behind; and the rocket cod, which can also launch you upwards. Three shots each per life for the big two.
+- **Slap:** a wet fish. Three damage from the front, fatal from behind.
+- **Slide:** faster and lower than swimming. It keeps going downhill, and jumping out of one keeps your speed.
+- **Killstreaks:** from three in one life, an announcer tells everyone, and your weapons are topped up.
+- **Six arenas:** The Flats, The Trawler (long lanes and climbable cargo), The Reef (a forest of pillars) The Cannery (a tower with steps), and two with hills: The Dunes and The Seamount. Pick one in the menu; online, the host picks.
 - **Grenades:** a very round cod, two per life. The green button, or G or right-click on a computer. They hurt you too.
 - Anti-aircraft guns fight bombers overhead. It's only scenery.
-- Golden cod restore your health and grenades. The gun reloads itself after 12 cod.
+- Golden cod restore your health, grenades and big weapons. The gun reloads itself after 12 cod.
 
 ## Play with friends
 
