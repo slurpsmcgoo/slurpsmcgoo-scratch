@@ -3,6 +3,8 @@
 Plain ES modules and WebGL2, no build step and no dependencies.
 
 - `maps.js`: the arenas: boxes, golden cod, colours, and an optional `height(x, z)` for hills (0 or more, level by the walls). Box heights on hilly maps are measured from the ground. Tests check every spot is reachable.
+- `dig.js`: destruction. Everything depends only on the list of blasts in order, so all players agree; a match plays on its own copy of the arena (`ownMap`).
+- `rank.js`: ratings and merging of boards. Pure.
 - `rules.js`: the match settings and presets. To add one, add it to `OPTIONS` and read `g.rules.<id>` in `sim.js`; the menu and online play pick it up.
 - `battle.js`: the air battle in the sky. Scenery only, and different on every device.
 - `sim.js`: rules, weapons, sliding, streaks and bots. `act` is one player's controls for one step, shared by the match and by online guests. Pure: no DOM, drawing or audio.
@@ -20,7 +22,7 @@ Rules:
 - **Everything you see is a cod.** New objects are copies of the one model, stretched and tinted. Don't add other shapes.
 - Collision boxes live in `maps.js`; `world.js` draws cod around them. Steps of 1.1 m can be climbed.
 - Run `npm test` after changing `sim.js` or `online.js`.
-- Arenas differ in size: use `map.size`, never a fixed number. Always use `groundAt` rather than assuming the floor is at 0, and `eyes`/`middle` rather than fixed heights, since sliding cod are lower.
+- Arenas differ in size: use `map.size`, never a fixed number. New arenas must look the same turned half way round, so teams are even, and heights are read from a grid (`onGrid`). Always use `groundAt` rather than assuming the floor is at 0, and `eyes`/`middle` rather than fixed heights, since sliding cod are lower.
 - A guest's own copy of the match never hurts anyone (`g.guest`); only the host decides hits.
 - Raise `VERSION` in `online.js` whenever the messages change.
 - Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`.

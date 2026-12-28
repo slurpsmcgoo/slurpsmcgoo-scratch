@@ -1,6 +1,9 @@
 // Everything about a match that the menu can change. The first choice in each list isn't
 // always the normal one: `normal` is. Values are plain, so they travel to guests as they are.
 export const OPTIONS = [
+  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Teams'], ['flag', 'Capture the cod']] },
+  { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },
+  { id: 'friendly', name: 'Friendly fire', normal: 0, choices: [[0, 'Off'], [1, 'On']] },
   { id: 'goal', name: 'Win at', normal: 15, choices: [[5, '5'], [10, '10'], [15, '15'], [25, '25'], [50, '50']] },
   { id: 'time', name: 'Time limit', normal: 0, choices: [[0, 'None'], [3, '3 minutes'], [5, '5 minutes'], [10, '10 minutes']] },
   { id: 'cods', name: 'Cod in the match', normal: 7, choices: [[2, '2'], [4, '4'], [7, '7'], [10, '10'], [12, '12']] },
@@ -10,6 +13,7 @@ export const OPTIONS = [
   { id: 'back', name: 'Pickups return in', normal: 20, choices: [[8, '8 seconds'], [20, '20 seconds'], [45, '45 seconds']] },
   { id: 'armor', name: 'Cod shields', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'gold', name: 'Golden cod', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
+  { id: 'dig', name: 'Destruction', normal: 1, choices: [[0, 'Off'], [1, 'On'], [1.6, 'Massive']] },
   { id: 'speed', name: 'Movement speed', normal: 1, choices: [[0.75, 'Slow'], [1, 'Normal'], [1.3, 'Fast'], [1.65, 'Very fast']] },
   { id: 'gravity', name: 'Gravity', normal: 1, choices: [[0.3, 'Moon'], [0.6, 'Low'], [1, 'Normal'], [1.6, 'Heavy']] },
   { id: 'slide', name: 'Sliding', normal: 1, choices: [[1, 'On'], [0, 'Off']] },

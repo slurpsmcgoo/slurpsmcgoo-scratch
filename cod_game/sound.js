@@ -89,7 +89,7 @@ export function distant(type, far) {
 }
 export const reload = () => { tone(180, 420, 0.12, 0.2, 'triangle', 0.35); wet(700, 0.08, 0.25); };
 export const over = (won) => { for (const [i, f] of (won ? [523, 659, 784, 1047] : [392, 349, 311, 262]).entries()) tone(f, f, 0.3, 0.22, 'triangle', i * 0.15); };
-/** The announcer: a fanfare, then the streak's name. The newest one wins. */
+/** The announcer: a fanfare, then the streak's name or a flag's news. The newest one wins. */
 let talking = null;
 export function announce(n) {
   for (const [i, f] of [196, 262, 330, 392].entries()) { tone(f, f, 0.32, 0.14, grim ? 'sawtooth' : 'square', i * 0.07); tone(f / 2, f / 2, 0.36, 0.16, 'triangle', i * 0.07); }
@@ -103,6 +103,8 @@ export function announce(n) {
   s.connect(g).connect(out);
   s.start(ctx.currentTime + 0.18);
 }
+/** Hot ground: the hiss of fish in a pan. */
+export const sizzle = (near) => { wet(4200, 0.9, 0.5 * near); wet(2600, 0.5, 0.3 * near); };
 export const charge = (near) => { tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); };
 export const rail = (near) => { wet(3200, 0.16, 1.5 * near); tone(2600, 90, 0.28, 0.6 * near, 'sawtooth'); tone(90, 30, 0.5, 0.8 * near); };
 /** A body arriving at a wall. */
