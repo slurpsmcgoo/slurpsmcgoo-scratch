@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { VERSION } from '../online.js';
 import { Refusal, openAccounts } from './accounts.js';
 import { openUsage } from './usage.js';
+import { openSetups } from './setups.js';
 import { openMail } from './mail.js';
 import { openRooms } from './rooms.js';
 import { upgrade } from './ws.js';
@@ -21,7 +22,8 @@ const HOSTING = 5; // matches one address may have opened that are still there
 
 export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB = 75, most = 30, owner = '', mail = null } = {}) {
   const accounts = openAccounts(data, Date.now, mail);
-  const rooms = openRooms(accounts, { most });
+  const setups = openSetups(accounts.db);
+  const rooms = openRooms(accounts, { most, setups });
   const usage = openUsage(accounts.db);
   let sent = 0; // bytes not yet written down
   const count = (n) => { sent += n; };
@@ -69,6 +71,10 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/noemail': async (req) => accounts.dropEmail(token(req)),
     'POST /api/skin': async (req) => { const b = await body(req); return { skin: accounts.wear(known(req).id, b.skin) }; },
     'GET /api/rooms': async () => ({ rooms: rooms.listed() }),
+    'GET /api/setups': async (req) => { const me = accounts.whose(token(req)); return { setups: setups.list(me?.id), ...(me && accounts.owns(me.id, owner) ? { owner: true } : {}) }; },
+    'POST /api/setup': async (req) => { const b = await body(req), { id } = known(req); if (often(`setup ${id}`, 10)) throw new Refusal(429, 'Slow down a little, then try again.'); return setups.save(id, b); },
+    'POST /api/rate': async (req) => { const b = await body(req), { id } = known(req); if (often(`rate ${id}`, 40)) throw new Refusal(429, 'Slow down a little, then try again.'); return setups.rate(id, b.id, b.vote); },
+    'POST /api/unsetup': async (req) => { const b = await body(req), { id } = known(req); return setups.remove(id, b.id, accounts.owns(id, owner)); },
     'GET /api/friends': async (req) => friends(known(req).id),
     'POST /api/befriend': async (req) => { const b = await body(req), { id } = known(req); if (often(`friend ${id}`, 20)) throw new Refusal(429, 'Slow down a little, then try again.'); accounts.befriend(id, b.name); return friends(id); },
     'POST /api/unfriend': async (req) => { const b = await body(req), { id } = known(req); accounts.unfriend(id, b.id); return friends(id); },

@@ -68,6 +68,9 @@ export function unpackShot({ s }) {
 /** Names come from strangers: keep them short and plain. */
 export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} '._-]/gu, '').trim().slice(0, 12) || 'Mystery cod';
 
+/** Which saved settings a match uses, for rating it afterwards. */
+const cleanSetup = (m) => (typeof m.id === 'string' && m.id.length <= 20 && typeof m.name === 'string' ? { id: m.id, name: m.name.slice(0, 24), by: cleanName(m.by), shared: m.shared === true } : null);
+
 export class Host {
   /** changed() is called when someone sits down or leaves. seed is for repeatable tests.
    *  headless: nobody plays on this device (the server), so seat 0 is open to guests too.
@@ -293,9 +296,10 @@ export class Guest {
     else if (m.k === 'pong') { if (num(m.at, 0, this.now) !== null) this.ping = this.ping ? this.ping * 0.7 + (this.now - m.at) * 0.3 : this.now - m.at; }
     else if (m.k === 'ranks') this.on.ranked?.(cleanBoard(m.board, cleanName), m.change && typeof m.change === 'object' ? Object.fromEntries(Object.entries(m.change).filter(([id, n]) => isId(id) && Number.isInteger(n))) : null);
     else if (m.k === 'earned') { if (num(m.points, 0, 1e6) !== null && num(m.total, 0, 1e9) !== null) this.on.earned?.(m.points, m.total); }
+    else if (m.k === 'setup') this.setup = cleanSetup(m);
     else if (m.k === 'plan') this.on.plan?.(cleanRules(m.rules), mapById(m.map).id);
     else if (this.seat < 0) return;
-    else if (m.k === 'go') { this.playing = true; this.map = mapById(m.map).id; this.rules = cleanRules(m.rules); this.fresh(); this.who(m.who); this.on.go(); } else if (m.k === 'who') { this.boss = num(m.boss, 0, SEATS - 1) ?? -1; this.open = m.open !== false; this.who(m.who); }
+    else if (m.k === 'go') { this.playing = true; this.setup = null; this.map = mapById(m.map).id; this.rules = cleanRules(m.rules); this.fresh(); this.who(m.who); this.on.go(); } else if (m.k === 'who') { this.boss = num(m.boss, 0, SEATS - 1) ?? -1; this.open = m.open !== false; this.who(m.who); }
     else if (m.k === 'ev' && Array.isArray(m.ev) && num(m.t, 0, 1e6) !== null) {
       for (const sent of m.ev) { const e = sent?.type === 'shot' ? unpackShot(sent) : sent; if (e && this.sound(e)) this.queue.push({ t: m.t, e }); }
     } else if (m.k === 'now' && num(m.t, 0, 1e6) !== null) {

@@ -110,7 +110,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'account-too', 'leave', 'back'];
+const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   $('head').textContent = head;
@@ -145,7 +145,7 @@ const goHome = (note = '') => {
 /** Everything about a match against bots. */
 function openSolo() {
   mode = 'menu';
-  showMenu('Play against bots', 'Pick a difficulty to start.', 'map', 'tune', 'levels', 'spy', 'leave');
+  showMenu('Play against bots', 'Pick a difficulty to start.', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave');
 }
 $('solo').addEventListener('click', openSolo);
 $('online').firstElementChild.innerHTML = codIcon('#3f7fe0');
@@ -406,6 +406,8 @@ function lobby(board = false) {
   showMenu(board && winner ? verdict() : hosting ? 'Your match' : 'You’re in', hosting ? net instanceof Host ? 'Keep Cod open on screen while friends join.' : 'Share the code. You can start whenever you like.' : planned && !hosting ? `Host picked: ${planned}` : 'Waiting for the host to start.', ...(board ? ['board'] : []), 'lobby', 'extras', 'leave');
   $('ticket').hidden = $('set').hidden = !hosting;
   $('map').hidden = $('tune').hidden = !hosting;
+  $('find').hidden = !hosting || !SERVER;
+  if (board) showRate(net?.setup ?? (net ? null : setup));
   $('mycode').textContent = matchCode();
   $('open').hidden = !hosting || !net.code;
   $('open').textContent = `Listed for anyone to join: ${net.open === false ? 'off' : 'on'}`;
@@ -519,7 +521,7 @@ async function joinMatch(typed) {
 }
 
 // ---------- open matches ----------
-const about = (m) => `${OPTIONS[0].choices.find(([v]) => v === m.mode)?.[1] ?? 'Match'}, ${mapById(m.map).name}`;
+const about = (m) => `${m.setup ? `${m.setup}: ` : ''}${OPTIONS[0].choices.find(([v]) => v === m.mode)?.[1] ?? 'Match'}, ${mapById(m.map).name}`;
 let looking = false;
 /** The matches on the server that anyone may join. */
 async function findMatches() {
@@ -677,7 +679,7 @@ if (account) ask('me', null, account.token).then(({ me }) => { if (!me) keep(nul
 $('who').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; if (net instanceof Host) net.swap(+b.dataset.s); else net.link.send({ k: 'swap', seat: +b.dataset.s }); });
 $('bots').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { botLevel = b.dataset.b; for (const o of $('bots').children) o.setAttribute('aria-checked', o === b); } });
 $('start').addEventListener('click', () => {
-  if (net instanceof Host) { net.start(botLevel || 'medium', !!botLevel, mapId, rules); enter(net.g, 0); } else net.link.send({ k: 'start', level: botLevel || 'medium', bots: !!botLevel, map: mapId, rules });
+  if (net instanceof Host) { net.start(botLevel || 'medium', !!botLevel, mapId, rules); enter(net.g, 0); } else net.link.send({ k: 'start', level: botLevel || 'medium', bots: !!botLevel, map: mapId, rules, setup: setup?.id });
 });
 $('share').addEventListener('click', async () => {
   const url = `${location.origin}${location.pathname}#${matchCode()}`;
@@ -691,10 +693,11 @@ addEventListener('pagehide', () => { if (net) { net.close(); room?.close(); } })
 // ---------- match settings ----------
 const showTune = () => { const n = describeRules({ ...rules, mode: 'solo' }).length; $('tune').textContent = `Match rules${n ? `: ${n} changed` : ''}`; };
 function showRules() {
-  $('rules').innerHTML = `<div id="presets">${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).map((o) => (o.flags ? `<fieldset class="arms"><legend>${o.name}</legend>${o.flags.map((n, i) => `<label><input type="checkbox" data-f="${o.id}" value="${i}"${(rules[o.id] >> i) & 1 ? ' checked' : ''}>${n}</label>`).join('')}<small>Untick them all for slaps only.</small></fieldset>` : `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`)).join('')}<button type="button" class="big" id="done">Done</button>`;
+  $('rules').innerHTML = `<div id="presets">${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).map((o) => (o.flags ? `<fieldset class="arms"><legend>${o.name}</legend>${o.flags.map((n, i) => `<label><input type="checkbox" data-f="${o.id}" value="${i}"${(rules[o.id] >> i) & 1 ? ' checked' : ''}>${n}</label>`).join('')}<small>Untick them all for slaps only.</small></fieldset>` : `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`)).join('')}<button type="button" class="big" id="done">Done</button>${SERVER ? '<button type="button" id="keep">Save these settings under a name</button>' : ''}`;
 }
-function setRules(r) {
+function setRules(r, from = null) {
   rules = cleanRules(r);
+  setup = from;
   store('cod-rules', JSON.stringify(toKeep(rules)));
   showTune();
   showMap();
@@ -721,7 +724,92 @@ $('rules').addEventListener('click', (e) => {
   const p = e.target.closest('[data-p]');
   if (p) { setRules({ ...PRESETS[+p.dataset.p][1], mode: rules.mode }); showRules(); }
   if (e.target.id === 'done') backTo();
+  if (e.target.id === 'keep') openSetups(true);
 });
+
+// ---------- saved settings ----------
+let setup = null; // the saved settings we are using, until something is changed: { id, name, by }
+let setups = null; // the server's last answer
+let order = 'best';
+const ORDERS = { best: ['Best rated', (a, b) => merit(b) - merit(a) || b.plays - a.plays], plays: ['Most played', (a, b) => b.plays - a.plays || merit(b) - merit(a)], made: ['Newest', (a, b) => b.made - a.made], mine: ['Mine', (a, b) => b.made - a.made] };
+const merit = (s) => (s.up + 2) / (s.up + s.down + 4); // as on the server
+const liked = (s) => (s.up + s.down ? `${Math.round((s.up / (s.up + s.down)) * 100)}% like it (${s.up + s.down})` : 'Not rated yet');
+const thumbs = (s) => [[1, '👍', 'Like'], [-1, '👎', 'Dislike']].map(([v, sign, word]) => `<button type="button" data-v="${v}" data-id="${safe(s.id)}" aria-pressed="${s.vote === v}" aria-label="${word} ${safe(s.name)}">${sign} ${v > 0 ? +s.up : +s.down}</button>`).join('');
+function showSetups() {
+  const saves = $('setups').querySelector('form'), typed = saves?.elements.name.value ?? '', closed = saves?.elements.shared.checked === false;
+  const list = setups && [...setups.setups].filter((s) => order !== 'mine' || s.mine).sort(ORDERS[order][1]);
+  const now = [`${OPTIONS[0].choices.find(([v]) => v === rules.mode)[1]}, ${mapById(mapId).name}`, ...describeRules({ ...rules, mode: 'solo' })].join(' · ');
+  $('setups').innerHTML = `<details${saving ? ' open' : ''}><summary>Save what you have now</summary><small>${safe(now)}</small>${account ? `<form><input name="name" minlength="3" maxlength="24" placeholder="Name it" aria-label="Name" autocomplete="off" required><button class="big">Save</button><label><input type="checkbox" name="shared"${closed ? '' : ' checked'}>Share it with everyone</label></form>` : net ? '<small>Sign in from the main menu to save and rate settings.</small>' : '<button type="button" data-in>Sign in to save and rate settings</button>'}</details>
+    <div id="orders" role="radiogroup" aria-label="Order">${Object.entries(ORDERS).filter(([k]) => k !== 'mine' || account).map(([k, [n]]) => `<button type="button" role="radio" data-o="${k}" aria-checked="${k === order}">${n}</button>`).join('')}</div>
+    ${!list ? '<p>Fetching…</p>' : list.length ? `<ul>${list.map((s) => `<li><b>${safe(s.name)}</b><small>by ${safe(s.by)}${s.mine && !s.shared ? ', only you see this' : ''} · ${liked(s)} · played ${+s.plays}×</small><p>${safe([`${OPTIONS[0].choices.find(([v]) => v === cleanRules(s.rules).mode)[1]}, ${mapById(s.map).name}`, ...describeRules({ ...cleanRules(s.rules), mode: 'solo' })].join(' · '))}</p><div><button type="button" class="yes" data-use="${safe(s.id)}">Use</button>${account && !s.mine ? thumbs(s) : ''}${s.mine || setups.owner ? `<button type="button" data-rid="${safe(s.id)}" aria-label="Remove ${safe(s.name)}">✕</button>` : ''}</div></li>`).join('')}</ul>` : `<p>${order === 'mine' ? 'You haven’t saved any yet.' : 'Nobody has shared any yet. Be the first.'}</p>`}`;
+  const form = $('setups').querySelector('form');
+  if (form) form.elements.name.value = typed;
+}
+let saving = false; // is the form for saving open?
+async function fetchSetups() {
+  try { setups = await ask('setups', null, account?.token); } catch (err) { if (!$('setups').hidden) $('note').textContent = err.message; setups ??= { setups: [] }; }
+  if (!$('setups').hidden) showSetups();
+}
+function openSetups(save = false) {
+  const [was, over] = [mode, mode === 'over'];
+  backTo = net ? () => lobby(over) : openSolo;
+  showMenu('Saved settings', '', 'setups', 'back');
+  mode = net ? was : 'menu';
+  if (over && !net) { seat = 0; watch(); }
+  saving = save === true;
+  showSetups();
+  $('menu').scrollTop = 0;
+  fetchSetups();
+}
+$('find').addEventListener('click', () => openSetups());
+$('setups').addEventListener('toggle', (e) => { saving = e.target.open; }, true);
+$('setups').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target.elements, name = f.name.value;
+  $('note').textContent = '';
+  try {
+    const { id } = await ask('setup', { name, map: mapId, rules, shared: f.shared.checked }, account?.token);
+    setup = { id, name, by: account.name };
+    f.name.value = '';
+    [saving, order] = [false, 'mine'];
+    $('note').textContent = 'Saved.';
+    fetchSetups();
+  } catch (err) { $('note').textContent = err.message; }
+});
+$('setups').addEventListener('click', async (e) => {
+  const d = e.target.closest('button')?.dataset, find = (id) => setups?.setups.find((s) => s.id === id);
+  if (!d) return;
+  if (d.o) { order = d.o; return showSetups(); }
+  if ('in' in d) { afterSignIn = () => openSetups(true); return accountForm('in'); }
+  if (d.use) {
+    const s = find(d.use);
+    if (!s) return;
+    mapId = mapById(s.map).id;
+    store('cod-map', mapId);
+    setRules(s.rules, { id: s.id, name: s.name, by: s.by, shared: s.shared !== false, mine: s.mine });
+    if (demo() && !net) watch();
+    backTo();
+    $('note').textContent = `Ready to play ${s.name}.`;
+  }
+  if (d.v) { await vote(find(d.id), +d.v); showSetups(); }
+  if (d.rid) {
+    if (d.sure === undefined) { d.sure = ''; e.target.closest('button').textContent = 'Remove?'; return; }
+    try { await ask('unsetup', { id: d.rid }, account.token); fetchSetups(); } catch (err) { $('note').textContent = err.message; }
+  }
+});
+/** Tapping the same one again takes it back. */
+async function vote(s, v) {
+  if (!s) return;
+  try { Object.assign(s, await ask('rate', { id: s.id, vote: s.vote === v ? 0 : v }, account?.token)); } catch (err) { $('note').textContent = err.message; }
+}
+let rating = null;
+/** After a match with saved settings: were they any good? */
+function showRate(s) {
+  rating = s && account && s.shared && !s.mine && s.by !== account.name ? { up: 0, down: 0, ...rating?.id === s.id ? rating : s } : null;
+  $('rate').hidden = !rating;
+  if (rating) $('rate').innerHTML = `<span>How was <b>${safe(rating.name)}</b>?</span>${[[1, '👍', 'Like'], [-1, '👎', 'Dislike']].map(([v, sign, word]) => `<button type="button" data-v="${v}" aria-pressed="${rating.vote === v}" aria-label="${word} it">${sign}</button>`).join('')}`;
+}
+$('rate').addEventListener('click', async (e) => { const v = +e.target.closest('[data-v]')?.dataset.v; if (!v || !rating) return; await vote(rating, v); showRate(rating); });
 
 // ---------- my cod ----------
 let skin = cleanSkin(saved('cod-skin')); // null: whatever colour the seat has
@@ -775,6 +863,7 @@ const showMap = () => {
 };
 $('arena').addEventListener('change', () => {
   mapId = $('arena').value;
+  setup = null;
   store('cod-map', mapId);
   if (leading()) plan();
   else if (demo()) watch(); // show it off behind the menu
@@ -1274,7 +1363,7 @@ function react(events, playing) {
       setTimeout(() => {
         if (mode !== 'over') return;
         if (net) lobby(true);
-        else showMenu(verdict(), 'Go again?', 'board', 'map', 'tune', 'levels', 'spy', 'leave');
+        else { showMenu(verdict(), 'Go again?', 'board', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave'); showRate(setup); }
       }, 1200);
     }
   }
@@ -1672,7 +1761,7 @@ if (gfx) {
   showMap();
   if (store('cod-music') === 'off') $('music').click();
   if (store('cod-mates') === 'off') $('mates').click();
-  setGore((store('cod-gore') ?? store('cod-gritty')) === '1');
+  setGore((store('cod-gore') ?? '1') === '1');
   document.body.classList.toggle('touch', touch);
   showAccount();
   goHome();

@@ -45,6 +45,8 @@ export function keptRules(from) {
   return cleanRules(from?.arms === (1 << had) - 1 ? { ...from, arms: weapons.normal } : from);
 }
 export const toKeep = (rules) => ({ ...rules, weapons: OPTIONS.find((o) => o.flags).flags.length });
+/** Only what differs from normal: shorter to send, and cleanRules puts the rest back. */
+export const briefRules = (rules) => Object.fromEntries(OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => [o.id, rules[o.id]]));
 const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)[1]).toLowerCase();
 /** What differs from normal, in words. */
 export const describeRules = (rules) => OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => `${o.name}: ${said(o, rules[o.id])}`);
