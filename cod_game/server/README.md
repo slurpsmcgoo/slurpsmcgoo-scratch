@@ -1,0 +1,33 @@
+# Cod's server
+
+Runs matches, accounts and rankings. Plain Node with nothing to install.
+
+- **Matches:** someone hosts, gets a five-letter code, and up to twelve can join. The server runs the match, so nobody's phone has to. Whoever has been there longest is in charge.
+- **Accounts:** a name and a password. No email address, so forgotten passwords need the recovery code shown at sign-up. People can delete their account from the game.
+- **Rankings:** Elo ratings, from matches with two or more signed-in people.
+
+## Put it online
+
+It is set up for [Render](https://render.com) by `render.yaml` at the top of the repo.
+
+1. Open <https://render.com/deploy?repo=https://github.com/slurpsmcgoo/slurpsmcgoo-scratch> and sign in with GitHub.
+2. Add a payment method and approve the plan it shows.
+3. When it is live, copy its address (`https://….onrender.com`) into `SERVER` in `../live.js`.
+
+After that, changes pushed to `main` go live once the checks pass. An update ends any match in progress.
+
+## What it costs
+
+| | A month |
+| --- | --- |
+| Smallest always-on server | $7.00 |
+| 1 GB disk for accounts | $0.25 |
+| Traffic past the first 5 GB | $0.15 a GB |
+
+One person playing for an hour uses about 50 MB. When the month's traffic reaches `MONTHLY_GB` (75, which makes the total about $17.75), no new matches start on the server until the next month, and the game goes back to connecting phones directly. That limit is the server's own; Render doesn't have a spending cap, so check the bill now and then. Prices were checked in December 2026.
+
+## Settings
+
+`PORT`, `DATA_DIR` (where `cod.sqlite` lives), `ORIGINS` (pages allowed to use it, separated by commas) and `MONTHLY_GB`.
+
+To try it here: `npm run server`, then set `globalThis.__codServer = 'http://localhost:10000'` before the game loads.
