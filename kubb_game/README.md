@@ -37,7 +37,7 @@ Each team has five kubbs on its baseline; the king stands in the middle. On your
 
 ## Play online with friends
 
-1. **Put the game somewhere your friends can open it.** Pushes to `main` publish it to GitHub Pages (`.github/workflows/kubb-pages.yml`). Once, in the repo's Settings → Pages, set Source to "GitHub Actions". GitHub Pages needs a public repo (or a paid plan for private ones). The game is then at `https://<your-user>.github.io/<repo>/`. Any static host works too: `npm run build` and upload `dist/` (to Netlify Drop or Cloudflare Pages, for example).
+1. **Put the game somewhere your friends can open it.** Pushes to `main` publish it to GitHub Pages (`.github/workflows/kubb-pages.yml`). Once, in the repo's Settings → Pages, set Source to "GitHub Actions". GitHub Pages needs a public repo (or a paid plan for private ones). The game is then at https://getcodded.com/kubb/. Any static host works too: `npm run build` and upload `dist/` (to Netlify Drop or Cloudflare Pages, for example).
    - Same Wi-Fi only? `npm run dev` and have friends open `http://<your computer's IP>:5174`.
 2. Open the game, choose **Play online → Host a game**, and press **Copy link**.
 3. Send the link. Friends open it, type a name and press **Join**; they appear in the lobby.

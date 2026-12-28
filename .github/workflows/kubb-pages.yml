@@ -1,9 +1,12 @@
 name: Games Pages
 
 # Publishes every game as one GitHub Pages site (a deploy replaces the whole site):
-#   /            kubb_game
+#   /            cod_game
+#   /kubb/       kubb_game
 #   /carol_hop/  carol_hop
-#   /cod/        cod_game
+#   /cod/        sends old links on to /
+# Its address is https://getcodded.com. That is set in repo Settings → Pages, not here;
+# Cod's server must allow it too (ORIGINS in render.yaml).
 # One-time setup: repo Settings → Pages → Source: GitHub Actions.
 
 on:
@@ -38,26 +41,40 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Add Kubb to the site
+        run: |
+          mkdir -p ../site/kubb
+          cp -r dist/. ../site/kubb/
       - name: Test Carol Hop and add it to the site
         working-directory: carol_hop
         run: |
           npm test
-          mkdir -p ../kubb_game/dist/carol_hop
-          cp index.html *.js ../kubb_game/dist/carol_hop/
+          mkdir -p ../site/carol_hop
+          cp index.html *.js ../site/carol_hop/
           # Phones keep old scripts for a while. A version on every script address
           # makes a new page always load the scripts it was released with.
-          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_SHA::7}\1#g" ../kubb_game/dist/carol_hop/*
+          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_SHA::7}\1#g" ../site/carol_hop/*
       - name: Test Cod and add it to the site
         working-directory: cod_game
         run: |
           npm test
-          mkdir -p ../kubb_game/dist/cod
-          cp index.html *.js icon.png menu.mp3 ../kubb_game/dist/cod/
+          cp index.html *.js icon.png menu.mp3 ../site/
           # The game shows this run's number in the corner of the screen as its version.
-          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}\1#g" ../kubb_game/dist/cod/*
+          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}\1#g" ../site/index.html ../site/*.js
+      - name: Keep old links working
+        working-directory: site
+        run: |
+          # Cod was at /cod/, with a match code after the #.
+          mkdir -p cod
+          echo '<!doctype html><meta charset="utf-8"><title>Cod</title><meta name="viewport" content="width=device-width"><script>location.replace("../" + location.search + location.hash)</script><p>Cod has moved: <a href="../">play</a>.' > cod/index.html
+          # Pages left open there look for this to find out that there is a newer version.
+          echo "<!-- main.js?v=${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7} -->" >> cod/index.html
+          # Kubb was at /, with #join=CODE.
+          sed -i '0,/<title>/s##<script>if (/^\#join=/i.test(location.hash)) location.replace("kubb/" + location.search + location.hash)</script>\n<title>#' index.html
+          grep -q 'kubb/' index.html
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: kubb_game/dist
+          path: site
 
   deploy:
     needs: build
