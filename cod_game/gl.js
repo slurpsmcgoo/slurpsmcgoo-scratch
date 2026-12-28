@@ -38,7 +38,7 @@ const FRAG = `#version 300 es
 precision highp float;
 in vec3 local, n, world; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds; in vec3 seed;
 flat in vec3 belly, marks, fins, eyes; flat in float pattern;
-uniform float line, fog; uniform vec3 haze; uniform vec4 hot[16]; // infrared: where it is hot, and how far round
+uniform float line, fog; uniform highp float time; uniform highp vec3 eye; uniform vec3 haze; uniform vec4 hot[16]; // infrared: where it is hot, and how far round
 uniform vec4 club; // 3: infrared. Otherwise night: how much, the beat, which beat it is, and time
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -102,6 +102,8 @@ vec3 face(vec3 q) {
   if (bone < 0.23) c = bone < 0.1 ? vec3(0.55, 0.05, 0.07) : bone < 0.19 ? vec3(0.99, 0.95, 0.84) : vec3(0.45, 0.03, 0.05);
   return c;
 }
+float glow = 0.0; vec3 shine; // what lights itself, whatever the light
+vec3 lit2(vec3 c, float k) { shine = c; glow = clamp(k, 0.0, 1.0); return c; }
 /** A skin's markings: see PATTERNS in skin.js. */
 vec3 painted(vec3 c) {
   float z = local.z, y = local.y, away = step(0.0, local.x) * 7.0;
@@ -118,11 +120,80 @@ vec3 painted(vec3 c) {
   else if (pattern < 8.5) on = mod(floor(z * 15.0) + floor(y * 17.0), 2.0) < 0.5; // checks
   else if (pattern < 9.5) { float tongue = -0.2 + 0.24 * abs(fract(y * 9.0) - 0.5) * 2.0 + 0.1 * noise(vec2(y * 30.0, z * 6.0)); on = z < tongue; if (z < tongue - 0.13) return mix(marks, vec3(1.0, 0.95, 0.5), 0.65); } // flames, from the nose
   else if (pattern < 10.5) { float bolt = 0.035 + 0.05 * (abs(fract(z * 4.5) - 0.5) * 4.0 - 1.0); on = abs(y - bolt) < 0.017; } // lightning
-  else { // galaxy
+  else if (pattern < 11.5) { // galaxy
     vec2 g = vec2(z, y + away) * 34.0;
     c = mix(c, marks, smoothstep(0.42, 0.72, noise(p * vec2(8.0, 12.0) + away)));
     c = mix(c, eyes, smoothstep(0.55, 0.8, noise(p * vec2(10.0, 9.0) + 21.0 + away)) * 0.6);
     return hash(floor(g)) > 0.86 && length(fract(g) - 0.5) < 0.24 ? vec3(1.0) : c;
+  }
+  // The ones below are won from zombies. They move slowly: nothing here flashes.
+  else if (pattern < 12.5) { // rotten: holes with ribs in them, mould, and something damp
+    float rot = noise(p * vec2(9.0, 14.0) + away + 5.0), mould = noise(p * vec2(26.0, 30.0) + away);
+    c = mix(c, c * vec3(0.72, 0.86, 0.6), step(0.55, mould));
+    if (rot > 0.60) { c = marks; if (abs(fract(z * 16.0 + y * 2.0) - 0.5) < 0.13 && rot > 0.64) c = vec3(0.93, 0.89, 0.76); }
+    else if (rot > 0.565) c = vec3(0.62, 0.16, 0.16);
+    vec2 g = vec2(z, y + away) * 19.0; if (hash(floor(g) + 3.0) > 0.86 && length(fract(g) - 0.5) < 0.3) return lit2(vec3(0.72, 1.0, 0.3), 0.55 + 0.25 * sin(time * 1.7 + hash(floor(g)) * 9.0));
+    return c;
+  }
+  else if (pattern < 13.5) { // bones: a skeleton on black
+    float h = tall(z), spine = y - 0.02;
+    bool bone = abs(spine) < 0.011 + 0.006 * step(0.62, fract(z * 24.0)) && z > -0.27;
+    if (z > -0.24 && z < 0.2) { float bend = z * 15.0 + abs(y - 0.02) * 9.0; if (abs(fract(bend) - 0.5) < 0.14 && abs(y) < h * 0.82) bone = true; }
+    float skull = length((p - vec2(-0.36, 0.0)) * vec2(0.8, 1.0)); if (skull < 0.088 && skull > 0.0) bone = !(length((p - vec2(-0.30, -0.012)) * vec2(1.0, 0.8)) < 0.02);
+    if (z < -0.40 && abs(y + 0.03) < 0.03 && abs(fract(z * 44.0) - 0.5) < 0.1) bone = false;
+    if (bone) return lit2(marks, 0.35);
+    float mist = noise(p * vec2(6.0, 9.0) + vec2(time * 0.25, 0.0) + away);
+    return mix(c, marks * 0.3, smoothstep(0.55, 0.9, mist) * 0.5);
+  }
+  else if (pattern < 14.5) { // slime: running down, with bubbles in it
+    float edge = 0.02 + 0.10 * (noise(vec2(z * 13.0 + away, 2.0)) - 0.5) * 2.0 - 0.055 * abs(sin(z * 27.0 + away)) * (0.75 + 0.25 * sin(time * 0.8 + z * 19.0));
+    if (y > edge) { vec2 g = vec2(z * 15.0, (y + away) * 15.0 - time * 0.35); vec2 k = floor(g); float b = length(fract(g) - 0.5) - 0.12 - 0.22 * hash(k); vec3 s = marks * (y - edge < 0.014 ? 1.25 : 0.86 + 0.2 * noise(g * 2.0)); if (hash(k + 5.0) > 0.55 && abs(b) < 0.05) s = mix(marks, vec3(1.0), 0.55); return lit2(s, 0.8); }
+    return y > edge - 0.012 ? c * 0.5 : c;
+  }
+  else if (pattern < 15.5) { // heat: as an infrared camera sees it
+    float t = noise(p * vec2(5.0, 7.0) + vec2(time * 0.22, away)) * 0.75 + 0.5 * smoothstep(0.5, -0.45, z) + 0.1 * noise(p * 22.0 - time * 0.3);
+    t = floor(t * 14.0) / 14.0;
+    vec3 k = mix(colour, belly, smoothstep(0.15, 0.42, t)); k = mix(k, marks, smoothstep(0.4, 0.62, t)); k = mix(k, fins, smoothstep(0.62, 0.8, t)); k = mix(k, eyes, smoothstep(0.82, 1.0, t));
+    return lit2(k, 0.75);
+  }
+  else if (pattern < 16.5) { // neon: a grid, with light running along it
+    vec2 g = vec2(z * 15.0, (y + away) * 17.0); vec2 e = abs(fract(g) - 0.5); float wire = max(smoothstep(0.42, 0.485, e.x), smoothstep(0.42, 0.485, e.y));
+    float run = smoothstep(0.75, 1.0, fract(z * 1.1 - time * 0.45 + hash(vec2(floor(g.y), 1.0)))) , blockk = step(0.88, hash(floor(g) + floor(time * 0.7 + hash(floor(g)) * 7.0)));
+    vec3 hue2 = mix(marks, fins, smoothstep(-0.35, 0.35, z + 0.18 * sin(time * 0.6)));
+    if (wire > 0.05) return lit2(mix(c, hue2 * (0.75 + 0.6 * run), wire), 0.9);
+    return blockk > 0.5 ? lit2(mix(c, hue2, 0.45), 0.7) : c;
+  }
+  else if (pattern < 17.5) { // frost: facets of ice, each catching the light in turn
+    vec2 g = p * vec2(9.0, 12.0) + away; vec2 k = floor(g); float near = 9.0, next = 9.0; vec2 id = k;
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { vec2 q = k + vec2(i, j); vec2 o = vec2(hash(q), hash(q + 7.0)); float d = length(g - q - o); if (d < near) { next = near; near = d; id = q; } else next = min(next, d); }
+    float h = hash(id + 3.0), glint = smoothstep(0.86, 1.0, sin(time * 0.9 + h * 25.0));
+    vec3 ice = mix(c, belly, 0.15 + 0.6 * h); if (next - near < 0.07) ice = marks;
+    return lit2(mix(ice, vec3(1.0), glint * 0.75), 0.3 + 0.5 * glint);
+  }
+  else if (pattern < 18.5) { // inferno: fire climbing up it
+    float up = (y + 0.16) / 0.32, f = noise(vec2(z * 8.0 + away, y * 11.0 - time * 1.1)) * 0.65 + noise(vec2(z * 19.0 + away, y * 24.0 - time * 1.9)) * 0.35;
+    float hot = f + 0.42 * (1.0 - up) - 0.22;
+    if (hot < 0.36) return hot > 0.31 ? lit2(marks * 0.55, 0.6) : mix(c, vec3(0.03), 0.3);
+    return lit2(mix(mix(fins * 0.85, marks, smoothstep(0.36, 0.52, hot)), vec3(1.0, 0.95, 0.6), smoothstep(0.55, 0.8, hot)), 0.95);
+  }
+  else if (pattern < 19.5) { // phantom: only partly here
+    float w = noise(vec2(z * 7.0 - time * 0.45, y * 12.0 + away)) * 0.6 + noise(vec2(z * 17.0 - time * 0.9, y * 21.0 + away)) * 0.4;
+    if (w < 0.17 + 0.42 * smoothstep(-0.12, 0.42, z)) discard;
+    float rim = 1.0 - abs(dot(normalize(n), normalize(eye - world)));
+    return lit2(mix(mix(marks, c, w * 1.2), vec3(1.0), smoothstep(0.45, 0.95, rim)), 0.8);
+  }
+  else if (pattern < 20.5) { // dragon: gold-edged scales over embers
+    vec2 g = vec2(z * 15.0, (y + away) * 19.0); g.x += 0.5 * mod(floor(g.y), 2.0); vec2 q = fract(g); float d = length(q - vec2(0.85, 0.5)), beat = 0.5 + 0.5 * sin(time * 1.6 - length(p - vec2(-0.15, 0.0)) * 16.0);
+    if (d > 0.72) return lit2(mix(vec3(0.55, 0.06, 0.02), vec3(1.0, 0.55, 0.12), beat), 0.95);
+    vec3 s = mix(c, belly, 0.55 * q.x); if (d > 0.6) return lit2(marks, 0.35);
+    return s * (0.8 + 0.35 * hash(floor(g)));
+  }
+  else { // cosmos: a sky turning inside it, veined with gold
+    vec2 q = p * vec2(6.0, 8.0) + away; float a = noise(q + vec2(time * 0.18, 0.0)), b = noise(q * 1.7 - vec2(time * 0.13, time * 0.07) + a * 2.0);
+    vec3 k = mix(c, hue(fract(a * 0.7 + z * 0.6 + time * 0.03)) * vec3(0.85, 0.7, 1.0), smoothstep(0.25, 0.75, b));
+    vec2 g = vec2(z - time * 0.012, y + away) * 38.0; float star = hash(floor(g)); if (star > 0.9 && length(fract(g) - 0.5) < 0.12 + 0.16 * (0.5 + 0.5 * sin(time * 1.3 + star * 60.0))) return lit2(vec3(1.0), 1.0);
+    float vein = abs(noise(q * 1.3 + 11.0) - 0.5); if (vein < 0.022) return lit2(mix(marks, vec3(1.0), 0.3 * (0.5 + 0.5 * sin(time * 1.1 + z * 14.0))), 0.9);
+    return lit2(k, 0.7);
   }
   return on ? marks : c;
 }
@@ -172,8 +243,8 @@ void main() {
         vec2 skin = vec2(local.z, local.y) + step(0.0, local.x) * 3.0;
         float deep = max(noise(skin * vec2(9.0, 15.0) + seed.xy * 7.7 + 40.0), noise(skin * vec2(9.0, 15.0) + seed.xy * 3.1 + 11.0)) - (1.04 - wounds * 0.46);
         float run = noise(vec2(local.z * 38.0 + seed.x * 5.0, local.y * 6.0)) * noise(vec2(local.z * 9.0 + seed.x, 3.0)) - (0.86 - wounds * 0.36);
-        if (run > 0.0 && local.y < 0.09) c = vec3(0.70, 0.02, 0.03);
-        if (deep > -0.045) c = vec3(0.40, 0.01, 0.03);
+        if (run > 0.0 && local.y < 0.09) { c = vec3(0.70, 0.02, 0.03); glow = 0.0; }
+        if (deep > -0.045) { c = vec3(0.40, 0.01, 0.03); glow = 0.0; }
         if (deep > 0.0) c = raw(skin.yx * 9.0);
         if (deep > 0.1 && abs(fract(local.z * 19.0) - 0.5) < 0.17) c = vec3(0.98, 0.94, 0.83);
       }
@@ -192,6 +263,7 @@ void main() {
     return;
   }
   if (club.x > 0.5 && line == 0.0) c = lit(c);
+  if (line == 0.0) c = mix(c, shine, glow);
   c = mix(c, vec3(1.0, 0.95, 0.85), flash);
   o = vec4(mix(c, haze, fog * smoothstep(26.0, 90.0, dist)), 1.0);
 }`;

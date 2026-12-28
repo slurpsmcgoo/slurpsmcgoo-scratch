@@ -5,7 +5,7 @@ import { dug, holds, DEEPEST, along, around, dig, floorAt, ownMap } from './dig.
 import { RANGE as YARD, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
-import { BREAK as LULL, FIRST, KINDS as BREEDS, LOOKS, RISE, waveOf } from './zombies.js';
+import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { SLUMP, STAY, TOUGH, busy, copterAt } from './copter.js';
 
 export const RADIUS = 0.55;
@@ -190,6 +190,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
     g.home = g.map.spawns[seed % g.map.spawns.length];
     if (rules.cods - 1 < bots) for (const e of g.ents) if (e.id >= rules.cods) empty(e);
     for (const e of g.ents) if (e.id >= FIRST) bury(e);
+    for (const p of g.picks) if (TIERS[p.kind]) p.wait = Infinity;
   }
   if (flyable(g) && map !== YARD.id) { const at = middling(g.map); if (at) g.picks.push({ kind: 'copter', x: at[0], z: at[1], y: groundAt(place, ...at), wait: RARE[0] }); }
   for (const e of g.ents) if (!e.off && !e.zombie) spawn(g, e);
@@ -680,6 +681,10 @@ function wound(g, e, by, amount, from, how = 'shot', more = {}) {
     if (how === 'plate') amount = 3; // one a second is too many to be fatal every time
   }
   if (amount < MAX_HP && by !== e.id) amount *= g.rules.damage;
+  if (e.zombie && BREEDS[e.score]?.shell && Math.cos(from - e.yaw) > 0.35 && ['shot', 'smg', 'mini', 'shell', 'both', 'plate', 'slap', 'saw', 'copter', 'snipe'].includes(how)) { // on its shell
+    amount *= 0.2;
+    g.events.push({ type: 'clink', x: r2(e.x), y: r2(e.y + 1), z: r2(e.z), last: false });
+  }
   if (e.armor > 0 && !['rail', 'deep', 'zap'].includes(how)) { // the shield goes first, but a railcod goes through it
     const saved = Math.min(e.armor, amount);
     e.armor -= saved;
@@ -699,6 +704,7 @@ function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   const who = g.ents[by];
   e.killer = who === e ? 'You' : who.name;
   g.events.push({ type: 'cod', id: e.id, by, how, ...more });
+  if (e.zombie && e.score === PUFFER && !(e.fuse > 9)) (g.pops ??= []).push({ x: e.x, y: e.y + 0.8, z: e.z, by });
   dropFlag(g, e);
   const ended = e.streak;
   e.streak = 0;
@@ -951,7 +957,7 @@ function explode(g, n) {
   g.events.push({ type: 'boom', id: n.by, x: n.x, y: n.y, z: n.z, nade: n.id, rocket: !!n.rocket, ...(n.big ? { big: true } : {}), ...(n.keg === undefined ? {} : { keg: n.keg }) });
   for (const e of g.ents) {
     if (e.dead || e.off) continue;
-    let amount = blastOn(g.map, n, e);
+    let amount = blastOn(g.map, n, e) * (n.weak ?? 1);
     if (!amount) continue;
     if (n.rocket && e.id === n.by) amount = Math.min(amount, n.big ? 3 : 2); // so you can jump with one
     g.events.push({ type: 'splat', x: e.x, y: e.y + 0.8, z: e.z, id: e.id, by: n.by, shot: n.id, hurt: hurts(g, e, n.by), blast: true });
@@ -1326,9 +1332,15 @@ export function bury(e) {
 }
 /** Who defends: everyone who isn't one. */
 export const folk = (g) => g.ents.filter((e) => !e.off && !e.zombie);
+/** What comes up next: on every tenth wave, the big one first. */
+function pickKind(g, w) {
+  if (g.wave.boss) { g.wave.boss = false; return BOSS; }
+  let luck = random(g);
+  return Math.max(0, w.kinds.findIndex((v) => (luck -= v) < 0));
+}
 /** Climb out of the ground somewhere they aren't looking, not too near and not too far. */
-function rise(g, e, w) {
-  const them = folk(g).filter((o) => !o.dead), all = clearings(g.map), luck = random(g), kind = luck < w.brutes ? 2 : luck < w.brutes + w.runners ? 1 : 0, breed = BREEDS[kind];
+function rise(g, e, w, kind = pickKind(g, w)) {
+  const them = folk(g).filter((o) => !o.dead), all = clearings(g.map), breed = BREEDS[kind];
   let best = null, least = Infinity;
   for (let i = 0; i < 24; i++) {
     const at = all[Math.floor(random(g) * all.length)], d = Math.min(...them.map((o) => Math.hypot(o.x - at[0], o.z - at[1])));
@@ -1338,10 +1350,44 @@ function rise(g, e, w) {
   }
   if (!best) return false;
   const [x, z] = best, y = groundAt(g.map, x, z);
-  Object.assign(e, { ...kit(g), rails: 0, rockets: 0, shells: 0, plates: 0, watts: 0, belt: 0, slugs: 0, rounds: 0, fuel: 0, w: 0, x, y, z, px: x, py: y, pz: z, vx: 0, vy: 0, vz: 0, hp: w.hp * breed.tough, dead: 0, shield: 0, hurt: 0, pitch: 0, yaw: random(g) * 6.28, score: kind, lost: 0, big: breed.big, name: breed.name, skin: LOOKS[kind][e.id % 2], rise: RISE, gnaw: 0, foe: null, think: 0, stuck: 0, far: 0, from: [x, z], pace: w.pace * breed.pace * (0.9 + random(g) * 0.2) });
+  Object.assign(e, { ...kit(g), rails: 0, rockets: 0, shells: 0, plates: 0, watts: 0, belt: 0, slugs: 0, rounds: 0, fuel: 0, w: 0, x, y, z, px: x, py: y, pz: z, vx: 0, vy: 0, vz: 0, hp: w.hp * breed.tough * (kind === BOSS ? 0.4 + 0.15 * folk(g).length : 1), lift: breed.lift ?? 0, fuse: 0, wind: 0, next: g.t + 4, dead: 0, shield: 0, hurt: 0, pitch: 0, yaw: random(g) * 6.28, score: kind, lost: 0, big: breed.big, name: breed.name, skin: LOOKS[kind][e.id % 2], rise: RISE, gnaw: 0, foe: null, think: 0, stuck: 0, far: 0, from: [x, z], pace: w.pace * breed.pace * (0.9 + random(g) * 0.2) });
   e.life++;
   g.events.push({ type: 'spawn', id: e.id, x, z, yaw: e.yaw, life: e.life });
   return true;
+}
+function spitAt(g, e, foe, speed, aside = 0) {
+  const dx = foe.x - e.x, dz = foe.z - e.z, h = foe.y + 0.6 - e.y - eyes(e), len = Math.hypot(dx, h, dz) || 1, [c, s] = [Math.cos(aside), Math.sin(aside)];
+  launch(g, e, [(dx * c - dz * s) / len, h / len, (dx * s + dz * c) / len], 0, speed, { spit: true, life: 1.6 });
+}
+/** Through the air, over whatever is in the way, and down onto you. */
+function drift(g, e, foe, breed, dt) {
+  const dx = foe.x - e.x, dz = foe.z - e.z, d = Math.hypot(dx, dz) || 1, v = SPEED * g.rules.speed * e.pace * (d < 1 ? 0.1 : 1), k = Math.min(1, dt * 2.5), lim = g.map.size - RADIUS;
+  e.vx += ((dx / d) * v - e.vx) * k;
+  e.vz += ((dz / d) * v - e.vz) * k;
+  e.x = Math.max(-lim, Math.min(lim, e.x + e.vx * dt));
+  e.z = Math.max(-lim, Math.min(lim, e.z + e.vz * dt));
+  const under = Math.max(groundAt(g.map, e.x, e.z), ...around(g.map, e.x, e.z).filter((b) => Math.abs(e.x - b.x) < b.w + RADIUS && Math.abs(e.z - b.z) < b.d + RADIUS).map((b) => b.h)), want = Math.max(under, d < 5 ? foe.y : under + 0.8);
+  e.y += Math.max(-3.5 * dt, Math.min(5 * dt, want - e.y));
+  Object.assign(e, { vy: 0, grounded: false, stuck: 0 });
+  e.yaw += Math.max(-4 * dt, Math.min(4 * dt, turnTo(e.yaw, Math.atan2(-dx, -dz))));
+  if (d > breed.reach || Math.abs(foe.y - e.y) > 1.8) { e.gnaw = 0; return; }
+  if ((e.gnaw += dt) < 0.5) return;
+  e.gnaw = -0.75;
+  g.events.push({ type: 'bite', id: e.id });
+  wound(g, foe, e.id, breed.bite * (g.wave.kind.bite ?? 1), Math.atan2(-dx, -dz), 'sting');
+}
+/** Everyone on the ground near it is thrown about. Jump. */
+function slam(g, e) {
+  const [fx, , fz] = heading(e.yaw);
+  g.events.push({ type: 'slam', id: e.id });
+  for (const o of folk(g)) {
+    const d = Math.hypot(o.x - e.x, o.z - e.z);
+    if (o.dead || d > 7.5 || Math.abs(o.y - e.y) > 2.5 || !(o.grounded || o.y - groundAt(g.map, o.x, o.z) < 0.35)) continue;
+    if (!o.remote) shove(e, o, 1.3);
+    wound(g, o, e.id, 2 * (g.wave.kind.bite ?? 1), Math.atan2(o.x - e.x, o.z - e.z), 'slam');
+  }
+  const at = [e.x + fx * 3, e.y + 0.6, e.z + fz * 3];
+  if (g.rules.dig && brick(g, ...at)) { g.events.push({ type: 'chip', id: e.id, x: at[0], y: at[1], z: at[2] }); blow(g, ...at, false, CHUNK); }
 }
 /** Shamble towards the nearest defender, bite, and spit at those who can't be reached. */
 function runZombie(g, e, dt) {
@@ -1355,9 +1401,30 @@ function runZombie(g, e, dt) {
     for (const o of folk(g)) { const d = Math.hypot(o.x - e.x, o.z - e.z) + Math.abs(o.y - e.y) - (o === was ? 3 : 0); if (!o.dead && d < least) [least, e.foe] = [d, o]; }
     if (Math.hypot(e.x - e.from[0], e.z - e.from[1], e.y - (e.from[2] ?? 99)) > 0.7) [e.from, e.stuck] = [[e.x, e.z, e.y], 0]; else e.stuck++;
   }
+  if (breed.low) e.low = breed.low;
   const { foe } = e;
   if (!foe) return move(g, e, 0, 0, false, dt);
   const dx = foe.x - e.x, dz = foe.z - e.z, d = Math.hypot(dx, dz) || 1, up = foe.y - e.y, near = d < breed.reach + 0.4 && Math.abs(up) < 1.3 + breed.big * 0.7;
+  if (e.score === JELLY && !g.map.inside && !g.map.levels) return drift(g, e, foe, breed, dt);
+  if (e.score === PUFFER && (near || e.fuse > 0)) { // it swells, and then
+    if (!e.fuse) g.events.push({ type: 'swell', id: e.id });
+    if ((e.fuse += dt) > 0.75) { Object.assign(e, { fuse: 10, hp: 0, dead: 0.6 }); g.events.push({ type: 'cod', id: e.id, by: e.id, how: 'pop' }); explode(g, { id: ++g.shotId, x: e.x, y: e.y + 0.8, z: e.z, by: e.id, weak: 0.6 * (g.wave.kind.bite ?? 1) }); return; }
+    return move(g, e, (dx / d) * 0.2, (dz / d) * 0.2, false, dt);
+  }
+  if (e.score === SPITTER && d > 4.5 && d < 16 && sees(g.map, e, foe)) { // stands off, and sways
+    e.yaw += Math.max(-5 * dt, Math.min(5 * dt, turnTo(e.yaw, Math.atan2(-dx, -dz))));
+    if (g.t > e.next && Math.abs(turnTo(e.yaw, Math.atan2(-dx, -dz))) < 0.2) { e.next = g.t + 1.5 + random(g) * 0.6; spitAt(g, e, foe, 18); }
+    const sway = Math.sin(g.t * 1.3 + e.id) * 0.3;
+    return move(g, e, (-dz / d) * sway, (dx / d) * sway, false, dt);
+  }
+  if (e.score === BOSS) {
+    if (e.wind > 0) {
+      if ((e.wind -= dt) <= 0) slam(g, e);
+      return move(g, e, 0, 0, false, dt);
+    }
+    if (g.t > e.next && d < 8 && Math.abs(up) < 3) { Object.assign(e, { wind: 0.95, next: g.t + 5 }); g.events.push({ type: 'rear', id: e.id }); return; }
+    if (g.t > e.next && d < 30 && sees(g.map, e, foe)) { e.next = g.t + 2.6; for (const k of [-0.16, 0, 0.16]) spitAt(g, e, foe, 17, k); }
+  }
   if (!(foe.trail?.until > g.t)) foe.trail = { until: g.t + 0.5, field: route(g, [foe.x, foe.z, foe.y]) }; // one map of the way for everyone after the same defender
   let to = d < 6 && Math.abs(up) < 1.3 && sees(g.map, e, foe) ? [dx, dz] : downhill(g.map, foe.trail.field, e);
   const lost = !to && !near;
@@ -1366,9 +1433,10 @@ function runZombie(g, e, dt) {
     if (l) { const far = Math.hypot(l.x - e.x, l.z - e.z); to = far < 0.6 || (e.y > 1 && ladderAt(g.map, e) === l) ? [l.dx, l.dz] : far < 2 && e.y < 2 ? [l.x - e.x, l.z - e.z] : downhill(g.map, route(g, [l.x, l.z, 0]), e); }
   }
   to ??= [dx, dz];
-  if (e.stuck > 3) { const a = Math.floor(g.t * 1.3) * 2.4 + e.id; to = [Math.cos(a), Math.sin(a)]; if (e.stuck > 6) { e.stuck = 0; if (d > 12 && rise(g, e, g.wave.kind)) return; } }
-  const len = Math.hypot(...to) || 1, slow = near ? 0.15 : 1;
-  e.yaw += Math.max(-5 * dt, Math.min(5 * dt, turnTo(e.yaw, near ? Math.atan2(-dx, -dz) : Math.atan2(-to[0], -to[1]))));
+  if (e.stuck > 3) { const a = Math.floor(g.t * 1.3) * 2.4 + e.id; to = [Math.cos(a), Math.sin(a)]; if (e.stuck > 6) { e.stuck = 0; const { hp } = e; if (d > 12 && rise(g, e, g.wave.kind, e.score)) { e.hp = hp; return; } } }
+  if (e.score === EEL && d > 2.5) { const a = Math.sin(g.t * 5 + e.id) * 0.85, [c, q] = [Math.cos(a), Math.sin(a)]; to = [to[0] * c - to[1] * q, to[0] * q + to[1] * c]; }
+  const len = Math.hypot(...to) || 1, slow = near ? 0.15 : 1, watch = near || (e.score === CRAB && d < 14); // a crab keeps its shell to you
+  e.yaw += Math.max(-5 * dt, Math.min(5 * dt, turnTo(e.yaw, watch ? Math.atan2(-dx, -dz) : Math.atan2(-to[0], -to[1]))));
   e.pitch = 0;
   move(g, e, (to[0] / len) * e.pace * slow, (to[1] / len) * e.pace * slow, (e.stuck > 0 && random(g) < 0.05) || (lost && up > 0.6 && d < 3 && random(g) < 0.04), dt);
   if (near && (e.gnaw = Math.max(0, e.gnaw) + dt) > 0.5) {
@@ -1380,8 +1448,7 @@ function runZombie(g, e, dt) {
   e.far = (lost || up > 1.6) && d < 18 ? e.far + dt : 0;
   if (e.far > 3 && sees(g.map, e, foe)) { // out of reach, up on something: spit
     e.far = 0.6;
-    const h = foe.y + 0.6 - e.y - eyes(e);
-    launch(g, e, [dx, h, dz].map((v) => v / Math.hypot(dx, h, dz)), 0, 15, { spit: true, life: 1.6 });
+    spitAt(g, e, foe, 15);
   }
 }
 /** Waves, the rests between them, and the end. */
@@ -1397,8 +1464,11 @@ function runWaves(g, dt) {
     w.rest = 0;
     w.kind = waveOf(w.n, us.length, g.grade);
     w.left = w.kind.total;
+    w.boss = w.n % 10 === 0;
+    for (const p of g.picks) if (TIERS[p.kind] === w.n) p.wait = 0; // the better guns come later
     news('start');
   }
+  for (const p of (g.pops ?? []).splice(0)) explode(g, { id: ++g.shotId, ...p, weak: 0.55 });
   if (w.left > 0 && (w.wait -= dt) <= 0 && w.alive < Math.min(w.kind.most, them.length)) {
     const free = them.find((e) => e.dead && !(e.dead > 0.1));
     if (free && rise(g, free, w.kind)) { w.left--; w.alive++; w.wait = w.kind.every; }
@@ -1406,7 +1476,7 @@ function runWaves(g, dt) {
   if (w.alive !== w.was) [w.was, w.since] = [w.alive, g.t];
   if (!w.left && w.alive && w.alive < 5 && g.t - w.since > 15) { // the last few have lost their way: they come up again closer by
     w.since = g.t;
-    for (const e of them) if (!e.dead && Math.min(...up.map((o) => Math.hypot(o.x - e.x, o.z - e.z))) > 16) { const { hp } = e; if (rise(g, e, w.kind)) e.hp = hp; }
+    for (const e of them) if (!e.dead && Math.min(...up.map((o) => Math.hypot(o.x - e.x, o.z - e.z))) > 16) { const { hp } = e; if (rise(g, e, w.kind, e.score)) e.hp = hp; }
   }
   if (w.left || w.alive) return;
   news('clear');
@@ -1415,7 +1485,7 @@ function runWaves(g, dt) {
     e.hp = MAX_HP;
     restock(g, e);
     if (w.n % 2 === 0) {
-      const next = PRIZES.filter((k) => allows(g, KINDS[k])).find((k) => !(e[PICKS[k][0]] > 0));
+      const next = PRIZES.filter((k) => allows(g, KINDS[k]) && TIERS[k] <= w.n).find((k) => !(e[PICKS[k][0]] > 0));
       if (next) { give(e, next); g.events.push({ type: 'pick', id: e.id, kind: next, earned: true, full: false }); }
     }
     g.events.push({ type: 'gold', id: e.id });

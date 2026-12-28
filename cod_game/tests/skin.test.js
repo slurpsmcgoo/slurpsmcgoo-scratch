@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PATTERNS, THEMES, cleanSkin, packSkin, randomSkin } from '../skin.js';
+import { FREE, GEAR, PATTERNS, THEMES, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin } from '../skin.js';
 
 test('skins from strangers are cleaned', () => {
   for (const bad of [null, 'red', 7, [], {}, { body: 'red' }, { body: '#12345' }]) assert.equal(cleanSkin(bad), null);
@@ -20,4 +20,17 @@ test('a packed skin survives being a 32-bit float', () => {
     assert.ok(p[3] > 1.5);
   }
   assert.equal(packSkin(THEMES[1][1], [1, 0, 0])[2], 0xff0000, 'team fins');
+});
+
+test('a trophy for every ten waves up to a hundred, which nobody has until then', () => {
+  assert.deepEqual(TROPHIES.map(([w]) => w), [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+  for (const [w, , t] of TROPHIES) {
+    assert.deepEqual(cleanSkin(t), t);
+    assert.ok(!mayUse(w - 1, t) && mayUse(w, t));
+  }
+  assert.equal(new Set(TROPHIES.map(([, , t]) => t.pattern)).size, 10);
+  for (const [, t] of THEMES) assert.ok(mayUse(0, t));
+  for (let i = 0; i < 200; i++) assert.ok(mayUse(0, randomSkin()));
+  assert.deepEqual([nextTrophy(0)[0], nextTrophy(10)[0], nextTrophy(99)[0], nextTrophy(100)], [10, 20, 100, undefined]);
+  assert.ok(PATTERNS.length === FREE + 10 && GEAR.length === 6);
 });

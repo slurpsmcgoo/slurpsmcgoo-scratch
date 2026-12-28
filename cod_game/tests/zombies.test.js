@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Guest, Host } from '../online.js';
 import { cleanRules, describeRules, standard } from '../rules.js';
 import { MAX_HP, allies, createGame, folk, step, target } from '../sim.js';
-import { FIRST, KINDS, waveOf } from '../zombies.js';
+import { BOSS, CRAB, FIRST, JELLY, KINDS, LOOKS, PUFFER, SPITTER, TIERS, waveOf } from '../zombies.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
 const start = (more = {}, opts = {}) => createGame({ seed: 4, level: 'medium', ...opts, rules: { mode: 'zombies', ...more } });
@@ -13,8 +13,8 @@ const run = (g, seconds, each = () => {}, input = idle) => { const seen = []; fo
 
 test('waves grow, and get runners and then brutes', () => {
   for (let n = 1; n < 20; n++) { const a = waveOf(n, 4), b = waveOf(n + 1, 4); assert.ok(b.total > a.total && b.hp >= a.hp && b.pace >= a.pace && b.every <= a.every); }
-  assert.deepEqual([waveOf(2, 4).runners, waveOf(4, 4).brutes], [0, 0]);
-  assert.ok(waveOf(3, 4).runners > 0 && waveOf(5, 4).brutes > 0);
+  assert.deepEqual([waveOf(2, 4).kinds[1], waveOf(4, 4).kinds[2]], [0, 0]);
+  assert.ok(waveOf(3, 4).kinds[1] > 0 && waveOf(5, 4).kinds[2] > 0);
   assert.ok(waveOf(5, 8).total > waveOf(5, 1).total && waveOf(5, 4, 0).hp < waveOf(5, 4, 2).hp);
   assert.ok(waveOf(99, 32, 2).most <= 24);
 });
@@ -55,8 +55,8 @@ test('whoever is down waits for the wave to end, then everyone is mended and arm
 test('there is no last wave, and every one is worse than the one before', () => {
   for (const grade of [0, 1, 2]) for (let n = 1; n < 80; n++) {
     const a = waveOf(n, 4, grade), b = waveOf(n + 1, 4, grade);
-    assert.ok(b.total > a.total && b.hp > a.hp && b.bite >= a.bite && b.pace >= a.pace && b.every <= a.every && b.runners >= a.runners && b.brutes >= a.brutes, `${n}`);
-    assert.ok(b.pace < 0.92 && b.runners + b.brutes < 0.95, `${n}`);
+    assert.ok(b.total > a.total && b.hp > a.hp && b.bite >= a.bite && b.pace >= a.pace && b.every <= a.every, `${n}`);
+    assert.ok(b.pace < 0.92 && b.kinds.every((v) => v >= 0) && b.kinds[0] > 0.09 && Math.abs(b.kinds.reduce((p, q) => p + q) - 1) < 1e-9, `${n}`);
   }
   const g = start();
   Object.assign(g.wave, { n: 40, rest: 0, left: 0, kind: waveOf(40, 4) });
@@ -120,4 +120,68 @@ test('online: a guest defends too, sees them where they are, and can take any se
   assert.ok(host.g.ents[FIRST + 1].dead, 'in from the next wave');
   host.vacate(FIRST + 1);
   assert.ok(host.g.ents[FIRST + 1].zombie);
+});
+
+/** One of a kind, 'gap' metres in front of us, with nothing in the way. */
+function meet(kind, gap, more = {}) {
+  const g = start({}, { bots: 0, map: 'flats' }), [me] = g.ents, z = g.ents[FIRST];
+  g.map.boxes = []; g.map.cells = null; g.map.kegs = []; g.picks = [];
+  Object.assign(g.wave, { n: 1, rest: 0, left: 5, kind: { ...waveOf(1, 1), most: 0 } });
+  Object.assign(me, { x: 0, z: 10, y: 0, shield: 0 });
+  Object.assign(z, { dead: 0, hp: 9, score: kind, big: KINDS[kind].big, lift: KINDS[kind].lift ?? 0, x: 0, z: 10 - gap, y: 0, yaw: Math.PI, rise: 0, pace: 0.4, fuse: 0, wind: 0, next: 0, gnaw: 0, think: 0, stuck: 0, far: 0, from: [0, 0], foe: null, vx: 0, vz: 0, shield: 0, ...more });
+  return { g, me, z };
+}
+test('there is a look for every kind, and every kind turns up', () => {
+  assert.equal(KINDS.length, LOOKS.length);
+  const g = start({}, { bots: 0, seed: 9 }), seen = new Set();
+  Object.assign(g.wave, { n: 29, rest: 0.01, left: 0 });
+  run(g, 60, () => { g.ents[0].shield = 1; for (const e of them(g)) { seen.add(e.score); if (g.wave.alive > 14) Object.assign(e, { hp: 0, dead: 0.2 }); } });
+  assert.equal(seen.size, KINDS.length, [...seen].join());
+  assert.equal(g.wave.n, 30);
+});
+test('a puffer goes off beside you, and takes its friends with it when it is shot', () => {
+  const near = meet(PUFFER, 1.6), seen = run(near.g, 1.2);
+  assert.ok(seen.some((e) => e.type === 'swell') && seen.some((e) => e.type === 'boom') && near.me.hp < MAX_HP && near.z.dead);
+  const far = meet(PUFFER, 9, { hp: 0.5 }), friend = far.g.ents[FIRST + 1];
+  Object.assign(friend, { ...far.z, id: FIRST + 1, score: 0, big: 1, hp: 1, x: 1.4 });
+  far.g.shots.push({ id: 1, by: 0, ago: 0, x: 0, y: 0.8, z: 2.5, vx: 0, vy: 0, vz: -50, life: 0.2, spin: 0 });
+  run(far.g, 0.3);
+  assert.ok(far.z.dead && friend.dead && far.me.hp === MAX_HP);
+  assert.equal(far.me.score, 2);
+});
+test('a spitter keeps away and spits', () => {
+  const { g, z } = meet(SPITTER, 9);
+  const seen = run(g, 5);
+  assert.ok(seen.filter((e) => e.type === 'shot' && e.shot.spit).length >= 3);
+  assert.ok(Math.hypot(z.x, z.z - 10) > 6);
+});
+test('a crab is hard from the front, not from behind', () => {
+  const hit = (yaw) => { const { g, z } = meet(CRAB, 6, { yaw, rise: 9 }); g.shots.push({ id: 1, by: 0, ago: 0, x: 0, y: 0.9, z: 6, vx: 0, vy: 0, vz: -50, life: 0.2, spin: 0 }); run(g, 0.2); return 9 - z.hp; };
+  assert.ok(Math.abs(hit(Math.PI) - 0.2) < 0.01 && hit(0) === 1, `${hit(Math.PI)} ${hit(0)}`);
+});
+test('a jelly comes over a wall', () => {
+  const { g, z } = meet(JELLY, 12);
+  g.map.boxes = [{ of: 0, x: 0, z: 4, w: 30, d: 0.5, h: 3 }]; g.map.cells = null;
+  let top = 0;
+  const seen = run(g, 9, () => { top = Math.max(top, z.y); });
+  assert.ok(top > 2.5 && seen.some((e) => e.type === 'bite'), `${top}`);
+});
+test('the big one slams, and a jump saves you', () => {
+  for (const jump of [false, true]) {
+    const { g, me } = meet(BOSS, 6, { hp: 99 });
+    let reared = 9;
+    const seen = [];
+    for (let t = 0; t < 1.6; t += DT) { step(g, { ...idle, jump: jump && t > reared + 0.7 }, DT); const ev = g.events.splice(0); if (ev.some((e) => e.type === 'rear')) reared = t; seen.push(...ev); if (ev.some((e) => e.type === 'slam')) break; }
+    assert.ok(seen.some((e) => e.type === 'slam'));
+    assert.equal(me.hp < MAX_HP, !jump);
+  }
+});
+test('better guns turn up as the waves go by', () => {
+  const g = start({}, { bots: 0, map: 'flats' }), out = () => new Set(g.picks.filter((p) => !p.wait && TIERS[p.kind]).map((p) => p.kind));
+  assert.equal(out().size, 0);
+  for (const n of [2, 5, 15]) {
+    for (let i = g.wave.n + 1; i <= n; i++) { Object.assign(g.wave, { n: i - 1, rest: 0.001, left: 0 }); for (const e of them(g)) Object.assign(e, { hp: 0, dead: 0.5 }); step(g, idle, DT); }
+    const want = Object.keys(TIERS).filter((k) => TIERS[k] <= n).length;
+    assert.equal(out().size, want, `wave ${n}: ${[...out()]}`);
+  }
 });
