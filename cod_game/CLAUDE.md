@@ -12,11 +12,13 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `sim.js`: rules, weapons, sliding, streaks and bots. `act` is one player's controls for one step, shared by the match and by online guests. Pure: no DOM, drawing or audio.
 - `online.js`: online matches. `Host` runs the real match, `Guest` moves itself at once and shows others 0.1 s late. Pure: no DOM or networking, tested with pretend lag and loss.
 - `net.js`: WebRTC links, found through PeerJS's public server by code. The live server only relays messages with every field the PeerJS library sends (`envelope`); it silently drops others, and local PeerServer doesn't, so test with a strict stand-in. PeerJS's own relays are gone; don't bring them back.
+- `gore.js`: everything gore draws: slabs of body (`cut` in `gl.js`, which paints the cut face), guts, bones, blood, and stains on floors and walls. Drawing only, with limits on how many of each.
 - `cod.js`: the only 3D model in the game, and the same fish as an SVG icon.
 - `gl.js`: draws many copies of that model at once.
 - `world.js`: builds the arena and the title out of cod.
 - `main.js`: loop, controls, menus, and where each cod goes on screen.
 - `sound.js`: synthesised noises. iPhones stop web sound for many reasons, so every tap checks it (`wake`) and it is rebuilt after the page was hidden. Don't use `speechSynthesis`: on iPhones it silences the rest.
+- `menu.mp3`: the owner's own recording, looped on the menu and in the lobby (`music` in `sound.js`).
 - `voice.js`: the announcer's recorded lines, one per streak in `sim.js`.
 
 Rules:
@@ -29,6 +31,5 @@ Rules:
 - Accounts: never store or log passwords, recovery codes, sign-in tokens or network addresses.
 - Raise `VERSION` in `online.js` whenever the messages change.
 - Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`.
-- Two looks, chosen in the menu and saved on the device. Cartoon (the default) has no blood: codded fish go belly up and burst into smaller cod. Gritty has gore, and every bit of it is a cod too: blood, guts, bones, and bodies cut in half (`cut` in `gl.js`).
-- The look only changes drawing and sound, never the rules, so both can play in the same match.
+- One look: flat cartoon colours with ink outlines. Gore is a switch in the menu, off until someone turns it on, saved on the device. Without it, codded fish go belly up and burst into smaller cod. It only changes drawing and sound, never the rules.
 - Import scripts as `'./name.js'` (lowercase): the deploy adds a version to those addresses.

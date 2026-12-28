@@ -52,7 +52,7 @@ jobs:
         run: |
           npm test
           mkdir -p ../kubb_game/dist/cod
-          cp index.html *.js icon.png ../kubb_game/dist/cod/
+          cp index.html *.js icon.png menu.mp3 ../kubb_game/dist/cod/
           sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_SHA::7}\1#g" ../kubb_game/dist/cod/*
       - uses: actions/upload-pages-artifact@v3
         with:

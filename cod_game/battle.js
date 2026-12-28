@@ -79,9 +79,9 @@ export function createBattle() {
     },
 
     /** Append every cod in the battle to a list. */
-    draw(list, grit, time) {
-      const iron = grit ? [0.32, 0.34, 0.33] : [0.42, 0.56, 0.5];
-      const smoke = grit ? [0.09, 0.085, 0.08] : [0.42, 0.38, 0.5];
+    draw(list, time) {
+      const iron = [0.42, 0.56, 0.5];
+      const smoke = [0.42, 0.38, 0.5];
       for (const g of GUNS) {
         for (let k = 0; k < 5; k++) put(list, [g.x + Math.cos(k * 1.26) * 2.3, 3.4, g.z + Math.sin(k * 1.26) * 2.3], [-k * 1.26, 1.3, 0], [2, 2.4, 8], iron); // legs
         put(list, [g.x, 7.6, g.z], [g.yaw, 0, 0], [4, 3.4, 6.6], iron);
@@ -90,15 +90,15 @@ export function createBattle() {
       }
       for (const p of planes) {
         const yaw = Math.atan2(-p.dx, -p.dz), tip = p.hit ? Math.max(-0.9, p.vy * 0.05) : 0;
-        const c = grit ? [0.3, 0.3, 0.32] : [0.52, 0.5, 0.62];
-        put(list, [p.x, p.y, p.z], [yaw, tip, p.roll], [2.4, 3, 11], c, { wiggle: p.hit ? 0.4 : 0.06, phase: p.x, speed: 3, wounds: grit && p.hit ? 0.8 : 0 });
+        const c = [0.52, 0.5, 0.62];
+        put(list, [p.x, p.y, p.z], [yaw, tip, p.roll], [2.4, 3, 11], c, { wiggle: p.hit ? 0.4 : 0.06, phase: p.x, speed: 3 });
         for (const s of [1, -1]) put(list, [p.x + Math.cos(yaw) * s * 3.6, p.y + (p.hit ? Math.sin(p.roll) * s * 2 : 0), p.z - Math.sin(yaw) * s * 3.6], [yaw + s * 1.25, 0, 0], [1.2, 0.9, 6.5], c); // wings
       }
-      for (const t of tracers) put(list, [t.x, t.y, t.z], [t.yaw, t.pitch, time * 9], [0.5, 0.6, 3.4], grit ? [1, 0.55, 0.2] : [1, 0.85, 0.3], { flash: grit ? 1.3 : 0.3 });
+      for (const t of tracers) put(list, [t.x, t.y, t.z], [t.yaw, t.pitch, time * 9], [0.5, 0.6, 3.4], [1, 0.85, 0.3], { flash: 0.3 });
       for (const p of puffs) {
         const grow = p.size * (0.5 + Math.min(1, p.age * 6) * 0.7 + p.age * 0.25), fade = Math.max(0, 1 - p.age / (p.hot ? 2.4 : 1.9));
         const fire = p.age < (p.hot ? 0.35 : 0.1);
-        for (const [x, y, z, a, s] of p.bits) put(list, [p.x + x * grow, p.y + y * grow, p.z + z * grow], [a, y, a * 2], [s * grow * 0.7 * fade, s * grow * 0.75 * fade, s * grow * 1.3 * fade], fire ? [1, 0.6, 0.2] : smoke, { flash: fire ? (grit ? 1.4 : 0.5) : 0, plain: 1 });
+        for (const [x, y, z, a, s] of p.bits) put(list, [p.x + x * grow, p.y + y * grow, p.z + z * grow], [a, y, a * 2], [s * grow * 0.7 * fade, s * grow * 0.75 * fade, s * grow * 1.3 * fade], fire ? [1, 0.6, 0.2] : smoke, { flash: fire ? 0.5 : 0, plain: 1 });
       }
       for (const t of trails) { const k = 1.4 + t.age * 1.8, f = 1 - t.age / 1.6; put(list, [t.x, t.y, t.z], [t.spin, t.spin, 0], [k * f, k * f, k * 1.6 * f], smoke, { plain: 1 }); }
     },

@@ -7,7 +7,7 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 - **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in the menu to use the fire button only.
 - **Computer:** WASD, mouse to aim and fire, 1 2 3 or the wheel to change weapon, F to slap, G or right-click to throw, Shift to slide, Space to jump, Escape to pause.
 - **Full screen:** a button in the menu. iPhones don't allow it for web pages, so there use Share, Add to Home Screen.
-- **Two looks:** Cartoon, or Gritty, which is dark and gory. Switch in the menu. Everyone in an online match can pick their own.
+- **Gore:** off by default, with a switch in the menu. Each player picks their own.
 - **Weapons:** you start with the cod gun. Find the others on the map, marked by tall glowing cod; they come back after 20 seconds. The Railcod, which hums for 0.75 s, then kills instantly through everyone in line and spikes them to the wall behind; the rocket cod can also launch you upwards. Three shots per pickup.
 - **Cod shield:** a pickup. Three small cod circle you and take a hit each. A Railcod goes straight through.
 - **Slap:** a wet fish. Three damage from the front, fatal from behind.

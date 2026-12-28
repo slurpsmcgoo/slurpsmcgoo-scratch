@@ -3,9 +3,9 @@ import { VOICE } from './voice.js';
 
 let ctx, out, hiss;
 let muted = false;
-let grim = false;
+let bloody = false;
 let stale = false; // the page was hidden, after which iPhones may play nothing though all looks well
-export const gritty = (on) => { grim = on; };
+export const gory = (on) => { bloody = on; };
 /** Start the sound, or start it again. Browsers only allow this during a tap or click. */
 export function unlock() {
   try {
@@ -13,6 +13,7 @@ export function unlock() {
     if (ctx && (stale || tries > 1 || ctx.state === 'closed')) { // resuming isn't enough: start afresh
       ctx.close().catch(() => {});
       ctx = null;
+      tune = null;
     }
     if (!ctx) {
       stale = false;
@@ -36,7 +37,35 @@ let tries = 0; // taps spent asking a stopped sound to carry on
 let clips = null; // the announcer's lines, decoded
 /** On every tap: mend the sound if the phone has stopped it. */
 export function wake() { if (ctx && (stale || ctx.state !== 'running')) unlock(); }
-export function hidden() { stale = true; }
+export function hidden() { stale = true; music(false); }
+
+// ---------- menu music ----------
+const LOOP = 21; // seconds: eight phrases. The file is a little longer, so nothing is cut short.
+let song = null; // the recording, once it has loaded
+let tune = null; // it playing: { source, gain }
+/** Call as often as you like: starts, keeps going or fades away. */
+export function music(on) {
+  if (!ctx || ctx.state !== 'running') return;
+  if (!on) {
+    if (!tune) return;
+    tune.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+    tune.source.stop(ctx.currentTime + 0.7);
+    tune = null;
+    return;
+  }
+  if (tune) return;
+  if (!song) {
+    song = 'coming';
+    fetch('./menu.mp3').then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)).then((a) => { song = a; }).catch(() => { song = 'missing'; });
+  }
+  if (typeof song === 'string') return;
+  const source = ctx.createBufferSource(), gain = ctx.createGain();
+  Object.assign(source, { buffer: song, loop: true, loopStart: 0, loopEnd: Math.min(LOOP, song.duration) });
+  gain.gain.value = 0.9;
+  source.connect(gain).connect(out);
+  source.start();
+  tune = { source, gain };
+}
 export function mute(m) { muted = m; if (ctx) out.gain.value = m ? 0 : 0.6; }
 function tone(from, to, len, vol, type = 'sine', wait = 0) {
   if (!ctx || ctx.state !== 'running' || vol < 0.004) return;
@@ -63,26 +92,29 @@ function wet(freq, len, vol) {
   s.stop(t + len);
 }
 /** near is 0..1: how close the noise is. */
-export const shot = (near) => {
-  if (grim) { wet(1700, 0.05, 1.1 * near); wet(260, 0.32, 1.3 * near); tone(150, 38, 0.2, 0.7 * near); return; } tone(240, 620, 0.09, 0.32 * near, 'triangle'); wet(900, 0.07, 0.4 * near); };
+export const shot = (near) => { tone(240, 620, 0.09, 0.32 * near, 'triangle'); wet(900, 0.07, 0.4 * near); };
 export const splat = (near) => {
-  if (grim) { wet(240, 0.24, 1.3 * near); wet(900, 0.1, 0.7 * near); tone(120, 45, 0.16, 0.4 * near, 'sawtooth'); return; } wet(420, 0.13, 0.6 * near); tone(190, 80, 0.1, 0.25 * near); };
+  if (bloody) { wet(240, 0.24, 1.3 * near); wet(900, 0.1, 0.7 * near); tone(120, 45, 0.16, 0.4 * near, 'sawtooth'); return; } wet(420, 0.13, 0.6 * near); tone(190, 80, 0.1, 0.25 * near); };
 /** A body coming apart. */
-export const gore = (near) => { for (let i = 0; i < 5; i++) setTimeout(() => wet(160 + Math.random() * 500, 0.22, 1.1 * near), i * 55); tone(85, 28, 0.45, 0.8 * near, 'sawtooth'); };
-export const land = () => (grim ? tone(1500, 700, 0.04, 0.12, 'square') : tone(900, 1300, 0.06, 0.16, 'square'));
+export const gore = (near) => {
+  wet(3000, 0.05, 1.2 * near); tone(420, 60, 0.12, 0.5 * near, 'square'); // the crack
+  for (let i = 0; i < 8; i++) setTimeout(() => { wet(140 + Math.random() * 620, 0.12 + Math.random() * 0.2, 1.1 * near); if (i % 3 === 0) tone(150 + Math.random() * 60, 50, 0.1, 0.3 * near); }, i * 48 + Math.random() * 30);
+  for (let i = 0; i < 5; i++) setTimeout(() => wet(300 + Math.random() * 500, 0.09, 0.5 * near), 480 + i * 110 + Math.random() * 80); // and the pieces landing
+  tone(85, 28, 0.45, 0.7 * near, 'sawtooth');
+};
+export const land = () => tone(900, 1300, 0.06, 0.16, 'square');
 export const hurt = () => { tone(300, 110, 0.2, 0.4, 'sawtooth'); wet(300, 0.15, 0.5); };
-export const codded = () => {
-  if (grim) { tone(98, 49, 0.7, 0.45, 'sawtooth'); return; } for (const [i, f] of [523, 659, 784].entries()) tone(f, f * 1.02, 0.14, 0.2, 'triangle', i * 0.06); };
+export const codded = () => { for (const [i, f] of [523, 659, 784].entries()) tone(f, f * 1.02, 0.14, 0.2, 'triangle', i * 0.06); };
 export const gold = () => { for (const [i, f] of [659, 880, 1319].entries()) tone(f, f, 0.18, 0.18, 'sine', i * 0.07); };
 /** A grenade going off. */
-export const blast = (near) => { wet(grim ? 130 : 260, 0.7, 2.2 * near); wet(1200, 0.12, 0.9 * near); tone(110, 26, 0.6, 1.1 * near, grim ? 'sawtooth' : 'triangle'); if (!grim) tone(700, 180, 0.35, 0.2 * near, 'square', 0.05); };
+export const blast = (near) => { wet(260, 0.7, 2.2 * near); wet(1200, 0.12, 0.9 * near); tone(110, 26, 0.6, 1.1 * near, 'triangle'); tone(700, 180, 0.35, 0.2 * near, 'square', 0.05); };
 export const throwing = () => { wet(1400, 0.12, 0.35); tone(300, 520, 0.12, 0.14, 'triangle'); };
 /** The battle in the distance: always quieter than the match. */
 let busy = 0;
 export function distant(type, far) {
   if (!ctx || ctx.currentTime < busy) return;
   busy = ctx.currentTime + 0.05;
-  const v = Math.min(1, 26 / far) * (grim ? 1 : 0.6);
+  const v = Math.min(1, 26 / far) * 0.6;
   if (type === 'gun') { wet(300, 0.1, 0.22 * v); tone(105, 52, 0.1, 0.12 * v, 'triangle'); }
   if (type === 'flak') wet(150, 0.35, 0.3 * v);
   if (type === 'crash') { wet(90, 1.4, 0.9 * v); tone(70, 24, 1.1, 0.4 * v); }
@@ -92,13 +124,12 @@ export const over = (won) => { for (const [i, f] of (won ? [523, 659, 784, 1047]
 /** The announcer: a fanfare, then the streak's name or a flag's news. The newest one wins. */
 let talking = null;
 export function announce(n) {
-  for (const [i, f] of [196, 262, 330, 392].entries()) { tone(f, f, 0.32, 0.14, grim ? 'sawtooth' : 'square', i * 0.07); tone(f / 2, f / 2, 0.36, 0.16, 'triangle', i * 0.07); }
+  for (const [i, f] of [196, 262, 330, 392].entries()) { tone(f, f, 0.32, 0.14, 'square', i * 0.07); tone(f / 2, f / 2, 0.36, 0.16, 'triangle', i * 0.07); }
   if (n >= 7) tone(65, 40, 1, 0.6, 'sawtooth', 0.1);
   if (!ctx || ctx.state !== 'running' || !clips?.[n]) return;
   try { talking?.stop(); } catch { /* already finished */ }
   const s = talking = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = clips[n];
-  s.playbackRate.value = grim ? 0.88 : 1;
   g.gain.value = 1.5;
   s.connect(g).connect(out);
   s.start(ctx.currentTime + 0.18);
