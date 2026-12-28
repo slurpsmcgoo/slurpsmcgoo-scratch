@@ -64,18 +64,20 @@ export function openAccounts(file, now = Date.now, mail = null) {
   // Wrong passwords, by name and by address, forgotten after a quarter of an hour.
   const misses = new Map();
   const missed = (key) => { const m = misses.get(key); return m && m.until > now() ? m.n : 0; };
-  const miss = (...keys) => { if (misses.size > 5000) misses.clear(); for (const k of keys) misses.set(k, { n: missed(k) + 1, until: now() + 15 * 60e3 }); };
-  const patient = (name, from) => { if (missed(`n:${name.toLowerCase()}`) >= 10 || missed(`a:${from}`) >= 30) throw new Refusal(429, 'Too many tries. Wait 15 minutes, then try again.'); };
+  const miss = (name, from) => { const keys = [`n:${name}`, `a:${from}`, `b:${name} ${from}`]; if (misses.size > 5000) misses.clear(); for (const k of keys) misses.set(k, { n: missed(k) + 1, until: now() + 15 * 60e3 }); };
+  // Ten for one name from one address. More for a name in all, or anybody could lock somebody else out.
+  // Codes are far too long to guess, so they have no limit by name, and always get their owner back in.
+  const patient = (name, from, code = false) => { if (missed(`b:${name.toLowerCase()} ${from}`) >= 10 || missed(`a:${from}`) >= 30 || (!code && missed(`n:${name.toLowerCase()}`) >= 60)) throw new Refusal(429, 'Too many tries. Wait 15 minutes, then try again.'); };
 
   // Codes sent by email: good once, for half an hour, and forgotten if the server restarts.
   const codes = new Map(); // what for and who → { hash, until, address }
   const sends = new Map(); // how many lately, by address and by account
-  const sendCode = (key, address, subject, words) => {
+  const sendCode = (key, address, subject, words, from) => {
     if (sends.size > 5000) sends.clear();
     if (codes.size > 5000) codes.clear();
-    for (const k of [address.toLowerCase(), key]) {
+    for (const [k, limit] of [[address.toLowerCase(), 3], [key, 3], [`from ${from}`, 10]]) {
       const s = sends.get(k);
-      if (s && s.until > now() && s.n >= 3) return false;
+      if (s && s.until > now() && s.n >= limit) return false;
       sends.set(k, s && s.until > now() ? { ...s, n: s.n + 1 } : { n: 1, until: now() + 3600e3 });
     }
     const code = Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
@@ -111,16 +113,16 @@ export function openAccounts(file, now = Date.now, mail = null) {
       patient(n, from);
       const person = byName.get(n);
       const right = await opens(String(password ?? '').slice(0, 200), person?.password ?? NOBODY); // takes as long for names that don't exist
-      if (!person || !right) { miss(`n:${n.toLowerCase()}`, `a:${from}`); throw new Refusal(401, 'That name and password don’t match.'); }
+      if (!person || !right) { miss(n.toLowerCase(), from); throw new Refusal(401, 'That name and password don’t match.'); }
       return enter(person);
     },
     /** A new password with the recovery code. Signs out everywhere, and gives a new code. */
     async recover(name, code, password, from = '') {
       const n = String(name ?? '').slice(0, 40);
-      patient(n, from); goodPassword(password);
+      patient(n, from, true); goodPassword(password);
       const person = byName.get(n);
       const right = await opens(tidy(code), person?.recovery ?? NOBODY) || (person && codeFits(`reset ${person.id}`, code));
-      if (!person || !right) { miss(`n:${n.toLowerCase()}`, `a:${from}`); throw new Refusal(401, 'That name and code don’t match, or the code is too old.'); }
+      if (!person || !right) { miss(n.toLowerCase(), from); throw new Refusal(401, 'That name and code don’t match, or the code is too old.'); }
       const next = newCode();
       repass.run(await lock(password), await lock(next), person.id);
       dropAll.run(person.id);
@@ -128,10 +130,10 @@ export function openAccounts(file, now = Date.now, mail = null) {
       return { ...enter(byId.get(person.id)), recovery: shownAs(next) };
     },
     /** Send a code to someone's email. Says nothing about whether there is such a person, or an address. */
-    forgot(name) {
+    forgot(name, from = '') {
       needMail();
       const person = byName.get(String(name ?? '').slice(0, 40)), to = person && getEmail.get(person.id)?.address;
-      if (to) sendCode(`reset ${person.id}`, to, 'Your code to get back into Cod', `Somebody asked to set a new password for ${person.name} on Cod. Here is the code:`);
+      if (to) sendCode(`reset ${person.id}`, to, 'Your code to get back into Cod', `Somebody asked to set a new password for ${person.name} on Cod. Here is the code:`, from);
       return {};
     },
     /** Ask to add or change an address. It counts once the code sent to it comes back. */
@@ -141,8 +143,8 @@ export function openAccounts(file, now = Date.now, mail = null) {
       if (!me) throw new Refusal(401, 'You are signed out.');
       if (typeof address !== 'string' || address.length > 200 || !/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]{2,}$/.test(address)) throw new Refusal(400, 'That doesn’t look like an email address.');
       patient(me.name, from);
-      if (!await opens(String(password ?? '').slice(0, 200), byId.get(me.id).password)) { miss(`n:${me.name.toLowerCase()}`, `a:${from}`); throw new Refusal(401, 'That isn’t your password.'); }
-      const went = sendCode(`add ${me.id}`, address, 'Confirm your email for Cod', `To use this address to get back into ${me.name} on Cod, type this code into the game:`);
+      if (!await opens(String(password ?? '').slice(0, 200), byId.get(me.id).password)) { miss(me.name.toLowerCase(), from); throw new Refusal(401, 'That isn’t your password.'); }
+      const went = sendCode(`add ${me.id}`, address, 'Confirm your email for Cod', `To use this address to get back into ${me.name} on Cod, type this code into the game:`, from);
       if (!went) throw new Refusal(429, 'Too many codes. Wait an hour, then try again.');
       if (!await went) throw new Refusal(502, 'The email couldn’t be sent. Check the address, or try later.');
       return {};
@@ -152,7 +154,7 @@ export function openAccounts(file, now = Date.now, mail = null) {
       if (!me) throw new Refusal(401, 'You are signed out.');
       patient(me.name, from);
       const c = codeFits(`add ${me.id}`, code);
-      if (!c) { miss(`n:${me.name.toLowerCase()}`, `a:${from}`); throw new Refusal(401, 'That code is wrong, or too old.'); }
+      if (!c) { miss(me.name.toLowerCase(), from); throw new Refusal(401, 'That code is wrong, or too old.'); }
       codes.delete(`add ${me.id}`);
       setEmail.run(me.id, c.address);
       return { email: masked(c.address) };

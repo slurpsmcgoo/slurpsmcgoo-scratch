@@ -6,6 +6,9 @@ on:
   pull_request:
     paths: ["halloween/**", "kubb_game/**", "carol_hop/**", "cod_game/**", ".github/workflows/ci.yml"]
 
+permissions:
+  contents: read
+
 jobs:
   halloween:
     runs-on: ubuntu-latest

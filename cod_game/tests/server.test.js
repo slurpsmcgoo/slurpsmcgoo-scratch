@@ -64,10 +64,18 @@ test('guessing passwords is cut short, even the right one, until time passes', a
   let now = 1e12;
   const a = openAccounts(':memory:', () => now);
   await a.signUp('Target', 'correct horse');
-  for (let i = 0; i < 10; i++) await assert.rejects(a.signIn('Target', `guess ${i}`, `10.0.0.${i}`), no(401));
-  await assert.rejects(a.signIn('Target', 'correct horse', '10.0.1.1'), no(429));
+  for (let i = 0; i < 10; i++) await assert.rejects(a.signIn('Target', `guess ${i}`, '10.0.0.1'), no(401));
+  await assert.rejects(a.signIn('Target', 'correct horse', '10.0.0.1'), no(429));
+  await a.signIn('Target', 'correct horse', '10.0.1.1'); // but that doesn't lock out Target, who is somewhere else
   now += 16 * 60e3;
-  await a.signIn('Target', 'correct horse', '10.0.1.1');
+  await a.signIn('Target', 'correct horse', '10.0.0.1');
+});
+test('guessing from many places is cut short too, but a recovery code still works', async () => {
+  const a = openAccounts(':memory:', () => 1e12);
+  const { recovery } = await a.signUp('Target', 'correct horse');
+  for (let i = 0; i < 60; i++) await a.signIn('Target', 'a guess', `10.0.0.${i % 12}`).catch(() => {});
+  await assert.rejects(a.signIn('Target', 'correct horse', '10.0.1.1'), no(429));
+  await a.recover('Target', recovery, 'battery staple', '10.0.1.1');
 });
 test('passwords, codes and sign-ins are never stored as they are', async () => {
   const { DatabaseSync } = await import('node:sqlite');

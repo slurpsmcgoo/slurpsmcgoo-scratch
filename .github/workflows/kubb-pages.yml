@@ -16,9 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: read # only the deploy job, which runs none of our code, may publish
 
 concurrency:
   group: pages
@@ -69,15 +67,19 @@ jobs:
           echo '<!doctype html><meta charset="utf-8"><title>Cod</title><meta name="viewport" content="width=device-width"><script>location.replace("../" + location.search + location.hash)</script><p>Cod has moved: <a href="../">play</a>.' > cod/index.html
           # Pages left open there look for this to find out that there is a newer version.
           echo "<!-- main.js?v=${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7} -->" >> cod/index.html
-          # Kubb was at /, with #join=CODE.
-          sed -i '0,/<title>/s##<script>if (/^\#join=/i.test(location.hash)) location.replace("kubb/" + location.search + location.hash)</script>\n<title>#' index.html
-          grep -q 'kubb/' index.html
+          # Kubb was at /, with #join=CODE. A file of its own, since Cod's page allows no inline scripts.
+          echo 'if (/^#join=/i.test(location.hash)) location.replace("kubb/" + location.search + location.hash);' > moved.js
+          sed -i '0,/<title>/s##<script src="moved.js"></script>\n<title>#' index.html
+          grep -q 'moved.js' index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
   deploy:
     needs: build
+    permissions:
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages

@@ -11,6 +11,7 @@ const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0 };
 const NEVER_USED = 10e3; // how long a room nobody has sat down in is kept
 const EMPTY_FOR = 120e3; // an empty room is kept this long, so people can come back
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ23456789';
+const CHATTY = ['wear', 'swap', 'plan', 'open', 'start'];
 const FASTEST = 40; // metres a second: more than any slide or rocket gives
 
 export class Room extends Host {
@@ -32,6 +33,13 @@ export class Room extends Host {
   }
   everyone() { return { ...super.everyone(), open: this.open }; }
   hear(seat, m) {
+    if (CHATTY.includes(m.k)) { // these go out to everyone, so nobody may send them by the hundred
+      const p = this.guests.get(seat), now = Date.now();
+      p.say = Math.min(20, (p.say ?? 20) + ((now - (p.said ?? now)) / 1000) * 5);
+      p.said = now;
+      if (p.say < 1) return;
+      p.say--;
+    }
     if (m.k === 'open' && seat === this.boss) { this.open = !!m.open; return this.tell(this.everyone()); }
     if (seat === this.boss && (!this.playing || this.g.winner)) {
       if (m.k === 'start') return this.start(LEVELS[m.level] ? m.level : 'medium', !!m.bots, MAPS.some((q) => q.id === m.map) ? m.map : 'flats', m.rules);
@@ -115,11 +123,13 @@ export function openRooms(accounts, { most = 30 } = {}) {
       for (const r of rooms.values()) if ([...r.guests.values()].some((p) => p.id === id)) { const { code, ...rest } = r.about(); return { doing: rest.playing ? 'playing' : 'lobby', ...rest, ...(r.open ? { code } : {}) }; }
       return null;
     },
-    create() {
-      if (rooms.size >= most) return null;
+    /** by: who is asking, only to stop one person taking every match there is. Never stored. */
+    create(by = '', each = Infinity) {
+      if (rooms.size >= most || [...rooms.values()].filter((r) => r.by === by).length >= each) return null;
       let code;
       do code = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
       const room = new Room(code, accounts);
+      room.by = by;
       rooms.set(code, room);
       return room;
     },
