@@ -7,9 +7,10 @@ import { groundAt, mapById } from './maps.js';
 import { cleanBoard, isId, mergeBoards, settle } from './rank.js';
 import { cleanRules } from './rules.js';
 import { cleanSkin } from './skin.js';
-import { BOUNCES, NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, dropKegs, empty, fire, flyNades, flyShots, give, heading, isPick, kit, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable } from './sim.js';
+import { BOUNCES, NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, dropKegs, empty, fire, flyNades, flyShots, give, heading, isPick, kit, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, cue, party, strike } from './sim.js';
+import { noteBefore, stepAt } from './party.js';
 
-export const VERSION = 17; // raise when the messages change
+export const VERSION = 18; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -188,6 +189,13 @@ export class Host {
       const dir = heading(yaw, pitch);
       const ago = Math.max(0, Math.min(MAX_REWIND, g.t - (num(m.t, 0, 1e6) ?? g.t)));
       Object.assign(e, { x, y, z, nx: x, ny: y, nz: z, yaw, pitch });
+      if (party(g) && m.k !== 'rail') { // only on a note of that instrument, and once for each
+        const step = num(m.t, g.t - 1.5, g.t + 0.2) === null ? -1 : stepAt(m.t);
+        if (!['fire', 'charge'].includes(m.k) || step <= (e.beat ?? -1) || (m.k === 'charge') !== (w === 1) || !cue(w, step)) return;
+        Object.assign(e, { w, beat: step, fired: Number.isInteger(m.n) ? m.n - 1 : e.fired });
+        if (strike(g, e, dir, ago) === 'charge') e.primed = g.t;
+        return;
+      }
       // Messages bunch up on the way, so allow things that are a hair early.
       if (e.w === 6 && w === 6 && m.k === 'fire') { // so fast that being early can't be told from cheating: count them instead
         if (e.due > g.t) return;
@@ -247,6 +255,9 @@ export class Host {
 /** Things a guest shows for itself without waiting for the host. */
 const OWN = ['shot', 'reload', 'toss', 'charge', 'rail', 'slap', 'scatter', 'break', 'zap'];
 
+/** Other people's shots reach us late. In a party they are shown on the note they were for. */
+const onBeat = (e, t) => { const w = { rail: 1, scatter: 3, zap: 5, shot: e.shot?.rocket ? 2 : e.shot?.plate ? 4 : e.shot?.mini ? 6 : 0 }[e.type]; return w === undefined ? t : noteBefore(w, t); };
+
 export class Guest {
   /** on: { joined, go, who, gone(why), ranked(board, change), plan(rules, map) }. me: { id, board, skin } */
   constructor(link, name, on, me = {}) {
@@ -301,7 +312,8 @@ export class Guest {
     else if (this.seat < 0) return;
     else if (m.k === 'go') { this.playing = true; this.setup = null; this.map = mapById(m.map).id; this.rules = cleanRules(m.rules); this.fresh(); this.who(m.who); this.on.go(); } else if (m.k === 'who') { this.boss = num(m.boss, 0, SEATS - 1) ?? -1; this.open = m.open !== false; this.who(m.who); }
     else if (m.k === 'ev' && Array.isArray(m.ev) && num(m.t, 0, 1e6) !== null) {
-      for (const sent of m.ev) { const e = sent?.type === 'shot' ? unpackShot(sent) : sent; if (e && this.sound(e)) this.queue.push({ t: m.t, e }); }
+      for (const sent of m.ev) { const e = sent?.type === 'shot' ? unpackShot(sent) : sent; if (e && this.sound(e)) this.queue.push({ t: party(this.g) ? onBeat(e, m.t) : m.t, e }); }
+      if (party(this.g)) this.queue.sort((a, b) => a.t - b.t);
     } else if (m.k === 'now' && num(m.t, 0, 1e6) !== null) {
       const last = this.snaps.at(-1);
       if (last && m.n <= last.n) return; // late

@@ -29,6 +29,17 @@ export const MAPS = [
     floor: [0.93, 0.8, 0.55], wall: [0.36, 0.56, 0.72], crates: [[0.86, 0.52, 0.3], [0.45, 0.64, 0.5], [0.8, 0.66, 0.36], [0.58, 0.5, 0.72]],
   },
   {
+    id: 'club', name: 'Club Cod', night: true, // a dance floor round the DJ, who has the box in the middle
+    boxes: [
+      box(0, 0, 3, 3, 2.4), ...pair(-8.5, -8.5, 1.1, 1.1, 3), ...pair(8.5, -8.5, 1.1, 1.1, 3), // speakers
+      ...pair(-15, 0, 0.7, 4, 1.7), ...pair(0, 13.5, 4, 0.8, 1.7), ...pair(15.5, 14.5, 2.2, 2.2, 1.1), ...pair(-15.5, 14.5, 1.5, 1.5, 1.1), ...pair(-7, 17.5, 0.7, 1.6, 2),
+    ],
+    kegs: [[-10, 5], [10, -5], [6, 12], [-6, -12]],
+    golds: [[0, 17.5], [0, -17.5], [-18.5, 0], [18.5, 0]],
+    picks: [...twins('mini', -11, 11), ...twins('plate', -18, -9), ...twins('zap', 5, 8), ...twins('shell', -5, 8), ...twins('rail', 0, 6), ...twins('rocket', -18, 9), ...twins('armor', 11, -2)],
+    floor: [0.72, 0.7, 0.82], wall: [0.4, 0.34, 0.62], crates: [[0.3, 0.28, 0.4], [0.62, 0.36, 0.7], [0.36, 0.56, 0.78], [0.8, 0.44, 0.6]],
+  },
+  {
     id: 'trawler', name: 'The Trawler', // a deck: long holds, a wheelhouse, climbable cargo
     boxes: [
       box(0, -12, 4, 2.1, 3.2), box(-6, -1, 1.2, 5, 2.2), box(6, -1, 1.2, 5, 2.2), box(0, 3, 2.4, 1.6, 1.1),
