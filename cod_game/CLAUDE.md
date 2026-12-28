@@ -39,6 +39,7 @@ Rules:
 - Search and destroy (`runBomb` in `sim.js`): the sites are worked out from the unbroken arena (`sitesOf`), so a new arena gets them by itself. Anyone who arrives mid-round waits (`sitOut`).
 - A weapon's other way of firing is `deep` in the code (`other` says which weapons have one). At most eight weapons fit in `pose`. The cod gun's spread (`stray`) must depend only on the count of shots, so that the shooter and the host agree. Each weapon has its own crosshair in `SIGHTS` in `main.js`, made of cod icons.
 - A guest's own copy of the match never hurts anyone (`g.guest`); only the host decides hits.
+- Email addresses (`emails`): optional, confirmed first, and used only for codes people ask for. Never log one, show one in full, or send one to anybody else's page.
 - Accounts: never store or log passwords, recovery codes, sign-in tokens or network addresses. Only friends are told what someone is doing, and both must have said yes. Which match someone is in is never stored.
 - Up to 32 cod (`SEATS`). Updates go to everyone twenty times a second, so they are packed (`packAll`, 20 bytes a cod); keep them small, since traffic is what the server's owner pays for. With more than 12 in a match, cod also appear in `clearings`, not only at the arena's eight spawns.
 - Watching bots (`fly` in `main.js`): seat 0 is an empty seat (`ghost`) whose place is the camera's, so sounds come from the right side.

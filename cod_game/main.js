@@ -8,7 +8,7 @@ import { floorAt } from './dig.js';
 import { createGore } from './gore.js';
 import { MAPS, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
-import { SERVER, ask, dial, serverVersion } from './live.js';
+import { SERVER, ask, askPatiently, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules, keptRules, toKeep } from './rules.js';
@@ -608,25 +608,46 @@ const FORMS = {
   in: ['Sign in', 'signin', 'current-password', [['new', 'Create an account'], ['lost', 'Forgot your password?']]],
   new: ['Create an account', 'signup', 'new-password', [['in', 'I have an account']]],
   lost: ['Get back in', 'recover', 'new-password', [['in', 'Back to sign in']]],
+  mail: ['Add an email', 'email', 'current-password', [['me', 'Not now']]],
+  proof: ['Confirm your email', 'confirm', '', [['mail', 'Send it again'], ['me', 'Not now']]],
   gone: ['Delete account', 'delete', 'current-password', [['me', 'Keep it']]],
 };
 function accountForm(kind) {
   const f = FORMS[kind];
   showMenu(f?.[0] ?? 'Your account', '', 'account', 'leave');
   $('account').innerHTML = f ? `<form data-f="${kind}">
-    ${kind === 'gone' ? `<p>This removes ${safe(account.name)} and its ranking for good.</p><input hidden autocomplete="username" value="${safe(account.name)}">` : '<label>Name <input name="name" maxlength="12" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>'}
-    ${kind === 'lost' ? '<label>Recovery code <input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>' : ''}
-    <label>${kind === 'lost' ? 'New password' : 'Password'} <input name="password" type="password" maxlength="100" ${kind === 'in' || kind === 'gone' ? '' : 'minlength="8"'} autocomplete="${f[2]}" required></label>
+    ${kind === 'gone' ? `<p>This removes ${safe(account.name)} and its ranking for good.</p><input hidden autocomplete="username" value="${safe(account.name)}">` : ['mail', 'proof'].includes(kind) ? `<p>${kind === 'mail' ? 'Only for getting back in if you forget your password. Nothing else is ever sent to it, and nobody else sees it.' : 'We’ve sent a code. It can take a minute, and may be in your spam folder.'}</p><input hidden autocomplete="username" value="${safe(account.name)}">` : '<label>Name <input name="name" maxlength="12" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>'}
+    ${kind === 'lost' ? '<button type="button" class="alt" data-go="send">Email me a code</button>' : ''}
+    ${kind === 'mail' ? '<label>Email <input name="email" type="email" maxlength="200" autocomplete="email" required></label>' : ''}
+    ${kind === 'lost' || kind === 'proof' ? `<label>Code <input name="code" ${kind === 'lost' ? 'placeholder="Emailed, or recovery"' : ''} autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required></label>` : ''}
+    <label${kind === 'proof' ? ' hidden' : ''}>${kind === 'lost' ? 'New password' : 'Password'} <input name="password" type="password" maxlength="100" ${kind === 'proof' ? 'disabled' : ''} ${['in', 'gone', 'mail', 'proof'].includes(kind) ? '' : 'minlength="8"'} autocomplete="${f[2]}" required></label>
     <button class="big">${f[0]}</button>
-    <small>${kind === 'new' ? 'We don’t ask for an email. You’ll get a recovery code instead. Use a password you don’t use elsewhere.' : ''}</small>
-    ${f[3].map(([k, t]) => `<button type="button" class="alt" data-go="${k}">${t}</button>`).join('')}</form>` : `<p>Signed in as <b>${safe(account.name)}</b>. Matches on the server count towards your ranking.</p>
+    <small>${kind === 'new' ? 'You’ll get a recovery code, and can add an email afterwards if you like. Use a password you don’t use elsewhere.' : ''}</small>
+    ${f[3].map(([k, t]) => `<button type="button" class="alt" data-go="${k}">${t}</button>`).join('')}</form>` : `<p>Signed in as <b>${safe(account.name)}</b>. Matches on the server count towards your ranking.</p><p id="mailbox" hidden></p>
     <button type="button" class="alt" data-go="out">Sign out</button><button type="button" class="alt" data-go="gone">Delete account</button>`;
+  if (!f) showMailbox();
+}
+/** On the account page: which email can get you back in. */
+async function showMailbox() {
+  const { mails, email } = await ask('me', null, account.token).catch(() => ({})), box = $('mailbox');
+  if (!box || !mails) return;
+  box.innerHTML = email ? `If you forget your password, we can email <b>${safe(email)}</b>. <button type="button" class="alt" data-go="mail">Change it</button> <button type="button" class="alt" data-go="nomail">Remove it</button>` : '<button type="button" class="alt" data-go="mail">Add an email, in case you forget your password</button>';
+  box.hidden = false;
 }
 for (const [id, after] of [['account-open', null], ['account-too', () => openOptions()]]) $(id).addEventListener('click', () => { attempt++; afterSignIn = after; busy(false); mode = 'menu'; accountForm(account ? 'me' : 'in'); });
 $('account').addEventListener('click', (e) => {
   const go = e.target.dataset.go;
   if (!go) return;
   if (go === 'meet') { const next = afterSignIn ?? meet; afterSignIn = null; return next(); }
+  if (go === 'send') {
+    const name = e.target.form.elements.name.value.trim();
+    if (!name) { $('note').textContent = 'Type your name first.'; return; }
+    e.target.disabled = true;
+    $('note').textContent = 'Sending…';
+    ask('forgot', { name }).then(() => { $('note').textContent = 'If that account has an email, a code is on its way. It can take a minute, and may be in your spam folder.'; }, (err) => { $('note').textContent = err.message; }).finally(() => setTimeout(() => { e.target.disabled = false; }, 15e3));
+    return;
+  }
+  if (go === 'nomail') { ask('noemail', {}, account.token).then(() => accountForm('me'), (err) => { $('note').textContent = err.message; }); return; }
   if (go !== 'out') return accountForm(go);
   ask('signout', {}, account.token).catch(() => {});
   keep(null);
@@ -638,14 +659,17 @@ $('account').addEventListener('submit', async (e) => {
   button.disabled = true;
   $('note').textContent = '';
   try {
-    const got = await ask(FORMS[kind][1], Object.fromEntries(new FormData(e.target)), account?.token);
+    const got = await askPatiently(FORMS[kind][1], Object.fromEntries(new FormData(e.target)), account?.token, () => { $('note').textContent = 'The server isn’t answering. It may be updating, so keep this open: we’ll keep trying for a minute.'; });
+    $('note').textContent = '';
     if (kind === 'gone') { keep(null); accountForm('in'); $('note').textContent = 'Your account is gone.'; return; }
+    if (kind === 'mail') return accountForm('proof');
+    if (kind === 'proof') { accountForm('me'); $('note').textContent = 'Your email is confirmed.'; return; }
     keep({ id: got.me.id, name: got.me.name, token: got.token });
     if (got.me.skin) wear(got.me.skin); else if (skin) saveSkin();
     const next = afterSignIn ?? meet;
     if (!got.recovery) { afterSignIn = null; return next(); }
     showMenu('Save your recovery code', '', 'account');
-    $('account').innerHTML = `<p>It’s the only way back in if you forget your password, and it won’t be shown again.</p><b id="recovery">${safe(got.recovery)}</b><button type="button" class="big" data-go="meet">I’ve saved it</button>`;
+    $('account').innerHTML = `<p>It gets you back in if you forget your password, and it won’t be shown again.</p><b id="recovery">${safe(got.recovery)}</b><button type="button" class="big" data-go="meet">I’ve saved it</button>`;
   } catch (err) { $('note').textContent = err.message; button.disabled = false; }
 });
 if (account) ask('me', null, account.token).then(({ me }) => { if (!me) keep(null); else if (me.skin) wear(me.skin); }).catch(() => {}); // signed out elsewhere?

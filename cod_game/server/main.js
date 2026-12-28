@@ -6,11 +6,12 @@ import { pathToFileURL } from 'node:url';
 import { VERSION } from '../online.js';
 import { Refusal, openAccounts } from './accounts.js';
 import { openUsage } from './usage.js';
+import { openMail } from './mail.js';
 import { openRooms } from './rooms.js';
 import { upgrade } from './ws.js';
 
-export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB = 75, most = 30, owner = '' } = {}) {
-  const accounts = openAccounts(data);
+export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB = 75, most = 30, owner = '', mail = null } = {}) {
+  const accounts = openAccounts(data, Date.now, mail);
   const rooms = openRooms(accounts, { most });
   const usage = openUsage(accounts.db);
   let sent = 0; // bytes not yet written down
@@ -52,7 +53,11 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/recover': async (req) => { const b = await body(req); return accounts.recover(b.name, b.code, b.password, from(req)); },
     'POST /api/signout': async (req) => { accounts.signOut(token(req)); return {}; },
     'POST /api/delete': async (req) => { const b = await body(req); return accounts.leave(token(req), b.password, from(req)); },
-    'GET /api/me': async (req) => ({ me: accounts.whose(token(req)) }),
+    'GET /api/me': async (req) => { const me = accounts.whose(token(req)); return { me, mails: accounts.mails, email: me && accounts.email(me.id) }; },
+    'POST /api/forgot': async (req) => { const b = await body(req); if (often(`mail ${from(req)}`, 5)) throw new Refusal(429, 'Slow down a little, then try again.'); return accounts.forgot(b.name); },
+    'POST /api/email': async (req) => { const b = await body(req); if (often(`mail ${from(req)}`, 5)) throw new Refusal(429, 'Slow down a little, then try again.'); return accounts.askEmail(token(req), b.email, b.password, from(req)); },
+    'POST /api/confirm': async (req) => { const b = await body(req); return accounts.addEmail(token(req), b.code, from(req)); },
+    'POST /api/noemail': async (req) => accounts.dropEmail(token(req)),
     'POST /api/skin': async (req) => { const b = await body(req); return { skin: accounts.wear(known(req).id, b.skin) }; },
     'GET /api/rooms': async () => ({ rooms: rooms.listed() }),
     'GET /api/friends': async (req) => friends(known(req).id),
@@ -119,7 +124,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   mkdirSync(dir, { recursive: true });
   // The game's own address and owner are here, not only in Render's settings, which don't always follow render.yaml.
   const SITE = ['https://getcodded.com', 'https://www.getcodded.com'];
-  const app = await serve({ port: Number(process.env.PORT ?? 10000), data: join(dir, 'cod.sqlite'), origins: [...SITE, ...(process.env.ORIGINS ?? 'http://localhost:5176').split(',').map((o) => o.trim())], monthlyGB: Number(process.env.MONTHLY_GB ?? 75), owner: process.env.OWNER ?? 'codgod' });
+  const app = await serve({ port: Number(process.env.PORT ?? 10000), data: join(dir, 'cod.sqlite'), origins: [...SITE, ...(process.env.ORIGINS ?? 'http://localhost:5176').split(',').map((o) => o.trim())], monthlyGB: Number(process.env.MONTHLY_GB ?? 75), owner: process.env.OWNER ?? 'codgod', mail: openMail({ key: process.env.RESEND_API_KEY }) });
   console.log(`Cod server on port ${app.port}`);
   for (const s of ['SIGTERM', 'SIGINT']) process.once(s, () => { app.close(); setTimeout(() => process.exit(0), 1200); });
 }

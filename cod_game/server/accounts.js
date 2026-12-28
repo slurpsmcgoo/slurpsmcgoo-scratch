@@ -1,5 +1,5 @@
-// Accounts, sign-ins and rankings, in one SQLite file. No email address is asked for, so
-// the way back in after a forgotten password is a recovery code shown once at sign-up.
+// Accounts, sign-ins and rankings, in one SQLite file. The way back in after a forgotten password
+// is a recovery code shown once at sign-up, or a code by email for those who have added an address.
 // Passwords and codes are kept only as salted scrypt hashes, and sign-ins as SHA-256.
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -26,7 +26,7 @@ const NOBODY = `${'00'.repeat(16)}:${'00'.repeat(32)}`;
 /** An answer to give the person, rather than a fault. */
 export class Refusal extends Error { constructor(status, text) { super(text); this.status = status; } }
 
-export function openAccounts(file, now = Date.now) {
+export function openAccounts(file, now = Date.now, mail = null) {
   const db = new DatabaseSync(file);
   db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 2000;
     CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, recovery TEXT NOT NULL, made INTEGER NOT NULL,
@@ -36,6 +36,7 @@ export function openAccounts(file, now = Date.now) {
     CREATE TABLE IF NOT EXISTS friends (person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, friend TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY (person, friend)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS stats (person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, name TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY (person, name)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, at INTEGER NOT NULL, points INTEGER NOT NULL, why TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS emails (person TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE, address TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS owed ON ledger (person);
     CREATE INDEX IF NOT EXISTS asked ON friends (friend);`); // a friendship is a row each way; a single row is somebody asking
@@ -55,6 +56,8 @@ export function openAccounts(file, now = Date.now) {
   const addStat = q('INSERT INTO stats VALUES (?, ?, ?) ON CONFLICT (person, name) DO UPDATE SET value = value + excluded.value'), bestStat = q('INSERT INTO stats VALUES (?, ?, ?) ON CONFLICT (person, name) DO UPDATE SET value = max(value, excluded.value)');
   const getStats = q('SELECT name, value FROM stats WHERE person = ? ORDER BY name'), addPoints = q('INSERT INTO ledger (person, at, points, why) VALUES (?, ?, ?, ?)');
   const purse = q('SELECT coalesce(sum(points), 0) AS points, coalesce(sum(max(points, 0)), 0) AS earned FROM ledger WHERE person = ?');
+  const getEmail = q('SELECT address FROM emails WHERE person = ?'), setEmail = q('INSERT INTO emails VALUES (?, ?) ON CONFLICT (person) DO UPDATE SET address = excluded.address'), dropEmail = q('DELETE FROM emails WHERE person = ?');
+  const recode = q('UPDATE people SET recovery = ? WHERE id = ?');
   const getSetting = q('SELECT value FROM settings WHERE name = ?'), setSetting = q('INSERT INTO settings VALUES (?, ?)');
   sweep.run(now() - STAY);
 
@@ -63,6 +66,26 @@ export function openAccounts(file, now = Date.now) {
   const missed = (key) => { const m = misses.get(key); return m && m.until > now() ? m.n : 0; };
   const miss = (...keys) => { if (misses.size > 5000) misses.clear(); for (const k of keys) misses.set(k, { n: missed(k) + 1, until: now() + 15 * 60e3 }); };
   const patient = (name, from) => { if (missed(`n:${name.toLowerCase()}`) >= 10 || missed(`a:${from}`) >= 30) throw new Refusal(429, 'Too many tries. Wait 15 minutes, then try again.'); };
+
+  // Codes sent by email: good once, for half an hour, and forgotten if the server restarts.
+  const codes = new Map(); // what for and who → { hash, until, address }
+  const sends = new Map(); // how many lately, by address and by account
+  const sendCode = (key, address, subject, words) => {
+    if (sends.size > 5000) sends.clear();
+    if (codes.size > 5000) codes.clear();
+    for (const k of [address.toLowerCase(), key]) {
+      const s = sends.get(k);
+      if (s && s.until > now() && s.n >= 3) return false;
+      sends.set(k, s && s.until > now() ? { ...s, n: s.n + 1 } : { n: 1, until: now() + 3600e3 });
+    }
+    const code = Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
+    codes.set(key, { hash: quick(code), until: now() + 30 * 60e3, address });
+    return mail(address, subject, `${words}\n\n    ${shownAs(code)}\n\nIt works once, for the next 30 minutes. If you didn't ask for this, ignore it: nothing has changed.\n\nCod, https://getcodded.com (nobody reads replies to this address)`);
+  };
+  const codeFits = (key, code) => { const c = codes.get(key); return !!c && c.until > now() && c.hash === quick(tidy(code)) ? c : null; };
+  const needMail = () => { if (!mail) throw new Refusal(503, 'Email isn’t set up on this server yet.'); };
+  /** Enough to know it by, for its owner. */
+  const masked = (address) => address.replace(/^(.)[^@]*/, '$1•••');
 
   const goodName = (v) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{3,12}$/.test(v)) throw new Refusal(400, 'Names are 3 to 12 letters, numbers, - or _.'); return v; };
   const goodPassword = (v) => { if (typeof v !== 'string' || v.length < 8 || v.length > 100) throw new Refusal(400, 'Passwords need at least 8 characters.'); return v; };
@@ -96,12 +119,61 @@ export function openAccounts(file, now = Date.now) {
       const n = String(name ?? '').slice(0, 40);
       patient(n, from); goodPassword(password);
       const person = byName.get(n);
-      const right = await opens(tidy(code), person?.recovery ?? NOBODY);
-      if (!person || !right) { miss(`n:${n.toLowerCase()}`, `a:${from}`); throw new Refusal(401, 'That name and recovery code don’t match.'); }
+      const right = await opens(tidy(code), person?.recovery ?? NOBODY) || (person && codeFits(`reset ${person.id}`, code));
+      if (!person || !right) { miss(`n:${n.toLowerCase()}`, `a:${from}`); throw new Refusal(401, 'That name and code don’t match, or the code is too old.'); }
       const next = newCode();
       repass.run(await lock(password), await lock(next), person.id);
       dropAll.run(person.id);
+      codes.delete(`reset ${person.id}`);
       return { ...enter(byId.get(person.id)), recovery: shownAs(next) };
+    },
+    /** Send a code to someone's email. Says nothing about whether there is such a person, or an address. */
+    forgot(name) {
+      needMail();
+      const person = byName.get(String(name ?? '').slice(0, 40)), to = person && getEmail.get(person.id)?.address;
+      if (to) sendCode(`reset ${person.id}`, to, 'Your code to get back into Cod', `Somebody asked to set a new password for ${person.name} on Cod. Here is the code:`);
+      return {};
+    },
+    /** Ask to add or change an address. It counts once the code sent to it comes back. */
+    async askEmail(token, address, password, from = '') {
+      needMail();
+      const me = self.whose(token);
+      if (!me) throw new Refusal(401, 'You are signed out.');
+      if (typeof address !== 'string' || address.length > 200 || !/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]{2,}$/.test(address)) throw new Refusal(400, 'That doesn’t look like an email address.');
+      patient(me.name, from);
+      if (!await opens(String(password ?? '').slice(0, 200), byId.get(me.id).password)) { miss(`n:${me.name.toLowerCase()}`, `a:${from}`); throw new Refusal(401, 'That isn’t your password.'); }
+      const went = sendCode(`add ${me.id}`, address, 'Confirm your email for Cod', `To use this address to get back into ${me.name} on Cod, type this code into the game:`);
+      if (!went) throw new Refusal(429, 'Too many codes. Wait an hour, then try again.');
+      if (!await went) throw new Refusal(502, 'The email couldn’t be sent. Check the address, or try later.');
+      return {};
+    },
+    addEmail(token, code, from = '') {
+      const me = self.whose(token);
+      if (!me) throw new Refusal(401, 'You are signed out.');
+      patient(me.name, from);
+      const c = codeFits(`add ${me.id}`, code);
+      if (!c) { miss(`n:${me.name.toLowerCase()}`, `a:${from}`); throw new Refusal(401, 'That code is wrong, or too old.'); }
+      codes.delete(`add ${me.id}`);
+      setEmail.run(me.id, c.address);
+      return { email: masked(c.address) };
+    },
+    dropEmail(token) {
+      const me = self.whose(token);
+      if (!me) throw new Refusal(401, 'You are signed out.');
+      dropEmail.run(me.id);
+      codes.delete(`reset ${me.id}`);
+      return {};
+    },
+    /** Only ever for the person themselves, and only part of it. */
+    email: (id) => { const e = getEmail.get(id); return e ? masked(e.address) : null; },
+    mails: !!mail,
+    /** A new recovery code, for whoever runs the server (letin.js). Never offered to pages. */
+    async letIn(name) {
+      const person = byName.get(String(name));
+      if (!person) return null;
+      const code = newCode();
+      recode.run(await lock(code), person.id);
+      return { name: person.name, recovery: shownAs(code) };
     },
     /** Who a sign-in belongs to, or null. */
     whose(token) {
