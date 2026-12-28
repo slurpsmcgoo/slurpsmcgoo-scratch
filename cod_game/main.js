@@ -327,6 +327,13 @@ function ranked(board, change) {
   if (!$('lobby').hidden) $('note').textContent = rankNews;
 }
 const ladder = (list, mine, foot) => { $('ladder').innerHTML = `${list.length ? `<ol>${list.map((r) => `<li class="${r.id === mine ? 'me' : ''}"><span><b>${safe(r.name)}</b><small>${titleOf(r.rating)} · ${r.wins} of ${r.games} won</small></span><b>${r.rating}</b></li>`).join('')}</ol>` : '<p>Nobody yet. Play a match online with a friend and you will both appear here.</p>'}<small>${foot} Beating someone ranked above you counts for more.</small>`; };
+const LABELS = [['Cod gun', 'shot'], ['Railcod', 'rail', 'deep'], ['Rockets', 'rocket'], ['Shotgun', 'shell', 'both'], ['Plates', 'plate'], ['Microwave', 'zap'], ['Grenades', 'nade'], ['Barrels', 'keg'], ['Slaps', 'slap']];
+/** Your points and what you have done, above the rankings. Only you are shown them. */
+function statsCard({ points, stats }) {
+  const n = (k) => Number(stats[k]) || 0, hours = n('seconds') / 3600, rows = (list) => `<dl>${list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+  const people = n('kills.people'), guns = LABELS.map(([k, ...hows]) => [k, hows.reduce((s, h) => s + n(`with.${h}`), 0)]).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+  return `<section id="mine"><b>${Number(points) || 0} points</b><small>From online matches on the server, while you’re signed in. Not spendable yet.</small>${rows([['Matches', n('matches')], ['Wins', n('wins')], ['People codded', people], ['Bots codded', n('kills.bots')], ['Times codded', n('deaths')], ['Best streak', n('best.streak')], ['Coddayums', n('coddayums')], ['Cod captured', n('captures')], ['Bombs planted', n('plants')], ['Bombs defused', n('defuses')], ['Time played', hours < 1 ? `${Math.round(hours * 60)} min` : `${hours.toFixed(1)} h`]])}${guns.length ? `<small>Codded with</small>${rows(guns)}` : ''}</section>`;
+}
 $('rankings').addEventListener('click', async () => {
   mode = 'menu';
   showMenu('Rankings', '', 'ladder', 'leave');
@@ -334,7 +341,12 @@ $('rankings').addEventListener('click', async () => {
   const here = () => ladder(standings(ranks), myId, 'Kept on this device and swapped with everyone you play.');
   if (!SERVER) return here();
   $('ladder').innerHTML = '<p>Fetching the rankings…</p>';
+  const own = account ? ask('stats', null, account.token).catch(() => null) : null;
   try { ladder((await ask('ranks')).ranks, account?.id, 'Everyone with an account. Matches between two or more of them count.'); } catch { here(); $('note').textContent = 'The server didn’t answer, so these are the ones saved on this device.'; }
+  const got = await own;
+  if ($('ladder').hidden) return; // they have gone elsewhere
+  if (got) $('ladder').insertAdjacentHTML('afterbegin', statsCard(got));
+  else if (!account) $('ladder').insertAdjacentHTML('afterbegin', '<small>Create an account, under Play online, to collect points and keep your stats.</small>');
 });
 let botLevel = 'medium';
 let attempt = 0; // so an abandoned connection can't come back to life
@@ -342,7 +354,7 @@ let attempt = 0; // so an abandoned connection can't come back to life
 function meet(code = '') {
   mode = 'menu';
   $('code').value = code;
-  showMenu(code ? 'Join the match' : 'Play online', SERVER && !code ? 'Up to twelve people. Pick an open match, or use a code.' : `Up to ${SERVER ? 'twelve' : 'eight'} people. Everyone needs the same code.`, 'meet', 'leave');
+  showMenu(code ? 'Join the match' : 'Play online', SERVER && !code ? 'Up to 32 people. Pick an open match, or use a code.' : `Up to ${SERVER ? '32' : 'eight'} people. Everyone needs the same code.`, 'meet', 'leave');
   showAccount();
   $('matches').hidden = !SERVER || !!code;
   if (!code) findMatches();
@@ -413,6 +425,7 @@ function sitDown(link, mine, me) {
       if (net === guest && ['lobby', 'over'].includes(mode) && !$('menu').hidden && !$('lobby').hidden && ($('set').hidden === leading() || $('open').getAttribute('aria-checked') !== String(net.open !== false))) lobby(mode === 'over'); // the one in charge has left, and it is us now
     },
     ranked: (board, change) => (SERVER && guest.code ? rated(board, change) : ranked(board, change)),
+    earned: (n, total) => { if (!n) return; rankNews = `${rankNews} +${n} points (${total} in all).`.trim(); if (!$('lobby').hidden) $('note').textContent = rankNews; },
     plan: (r, m) => { planned = `${OPTIONS[0].choices.find(([v]) => v === r.mode)[1]}, ${mapById(m).name}`; sided = r.mode !== 'solo'; people(); if (mode === 'lobby' && !leading()) $('help').textContent = `Host picked: ${planned}`; },
     gone: (why) => { if (mine === attempt) { busy(false); leave(WHY[why]); } },
   }, me);
@@ -1074,6 +1087,7 @@ function sticks(e) {
   for (let i = 0; i < 12; i++) bits.push({ x: e.x, y: e.y + 0.8, z: e.z, vx: Math.random() * 2 - 1, vy: 2 + Math.random() * 3, vz: Math.random() * 2 - 1, spin: Math.random() * TAU, life: 0.9, tint: [0.95, 0.95, 0.93], size: 0.4 }); // steam
 }
 let nagged = 0;
+let refilled = -9;
 let dented = ''; // on the test range: what the last hit did
 const r1 = (v) => Math.round(v * 10) / 10;
 function react(events, playing) {
@@ -1170,7 +1184,8 @@ function react(events, playing) {
     } else if (e.type === 'dent') {
       if (e.id !== seat) dented = `${r1(e.amount)} of ${MAX_HP} health at ${Math.round(Math.hypot(who.x - me.x, who.z - me.z))} m${e.left > 0 ? `, ${r1(e.left)} left` : ', codded'}`;
     } else if (e.type === 'pick') {
-      if (e.id === seat && playing) { sound.pick(); const w = { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5 }[e.kind]; if (w && w !== input.w) take(w); }
+      if (e.id === seat && playing && e.earned && !(e.full && g.t - refilled < 1)) { refilled = e.full ? g.t : -9; tell(e.full ? 'Everything refilled' : `Earned: ${WEAPONS[{ rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5 }[e.kind]].name}`); }
+      if (e.id === seat && playing) { sound.pick(); const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5 }[e.kind]; if (w && w !== input.w) take(w); }
     } else if (e.type === 'bomb') {
       if (playing) bombNews(e, who);
     } else if (e.type === 'flag') {

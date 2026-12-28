@@ -200,6 +200,17 @@ export const isPick = (kind) => Object.hasOwn(PICKS, kind);
 const wants = (e, kind) => e[PICKS[kind][0]] < PICKS[kind][1];
 export const give = (e, kind) => { const [n, full] = PICKS[kind]; e[n] = full; };
 
+const EARN = 2; // kills in one life for each weapon, when that is how you get them
+const PRIZES = ['plate', 'shell', 'zap', 'rocket', 'rail'];
+/** The next weapon on the way up, or everything refilled once you have them all. */
+function earn(g, e) {
+  if (g.rules.guns !== 'streaks' || e.dead || e.streak % EARN) return;
+  const all = PRIZES.filter((k) => allows(g, KINDS[k])), next = all.find((k) => !(e[PICKS[k][0]] > 0));
+  for (const kind of next ? [next] : all) {
+    give(e, kind);
+    g.events.push({ type: 'pick', id: e.id, kind, earned: true, full: !next });
+  }
+}
 /** Anywhere on the ground that can be swum to from a spawn, with a little room round it. */
 const open = new Map();
 function clearings(map) {
@@ -546,6 +557,7 @@ function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   if (g.winner || who === e || allies(g, who, e)) return; // no points for that, or once it is over
   who.score++;
   who.streak++;
+  earn(g, who);
   who.kills = [...(who.kills ?? []).filter((t) => g.t - t <= RUSH), g.t];
   const rush = who.kills.length >= 3 && g.rules.streaks;
   if (rush) who.kills = []; // three more for another

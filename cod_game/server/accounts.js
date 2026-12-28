@@ -34,6 +34,9 @@ export function openAccounts(file, now = Date.now) {
     CREATE TABLE IF NOT EXISTS signins (token TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, used INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS traffic (month TEXT PRIMARY KEY, bytes INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS friends (person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, friend TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY (person, friend)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS stats (person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, name TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY (person, name)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, at INTEGER NOT NULL, points INTEGER NOT NULL, why TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS owed ON ledger (person);
     CREATE INDEX IF NOT EXISTS asked ON friends (friend);`); // a friendship is a row each way; a single row is somebody asking
   if (!db.prepare('PRAGMA table_info(people)').all().some((c) => c.name === 'skin')) db.exec('ALTER TABLE people ADD COLUMN skin TEXT');
   const q = (sql) => db.prepare(sql);
@@ -48,6 +51,9 @@ export function openAccounts(file, now = Date.now) {
   const setSkin = q('UPDATE people SET skin = ? WHERE id = ?');
   const addFriend = q('INSERT OR IGNORE INTO friends VALUES (?, ?)'), dropFriend = q('DELETE FROM friends WHERE (person = ?1 AND friend = ?2) OR (person = ?2 AND friend = ?1)');
   const asks = q('SELECT p.id, p.name, p.rating FROM friends f JOIN people p ON p.id = f.friend WHERE f.person = ? ORDER BY p.name'), askers = q('SELECT p.id, p.name, p.rating FROM friends f JOIN people p ON p.id = f.person WHERE f.friend = ? ORDER BY p.name');
+  const addStat = q('INSERT INTO stats VALUES (?, ?, ?) ON CONFLICT (person, name) DO UPDATE SET value = value + excluded.value'), bestStat = q('INSERT INTO stats VALUES (?, ?, ?) ON CONFLICT (person, name) DO UPDATE SET value = max(value, excluded.value)');
+  const getStats = q('SELECT name, value FROM stats WHERE person = ? ORDER BY name'), addPoints = q('INSERT INTO ledger (person, at, points, why) VALUES (?, ?, ?, ?)');
+  const purse = q('SELECT coalesce(sum(points), 0) AS points, coalesce(sum(max(points, 0)), 0) AS earned FROM ledger WHERE person = ?');
   sweep.run(now() - STAY);
 
   // Wrong passwords, by name and by address, forgotten after a quarter of an hour.
@@ -143,6 +149,19 @@ export function openAccounts(file, now = Date.now) {
       } catch (err) { db.exec('ROLLBACK'); throw err; }
       return { change, board: Object.fromEntries(Object.keys(change).map((id) => [id, publicly(byId.get(id))])) };
     },
+    /** Keep what someone did in a match, and what it earned. Returns the points they now have. */
+    record(id, { facts, points }, why = 'match') {
+      if (!byId.get(id)) return null; // the account has been deleted meanwhile
+      db.exec('BEGIN');
+      try {
+        for (const [name, n] of Object.entries(facts)) (name.startsWith('best.') ? bestStat : addStat).run(id, name, n);
+        if (points) addPoints.run(id, now(), points, why);
+        db.exec('COMMIT');
+      } catch (err) { db.exec('ROLLBACK'); throw err; }
+      return purse.get(id).points;
+    },
+    /** points: what they have. earned: all they ever got, whatever is spent later. */
+    stats: (id) => ({ ...purse.get(id), stats: Object.fromEntries(getStats.all(id).map((s) => [s.name, s.value])) }),
     /** Bytes sent this month, after adding some. */
     traffic(more = 0) {
       const month = new Date(now()).toISOString().slice(0, 7);

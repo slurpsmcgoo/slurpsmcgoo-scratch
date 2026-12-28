@@ -2,7 +2,7 @@
 
 Runs matches, accounts and rankings. Plain Node with nothing to install.
 
-- **Matches:** someone hosts, gets a five-letter code, and up to twelve can join. The server runs the match, so nobody's phone has to. Whoever has been there longest is in charge.
+- **Matches:** someone hosts, gets a five-letter code, and up to 32 can join. The server runs the match, so nobody's phone has to. Whoever has been there longest is in charge.
 - **Accounts:** a name and a password. No email address, so forgotten passwords need the recovery code shown at sign-up. People can delete their account from the game.
 - **Rankings:** Elo ratings, from matches with two or more signed-in people.
 
@@ -18,6 +18,14 @@ It is set up for [Render](https://render.com) by `render.yaml` at the top of the
 3. When it is live, copy its address into `SERVER` in `../live.js`. It is https://slurps-cod.onrender.com at present; `/health` shows whether it is up.
 
 For changes pushed to `main` to go live by themselves, Render's GitHub app must be connected to the repo (Render, Account Settings, Git Deployment Credentials; then the service's Settings, where Auto-Deploy should be On Commit). A service made from just a public repo address never updates by itself; `/health` shows the version and commit that are running. It also shows `gap`, the longest wait between steps lately in ms (17 is perfect), and `load`, the share of its time spent on matches; if either is high, the server is what's slow. If it stays behind, use Manual Deploy on the service's page in Render. An update ends any match in progress.
+
+## Stats and points
+
+For everyone signed in, the server counts what they do in its matches (`stats.js`): people and bots codded, with what, deaths, wins, best streak, objectives and time. It is kept in `stats`, as a number under a name, so a new one needs no change to the database.
+
+Points go in `ledger`, a row for each match with when and why. What someone has is the sum of their rows, so something they buy can be a row with minus points, and what they have earned in all is never lost. The values are in `POINTS`. Codding bots gives at most 60 points a match. Two friends who agree to could still farm each other, so look at that before points buy anything worth cheating for.
+
+Bot matches on someone's own device, and matches hosted on a phone, don't count: a page can be made to say anything. Deleting an account deletes its stats and points.
 
 ## What it costs
 

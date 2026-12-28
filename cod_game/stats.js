@@ -1,0 +1,36 @@
+// What each person did in a match on the server, and the points it earns. Pure. Only the
+// server counts, so that points can be trusted to buy things with later.
+// Every fact is a number under a name: new ones need no change to the database. Names that
+// start with "best." keep the highest; the rest add up.
+export const POINTS = { kill: 10, bot: 2, capture: 25, plant: 15, defuse: 15, finish: 10, win: 25 };
+const BOTS_AT_MOST = 60; // points a match can give for codding bots: enough to be worth it, too few to farm
+const PLAYED = 60; // seconds in a match before finishing or winning it counts
+
+export const newTally = () => ({ facts: {}, life: 0 });
+const add = (t, name, n = 1) => { t.facts[name] = (t.facts[name] ?? 0) + n; };
+const best = (t, name, n) => { t.facts[name] = Math.max(t.facts[name] ?? 0, n); };
+
+/** Note what just happened. tallies: seat -> tally, for people only. ents: everyone in the match. */
+export function count(tallies, events, ents, teams) {
+  for (const e of events) {
+    const mine = tallies.get(e.id);
+    if (e.type === 'cod') {
+      if (mine) { add(mine, 'deaths'); mine.life = 0; }
+      const by = tallies.get(e.by);
+      if (!by || e.by === e.id || (teams && ents[e.by].team === ents[e.id].team)) continue;
+      add(by, ents[e.id].bot ? 'kills.bots' : 'kills.people');
+      add(by, `with.${e.how}`);
+      best(by, 'best.streak', ++by.life);
+    } else if (!mine) continue;
+    else if (e.type === 'rush') add(mine, 'coddayums');
+    else if (e.type === 'flag' && e.what === 'score') add(mine, 'captures');
+    else if (e.type === 'bomb' && ['plant', 'defuse'].includes(e.what)) add(mine, `${e.what}s`);
+  }
+}
+/** The facts of a match to keep, and the points for it. ended: it was played to the end. */
+export function reckon(tally, seconds, ended, won) {
+  const f = tally.facts, n = (name) => f[name] ?? 0, stayed = ended && seconds >= PLAYED;
+  const facts = { ...f, seconds: Math.round(seconds), ...(ended || seconds >= PLAYED ? { matches: 1 } : {}), ...(stayed ? { finished: 1 } : {}), ...(ended && won ? { wins: 1 } : {}) };
+  const points = n('kills.people') * POINTS.kill + Math.min(BOTS_AT_MOST, n('kills.bots') * POINTS.bot) + n('captures') * POINTS.capture + n('plants') * POINTS.plant + n('defuses') * POINTS.defuse + (stayed ? POINTS.finish + (won ? POINTS.win : 0) : 0);
+  return { facts, points };
+}
