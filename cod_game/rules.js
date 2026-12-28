@@ -1,7 +1,10 @@
 // Everything about a match that the menu can change. The first choice in each list isn't
 // always the normal one: `normal` is. Values are plain, so they travel to guests as they are.
+import { SONGS } from './party.js';
+
 export const OPTIONS = [
   { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Teams'], ['flag', 'Capture the cod'], ['bomb', 'Search and destroy'], ['party', 'Cod party (experimental)']] },
+  { id: 'song', name: 'Song', normal: 'techno', choices: SONGS.map((q) => [q.id, q.name]) },
   { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },
   { id: 'rounds', name: 'Rounds to win', normal: 4, choices: [[2, '2'], [4, '4'], [6, '6'], [8, '8']] },
   { id: 'friendly', name: 'Friendly fire', normal: 0, choices: [[0, 'Off'], [1, 'On']] },
@@ -51,7 +54,7 @@ const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(',
 // In a party the song decides these, whatever was picked for other modes. No rockets, and no barrels.
 const PARTY = { arms: 127 - 4, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
 const UNUSED = ['goal', 'caps', 'rounds', 'back']; // and these mean nothing there
-export const settled = (rules, id) => rules.mode === 'party' && (id in PARTY || UNUSED.includes(id));
+export const settled = (rules, id) => (rules.mode === 'party' ? id in PARTY || UNUSED.includes(id) : id === 'song');
 /** The rules as they are played. */
 export const played = (rules) => (rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules);
 /** What differs from normal, in words. */

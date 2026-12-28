@@ -147,6 +147,9 @@ function sag(map, x, z) {
   }
 }
 
+/** Has a blast gone off near enough to tear out weed? */
+export const dug = (map, x, z) => map.digs.some(([a, y, b, power]) => Math.abs(y - (map.land ? map.land(x, z) : 0)) < 2.5 && Math.hypot(a - x, b - z) < 2 * power);
+
 /** How far the ground at x, z has been dug down. */
 export function dentAt(map, x, z) {
   if (!map.dents) return 0;

@@ -1,5 +1,5 @@
 // The arena, built out of cod.
-import { brickAt, brickPlace, dentAt, hash } from './dig.js';
+import { brickAt, brickPlace, dentAt, dug, hash } from './dig.js';
 import { groundAt, mapById, slopeAt } from './maps.js';
 import { put } from './gl.js';
 
@@ -19,6 +19,43 @@ function stack(list, ax, az, bx, bz, height, color, base = 0, grain = 1) {
   }
 }
 
+/** Leaves: cod with their noses in and their tails out, all over a round crown or a square hedge. */
+function foliage(list, b, colours) {
+  const low = b.under ?? b.base ?? 0, half = (b.h - low) / 2, mid = low + half, tint = colours[b.of % colours.length], deep = tint.map((v) => v * 0.62);
+  if (b.square) {
+    const along = b.w > b.d, len = Math.max(b.w, b.d) * 2, thick = Math.min(b.w, b.d), n = Math.max(1, Math.round(len / 0.85)), rows = Math.max(1, Math.round((half * 2) / 0.62));
+    const at = (u, y, v) => (along ? [b.x + u, y, b.z + v] : [b.x + v, y, b.z + u]);
+    for (let i = 0; i < n; i++) {
+      const u = ((i + 0.5) / n - 0.5) * len;
+      put(list, at(u, mid - 0.1, 0), [along ? HALF : 0, 0, 0], [thick * 1.7, half * 2.05, (len / n) * 1.9], deep, { plain: 1 }); // dark inside, so it can't be seen through
+      for (let j = 0; j < rows; j++) for (const s of [1, -1]) put(list, at(u + (j % 2 ? 0.2 : -0.2) + (rand() - 0.5) * 0.25, low + ((j + 0.5) / rows) * half * 2, s * thick * 0.72), [(along ? (s > 0 ? 0 : Math.PI) : s * HALF) + (rand() - 0.5) * 0.9, (rand() - 0.7) * 0.7, rand() * 2], [0.4, 0.62, 0.78], shade(tint, 0.35), { plain: 0.45 });
+      put(list, at(u, b.h - 0.04, (rand() - 0.5) * thick), [rand() * 6, -0.9, 0], [0.42, 0.55, 0.7], shade(tint.map((v) => Math.min(1, v * 1.18)), 0.3), { plain: 0.45 });
+    }
+    return;
+  }
+  const size = 0.75 + Math.min(1.3, b.w * 0.2), n = Math.round((b.w * b.d + (b.w + b.d) * half) * 7.5 / (size * size));
+  put(list, [b.x, mid, b.z], [b.of, 0, 0], [b.w * 1.45, half * 1.75, b.d * 1.9], deep, { plain: 1 });
+  for (let i = 0; i < n; i++) {
+    const up = 1 - ((i + 0.5) / n) * 2, r = Math.sqrt(1 - up * up), a = i * 2.4 + b.of, [ox, oz] = [Math.cos(a) * r, Math.sin(a) * r], k = 0.86 + rand() * 0.16;
+    const light = 0.8 + 0.34 * (up * 0.5 + 0.5); // paler on top
+    put(list, [b.x + ox * b.w * k, mid + up * half * k, b.z + oz * b.d * k], [Math.atan2(ox, oz) + (rand() - 0.5) * 0.7, -Math.asin(up) * 0.8 + 0.25 + (rand() - 0.5) * 0.4, rand() * 1.5], [0.46 * size, 0.72 * size, 1.15 * size], shade(tint.map((v) => v * light), 0.28), { plain: 0.45, wiggle: 0.06, phase: i, speed: 1.4 });
+  }
+}
+/** Bark: long cod side by side, up a trunk or along a log. */
+function bark(list, b, color) {
+  const low = b.under ?? b.base ?? 0, tall = b.h - low, round = Math.max(6, Math.round((Math.min(b.w, b.d) + 0.2) * 9));
+  if (b.lying) {
+    const along = b.w > b.d, half = Math.max(b.w, b.d), r = tall / 2;
+    put(list, [b.x, low + r, b.z], [along ? HALF : 0, 0, 0], [r * 1.7, r * 1.9, half * 2.3], color.map((v) => v * 0.7), { plain: 1 });
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2, u = Math.cos(a) * r * 0.62, y = low + r + Math.sin(a) * r * 0.62; put(list, along ? [b.x + (i % 2 ? 0.2 : -0.2), y, b.z + u] : [b.x + u, y, b.z + (i % 2 ? 0.2 : -0.2)], [(along ? HALF : 0) + (i % 2 ? Math.PI : 0), 0, 0], [0.42, 0.5, half * 1.9], shade(color, 0.25), { plain: 0.5 }); }
+    return;
+  }
+  const pieces = Math.max(1, Math.round(tall / 4)), one = tall / pieces;
+  for (let p = 0; p < pieces; p++) for (let i = 0; i < round; i++) {
+    const a = (i / round) * Math.PI * 2 + p, x = Math.cos(a) * b.w * 0.86, z = Math.sin(a) * b.d * 0.86, foot = p ? 0 : 0.18; // wider at the root
+    put(list, [b.x + x * (1 + foot), low + (p + 0.5) * one, b.z + z * (1 + foot)], [-a + HALF, (i % 2 ? HALF : -HALF), 0], [(b.w * 6.6) / round, (b.w * 7.6) / round, one * 1.14], shade(color, 0.3), { plain: 0.55 });
+  }
+}
 /** The turn that lays a cod flat on a slope, nose towards yaw. */
 export const lie = (sx, sz, yaw) => [yaw, Math.atan(-sx * Math.sin(yaw) - sz * Math.cos(yaw)), Math.atan(sx * Math.cos(yaw) - sz * Math.sin(yaw))];
 
@@ -32,6 +69,7 @@ const cooked = (color, dent) => (dent < 0.02 ? color : dent < 0.14 ? mix(color, 
  *  whatever has been broken. mend(x, z, reach) brings them up to date after a blast, and
  *  returns which of floor, solid and roof changed. The roof is apart so the menu can look in. */
 export function buildArena(map) {
+  const plants = []; // weed: where each stands in `solid`
   const floor = [], solid = [], roof = [], rubble = [], tiles = [], spans = [], broken = [];
   const hills = !!map.land;
   const k = map.tile ?? (hills ? (map.size > 30 ? 1.5 : 1) : map.size > 30 ? 1.3 : 1); // big arenas have gentler hills, so bigger cod will do
@@ -42,7 +80,7 @@ export function buildArena(map) {
     if (map.within && !map.within(x, z, 2)) continue;
     const y = hills ? map.land(x, z) : 0;
     const [sx, sz] = hills ? slopeAt({ height: map.land }, x, z) : [0, 0], steep = Math.hypot(sx, sz);
-    const color = shade(map.floor.map((v) => v * (0.86 + Math.min(0.42, y * 0.075)) * (hills ? 1 - Math.min(0.3, steep * 0.25) : 1.16)), 0.12); // higher is paler and slopes are darker, so the shape reads
+    const color = shade((map.paint?.(x, z) ?? map.floor).map((v) => v * (0.86 + Math.min(0.42, y * 0.075)) * (hills ? 1 - Math.min(0.3, steep * 0.25) : 1.16)), 0.12); // higher is paler and slopes are darker, so the shape reads
     const flat = hills ? lie(sx, sz, 0) : [0, 0.035 / k, 0];
     put(floor, [x, y - (hills ? 0.1 : 0.13) + (i % 2) * 0.012, z], flat, [wide * k, 0.3, long * k], color, { plain: 0.85 });
     tiles.push({ x, z, color, bits: null, yaw: 0 });
@@ -71,7 +109,9 @@ export function buildArena(map) {
   /** Draw one box, whole: a thin wall, a floor, or four walls and a lid. */
   const whole = (b) => {
     if (b.rock) return;
-    const color = colorOf(b.of);
+    if (b.leaf) return void foliage(solid, b, map.leaves ?? [colorOf(b.of)]);
+    if (b.bark) return void bark(solid, b, colorOf(b.of));
+    const color = colorOf(b.of), grain = (map.grain ?? 1) * (b.coarse ?? 1);
     const w = b.w - 0.2, d = b.d - 0.2, low = b.under ?? b.base ?? 0, tall = b.h - 0.12 - low;
     if (b.under !== undefined && b.h - low < 0.5) { // one layer of flat cod, seen from above and below
       const [gx, gz] = (b.roof ? [2.4, 3] : [1, 2.05]).map((v) => v * grain), nx = Math.max(1, Math.round((b.w * 2) / gx)), nz = Math.max(1, Math.round((b.d * 2) / gz));
@@ -88,6 +128,12 @@ export function buildArena(map) {
       put(solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, b.h - 0.14, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.45, 0.3, (b.d * 2 / nz) * 1.2], shade(color, 0.2));
   };
   originals.forEach((b, of) => { const list = b.roof ? roof : solid, from = list.length; whole({ ...b, of }); spans[of] = [list, from, list.length]; });
+  // Weed: tall thin cod on their noses, swaying. Nothing solid, but good to hide in.
+  for (const [bx, bz, r] of map.beds) for (let i = 0, n = Math.round(r * r * 6.5); i < n; i++) {
+    const a = i * 2.4, d = r * Math.sqrt((i + 0.5) / n), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d, tall = 1.5 + rand() * 0.9, from = solid.length;
+    put(solid, [x, groundAt(map, x, z) + tall * 0.42, z], [rand() * 6, -HALF + (rand() - 0.5) * 0.3, 0], [tall * 0.13, tall * 0.2, tall], shade(i % 6 ? [0.36, 0.6, 0.22] : [0.62, 0.68, 0.26], 0.3), { wiggle: 0.5, phase: x + z, speed: 1.6, plain: 0.5 });
+    plants.push([x, z, from]);
+  }
   // Towers beyond the walls: cod standing on their tails.
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + rand() * 0.1;
@@ -126,6 +172,7 @@ export function buildArena(map) {
           changed.floor = true;
         } else if (fresh) { floor.fill(0, i * FLOATS, (i + 1) * FLOATS); changed.floor = true; }
       });
+      for (const p of plants) if (p[2] >= 0 && Math.abs(p[0] - x) < reach + 3 && Math.abs(p[1] - z) < reach + 3 && dug(map, p[0], p[1])) { solid.fill(0, p[2], p[2] + FLOATS); p[2] = -1; changed.solid = true; }
       rubble.length = 0;
       map.walls.forEach((w, of) => {
         if (!w) return;

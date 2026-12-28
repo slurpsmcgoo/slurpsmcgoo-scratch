@@ -1,5 +1,4 @@
 // Wet, silly noises, made on the spot, and a recorded announcer.
-import { INTRO, STEP, stepAt } from './party.js';
 import { makeBand } from './techno.js';
 import { DAYUM, GUNS, SHOTGUN, SLAP, VOICE } from './voice.js';
 
@@ -195,12 +194,12 @@ export const change = gunfire(() => { tone(420, 640, 0.07, 0.14, 'triangle'); })
 // ---------- cod party ----------
 let band = null, ahead = 0, upto = 0; // ahead: our clock minus the match's
 /** Keep the band playing at time t of the match, w being the weapon we hold. null stops it. Call every frame. */
-export function dance(t, w) {
+export function dance(t, w, song) {
   dancing = t !== null;
   if (t === null || !ctx || ctx.state !== 'running') { band?.stop(); band = null; return; }
   const lag = Math.min(0.3, ctx.outputLatency || 0), now = ctx.currentTime, want = now - t - lag; // wireless earphones are late, so play early
-  if (!band || band.ctx !== ctx) { band?.stop(); band = makeBand(ctx, out); ahead = want; upto = stepAt(t); }
-  if (Math.abs(want - ahead) > 0.09) { ahead = want; upto = Math.max(upto, stepAt(t + lag)); if (upto > stepAt(t + lag) + 4) upto = stepAt(t + lag); } else ahead += (want - ahead) * 0.03;
+  if (!band || band.ctx !== ctx || band.song !== song) { band?.stop(); band = makeBand(ctx, out, song); ahead = want; upto = song.stepAt(t); }
+  if (Math.abs(want - ahead) > 0.09) { ahead = want; upto = Math.max(upto, song.stepAt(t + lag)); if (upto > song.stepAt(t + lag) + 4) upto = song.stepAt(t + lag); } else ahead += (want - ahead) * 0.03;
   band.focus(w);
-  for (let when; (when = ahead + INTRO + (upto + 1) * STEP) < now + 0.2; upto++) if (when > now - 0.03) band.play(upto + 1, Math.max(now, when));
+  for (let when; (when = ahead + song.INTRO + (upto + 1) * song.STEP) < now + 0.2; upto++) if (when > now - 0.03) band.play(upto + 1, Math.max(now, when));
 }

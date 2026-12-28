@@ -2,7 +2,7 @@
 import { dayOf, visit } from './usage.js';
 import { createBattle } from './battle.js';
 import { codIcon } from './cod.js';
-import { BAND, INTRO, beatAt, hopAt, playing as performing, quiet as restful, stepAt } from './party.js';
+import { BAND, SONGS } from './party.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
@@ -14,7 +14,7 @@ import { SERVER, ask, askPatiently, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules, keptRules, settled, toKeep } from './rules.js';
-import { ARMOR, BIG, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allows, carrying, chargeOf, costOf, createGame, cue, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
+import { LEVELS as SKILL, ARMOR, BIG, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allows, carrying, chargeOf, costOf, createGame, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, COLOURS, GEAR, PATTERNS, THEMES, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -49,7 +49,7 @@ let mapId = 'flats'; // the arena picked in the menu
 /** The arena a match will have: a party is always at the club. */
 const arenaId = () => (rules.mode === 'party' ? 'club' : mapId);
 /** Is this a party, and not just the menu's view of the club? */
-const partying = () => g.rules.mode === 'party';
+const partying = () => !!g.song;
 let rules = cleanRules(); // the match settings picked in the menu
 let room = null; // the host's open room: { code, close }
 let seat = 0; // which cod is ours
@@ -119,6 +119,8 @@ function debris(map, [x, y, z]) {
 const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
+  viewing = false;
+  for (const b of $('levels').children) b.removeAttribute('aria-current');
   $('head').textContent = head;
   $('help').textContent = help;
   for (const p of PARTS) $(p).hidden = !parts.includes(p);
@@ -234,11 +236,32 @@ function enter(game, mine, watching = false) {
 let fly = null;
 let level = 'medium'; // the last one picked
 const begin = (l) => { level = l; store('cod-level', l); const game = createGame({ level: l, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules }); game.ents[0].skin = skin; enter(game, 0); };
+let viewing = false; // is a difficulty being picked for watching, not for playing?
 $('watch').addEventListener('click', () => {
+  backTo = openSolo;
+  mode = 'menu';
+  if (g.winner) { seat = 0; watch(); }
+  showMenu('Watch the bots', 'How good should they be? You can change it while you watch: pause.', 'levels', 'back');
+  viewing = true;
+  markLevel();
+});
+const markLevel = () => { for (const b of $('levels').children) b.setAttribute('aria-current', b.dataset.l === level); };
+/** A match between bots, with us as the camera. */
+function startWatching(l) {
+  level = l;
+  store('cod-level', l);
   enter(createGame({ level, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules, bots: Math.min(NAMES.length, rules.mode === 'party' ? 12 : 32, rules.cods), ghost: true }), 0, true);
   tell(touch ? 'Left thumb flies where you look. Tap the arrows to follow a cod' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click to follow a cod, right-click to see through its eyes');
   lines.at(-1).until = clock + 9;
-});
+}
+/** Better or worse bots, from now on. */
+function regrade(l) {
+  level = l;
+  store('cod-level', l);
+  g.level = SKILL[l];
+  play();
+  tell(LEVELS.find(([id]) => id === l)[2]);
+}
 const toRange = () => { const game = createRange((Date.now() % 1e9) | 0); game.ents[0].skin = skin; enter(game, 0); tell('Shoot anything. Pause to put it all back'); };
 $('range').addEventListener('click', toRange);
 $('reset').addEventListener('click', toRange);
@@ -275,12 +298,13 @@ const triumph = () => !!fly || (g.won !== null ? self().team === g.won : g.winne
 const FLYING = touch ? 'Left thumb flies where you look, right thumb looks. The arrows follow a cod, and its name switches between behind it and its eyes.' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click or E for the next cod, Q for the last, right-click or R for its eyes.';
 const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, 1 to 7 or wheel to switch guns, F to slap, G to throw. Right-click fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
-$('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (b) begin(b.dataset.l); });
+$('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (!b) return; const l = b.dataset.l; if (mode === 'paused' && fly) regrade(l); else if (viewing) startWatching(l); else begin(l); });
 $('resume').addEventListener('click', play);
 function pause() {
   if (mode !== 'play') return;
   mode = 'paused';
-  showMenu(net ? 'The match goes on' : 'Paused', matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(g.range ? ['reset'] : []), 'leave', 'row');
+  showMenu(net ? 'The match goes on' : 'Paused', matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(g.range ? ['reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row');
+  if (fly) markLevel();
 }
 $('pause').addEventListener('click', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.hidden(); } });
@@ -702,7 +726,7 @@ addEventListener('pagehide', () => { if (net) { net.close(); room?.close(); } })
 // ---------- match settings ----------
 const showTune = () => { const n = describeRules(rules, false).length; $('tune').textContent = `Match rules${n ? `: ${n} changed` : ''}`; };
 function showRules() {
-  $('rules').innerHTML = `<div id="presets"${rules.mode === 'party' ? ' hidden' : ''}>${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).filter((o) => !settled(rules, o.id)).map((o) => (o.flags ? `<fieldset class="arms"><legend>${o.name}</legend>${o.flags.map((n, i) => `<label><input type="checkbox" data-f="${o.id}" value="${i}"${(rules[o.id] >> i) & 1 ? ' checked' : ''}>${n}</label>`).join('')}<small>Untick them all for slaps only.</small></fieldset>` : `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`)).join('')}<button type="button" class="big" id="done">Done</button>${SERVER ? '<button type="button" id="keep">Save these settings under a name</button>' : ''}`;
+  $('rules').innerHTML = `<div id="presets"${rules.mode === 'party' ? ' hidden' : ''}>${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).filter((o) => !settled(rules, o.id) && o.id !== 'song').map((o) => (o.flags ? `<fieldset class="arms"><legend>${o.name}</legend>${o.flags.map((n, i) => `<label><input type="checkbox" data-f="${o.id}" value="${i}"${(rules[o.id] >> i) & 1 ? ' checked' : ''}>${n}</label>`).join('')}<small>Untick them all for slaps only.</small></fieldset>` : `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`)).join('')}<button type="button" class="big" id="done">Done</button>${SERVER ? '<button type="button" id="keep">Save these settings under a name</button>' : ''}`;
 }
 function setRules(r, from = null) {
   rules = cleanRules(r);
@@ -731,7 +755,7 @@ $('rules').addEventListener('change', (e) => {
 });
 $('rules').addEventListener('click', (e) => {
   const p = e.target.closest('[data-p]');
-  if (p) { setRules({ ...PRESETS[+p.dataset.p][1], mode: rules.mode }); showRules(); }
+  if (p) { setRules({ ...PRESETS[+p.dataset.p][1], mode: rules.mode, song: rules.song }); showRules(); }
   if (e.target.id === 'done') backTo();
   if (e.target.id === 'keep') openSetups(true);
 });
@@ -867,11 +891,13 @@ $('skin').addEventListener('change', () => wear(skin));
 const vast = (m) => m.size > 50;
 const KINDS = [['Huge: best with 16 or more', vast], ['Close quarters', (m) => m.size <= 26 && !m.height && !m.inside && !m.levels], ['Hills and trenches', (m) => m.height && !vast(m)], ['Big and flat', (m) => m.size > 26 && !m.height && !m.levels], ['Indoors', (m) => m.inside], ['Several levels', (m) => m.levels && !m.inside && !vast(m)]];
 const showMap = () => {
-  $('arena').innerHTML = KINDS.map(([name, fits]) => `<optgroup label="${name}">${MAPS.filter(fits).map((m) => `<option value="${m.id}"${m.id === arenaId() ? ' selected' : ''}>${m.name.replace('The ', '')}${m.size > 30 && !vast(m) ? ' (big)' : ''}</option>`).join('')}</optgroup>`).join('');
-  $('arena').disabled = rules.mode === 'party';
+  const songs = rules.mode === 'party';
+  $('arena').parentElement.firstChild.data = songs ? 'Song' : 'Arena';
+  $('arena').innerHTML = songs ? SONGS.map((q) => `<option value="${q.id}"${q.id === rules.song ? ' selected' : ''}>${q.name}</option>`).join('') : KINDS.map(([name, fits]) => `<optgroup label="${name}">${MAPS.filter(fits).map((m) => `<option value="${m.id}"${m.id === arenaId() ? ' selected' : ''}>${m.name.replace('The ', '')}${m.size > 30 && !vast(m) ? ' (big)' : ''}</option>`).join('')}</optgroup>`).join('');
   $('mode').innerHTML = OPTIONS[0].choices.map(([v, n]) => `<option value="${v}"${v === rules.mode ? ' selected' : ''}>${n}</option>`).join('');
 };
 $('arena').addEventListener('change', () => {
+  if (rules.mode === 'party') return setRules({ ...rules, song: $('arena').value });
   mapId = $('arena').value;
   setup = null;
   store('cod-map', mapId);
@@ -1029,17 +1055,17 @@ function hudWatch() {
   $('flags').textContent = g.winner ? '' : b ? (b.planted >= 0 && !b.over ? `The bomb cod is at ${'AB'[b.planted]}` : `${name(b.attack)} attacks`) : g.flags.filter((f) => f.out || f.by >= 0).map((f) => (f.by >= 0 ? `${g.ents[f.by].name} has ${name(f.team)}’s cod` : `${name(f.team)}’s cod is loose`)).join(' · ');
 }
 /** How much of the song is left. */
-const songLeft = () => (g.t < timeOf(g) ? `${clockFace(timeOf(g) - Math.max(INTRO, g.t))} of the song left` : 'Encore! The next one ahead wins');
+const songLeft = () => (g.t < timeOf(g) ? `${clockFace(timeOf(g) - Math.max(g.song.INTRO, g.t))} of the song left` : 'Encore! The next one ahead wins');
 /** A party: which instruments play, and the words at the start. */
 function hudParty(me) {
-  const step = stepAt(g.t), on = performing(step), next = performing(step + 32), talk = cutscene(g.t);
+  const { song } = g, step = song.stepAt(g.t), on = song.playing(step), next = song.playing(step + 32), talk = cutscene(g);
   document.body.classList.toggle('talk', talk);
-  $('party').hidden = g.t >= INTRO + 0.6;
-  if (!$('party').hidden) { [...$('party').querySelectorAll('p')].forEach((p, i) => p.classList.toggle('in', g.t > 0.5 + i * 2.2)); $('party').lastElementChild.textContent = talk ? '' : `${Math.max(1, Math.ceil((INTRO - g.t) / 0.47))}`; }
+  $('party').hidden = g.t >= song.INTRO + 0.6;
+  if (!$('party').hidden) { [...$('party').querySelectorAll('p')].forEach((p, i) => p.classList.toggle('in', g.t > 0.5 + i * 2.2)); $('party').lastElementChild.textContent = talk ? '' : `${Math.max(1, Math.ceil((song.INTRO - g.t) / 0.47))}`; }
   [...$('guns').children].forEach((b, i) => {
     b.classList.toggle('none', step >= 0 && !on.includes(i));
     b.classList.toggle('soon', step >= 0 && !on.includes(i) && next.includes(i));
-    b.style.setProperty('--hit', step >= 0 && cue(i, step) && !calm ? 1 : 0);
+    b.style.setProperty('--hit', step >= 0 && song.cue(i, step) && !calm ? 1 : 0);
   });
   return g.winner || me.dead || step < 0 ? '' : on.includes(me.w) ? '' : `${BAND[me.w].name} are quiet now. Switch to a lit one`.replace(/(drum|Siren|pad|line) are/, '$1 is');
 }
@@ -1424,7 +1450,7 @@ function update(dt) {
   sound.music(tuneful && demo());
   const live = !!net?.playing && mode !== 'menu' && mode !== 'lobby'; // an online match never stops
   const stage = live ? net.g : g; // the one in a party, not the menu's
-  sound.dance(!demo() && stage.rules.mode === 'party' && !stage.winner && (mode !== 'paused' || live) ? stage.t : null, stage.ents[seat]?.w ?? 0);
+  sound.dance(!demo() && stage.song && !stage.winner && (mode !== 'paused' || live) ? stage.t : null, stage.ents[seat]?.w ?? 0, stage.song);
   if (mode === 'paused' && !live) return;
   for (const n of battle.update(dt, g.map.size)) if (mode === 'play' && !g.map.night) sound.distant(n.type, n.far);
   if (net?.quiet > 20) return net.end('lost');
@@ -1491,9 +1517,9 @@ const DEEPLY = [0.78, 0.42, 1];
 /** The club's lights: [on, the beat from 0 to 1, which beat it is, time]. About two soft pulses a second, and
  *  no strobe: flashing faster than three times a second can cause seizures. */
 function night(menu) {
-  const on = !menu && partying(), t = on ? g.t : clock, step = stepAt(t);
+  const on = !menu && partying(), song = on ? g.song : SONGS[0], t = on ? g.t : clock, still = on && song.quiet(song.stepAt(t));
   if (calm || (on && g.winner)) return [1, 0.4, 0, calm ? 0 : clock];
-  return [1, beatAt(t) * (on && restful(step) ? 0.45 : 1), Math.floor((t - INTRO) / (on && !restful(step) ? 0.46875 : 1.875)) % 97, t];
+  return [1, song.beatAt(t) * (still ? 0.45 : 1), Math.floor(song.pulseAt(t) / (on && !still ? 1 : 4)) % 97, t];
 }
 function draw() {
   const w = Math.round(innerWidth * quality), h = Math.round(innerHeight * quality);
@@ -1502,7 +1528,7 @@ function draw() {
   const mix = (a, b) => a + (b - a) * f;
   const me = self();
   const menu = demo(), followed = !menu && fly ? g.ents[fly.on] : null, cam = (!menu && watched()) || (followed && fly.eyes && !followed.dead ? followed : me);
-  const talking = !menu && partying() && cutscene(g.t) && !g.winner, club = g.map.night ? night(menu) : null;
+  const talking = !menu && partying() && cutscene(g) && !g.winner, club = g.map.night ? night(menu) : null;
   const fov = aspect > 1 ? 1.12 : 2 * Math.atan(Math.tan(0.56) / aspect);
   let eye, yaw, pitch, roll = 0;
   if (menu) {
@@ -1524,7 +1550,7 @@ function draw() {
     const at = mix(cam.py, cam.y);
     height = height === null || Math.abs(at - height) > 0.9 || !cam.grounded || g.map.land ? at : height + (at - height) * Math.min(1, (clock - drawn) * 16);
     drawn = clock;
-    eye = [mix(cam.px, cam.x), height + eyes(cam) - fallen * 0.75 + (calm ? 0 : Math.sin(bob * 1.7) * 0.035 + (partying() && !me.dead ? hopAt(g.t) * 0.3 : 0)), mix(cam.pz, cam.z)];
+    eye = [mix(cam.px, cam.x), height + eyes(cam) - fallen * 0.75 + (calm ? 0 : Math.sin(bob * 1.7) * 0.035 + (partying() && !me.dead ? g.song.hopAt(g.t) * 0.3 : 0)), mix(cam.pz, cam.z)];
     yaw = cam === me ? input.yaw : cam.yaw;
     pitch = cam === me ? Math.min(1.45, input.pitch + punch) : cam.pitch;
     roll = fallen * 1.2 - (calm ? 0 : me.low * 0.09);
@@ -1672,7 +1698,7 @@ function draw() {
     if (t === 1) continue;
     for (let i = 0; i < 12; i++) { const a = i * 2.4, up = 1 - (i + 0.5) / 6, r = Math.sqrt(Math.max(0, 1 - up * up)); put(list, [b.x + Math.cos(a) * r * k * 0.6, b.y + Math.max(-0.2, up * k * 0.6), b.z + Math.sin(a) * r * k * 0.6], [a, up * 1.4, a], [k * 0.5 * thin, k * 0.55 * thin, k * 0.95 * thin], t < 0.45 ? [1, 0.75, 0.25] : [1, 0.5, 0.25], { flash: t < 0.45 ? (0.45) : 0, plain: 1 }); }
   }
-  if (g.map.night) drawDJ(list, !menu && partying() ? g.t : null, clock, calm);
+  if (g.map.night) drawDJ(list, menu ? null : g.song, g.t, clock, calm);
   crowd.set(list);
   outfits.set(worn);
   const spilt = gore.floor(g.map);

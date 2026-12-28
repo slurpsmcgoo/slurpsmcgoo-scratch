@@ -5,7 +5,7 @@ import { DEEPEST } from '../dig.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules, keptRules, toKeep } from '../rules.js';
 import { dig, floorAt, ownMap } from '../dig.js';
 import { MAPS, groundAt, mapById } from '../maps.js';
-import { ARMOR, BELT, BOUNCES, CHARGE, COOK, DEEP, FUSE, MAG, MAX_HP, PLATES, RADIUS, ROUND, SHELLS, SPECIALS, SPIN, STREAKS, WATTS, blastOn, blow, createGame, createRange, fire, flood, heading, levels, openWater, placeAt, rail, rayWorld, sees, sitesOf, slap, step, target } from '../sim.js';
+import { ARMOR, BELT, BOUNCES, CHARGE, COOK, DEEP, FUSE, MAG, MAX_HP, PLATES, RADIUS, ROUND, SHELLS, SPECIALS, SPIN, STREAKS, WATTS, blastOn, blow, createGame, createRange, fire, flood, heading, hidden, levels, openWater, placeAt, rail, rayWorld, sees, sitesOf, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
 const ALL = { guns: 'all' };
@@ -758,7 +758,7 @@ test('bots finish a match with any choice of weapons', () => {
 });
 test('huge arenas aren’t square, nobody gets out, and their edge can’t be broken', () => {
   const huge = MAPS.filter((m) => m.rock);
-  assert.equal(huge.length, 3);
+  assert.equal(huge.length, 4);
   for (const m of huge) {
     const g = createGame({ map: m.id, bots: 0 }), e = g.ents[0], [x, z] = [m.rock[0].x, m.rock[0].z];
     assert.ok(!m.within(x, z, 0));
@@ -858,4 +858,25 @@ test('the minigun cods someone in under two seconds, half a health at a time', (
   while (!a.score && t < 4) { Object.assign(b, { x: -12, z: 12, vx: 0, vz: 0 }); seen.push(...step(g, { ...idle, w: 6, fire: true, pitch: -0.03 }, DT).events.splice(0)); t += DT; }
   assert.ok(t > SPIN + 0.5 && t < 2.2, `${t} s`);
   assert.equal(seen.find((e) => e.type === 'cod').how, 'mini');
+});
+test('a tower comes down when its legs go, and a tree when its trunk does', () => {
+  const g = createGame({ map: 'city', bots: 0 }), high = () => g.map.boxes.filter((b) => !b.rock && Math.abs(b.x + 13) < 8 && Math.abs(b.z + 13) < 8 && b.h > 10).reduce((n, b) => n + b.w * b.d * (b.h - (b.under ?? 0)), 0);
+  const before = high();
+  for (let r = 0; r < 3; r++) for (let x = -19; x <= -7; x += 2) for (const z of [-19, -16, -13, -10, -7]) blow(g, x, 1 + r * 0.8, z);
+  assert.ok(high() < before * 0.35, `${high()} of ${before}`);
+  const f = createGame({ map: 'forest', bots: 0 }), crown = f.map.boxes.find((b) => b.leaf && b.under > 2 && b.x === -7), there = () => f.map.boxes.some((b) => b.of === crown.of);
+  assert.ok(there());
+  for (let i = 0; i < 4; i++) blow(f, -7, groundAt(f.map, -7, -14) + 1 + i * 0.6, -14);
+  assert.ok(!there());
+});
+test('bots overlook whoever keeps still in the weed, unless they are close, or it has been blown away', () => {
+  const g = createGame({ map: 'forest', bots: 1 }), [me, bot] = g.ents, [x, z] = g.map.beds[0];
+  Object.assign(me, { x, z, y: groundAt(g.map, x, z), cool: 0, charge: 0 });
+  assert.ok(hidden(g, me));
+  assert.equal(hidden(g, { ...me, x: x + 5 }), false);
+  assert.equal(hidden(g, { ...me, cool: 0.1 }), false, 'shooting gives you away');
+  const notices = (d) => { Object.assign(bot, { x, z: z + d, y: groundAt(g.map, x, z + d), aim: null, think: 0, dead: 0 }); g.map.boxes = g.map.boxes.filter((b) => b.rock); Object.assign(me, { x, z, y: groundAt(g.map, x, z), vx: 0, vz: 0, cool: 0, shield: 9 }); step(g, idle, DT); return !!bot.aim; };
+  assert.deepEqual([notices(9), notices(3)], [false, true]);
+  blow(g, x, groundAt(g.map, x, z) + 0.3, z);
+  assert.equal(hidden(g, me), false);
 });
