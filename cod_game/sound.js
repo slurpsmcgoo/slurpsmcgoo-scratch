@@ -98,6 +98,11 @@ function wet(freq, len, vol) {
 let last = 0;
 /** The cod gun. Never the same one twice running. */
 export const shot = gunfire((near) => clip(`gun${(last = (last + 1 + (Math.random() < 0.5)) % 3) + 1}`, 1.05 * near, 0.95 + Math.random() * 0.1));
+/** A zombie: a moan that slides, and a bite. */
+export const moan = gunfire((near) => { const f = 70 + Math.random() * 70; tone(f * 1.3, f * 0.8, 0.8 + Math.random() * 0.5, 0.3 * near, 'sawtooth'); tone(f * 2.02, f * 1.1, 0.7, 0.12 * near, 'triangle', 0.05); });
+export const bite = gunfire((near) => { wet(900, 0.07, 1.1 * near); wet(300, 0.12, 0.9 * near); tone(210, 90, 0.1, 0.4 * near, 'square'); });
+/** A wave coming, and a wave beaten. */
+export const horn = (won) => { for (const [i, f] of (won ? [392, 523, 659] : [110, 104, 98]).entries()) tone(f, f * (won ? 1 : 0.94), won ? 0.25 : 0.7, 0.24, won ? 'triangle' : 'sawtooth', i * (won ? 0.12 : 0.28)); };
 /** The Whispercod: a puff, and a click. Nobody far away hears it. */
 export const smg = gunfire((near) => { wet(2600, 0.045, 0.34 * near); tone(520, 180, 0.035, 0.1 * near, 'triangle'); });
 /** The cod copter: its blades, a beat at a time, its gun, and its end. */

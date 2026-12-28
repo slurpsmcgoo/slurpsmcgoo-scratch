@@ -4,7 +4,7 @@ import { STAY, TOUGH, copterAt, room } from '../copter.js';
 import { MAPS } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules } from '../rules.js';
-import { MAX_HP, SLUGS, call, copterNow, createGame, hidden, step } from '../sim.js';
+import { MAX_HP, SLUGS, call, copterNow, createGame, gunning, hidden, step } from '../sim.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
 const quiet = (g) => { for (const e of g.ents) if (e.bot) Object.assign(e, { think: 9, aim: null, field: null }); };
@@ -51,7 +51,6 @@ test('it can be shot down, but not by its own side, and one waits for another to
   const g = createGame({ rules: { cods: 3, mode: 'teams' } }), [a, b, c] = g.ents;
   Object.assign(a, { team: 0, copter: true }); Object.assign(b, { team: 1, copter: true }); Object.assign(c, { team: 0 });
   assert.equal(call(g, a), 'call');
-  assert.equal(call(g, a), null);
   assert.equal(call(g, b), null, 'the sky is taken');
   assert.ok(b.copter, 'and it is kept for later');
   g.t += 6;
@@ -117,4 +116,86 @@ test('the Whispercod is quick, weak, short of reach, and doesn’t give you away
   const g = createGame({ map: 'forest', bots: 0, rules: { guns: 'all' } }), [x, z] = g.map.beds[0];
   assert.ok(hidden(g, { ...g.ents[0], x, z, y: g.map.height(x, z), w: 7, cool: 0.05 }));
   assert.ok(!hidden(g, { ...g.ents[0], x, z, y: g.map.height(x, z), w: 0, cool: 0.05 }));
+});
+/** A copter over the city or wherever, with us at its gun, looking at a spot. */
+const manned = (rules = {}, map = 'flats') => {
+  const g = createGame({ seed: 5, map, bots: 0, rules }), [e] = g.ents;
+  e.copter = true;
+  const act = (input, s, each = () => {}) => { const out = []; for (let i = 0; i < s * 60; i++) { each(); step(g, { ...idle, yaw: act.yaw ?? 0, pitch: act.pitch ?? 0, ...input, call: !!input.call && !i }, DT); out.push(...g.events.splice(0)); } return out; };
+  const at = (x, y, z) => { const c = copterNow(g), d = [x - c.x, y - c.y + 1.6, z - c.z]; act.yaw = Math.atan2(-d[0], -d[2]); act.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])); };
+  act({ call: true }, 4);
+  return { g, e, act, at };
+};
+test('you can take its gun and give it back, standing still meanwhile', () => {
+  const { g, e, act } = manned();
+  const shots = (out) => out.filter((o) => o.type === 'cannon').length;
+  assert.ok(!gunning(g, e));
+  act({ call: true }, 0.1);
+  assert.ok(gunning(g, e));
+  const was = [e.x, e.z];
+  assert.equal(shots(act({ z: 1, jump: true }, 1)), 0, 'not until you fire');
+  const out = act({ z: 1, fire: true }, 2);
+  assert.ok(shots(out) > 12 && shots(out) < 20, `${shots(out)}`);
+  assert.ok(!out.some((o) => o.type === 'shot') && Math.hypot(e.x - was[0], e.z - was[1]) < 0.6);
+  act({ call: true }, 0.1);
+  assert.ok(!gunning(g, e) && g.copter);
+  act({ z: 1 }, 0.5);
+  assert.ok(Math.hypot(e.x - was[0], e.z - was[1]) > 1, 'and off you go');
+  act({ call: true }, 0.1);
+  Object.assign(e, { hp: 0, dead: 1 });
+  act({}, 0.1);
+  assert.ok(g.copter && !g.copter.man, 'it carries on by itself when you are codded');
+});
+test('a few shots knock a hole in a wall, unless arenas can’t be broken', () => {
+  for (const [dig, broken] of [[1, true], [0, false]]) {
+    const { g, act, at } = manned({ dig }, 'city'), b = g.map.boxes.find((q) => !q.rock && q.h > 10 && q.under > 8);
+    act({ call: true }, 0.1);
+    const c = copterNow(g), near = g.map.boxes.filter((q) => !q.rock && q.h > 6 && Math.hypot(q.x, q.z) < 25).sort((p, q) => Math.hypot(p.x - c.x, p.z - c.z) - Math.hypot(q.x - c.x, q.z - c.z))[0] ?? b;
+    const out = act({ fire: true }, 2, () => at(near.x, near.h - 0.3, near.z));
+    assert.equal(g.map.digs.length > 0, broken);
+    assert.equal(out.some((o) => o.type === 'chip'), broken);
+    if (broken) assert.ok(out.filter((o) => o.type === 'cannon').length >= 3 * g.map.digs.length);
+  }
+});
+test('in zombies it fires at them, and everybody’s wave three brings one', () => {
+  const g = createGame({ seed: 2, map: 'flats', level: 'medium', rules: { mode: 'zombies' } }), [me] = g.ents;
+  me.copter = true;
+  let codded = 0;
+  for (let t = 0; t < 45; t += DT) {
+    for (const e of g.ents) if (!e.zombie) { e.shield = 1; if (e.bot) e.think = 9; }
+    step(g, { ...idle, call: g.wave.n === 1 && g.wave.alive > 2 && !g.copter && me.copter }, DT);
+    codded += g.events.splice(0).filter((e) => e.type === 'cod' && e.how === 'copter' && g.ents[e.id].zombie && e.by === 0).length;
+  }
+  assert.ok(codded >= 2, `${codded}`);
+  Object.assign(g.wave, { n: 3, left: 0, rest: 0 });
+  for (const e of g.ents) { if (e.zombie) Object.assign(e, { hp: 0, dead: 0.5 }); else e.copter = false; }
+  step(g, idle, DT);
+  assert.ok(g.events.some((e) => e.type === 'copter' && e.what === 'give'));
+});
+test('online, a guest can aim it, and everyone gets the same holes', () => {
+  let now = 0;
+  const air = [], ends = [0, 1].map(() => ({ msg: [] }));
+  const [a, b] = ends.map((_, i) => ({ send: (m) => air.push({ at: now + 0.07, go: () => ends[1 - i].msg.forEach((f) => f(JSON.parse(JSON.stringify(m)))) }), onMessage: (f) => ends[i].msg.push(f), onClose() {}, close() {} }));
+  const host = new Host({ name: 'Host', bots: false, seed: 3 });
+  host.accept(a);
+  const guest = new Guest(b, 'Guest', { joined() {}, go() {}, who() {}, gone() {}, ranked() {} });
+  let aim = {};
+  const pass = (s, input = {}, each = () => {}) => { for (let i = 0; i < s * 60; i++) { now += DT; while (air[0]?.at <= now) air.shift().go(); each(); if (host.playing) host.step(idle, DT); if (guest.playing) guest.step({ ...idle, ...aim, ...input, call: !!input.call && !i }, DT); } };
+  pass(0.4);
+  host.start('easy', false, 'city', cleanRules({}));
+  pass(1);
+  host.g.ents[1].copter = guest.g.ents[1].copter = true;
+  pass(4, { call: true });
+  pass(0.6, { call: true });
+  assert.ok(gunning(host.g, host.g.ents[1]) && gunning(guest.g, guest.g.ents[1]));
+  const wall = host.g.map.boxes.filter((q) => !q.rock && q.h > 6 && Math.hypot(q.x, q.z) < 25);
+  pass(4, { fire: true }, () => {
+    const c = copterNow(guest.g), q = wall.sort((m, n) => Math.hypot(m.x - c.x, m.z - c.z) - Math.hypot(n.x - c.x, n.z - c.z))[0], d = [q.x - c.x, q.h - 0.3 - c.y + 1.6, q.z - c.z];
+    aim = { yaw: Math.atan2(-d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) };
+  });
+  pass(1);
+  assert.ok(host.g.map.digs.length > 0);
+  assert.deepEqual(guest.g.map.digs, host.g.map.digs);
+  pass(0.6, { call: true });
+  assert.ok(!gunning(host.g, host.g.ents[1]));
 });

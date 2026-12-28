@@ -3,6 +3,7 @@ import { dayOf, visit } from './usage.js';
 import { createBattle } from './battle.js';
 import { codIcon } from './cod.js';
 import { BAND, SONGS } from './party.js';
+import { RISE } from './zombies.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
@@ -14,7 +15,7 @@ import { SERVER, ask, askPatiently, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules, keptRules, settled, toKeep } from './rules.js';
-import { LEVELS as SKILL, ARMOR, BIG, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allows, carrying, chargeOf, copterNow, costOf, createGame, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
+import { LEVELS as SKILL, ARMOR, BIG, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, carrying, chargeOf, copterNow, costOf, gunning, folk, ladderAt, createGame, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, COLOURS, GEAR, PATTERNS, THEMES, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -39,7 +40,7 @@ const paint = (id) => packSkin(g.ents[id].skin, g.teams ? tint(id) : undefined);
 /** Put on whatever it wears. */
 const outfit = (list, id, at, turn, size, more) => { const { skin: s } = g.ents[id]; if (s?.gear) dress(list, s.gear, at, turn, size, { team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
 /** Its size: some are chonkier than others. */
-const shape = (id, k = 1) => { const [, w, h, l] = BUILDS[g.ents[id].skin?.build ?? 0]; return [0.72 * w * k, 0.95 * h * k, 2.1 * l * k]; };
+const shape = (id, k = 1) => { const [, w, h, l] = BUILDS[g.ents[id].skin?.build ?? 0]; k *= g.ents[id].big ?? 1; return [0.72 * w * k, 0.95 * h * k, 2.1 * l * k]; };
 const css = ([r, g, b]) => `rgb(${[r, g, b].map((v) => Math.round(v * 255)).join()})`;
 const LEVELS = [['easy', 'Tiddler', 'Easy bots'], ['medium', 'Catch of the day', 'Medium bots'], ['hard', 'Deep water', 'Hard bots']];
 
@@ -55,6 +56,8 @@ let room = null; // the host's open room: { code, close }
 let seat = 0; // which cod is ours
 let g = null; // the match on screen; bots play one behind the menu
 const self = () => g.ents[seat];
+/** Is there one life to a round, or a wave? */
+const oneLife = () => !!(g.bomb || g.wave);
 const label = (e) => (e.id === seat && mode !== 'menu' ? 'You' : e.name);
 const safe = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); // names come from other players
 const input = { x: 0, z: 0, yaw: 0, pitch: 0, w: 0, deep: false, fire: false, toss: false, slap: false, slide: false, jump: false };
@@ -126,7 +129,7 @@ function showMenu(head, help, ...parts) {
   for (const p of PARTS) $(p).hidden = !parts.includes(p);
   $('note').textContent = '';
   $('leave').textContent = net ? 'Leave match' : parts.includes('board') || parts.includes('resume') ? 'Main menu' : 'Back';
-  if (parts.includes('board')) $('board').innerHTML = g.ents.filter((e) => !e.off).sort((a, b) => (g.teams ? (a.team === g.won ? 0 : 1) - (b.team === g.won ? 0 : 1) : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}</span><span>${e.score}</span></div>`).join('');
+  if (parts.includes('board')) $('board').innerHTML = folk(g).sort((a, b) => (g.teams ? (a.team === g.won ? 0 : 1) - (b.team === g.won ? 0 : 1) : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}</span><span>${e.score}</span></div>`).join('');
   $('menu').hidden = false;
   dressing = parts.includes('skin');
   document.body.classList.toggle('front', parts.includes('nav'));
@@ -229,7 +232,7 @@ function enter(game, mine, watching = false) {
   document.body.classList.toggle('party', partying());
   document.body.classList.remove('talk');
   $('party').hidden = true;
-  const odd = g.range ? [] : describeRules(g.rules, !partying());
+  const odd = g.range ? [] : describeRules(g.rules, !partying() && !g.wave);
   if (odd.length) { for (const t of odd.length > 4 ? [...odd.slice(0, 3), `and ${odd.length - 3} more changes`] : odd) tell(t); for (const l of lines) l.until = clock + 7; }
 }
 /** Watching the bots: where the camera is. on: who it follows, or -1 when flying free. eyes: through their eyes, not from behind. */
@@ -267,7 +270,7 @@ $('range').addEventListener('click', toRange);
 $('reset').addEventListener('click', toRange);
 /** Follow the next cod still in the game, or the one before. */
 function follow(way) {
-  const on = g.ents.filter((e) => !e.off && (!e.dead || !g.bomb)), i = on.findIndex((e) => e.id === fly.on);
+  const on = folk(g).filter((e) => !e.dead || !oneLife()), i = on.findIndex((e) => e.id === fly.on);
   if (on.length) fly.on = on[i < 0 ? (way > 0 ? 0 : on.length - 1) : (i + way + on.length) % on.length].id;
 }
 /** Between behind them and through their eyes. */
@@ -289,14 +292,14 @@ function soar(dt) {
     if (fly.on < 0) fly.at[i] = Math.max(i === 1 ? 0.3 : -lim, Math.min(i === 1 ? 70 : lim, fly.at[i] + fly.v[i] * dt));
   }
   const who = g.ents[fly.on];
-  fly.gone = who?.dead && g.bomb ? fly.gone + dt : 0; // out for the round: on to somebody else
+  fly.gone = who?.dead && oneLife() ? fly.gone + dt : 0; // out for the round: on to somebody else
   if (fly.gone > 2) { fly.gone = 0; follow(1); }
 }
 /** Who won, in words. */
-const verdict = () => (g.won !== null ? `${TEAMS[g.won].name} win${!fly && self().team === g.won ? '. That’s you!' : ''}` : g.winner.id === seat ? 'You are the top cod!' : `${g.winner.name} is the top cod`);
-const triumph = () => !!fly || (g.won !== null ? self().team === g.won : g.winner.id === seat);
+const verdict = () => (g.wave ? (g.winner.zombie ? `You got to wave ${g.wave.n}` : `All ${g.wave.n} waves beaten!`) : g.won !== null ? `${TEAMS[g.won].name} win${!fly && self().team === g.won ? '. That’s you!' : ''}` : g.winner.id === seat ? 'You are the top cod!' : `${g.winner.name} is the top cod`);
+const triumph = () => !!fly || (g.wave ? !g.winner.zombie : g.won !== null ? self().team === g.won : g.winner.id === seat);
 const FLYING = touch ? 'Left thumb flies where you look, right thumb looks. The arrows follow a cod, and its name switches between behind it and its eyes.' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click or E for the next cod, Q for the last, right-click or R for its eyes.';
-const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, 1 to 8 or wheel to switch guns, F to slap, G to throw, H to call the cod copter when you have one. Right-click fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
+const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, 1 to 8 or wheel to switch guns, F to slap, G to throw, H to call the cod copter when you have one, and again to aim its gun. Right-click fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (!b) return; const l = b.dataset.l; if (mode === 'paused' && fly) regrade(l); else if (viewing) startWatching(l); else begin(l); });
 $('resume').addEventListener('click', play);
@@ -455,7 +458,7 @@ let sided = false; // is it a team match?
 function people() {
   if (!net?.g) return;
   const hosting = leading();
-  if (hosting) sided = !['solo', 'party'].includes(rules.mode);
+  if (hosting) sided = !['solo', 'party', 'zombies'].includes(rules.mode);
   $('who').innerHTML = net.g.ents.filter((e) => !e.off && !e.bot).map((e) => {
     const inside = `${codIcon(css(sided ? TEAMS[e.team].tints[0] : e.skin ? rgb(e.skin.body) : TINTS[e.id]))}${safe(e.name)}${e.id === net.seat ? ' (you)' : ''}`;
     return sided && (hosting || e.id === net.seat) ? `<button type="button" data-s="${e.id}" aria-label="${safe(e.name)}, ${TEAMS[e.team].name}. Change sides">${inside} ⇄</button>` : `<span>${inside}</span>`;
@@ -492,7 +495,7 @@ function sitDown(link, mine, me) {
     },
     ranked: (board, change) => (SERVER && guest.code ? rated(board, change) : ranked(board, change)),
     earned: (n, total) => { if (!n) return; rankNews = `${rankNews} +${n} points (${total} in all).`.trim(); if (!$('lobby').hidden) $('note').textContent = rankNews; },
-    plan: (r, m) => { planned = `${OPTIONS[0].choices.find(([v]) => v === r.mode)[1]}, ${mapById(m).name}`; sided = !['solo', 'party'].includes(r.mode); people(); if (mode === 'lobby' && !leading()) $('help').textContent = `Host picked: ${planned}`; },
+    plan: (r, m) => { planned = `${OPTIONS[0].choices.find(([v]) => v === r.mode)[1]}, ${mapById(m).name}`; sided = !['solo', 'party', 'zombies'].includes(r.mode); people(); if (mode === 'lobby' && !leading()) $('help').textContent = `Host picked: ${planned}`; },
     gone: (why) => { if (mine === attempt) { busy(false); leave(WHY[why]); } },
   }, me);
 }
@@ -1055,8 +1058,8 @@ function hudWatch() {
   const on = g.ents[fly.on], b = g.bomb, name = teamName;
   $('whom').textContent = !on ? 'Flying free' : fly.eyes ? `${on.name}’s eyes` : `Behind ${on.name}`;
   $('say').textContent = !on || g.winner ? '' : on.dead ? `${on.name} is codded` : `${WEAPONS[on.w ?? 0].name}, health ${on.hp} of ${MAX_HP}`;
-  const best = g.ents.filter((e) => !e.off).sort((p, q) => q.score - p.score), aim = b ? g.rules.rounds : g.flags.length ? g.rules.caps : g.rules.goal;
-  $('score').innerHTML = `${g.teams ? [0, 1].map((t) => `<span class="team${t}">${name(t)} ${g.teams[t]}</span>`).join('') : best.slice(0, 2).map((e) => `<span>${safe(e.name)} ${e.score}</span>`).join('')}<small>${partying() ? songLeft() : `${g.rules.time ? `${clockFace(g.rules.time * 60 - g.t)} · ` : ''}first to ${aim}`}</small>`;
+  const best = folk(g).sort((p, q) => q.score - p.score), aim = b ? g.rules.rounds : g.flags.length ? g.rules.caps : g.rules.goal;
+  $('score').innerHTML = `${g.wave ? waveSays() : g.teams ? [0, 1].map((t) => `<span class="team${t}">${name(t)} ${g.teams[t]}</span>`).join('') : best.slice(0, 2).map((e) => `<span>${safe(e.name)} ${e.score}</span>`).join('')}<small>${g.wave ? '' : partying() ? songLeft() : `${g.rules.time ? `${clockFace(g.rules.time * 60 - g.t)} · ` : ''}first to ${aim}`}</small>`;
   $('flags').textContent = g.winner ? '' : b ? (b.planted >= 0 && !b.over ? `The bomb cod is at ${'AB'[b.planted]}` : `${name(b.attack)} attacks`) : g.flags.filter((f) => f.out || f.by >= 0).map((f) => (f.by >= 0 ? `${g.ents[f.by].name} has ${name(f.team)}’s cod` : `${name(f.team)}’s cod is loose`)).join(' · ');
 }
 /** How much of the song is left. */
@@ -1074,13 +1077,29 @@ function hudParty(me) {
   });
   return g.winner || me.dead || step < 0 ? '' : on.includes(me.w) ? '' : `${BAND[me.w].name} are quiet now. Switch to a lit one`.replace(/(drum|Siren|pad|line) are/, '$1 is');
 }
+let climbed = false; // have they found out how ladders work?
+let before = null; // which way we were looking before we took the copter's gun
+/** Look down at the arena on taking the gun, and back where we were on leaving it. */
+function gunner(me) {
+  const on = !demo() && gunning(g, me);
+  if (on && !before) { before = [input.yaw, input.pitch]; const { x, y, z } = copterNow(g); Object.assign(input, { yaw: Math.atan2(x, z), pitch: -Math.min(1.2, Math.atan2(y, Math.hypot(x, z))) }); }
+  if (!on && before) { [input.yaw, input.pitch] = before; before = null; input.fire = false; }
+  return on;
+}
+const foesLeft = () => (net instanceof Guest ? g.wave.left : g.wave.left + g.wave.alive);
+const waveSays = () => (g.wave.n ? `<span>Wave ${g.wave.n}${g.rules.waves ? ` of ${g.rules.waves}` : ''}</span>${g.wave.rest > 0 || g.winner ? '' : `<span>${foesLeft()} left</span>`}` : '<span>Zombies</span>');
+function waveNews({ what, n }) {
+  if (what === 'start') { sound.horn(false); banner(`Wave ${n}`, n === 1 ? 'Stick together. If you go down, you’re back when the wave is over' : n === 3 ? 'Some of them run now' : n === 5 ? 'Something big is coming' : g.rules.waves === n ? 'The last one' : 'Here they come'); }
+  if (what === 'clear') { sound.horn(true); banner(`Wave ${n} beaten`, `Everyone is patched up${n % 2 ? '' : ', with a new weapon each'}`); }
+}
 function hud(me) {
   if (fly) { if (partying()) hudParty(self()); return hudWatch(); }
-  const rest = g.ents.filter((e) => e !== me && !e.off).reduce((a, b) => (b.score > (a?.score ?? -1) ? b : a), null);
+  const rest = folk(g).filter((e) => e !== me).reduce((a, b) => (b.score > (a?.score ?? -1) ? b : a), null);
   const say = g.winner ? '' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? 'You codded yourself' : `${me.killer} ${VERBS[me.how] ?? 'codded'} you`) : '') : me.heat > 0.08 ? 'You’re being cooked!' : me.reload && !me.w ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
-  const hint = partying() ? hudParty(me) : '';
+  const hint = partying() ? hudParty(me) : me.grounded && !climbed && ladderAt(g.map, me) ? 'Swim into the ladder to climb it' : '';
+  climbed ||= !me.grounded && me.y > 3 && !!ladderAt(g.map, me);
   const b = g.bomb, eyesOf = watched();
-  const now = [dented, b && [b.round, b.by, b.planted, b.who, Math.ceil(b.work * 20), Math.ceil(b.left), b.idle, b.over > 0], eyesOf?.id, me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, hint, me.copter, !!g.copter, partying() && Math.ceil(g.t), me.w, me.rails, me.rockets, me.shells, me.barrels, me.plates, Math.ceil(me.watts / 10), me.belt, me.slugs, me.w === 3 && me.cool > 0.35, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
+  const now = [dented, b && [b.round, b.by, b.planted, b.who, Math.ceil(b.work * 20), Math.ceil(b.left), b.idle, b.over > 0], eyesOf?.id, me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, hint, g.wave && [g.wave.n, foesLeft(), Math.ceil(g.wave.rest)], me.copter, g.copter && [g.copter.by, !!g.copter.man, me.dead > 0], partying() && Math.ceil(g.t), me.w, me.rails, me.rockets, me.shells, me.barrels, me.plates, Math.ceil(me.watts / 10), me.belt, me.slugs, me.w === 3 && me.cool > 0.35, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
   if (now === shown) return;
   shown = now;
   [...$('hp').children].forEach((c, i) => c.classList.toggle('gone', i >= me.hp || !!me.dead));
@@ -1088,8 +1107,11 @@ function hud(me) {
   [...$('armor').children].forEach((c, i) => { c.hidden = i >= Math.ceil(me.armor); });
   if ($('bag').children.length !== g.rules.nades) $('bag').innerHTML = `<i>${FAT}</i>`.repeat(g.rules.nades);
   $('toss').hidden = !g.rules.nades;
-  $('copter').hidden = !me.copter;
-  $('copter').classList.toggle('none', !!g.copter);
+  const mineUp = g.copter?.by === seat && !me.dead && !fly && !demo();
+  document.body.classList.toggle('gunner', mineUp && !!g.copter.man);
+  $('copter').hidden = !me.copter && !mineUp;
+  $('copter').classList.toggle('none', !!g.copter && !mineUp);
+  $('copter').lastChild.textContent = mineUp ? (g.copter.man ? 'let go' : 'aim it') : 'copter';
   [...$('bag').children].forEach((c, i) => c.classList.toggle('gone', i >= me.nades));
   $('mag').classList.toggle('off', me.w > 0 || !allows(g, 0));
   $('guns').hidden = !(g.rules.arms & (g.rules.arms - 1));
@@ -1109,13 +1131,14 @@ function hud(me) {
   $('mag').setAttribute('aria-label', `${me.mag} cod loaded`);
   const flags = g.flags.length > 0;
   const limit = b ? `<small>${b.planted >= 0 || b.over || b.idle ? '' : `${clockFace(Math.max(0.01, b.left))} · `}first to ${g.rules.rounds}</small>` : partying() ? `<small>${songLeft()}</small>` : `<small>${g.rules.time ? `${clockFace(g.rules.time * 60 - g.t)} · ` : ''}first to ${flags ? g.rules.caps : g.rules.goal}</small>`;
-  $('score').innerHTML = (g.teams ? [me.team, 1 - me.team].map((t) => `<span class="team${t}">${t ? 'Blue' : 'Red'} ${g.teams[t]}</span>`).join('') : `<span>You ${me.score}</span>${rest ? `<span>${safe(rest.name)} ${rest.score}</span>` : ''}`) + limit;
+  $('score').innerHTML = g.wave ? `${waveSays()}<small>${me.score} codded</small>` : (g.teams ? [me.team, 1 - me.team].map((t) => `<span class="team${t}">${t ? 'Blue' : 'Red'} ${g.teams[t]}</span>`).join('') : `<span>You ${me.score}</span>${rest ? `<span>${safe(rest.name)} ${rest.score}</span>` : ''}`) + limit;
   if (g.range) $('score').innerHTML = '<span>Test range</span>';
   const mine = flags && g.flags[me.team], theirs = flags && g.flags[1 - me.team];
   $('flags').textContent = !flags || g.winner ? '' : theirs.by === me.id ? 'You have their cod. Take it home!' : [theirs.by >= 0 ? 'We have their cod' : theirs.out ? 'Their cod is loose' : '', mine.by >= 0 ? 'Ours is stolen!' : mine.out ? 'Ours is loose' : ''].filter(Boolean).join(' · ');
   if (b && !g.winner) $('flags').textContent = bombSays(b, me);
+  if (g.wave && !g.winner) $('flags').textContent = g.wave.rest > 0 ? `${g.wave.n ? 'Next wave' : 'They are coming'} in ${Math.ceil(g.wave.rest)}` : '';
   if (g.range) $('flags').textContent = dented;
-  $('say').textContent = eyesOf ? `Out until the next round. Watching ${eyesOf.name}` : b && me.dead && !say ? 'You’re in from the next round' : say || hint;
+  $('say').textContent = eyesOf ? `${g.wave ? 'Back when this wave is over' : 'Out until the next round'}. Watching ${eyesOf.name}` : oneLife() && me.dead && !say ? `You’re in from the next ${g.wave ? 'wave' : 'round'}` : say || hint;
 }
 /** What to do now, in a few words. */
 function bombSays(b, me) {
@@ -1136,9 +1159,10 @@ function mark(vp, eye, mix, from) {
     if (b.planted >= 0) on.push([b.x, b.y + 1.4, b.z, `${'AB'[b.planted]} · ${Math.ceil(b.fuse)}s`, 'hot']);
     else if (attacking && b.by < 0) on.push([b.x, b.y + 1.2, b.z, 'Bomb', 'hot']);
   }
-  if (fly && mode === 'play') for (const e of g.ents) if (!e.off && !e.dead && !(e.id === fly.on && fly.eyes)) on.push([e.x, e.y + 2, e.z, e.name, `name team${g.teams ? e.team : ''}`]);
+  if (g.wave && mode === 'play' && !g.wave.rest && foesLeft() <= 3) for (const e of g.ents) if (e.zombie && !e.dead) on.push([mix(e.px, e.x), mix(e.py, e.y) + 2.1, mix(e.pz, e.z), e.name, '']); // the last few, so that nobody has to look for them
+  if (fly && mode === 'play') for (const e of g.ents) if (!e.off && !e.zombie && !e.dead && !(e.id === fly.on && fly.eyes)) on.push([e.x, e.y + 2, e.z, e.name, `name team${g.teams ? e.team : ''}`]);
   const me = self();
-  if (named && !fly && g.teams && mode === 'play') for (const e of g.ents) if (!e.off && !e.dead && e !== me && e !== from && e.team === me.team) on.push([mix(e.px, e.x), mix(e.py, e.y) + 1.75, mix(e.pz, e.z), e.name, `name mate team${e.team}`]);
+  if (named && !fly && (g.teams || g.wave) && mode === 'play') for (const e of g.ents) if (!e.off && !e.dead && e !== me && e !== from && allies(g, e, me)) on.push([mix(e.px, e.x), mix(e.py, e.y) + 1.75, mix(e.pz, e.z), e.name, `name mate team${e.team}`]);
   const box = $('marks');
   while (box.children.length > on.length) box.lastChild.remove();
   while (box.children.length < on.length) box.append(document.createElement('b'));
@@ -1156,7 +1180,7 @@ function mark(vp, eye, mix, from) {
     el.style.transform = `translate(${px.toFixed(1)}px,${(plain ? (0.5 - v / 2) * innerHeight : py).toFixed(1)}px) translate(-50%,-50%)`;
   });
 }
-const VERBS = { shot: 'codded', rail: 'spiked', deep: 'spiked', rocket: 'blew up', lob: 'codsploded', shell: 'blasted', both: 'double-barrelled', plate: 'sliced', zap: 'cooked', mini: 'shredded', smg: 'hushed', copter: 'strafed', nade: 'blew up', keg: 'barrelled', slap: 'slapped' };
+const VERBS = { shot: 'codded', rail: 'spiked', deep: 'spiked', rocket: 'blew up', lob: 'codsploded', shell: 'blasted', both: 'double-barrelled', plate: 'sliced', zap: 'cooked', mini: 'shredded', smg: 'hushed', copter: 'strafed', bite: 'bit', spit: 'spat on', nade: 'blew up', keg: 'barrelled', slap: 'slapped' };
 function feed(by, who, how) {
   lines.push({ html: `${safe(label(by))}${codIcon(css(tint(by.id)))}${VERBS[how] ?? 'codded'} ${safe(by === who ? (by.id === seat ? 'yourself' : 'themselves') : label(who).replace('You', 'you'))}`, until: clock + 4 });
   lines = lines.slice(-4);
@@ -1247,7 +1271,7 @@ function bombNews(e, who) {
 const playingNow = () => mode === 'play' || mode === 'paused';
 /** Once you are out for the round, whose eyes you see through. */
 let diedAt = 0;
-const watched = () => { const me = self(); return !fly && g.bomb && me.dead && !demo() && clock - diedAt > 1.8 && !g.winner ? g.ents.find((e) => !e.off && !e.dead && e.team === me.team) ?? null : null; };
+const watched = () => { const me = self(); return !fly && oneLife() && me.dead && !demo() && clock - diedAt > 1.8 && !g.winner ? g.ents.find((e) => !e.off && !e.dead && allies(g, e, me)) ?? null : null; };
 let hush = 0;
 /** A killstreak, shouted to everyone. */
 function shout(e, n) {
@@ -1308,11 +1332,12 @@ function confirmed() {
 }
 let refilled = -9;
 /** The cod copter: whose it is, and what has become of it. */
-let chopped = 0;
+let chopped = 0, moaned = 0;
+const bites = new Map(), risen = new Map(); // zombies: when each last bit, and came up
 function copterNews({ what, by, x, y, z }, who) {
-  const mine = who.id === seat, ours = mine || (g.teams && who.team === self().team);
+  const mine = who.id === seat, ours = mine || allies(g, who, self());
   if (what === 'give' && mine) { sound.gold(); tell(`Rough patch? Have a cod copter. ${touch ? 'Tap the gold button' : 'Press H'} to call it`); lines.at(-1).until = clock + 8; }
-  if (what === 'call') { sound.pick(); banner('Cod copter!', mine ? 'Yours. It looks for enemies by itself' : ours ? `${label(who)}’s, on our side` : `${label(who)}’s. Get under something, or shoot it down`); }
+  if (what === 'call') { sound.pick(); banner('Cod copter!', mine ? `It fires by itself. ${touch ? 'Tap the gold button' : 'Press H'} to aim it` : ours ? `${label(who)}’s, on our side` : `${label(who)}’s. Get under something, or shoot it down`); }
   if (what === 'gone' && mine) tell('Your cod copter has gone home');
   if (what !== 'down') return;
   tell(`${label(g.ents[by] ?? who)} shot down the cod copter`);
@@ -1373,8 +1398,15 @@ function react(events, playing) {
       sound.slap(e.id === seat ? +playing : near(who.x, who.z));
     } else if (e.type === 'streak') { if (playing && !events.some((o) => o.type === 'rush' && o.id === e.id)) shout(who, e.n); } else if (e.type === 'rush') { if (playing) shout(who, 'dayum'); } else if (e.type === 'ended') {
       if (playing) tell(`${label(who)} ended ${e.who === seat ? 'your' : `${g.ents[e.who].name}’s`} streak of ${e.n}`);
+    } else if (e.type === 'wave') { if (playing) waveNews(e); } else if (e.type === 'bite') {
+      sound.bite(near(who.x, who.z));
+      bites.set(e.id, clock);
     } else if (e.type === 'cannon') {
-      if (e.shot) sound.cannon(near(e.shot.x, e.shot.z) ** 0.5 * 0.8);
+      if (e.shot) { sound.cannon(near(e.shot.x, e.shot.z) ** 0.5 * 0.8); if (e.id === seat && gunning(g, me)) { kick = 0.5; flare = 0.3; } }
+    } else if (e.type === 'chip') {
+      burst(e.x, e.y, e.z, 8, 4, FLAKE);
+      gore.clean(e.x, e.z, 1.5);
+      sound.splat(near(e.x, e.z));
     } else if (e.type === 'copter') { if (playing) copterNews(e, who); } else if (e.type === 'toss') { if (playing && e.id === seat) sound.throwing(); } else if (e.type === 'boom') {
       explosion(e);
       if (g.rules.dig) { // cooked flakes, and any blood there has gone
@@ -1395,7 +1427,7 @@ function react(events, playing) {
       if (playing && e.by === seat && who) { sound.land(); $('cross').classList.add('bump'); setTimeout(() => $('cross').classList.remove('bump'), 90); }
       if (playing && e.id === seat && e.hurt) { sound.hurt(); if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
     } else if (e.type === 'cod') {
-      const feedCod = () => { if (playing) { feed(by, who, e.how); if (e.by === seat) { sound.codded(); if (e.id !== seat && !(g.teams && who.team === me.team)) confirmed(); } } };
+      const feedCod = () => { if (playing) { if (!who.zombie || e.by === seat) feed(by, who, e.how); if (e.by === seat) { sound.codded(); if (e.id !== seat && !allies(g, who, me)) confirmed(); } } };
       if (e.how === 'deep') e.how = 'rail'; // spiked to the wall like any other
       who.how = e.how;
       who.edge = !!e.edge;
@@ -1405,7 +1437,7 @@ function react(events, playing) {
       if (gory) {
         const b = blasts.at(-1), from = ['rocket', 'lob', 'nade', 'keg'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : d;
         if (e.how === 'plate') gore.kill(who, 'plate', Number(e.dx) || 0, Number(e.dz) || 0, tint(e.id), e.edge ? 1 : 0, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, team: g.teams ? tint(e.id) : undefined });
-        else gore.kill(who, ['keg', 'lob'].includes(e.how) ? 'rocket' : ['mini', 'smg', 'copter'].includes(e.how) ? 'shot' : e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), e.how === 'lob' ? far / BIG : far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, team: g.teams ? tint(e.id) : undefined });
+        else gore.kill(who, ['keg', 'lob'].includes(e.how) ? 'rocket' : ['mini', 'smg', 'copter', 'bite', 'spit'].includes(e.how) ? 'shot' : e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), e.how === 'lob' ? far / BIG : far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, team: g.teams ? tint(e.id) : undefined });
         if (e.how === 'rail') gore.smear(g.map, e.at, e.dir);
         if (e.how === 'zap') { feedCod(); continue; } // cooked: nothing wet about it
         sound.gore(e.id === seat ? +playing : near(who.x, who.z));
@@ -1415,6 +1447,7 @@ function react(events, playing) {
       feedCod();
     } else if (e.type === 'spawn') {
       gore.heal(e.id);
+      if (who.zombie) { risen.set(e.id, clock); if (!demo()) burst(who.x, who.y + 0.2, who.z, 10, 4, g.map.floor); }
       if (e.id === seat && !demo()) Object.assign(input, { yaw: who.yaw, pitch: 0, w: who.w });
     } else if (e.type === 'dent') {
       if (e.id !== seat) dented = `${r1(e.amount)} of ${MAX_HP} health at ${Math.round(Math.hypot(who.x - me.x, who.z - me.z))} m${e.left > 0 ? `, ${r1(e.left)} left` : ', codded'}`;
@@ -1456,16 +1489,21 @@ function update(dt) {
   }
   bits = bits.filter((b) => b.life > 0);
   if (gory && (mode !== 'paused' || net)) {
-    for (const e of g.ents) if (!e.dead && !e.off && e.hp <= 3 && Math.random() < dt * [30, 22, 11, 4][Math.floor(e.hp)]) gore.leak(e.x, e.y + 0.6, e.z);
+    for (const e of g.ents) if (!e.dead && !e.off && !e.zombie && e.hp <= 3 && Math.random() < dt * [30, 22, 11, 4][Math.floor(e.hp)]) gore.leak(e.x, e.y + 0.6, e.z);
     for (const p of pinned) if (clock - p.t < 7 && (p.wet -= dt) < 0) { p.wet = 0.09; gore.leak(p.at[0], p.at[1] - 0.2, p.at[2]); }
     gore.step(Math.min(dt, 0.04), g.map);
   }
   for (const s of g.shots) if (s.rocket && mode !== 'paused') bits.push({ x: s.x, y: s.y, z: s.z, vx: 0, vy: 2, vz: 0, spin: Math.random() * TAU, life: 0.5, tint: Math.random() < 0.4 ? [1, 0.6, 0.2] : [0.94, 0.94, 0.9], size: 0.26 });
   while (pinned.length && clock - pinned[0].t > 12) pinned.shift();
   swing = Math.max(0, swing - dt * 2.6);
+  if (g.wave && playingNow() && clock > moaned) {
+    const me = self(), them = g.ents.filter((e) => e.zombie && !e.dead), one = them[Math.floor(Math.random() * them.length)];
+    moaned = clock + 0.5 + Math.random() * 1.4;
+    if (one) sound.moan(Math.max(0, 1 - Math.hypot(one.x - me.x, one.z - me.z) / 26));
+  }
   const over = playingNow() && copterNow(g);
   if (over && clock > chopped) { chopped = clock + 0.085; sound.blades(Math.max(0, 1 - Math.hypot(over.x - self().x, over.y - self().y, over.z - self().z) / 75) * 0.5); }
-  const spin = playingNow() && self().w === 6 && !self().dead ? self().spin : 0;
+  const spin = playingNow() && gunning(g, self()) ? (input.fire ? 1 : 0.2) : playingNow() && self().w === 6 && !self().dead ? self().spin : 0;
   turned += spin * dt * 24;
   if (spin > 0.05 && mode === 'play' && clock > whirred) { whirred = clock + 0.055; sound.whirr(spin); }
   kick = Math.max(0, kick - dt * 8);
@@ -1476,7 +1514,7 @@ function update(dt) {
   const stage = live ? net.g : g; // the one in a party, not the menu's
   sound.dance(!demo() && stage.song && !stage.winner && (mode !== 'paused' || live) ? stage.t : null, stage.ents[seat]?.w ?? 0, stage.song);
   if (mode === 'paused' && !live) return;
-  for (const n of battle.update(dt, g.map.size)) if (mode === 'play' && !g.map.night) sound.distant(n.type, n.far);
+  for (const n of battle.update(dt, g.map.size)) if (mode === 'play' && !g.map.night && !g.wave) sound.distant(n.type, n.far);
   if (net?.quiet > 20) return net.end('lost');
   if (live) g = net.g;
   const me = self();
@@ -1491,7 +1529,7 @@ function update(dt) {
       input.slide = !!k('ShiftLeft', 'ShiftRight', 'KeyC');
     }
     if (fly) soar(dt);
-    const t = me.dead || fly ? null : target(g, me, 0.16);
+    const t = me.dead || fly || gunning(g, me) ? null : target(g, me, 0.16);
     const on = !!t && t.off < t.size * 1.15;
     $('cross').classList.toggle('hot', on);
     if (t && touch) { // a gentle current towards whatever you are nearly aiming at
@@ -1504,6 +1542,8 @@ function update(dt) {
     slid = me.slide > 0;
     if (!slid) bob += Math.hypot(me.vx, me.vz) * dt;
   }
+  if (playing) gunner(me);
+  if (before) Object.assign(asked, { yaw: input.yaw, pitch: input.pitch });
   left = Math.min(0.1, left + dt);
   while (left >= DT) {
     const events = live ? net.step(asked, DT) : step(g, asked, DT).events.splice(0);
@@ -1552,7 +1592,7 @@ function draw() {
   const mix = (a, b) => a + (b - a) * f;
   const me = self();
   const menu = demo(), followed = !menu && fly ? g.ents[fly.on] : null, cam = (!menu && watched()) || (followed && fly.eyes && !followed.dead ? followed : me);
-  const talking = !menu && partying() && cutscene(g) && !g.winner, club = g.map.night ? night(menu) : null;
+  const talking = !menu && partying() && cutscene(g) && !g.winner, club = g.map.night ? night(menu) : g.wave && !menu ? [2, 0.35, 0, clock] : null; // zombies come at dusk
   const fov = aspect > 1 ? 1.12 : 2 * Math.atan(Math.tan(0.56) / aspect);
   let eye, yaw, pitch, roll = 0;
   if (menu) {
@@ -1568,6 +1608,9 @@ function draw() {
       fly.at = [x - d[0] * back, y - d[1] * back, z - d[2] * back];
     }
     [eye, yaw, pitch] = [fly.at, input.yaw, input.pitch];
+  } else if (!menu && !fly && gunning(g, me)) { // up in the cod copter, behind its gun
+    const c = copterNow(g);
+    [eye, yaw, pitch] = [[c.x, c.y - 1.45, c.z], input.yaw, input.pitch];
   } else if (talking) {
     ({ eye, yaw, pitch } = shotOf(g.t, aspect));
   } else {
@@ -1584,10 +1627,11 @@ function draw() {
     [fly.yaw, fly.pitch, me.x, me.y, me.z] = [yaw, pitch, eye[0], eye[1], eye[2]];
   }
   gfx.begin(w, h, pitch, fov, club);
+  const aloftNow = !menu && !fly && gunning(g, me);
 
   const list = [], sky = [], worn = [];
   for (const e of g.ents) {
-    if (e.off || (e === cam && !menu && !talking)) continue;
+    if (e.off || (e === cam && !menu && !talking && !aloftNow)) continue;
     const burn = gory ? gore.singed(e.id) * 0.6 : 0, c = tint(e.id).map((v) => v * (1 - burn));
     const x = mix(e.px, e.x), z = mix(e.pz, e.z), y = mix(e.py, e.y) + middle(e) + Math.sin(clock * 3 + e.id) * 0.05;
     if (e.dead) { // belly up, and away
@@ -1597,6 +1641,13 @@ function draw() {
         const size = shape(e.id, 1 - t * t), [fx, , fz] = heading(e.yaw), gap = t * 1.1;
         for (const s of [1, -1]) put(list, e.edge ? [x + fx * s * gap, y - 0.2 + t * 1.6, z + fz * s * gap] : [x - fz * s * t * 0.5, y + s * gap * 0.5 + t * 0.8, z + fx * s * t * 0.5], [e.yaw + (e.edge ? s * t : 0), 0, e.edge ? 0 : s * t * 1.4], size, c, { cut: e.edge ? (s > 0 ? 19 : 20) : s > 0 ? 21 : 22, phase: e.id, skin: paint(e.id) });
       } else if (t < 1) { const pose = [[x, y - 0.2 + t * 2.4, z], [e.yaw + t * 2, 0, Math.PI * Math.min(1, t * 3)], shape(e.id, 1 - t * t)]; put(list, ...pose, c, { phase: e.id, skin: paint(e.id) }); outfit(list, e.id, ...pose); }
+      continue;
+    }
+    if (e.zombie) { // up out of the ground, lurching, torn, with its fins held out, and jaws first when it bites
+      const born = Math.min(1, (clock - (risen.get(e.id) ?? -9)) / RISE), snap = Math.max(0, 1 - (clock - (bites.get(e.id) ?? -9)) / 0.35), t = clock * (2.6 + (e.id % 3) * 0.5) + e.id * 2, k = e.big, [fx, , fz] = heading(e.yaw);
+      const at = [x + fx * snap * 0.7, y - (1 - born) * 1.9 * k, z + fz * snap * 0.7], turn = [e.yaw + Math.sin(t) * 0.22, 0.14 + Math.sin(t * 0.7) * 0.12 - snap * 0.5, Math.sin(t * 0.9) * 0.3];
+      put(list, at, turn, shape(e.id), c, { skin: paint(e.id), wiggle: 0.6, phase: e.id * 2, speed: 5, flash: e.hurt > 0 ? 0.5 : 0, wounds: e.hurt > 0 ? 0 : gory ? 0.72 : 0.22 });
+      for (const s of [-1, 1]) put(list, [at[0] + (fx * 0.95 - fz * s * 0.42) * k, at[1] + (0.05 + Math.sin(t * 1.3 + s) * 0.1) * k, at[2] + (fz * 0.95 + fx * s * 0.42) * k], [e.yaw + Math.PI + s * 0.12, -0.15, 0], [0.17 * k, 0.24 * k, 0.8 * k], c.map((v) => v * 0.8), { wiggle: 0.3, phase: s + e.id });
       continue;
     }
     const pop = 1 - Math.max(0, e.shield - 1.05) * 3;
@@ -1632,6 +1683,7 @@ function draw() {
     else for (let i = 0; i < 3; i++) { const a = clock * 2.4 + i * 2.094; put(list, [s.x + Math.cos(a) * 0.62, up, s.z + Math.sin(a) * 0.62], [Math.PI - a, 0, 0], [0.28, 0.4, 0.95], c, { wiggle: 0.6, phase: i, flash: 0.2 }); }
   }
   for (const s of g.shots) {
+    if (aloftNow && s.copter && Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]) < 5) continue; // only just out of the barrel
     if (s.plate) { platter(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], clock * 17, 1, s.edge && Math.atan2(-s.vx, -s.vz)); continue; }
     const flat = Math.hypot(s.vx, s.vz);
     if (s.big) { // one very round cod, tumbling, with a lit one for a fuse
@@ -1640,7 +1692,7 @@ function draw() {
       put(list, [at[0], at[1] + 0.72, at[2]], [clock * 5, HALF_PI, 0], [0.18, 0.24, 0.62], [1, 0.5, 0.15], { flash: 0.7, wiggle: 1, speed: 30 });
       continue;
     }
-    put(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], [Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), s.spin + clock * 14], s.rocket ? [0.5, 0.56, 1.15] : s.mini ? [0.15, 0.2, 0.48] : s.smg ? [0.1, 0.13, 0.36] : s.copter ? [0.26, 0.34, 0.95] : [0.2, 0.26, 0.62], tint(s.by), { skin: paint(s.by), wiggle: 0.8, phase: s.spin, speed: 40 });
+    put(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], [Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), s.spin + clock * 14], s.rocket ? [0.5, 0.56, 1.15] : s.mini ? [0.15, 0.2, 0.48] : s.smg ? [0.1, 0.13, 0.36] : s.copter ? [0.26, 0.34, 0.95] : s.spit ? [0.3, 0.34, 0.5] : [0.2, 0.26, 0.62], s.spit ? [0.5, 0.85, 0.25] : tint(s.by), { skin: paint(s.by), wiggle: 0.8, phase: s.spin, speed: 40 });
   }
   for (const b of bits) {
     const k = Math.min(1, b.life * 3) * b.size, [bw, bh] = b.shape ?? [0.34, 0.46];
@@ -1693,7 +1745,7 @@ function draw() {
     put(list, [n.x, n.y, n.z], [n.id + clock * 7, clock * 5, 0], [0.4, 0.44, 0.5], [0.56, 0.82, 0.42], { flash: blink ? 0.6 : 0 });
   }
   const cop = copterNow(g);
-  if (cop) { // a fat green cod with a tail, four thin ones for blades, two to land on, and one with a gun under its chin
+  if (cop && !aloftNow) { // a fat green cod with a tail, four thin ones for blades, two to land on, and one with a gun under its chin
     const { x, y, z, yaw: face, lean } = cop, [cf, sf] = [Math.cos(face), Math.sin(face)], at = (right, up, ahead) => [x + cf * right - sf * ahead, y + up, z - sf * right - cf * ahead], spin = clock * (calm ? 3 : 23);
     const own = g.teams ? TEAMS[g.ents[g.copter.by].team].tints[0] : [0.36, 0.5, 0.3];
     put(list, at(0, 0, 0), [face, -0.08, lean], [2, 2.3, 4.6], own, { wiggle: 0.12, speed: 5 });
@@ -1782,7 +1834,7 @@ function draw() {
     aimAt(me, fov);
     // The gun: a cod, mouth forward. While reloading it gulps down a smaller one.
     const gun = [];
-    const w = me.w ?? 0;
+    const w = aloftNow ? 6 : me.w ?? 0;
     const load = !w && me.reload > 0 ? 1 - me.reload / 1.1 : 1;
     const dip = load < 1 ? Math.sin(load * Math.PI) : 0;
     const sway = calm ? 0 : Math.sin(bob * 0.85) * 0.012;

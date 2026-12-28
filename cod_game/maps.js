@@ -417,6 +417,8 @@ function tower(x, z, a, b, floors, look = 0) {
   out.push(...ring(floors * 3.3, floors * 3.3 + 0.8, look));
   return out.map((q) => ({ ...q, coarse: 1.9 }));
 }
+/** Two ladders up a building, on its east and west sides, clear of the doors: where to stand, which way the wall is, and how high it goes. */
+const ladders = (x, z, a, b, top) => [{ x: x + a + 1.7, z: z + b * 0.6, dx: -1, dz: 0, top }, { x: x - a - 1.7, z: z - b * 0.6, dx: 1, dz: 0, top }].flatMap((l) => [l, { ...l, x: -l.x, z: -l.z, dx: -l.dx }]);
 const GLASS = 6, LEAF = 7, BARK = 8; // looks: which of an arena's crates
 /** A car to hide behind, or a van. along: it stands along x. */
 const car = (x, z, along, look, tall = 0) => [{ x, z, w: along ? 2.1 : 0.95, d: along ? 0.95 : 2.1, h: 1.1 + tall, look }, ...(tall ? [] : [{ x, z, w: along ? 1 : 0.8, d: along ? 0.8 : 1, h: 1.7, look: GLASS }])];
@@ -507,6 +509,7 @@ const HUGE = [
       crate(-14, 0, 0.8, 0.8, 1.1, 3.3),
       crate(-26, -31, 0.8, 1.4, 1.2), crate(33, -28, 1.4, 0.8, 1.2), crate(-51, -26, 0.8, 1.6, 1.7), crate(3, -8, 0.8, 1.4, 1.2), crate(33, -46, 0.8, 1.6, 1.7), crate(-22, -46, 0.8, 1.6, 1.2), crate(56, -30, 0.8, 1.6, 1.2),
     ]),
+    ladders: [...ladders(-13, -39, 7, 6, 20.6), ...ladders(-13, -13, 6, 6, 17.3), ...ladders(40, -40, 5, 6, 14), ...ladders(45, -13, 6, 6, 17.3), ...ladders(-39, -39, 7, 6, 7.5), ...ladders(13, -39, 7, 7, 7.5), ...ladders(-39, -13, 8, 7, 6.6)],
     beds: beds([[10, -11, 1.7], [16.5, -11.5, 1.5], [15.5, -17, 1.7], [9.5, -16, 1.3]]),
     spawns: [[-26, -56], [26, 56], [26, -56], [-26, 56], [58, -7], [-58, 7], [-58, -7], [58, 7]], bases: [[0, -56], [0, 56]],
     golds: [[38.5, 34.5, 6.6], [-38.5, -34.5, 6.6], [-43.5, -50.5], [43.5, 50.5], [18.5, -34.5, 6.6], [-18.5, 34.5, 6.6], [1.5, -20.5], [-1.5, 20.5], [47.5, -19.5], [-47.5, 19.5], [7.5, 39.5], [-7.5, -39.5]],
@@ -584,6 +587,7 @@ for (const m of [...MAPS, RANGE]) {
   m.size ??= 22;
   m.rim ??= 0;
   m.beds ??= [];
+  m.ladders ??= [];
   if (m.height) m.height = onGrid(m.height, m.size);
   const s = m.size - 3;
   m.spawns ??= [[-s, -s], [s, s], [-s, s], [s, -s], [0, -s], [0, s], [-s, 0], [s, 0]];

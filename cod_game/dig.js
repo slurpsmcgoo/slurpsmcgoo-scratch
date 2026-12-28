@@ -147,6 +147,8 @@ function sag(map, x, z) {
   }
 }
 
+/** Is there still a wall behind a ladder, at a height? */
+export const holds = (map, l, y) => inBox(map, l.x + l.dx * 1.72, Math.max(0.1, y), l.z + l.dz * 1.72);
 /** Has a blast gone off near enough to tear out weed? */
 export const dug = (map, x, z) => map.digs.some(([a, y, b, power]) => Math.abs(y - (map.land ? map.land(x, z) : 0)) < 2.5 && Math.hypot(a - x, b - z) < 2 * power);
 
