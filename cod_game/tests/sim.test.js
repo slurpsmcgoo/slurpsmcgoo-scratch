@@ -741,15 +741,15 @@ test('without the cod gun you slap until you find something, and fall back on wh
 });
 test('settings saved before there were checkboxes still work', () => {
   for (const [guns, arms] of [['gun', 1], ['rails', 2], ['slaps', 0]]) assert.equal(cleanRules({ guns }).arms, arms);
-  for (const arms of [128, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 127);
+  for (const arms of [256, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 255);
   assert.equal(cleanRules({ arms: 0 }).arms, 0);
-  assert.equal(keptRules({ arms: 63 }).arms, 127, 'all of them then is all of them now');
+  assert.equal(keptRules({ arms: 63 }).arms, 255, 'all of them then is all of them now');
   assert.equal(keptRules(toKeep(cleanRules({ arms: 63 }))).arms, 63, 'but leaving out the minigun is remembered');
   assert.equal(keptRules({ arms: 9 }).arms, 9);
   assert.deepEqual(keptRules(null), cleanRules());
 });
 test('bots finish a match with any choice of weapons', () => {
-  for (const arms of [0, 1, 2, 4, 8, 16, 32, 64, 2 | 32, 4 | 8 | 16]) for (const guns of ['pickups', 'streaks', 'all']) {
+  for (const arms of [0, 1, 2, 4, 8, 16, 32, 64, 128, 2 | 32, 4 | 8 | 16]) for (const guns of ['pickups', 'streaks', 'all']) {
     const g = createGame({ level: 'hard', map: 'cannery', seed: 2, rules: { arms, guns, goal: 5 } });
     g.ents[0].bot = true;
     while (!g.winner && g.t < 900) { step(g, idle, DT); g.events.length = 0; }

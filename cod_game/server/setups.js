@@ -28,6 +28,9 @@ export function openSetups(db, now = Date.now) {
   const read = (text) => { try { return keptRules(JSON.parse(text)); } catch { return keptRules(null); } };
   const written = (rules) => JSON.stringify(toKeep(keptRules(rules)));
 
+  // There may be more rules and weapons than when these were saved: write them the way they would be now, so that they can be compared.
+  for (const s of q('SELECT id, rules FROM setups').all()) { const now = JSON.stringify(toKeep(read(s.rules))); if (now !== s.rules) q('UPDATE setups SET rules = ? WHERE id = ?').run(now, s.id); }
+
   const self = {
     /** What anyone may pick from, and everything of one's own. */
     list(me) {

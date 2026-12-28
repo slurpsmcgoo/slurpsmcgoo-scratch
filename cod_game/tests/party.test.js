@@ -26,7 +26,7 @@ for (const song of SONGS) {
   const off = (w, t) => { let best = 9; for (let s = stepAt(t) - 2; s < stepAt(t) + 3; s++) if (noteAt(w, s)) best = Math.min(best, Math.abs(INTRO + s * STEP - t)); return best; };
 
   test(`${song.name}: ` + 'every weapon is an instrument, and the ones that play often are the weak ones', () => {
-    assert.equal(BAND.length, WEAPONS.length);
+    assert.ok(BAND.length <= WEAPONS.length); // the Whispercod came later, and stays at home
     const steps = song.bars * 16, n = BAND.map((_, w) => Array.from({ length: steps }, (_, s) => +!!noteAt(w, s)).reduce((a, b) => a + b));
     assert.ok(n.every((v) => v > 0));
     assert.ok(Math.min(n[0], n[6]) > n[3] && n[3] > n[4] && n[4] > n[1], n.join());
@@ -34,7 +34,7 @@ for (const song of SONGS) {
     assert.equal(noteAt(3, -4), null, 'nothing before the song');
   });
   test(`${song.name}: ` + 'weapons fire by themselves, on their notes and never otherwise', () => {
-    for (let w = 0; w < WEAPONS.length; w++) {
+    for (let w = 0; w < BAND.length; w++) {
       if (BACKING.includes(w)) continue;
       const g = start();
       Object.assign(g.ents[1], { off: true });

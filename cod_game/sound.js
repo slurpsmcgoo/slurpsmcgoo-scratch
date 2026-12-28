@@ -98,6 +98,11 @@ function wet(freq, len, vol) {
 let last = 0;
 /** The cod gun. Never the same one twice running. */
 export const shot = gunfire((near) => clip(`gun${(last = (last + 1 + (Math.random() < 0.5)) % 3) + 1}`, 1.05 * near, 0.95 + Math.random() * 0.1));
+/** The Whispercod: a puff, and a click. Nobody far away hears it. */
+export const smg = gunfire((near) => { wet(2600, 0.045, 0.34 * near); tone(520, 180, 0.035, 0.1 * near, 'triangle'); });
+/** The cod copter: its blades, a beat at a time, its gun, and its end. */
+export const blades = gunfire((near) => { wet(170, 0.07, 1.5 * near); tone(62, 40, 0.07, 0.5 * near, 'triangle'); });
+export const cannon = gunfire((near) => clip('gun2', 1.1 * near, 0.62 + Math.random() * 0.06));
 /** The minigun: the same guns, tighter and higher, since they run together. */
 export const mini = gunfire((near) => clip(`gun${(last = (last + 1) % 3) + 1}`, 0.62 * near, 1.35 + Math.random() * 0.15));
 /** And its barrels going round. */

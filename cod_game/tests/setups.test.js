@@ -79,3 +79,11 @@ test('a match counts as played with some settings only if it really uses them, w
     assert.deepEqual([told, setups.list()[0].plays, room.about().setup], [2, 1, 'Moon']);
   } finally { rooms.close(); }
 });
+test('settings saved before there were as many rules or weapons still work', async () => {
+  const { accounts, setups, who } = await ready('Ann');
+  const { id } = setups.save(who.Ann.id, { name: 'Old', map: 'flats', rules: { speed: 1.3 } });
+  accounts.db.prepare('UPDATE setups SET rules = ? WHERE id = ?').run(JSON.stringify({ mode: 'solo', speed: 1.3, arms: 127, weapons: 7 }), id);
+  const later = openSetups(accounts.db);
+  assert.deepEqual(later.list()[0].rules, { speed: 1.3 });
+  assert.equal(later.played(id, 'flats', cleanRules({ speed: 1.3 }), 2, who.Ann.id)?.name, 'Old');
+});
