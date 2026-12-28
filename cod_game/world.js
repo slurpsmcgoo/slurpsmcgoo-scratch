@@ -1,5 +1,6 @@
 // The arena, built out of cod.
 import { ARENA } from './sim.js';
+import { groundAt, slopeAt } from './maps.js';
 import { put } from './gl.js';
 
 const HALF = Math.PI / 2;
@@ -7,30 +8,40 @@ const rand = (() => { let s = 5; return () => (s = (s * 16807) % 2147483647) / 2
 const shade = ([r, g, b], by) => { const k = 1 + (rand() - 0.5) * by; return [r * k, g * k, b * k]; };
 
 /** A wall of cod lying nose to tail in rows, from a to b. */
-function stack(list, ax, az, bx, bz, height, color) {
+function stack(list, ax, az, bx, bz, height, color, base = 0) {
   const len = Math.hypot(bx - ax, bz - az);
   const n = Math.max(1, Math.round(len / 2.1));
   const rows = Math.max(1, Math.round(height / 0.55));
   const yaw = Math.atan2(-(bx - ax), -(bz - az));
   for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
-    put(list, [ax + (bx - ax) * t, (r + 0.5) * (height / rows), az + (bz - az) * t], [yaw + (r % 2 ? Math.PI : 0), 0, 0], [0.5, (height / rows) * 1.5, (len / n) * 1.22], shade(color, 0.22));
+    put(list, [ax + (bx - ax) * t, base + (r + 0.5) * (height / rows), az + (bz - az) * t], [yaw + (r % 2 ? Math.PI : 0), 0, 0], [0.5, (height / rows) * 1.5, (len / n) * 1.22], shade(color, 0.22));
   }
 }
 
+/** The turn that lays a cod flat on a slope, nose towards yaw. */
+export const lie = (sx, sz, yaw) => [yaw, Math.atan(-sx * Math.sin(yaw) - sz * Math.cos(yaw)), Math.atan(sx * Math.cos(yaw) - sz * Math.sin(yaw))];
+
 /** Fills the lists with everything that never moves. */
 export function buildArena(map, floor, solid) {
-  for (let j = -15; j <= 15; j++) for (let i = -18; i <= 18; i++)
+  if (map.height) { // hills need smaller cod, tilted to lie along the slope
+    for (let j = -26; j <= 26; j++) for (let i = -27; i <= 27; i++) {
+      const x = i * 0.88 + (j % 2 ? 0.44 : 0), z = j * 0.94;
+      const y = groundAt(map, x, z), [sx, sz] = slopeAt(map, x, z);
+      const lit = 0.86 + Math.min(0.42, y * 0.075); // higher is paler, so the shape reads
+      put(floor, [x, y - 0.1 + (i % 2) * 0.012, z], lie(sx, sz, 0), [1.5, 0.3, 2.2], shade(map.floor.map((v) => v * lit), 0.12), { plain: 0.85 });
+    }
+  } else for (let j = -15; j <= 15; j++) for (let i = -18; i <= 18; i++)
     put(floor, [i * 1.32 + (j % 2 ? 0.66 : 0), -0.13 + (i % 2) * 0.012, j * 1.62], [0, 0.035, 0], [2, 0.3, 3.5], shade(map.floor, 0.12), { plain: 0.85 });
   const e = ARENA + 0.35;
   for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3, map.wall);
   map.boxes.forEach((b, k) => {
     const color = map.crates[k % map.crates.length];
-    const w = b.w - 0.2, d = b.d - 0.2;
-    stack(solid, b.x - w, b.z - d, b.x + w, b.z - d, b.h - 0.12, color);
-    stack(solid, b.x + w, b.z + d, b.x - w, b.z + d, b.h - 0.12, color);
-    stack(solid, b.x + w, b.z - d, b.x + w, b.z + d, b.h - 0.12, color);
-    stack(solid, b.x - w, b.z + d, b.x - w, b.z - d, b.h - 0.12, color);
+    const w = b.w - 0.2, d = b.d - 0.2, low = b.base ?? 0, tall = b.h - 0.12 - low;
+    stack(solid, b.x - w, b.z - d, b.x + w, b.z - d, tall, color, low);
+    stack(solid, b.x + w, b.z + d, b.x - w, b.z + d, tall, color, low);
+    stack(solid, b.x + w, b.z - d, b.x + w, b.z + d, tall, color, low);
+    stack(solid, b.x - w, b.z + d, b.x - w, b.z - d, tall, color, low);
     const nx = Math.max(1, Math.round(b.w * 2 / 0.75)), nz = Math.max(1, Math.round(b.d * 2 / 1.7));
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) // the lid
       put(solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, b.h - 0.14, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.45, 0.3, (b.d * 2 / nz) * 1.2], shade(color, 0.2));

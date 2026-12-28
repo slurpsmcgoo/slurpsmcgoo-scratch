@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cod</title>
-<meta name="claude:search" content="Cod is a cartoon first-person shooter where everything is a cod, the fish: the players, the gun, the ammo, the walls, the floor, even the sun. Choose a cartoon look or a gritty, gory one. Play against six bots or online with up to six friends using a code, first to 15. Four arenas, grenades, and an air battle overhead, all made of cod. Works on phones with touch controls and on computers with mouse and keyboard.">
+<meta name="claude:search" content="Cod is a cartoon first-person shooter where everything is a cod, the fish: the players, the gun, the ammo, the walls, the floor, even the sun. Choose a cartoon look or a gritty, gory one. Play against six bots or online with up to six friends using a code, first to 15. Six arenas, two of them hilly, a railgun, rockets, grenades, a fish to slap people with, sliding, killstreaks with an announcer, and an air battle overhead, all made of cod. Works on phones with touch controls and on computers with mouse and keyboard.">
 <meta name="description" content="A cartoon first-person shooter where everything is a cod.">
 <meta name="theme-color" content="#2a85cc">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg stroke='%232a1c10' stroke-width='4' stroke-linejoin='round'%3E%3Cpath fill='%23e08a3c' d='M80 50l18-18v36zM40 32l14-12 10 14z'/%3E%3Cellipse cx='44' cy='50' rx='40' ry='21' fill='%23e08a3c'/%3E%3Ccircle cx='22' cy='43' r='9' fill='%23fff'/%3E%3Ccircle cx='19' cy='43' r='4' fill='%232a1c10'/%3E%3C/g%3E%3C/svg%3E">
@@ -28,7 +28,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #feed div{display:flex;gap:6px;align-items:center}#feed svg{width:26px}
 #hp{position:absolute;left:max(14px,var(--l));top:calc(max(10px,var(--t)) + 50px);display:flex;gap:4px}#hp i{width:32px}
 #mag{position:absolute;right:max(14px,var(--r));bottom:max(12px,var(--b));display:grid;grid-template-columns:repeat(6,20px);gap:3px}
-#hp .gone,#mag .gone{opacity:.22;filter:grayscale(1)}
+#mag.off{visibility:hidden}#hp .gone,#mag .gone{opacity:.22;filter:grayscale(1)}
 #say{position:absolute;left:0;right:0;top:24%;text-align:center;font-size:26px;font-weight:800;padding:0 20px}
 #sting{position:absolute;inset:0;box-shadow:inset 0 0 90px 20px #ff3b2f;opacity:0;transition:opacity .25s}
 #pause{position:absolute;pointer-events:auto;left:max(12px,var(--l));top:max(6px,var(--t));width:44px;height:44px;border-radius:14px;background:#0005;display:grid;place-items:center}#pause svg{width:18px;fill:#fff}
@@ -39,6 +39,14 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #fire{width:96px;height:96px;right:calc(26px + var(--r));bottom:calc(70px + var(--b))}
 #jump{width:68px;height:68px;right:calc(134px + var(--r));bottom:calc(46px + var(--b))}#jump svg{rotate:90deg}
 #toss{width:64px;height:64px;right:calc(30px + var(--r));bottom:calc(182px + var(--b));padding:9px}#toss.none{opacity:.35}.fat{height:34px}#bag{position:absolute;right:max(14px,var(--r));bottom:calc(max(12px,var(--b)) + 34px);display:flex;gap:5px}#bag i{width:26px}#bag svg{height:20px}.touch #bag{bottom:calc(158px + var(--b));right:calc(34px + var(--r))}#bag .gone{opacity:.22;filter:grayscale(1)}
+#slap,#slide{width:62px;height:62px;padding:8px}#slap{right:calc(108px + var(--r));bottom:calc(186px + var(--b))}#slap svg{rotate:-50deg}#slide{right:calc(138px + var(--r));bottom:calc(120px + var(--b))}#slide svg{rotate:-16deg}
+#guns{position:absolute;pointer-events:none;display:flex;gap:6px;left:50%;translate:-50% 0;bottom:max(12px,var(--b))}
+#guns button{pointer-events:auto;position:relative;width:64px;height:46px;border-radius:14px;background:#0004;border:3px solid #fff4;padding:0 6px;display:grid;place-items:center;text-shadow:inherit}#guns [aria-checked=true]{border-color:#fff;background:#fff4}#guns svg{height:26px}#guns b{position:absolute;right:5px;bottom:-3px;font-size:15px}#guns .none{opacity:.35}
+.touch #guns{left:auto;translate:none;right:calc(20px + var(--r));bottom:calc(258px + var(--b))}
+#shout{position:absolute;left:0;right:0;top:31%;text-align:center;padding:0 14px;opacity:0;pointer-events:none}#shout b{display:block;font-size:clamp(34px,10vw,64px);line-height:1;font-weight:800;color:#ffe28a;-webkit-text-stroke:2px #3a2208;paint-order:stroke fill}#shout.on{animation:shout 2.6s ease-out}
+@keyframes shout{0%{opacity:0;scale:2.2}8%{opacity:1;scale:.94}13%{scale:1}80%{opacity:1}to{opacity:0}}
+.grit #shout b{color:#d8301f;-webkit-text-stroke-color:#120303}.grit #guns button{border-radius:4px}
+#map.pick{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}
 #view.shake{animation:shake .32s linear}@keyframes shake{20%{translate:-7px 5px}40%{translate:6px -6px}60%{translate:-5px -3px}80%{translate:3px 4px}}
 #menu{position:absolute;inset:0;overflow-y:auto;touch-action:pan-y;display:flex;padding:max(16px,var(--t)) max(16px,var(--r)) max(18px,var(--b)) max(16px,var(--l))}
 #card{margin:auto auto 0;width:min(420px,100%);display:grid;gap:10px;text-align:center;text-shadow:0 2px 0 #0006}
@@ -74,7 +82,8 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
 #board{display:grid;gap:3px;background:#0006;border-radius:16px;padding:10px 16px;font-size:16px}
 #board div{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;text-align:left}#board .me{color:#ffe28a}
 @media(orientation:landscape) and (max-height:520px){#card{width:min(720px,100%);grid-template-columns:1fr 1fr}#card>*{grid-column:1/-1}#card>#look{grid-column:1}#card>#row{grid-column:2}#levels{grid-template-columns:repeat(3,1fr)}#meet:not([hidden]){grid-template-columns:1fr 1fr}#meet #host{grid-column:1}#meet #test{grid-column:2}#set{grid-template-columns:1fr auto}.go{padding:6px 12px;font-size:18px;gap:8px}.go svg{width:38px}.go small{font-size:13px}#board{grid-template-columns:1fr 1fr;column-gap:24px}#help{font-size:14px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(orientation:landscape) and (max-height:520px){.touch #guns{right:auto;left:50%;translate:-50% 0;bottom:max(8px,var(--b))}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}#shout.on{animation-timing-function:step-end}}
 </style>
 </head>
 <body>
@@ -82,12 +91,14 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
 <div id="hud" hidden>
   <div id="sting"></div><div id="gorecam"></div>
   <div id="cross"></div>
-  <div id="score"></div><div id="hp" role="img"></div><div id="mag" role="img"></div><div id="bag" role="img"></div><div id="feed"></div><div id="say"></div>
+  <div id="score"></div><div id="hp" role="img"></div><div id="mag" role="img"></div><div id="bag" role="img"></div><div id="feed"></div><div id="shout" role="status"></div><div id="guns" role="radiogroup" aria-label="Weapon"></div><div id="say"></div>
   <button id="pause" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M4 2h4v16H4zM12 2h4v16h-4z"/></svg></button>
 </div>
 <div id="touch" hidden>
   <div id="stick"><div id="knob"></div></div>
   <button class="key" id="toss" aria-label="Throw a grenade"></button>
+  <button class="key" id="slap" aria-label="Slap with a fish"></button>
+  <button class="key" id="slide" aria-label="Slide"></button>
   <button class="key" id="jump" aria-label="Jump"></button>
   <button class="key" id="fire" aria-label="Fire cod"></button>
 </div>

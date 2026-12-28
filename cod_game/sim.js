@@ -1,7 +1,7 @@
 // The rules of Cod: arena, movement, shots and bots. Pure: no DOM, drawing or audio.
 // Metres and seconds. Yaw 0 looks along -z, and yaw grows to the left.
 
-import { mapById } from './maps.js';
+import { groundAt, mapById, slopeAt } from './maps.js';
 
 export const ARENA = 22; // half the side of the square floor
 export const RADIUS = 0.55;
@@ -20,11 +20,20 @@ const SHIELD = 1.3; // seconds of safety after a respawn
 export const NADES = 2; // grenades per life; a golden cod refills them
 export const FUSE = 1.6;
 const BLAST = 4.2; // metres
+/** Weapons, in the order of the number keys. special: shots per life, for the big two. */
+export const WEAPONS = [{ name: 'Cod gun' }, { name: 'Railcod', special: 'rails' }, { name: 'Rocket cod', special: 'rockets' }];
+export const SPECIALS = 3;
+export const CHARGE = 0.75; // seconds a railcod hums before it goes off
+const ROCKET_SPEED = 20;
+const SLAP_REACH = 2.4;
+const SLIDE = 0.75;
+/** What the announcer shouts at this many codded in one life. */
+export const STREAKS = { 3: 'Oh my cod', 4: 'In cod we trust', 5: 'Codtastrophe', 6: 'Cod complex', 7: 'Act of cod', 8: 'Wrath of cod', 10: 'The Codfather', 12: 'Cod almighty' };
 
 export const LEVELS = {
-  easy: { reaction: 1.1, error: 0.2, every: 1.15, turn: 3, lead: 0, toss: 0.02, onPlayer: 1 },
-  medium: { reaction: 0.7, error: 0.12, every: 0.85, turn: 5, lead: 0.5, toss: 0.07, onPlayer: 2 },
-  hard: { reaction: 0.35, error: 0.05, every: 0.6, turn: 8, lead: 0.95, toss: 0.13, onPlayer: 3 },
+  easy: { reaction: 1.1, error: 0.2, every: 1.15, turn: 3, lead: 0, toss: 0.02, fancy: 0.06, onPlayer: 1 },
+  medium: { reaction: 0.7, error: 0.12, every: 0.85, turn: 5, lead: 0.5, toss: 0.07, fancy: 0.09, onPlayer: 2 },
+  hard: { reaction: 0.35, error: 0.05, every: 0.6, turn: 8, lead: 0.95, toss: 0.13, fancy: 0.15, onPlayer: 3 },
 };
 export const NAMES = ['Codrick', 'Codette', 'Codwin', 'Codelia', 'Codney', 'Codimir', 'Codrey'];
 
@@ -56,8 +65,26 @@ export function rayWorld(map, ox, oy, oz, dx, dy, dz, max) {
     }
     if (near <= far) best = near;
   }
+  if (map.height) { // feel along the hills, then home in on where the ray goes under
+    for (let t = 0.3; t < best; t += 0.5) {
+      if (oy + dy * t >= map.height(ox + dx * t, oz + dz * t)) continue;
+      let a = Math.max(0, t - 0.5), b = t;
+      for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (oy + dy * m < map.height(ox + dx * m, oz + dz * m)) b = m; else a = m; }
+      best = a;
+    }
+  }
   return Math.max(0, best);
 }
+/** The same, but the arena's outer walls count too. */
+function rayWalls(map, ox, oy, oz, dx, dy, dz) {
+  let far = 80;
+  if (Math.abs(dx) > 1e-6) far = Math.min(far, (Math.sign(dx) * ARENA - ox) / dx);
+  if (Math.abs(dz) > 1e-6) far = Math.min(far, (Math.sign(dz) * ARENA - oz) / dz);
+  return rayWorld(map, ox, oy, oz, dx, dy, dz, far);
+}
+/** Height of a cod's middle and eyes above its feet: lower while sliding. */
+export const middle = (e) => 0.8 - 0.36 * (e.low || 0);
+export const eyes = (e) => EYE - 0.52 * (e.low || 0);
 /** Can a see b? */
 export function sees(map, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
@@ -69,7 +96,7 @@ export function sees(map, a, b) {
 // can be judged against what those players saw.
 const PAST = 0.5;
 function remember(g) {
-  g.past.push({ t: g.t, at: g.ents.map((e) => ({ x: e.x, y: e.y, z: e.z, yaw: e.yaw })) });
+  g.past.push({ t: g.t, at: g.ents.map((e) => ({ x: e.x, y: e.y, z: e.z, yaw: e.yaw, low: e.low })) });
   while (g.past[0].t < g.t - PAST) g.past.shift();
 }
 /** A cod as it was `ago` seconds back. */
@@ -84,7 +111,7 @@ function bodyDistance(e, x, y, z) {
   const [fx, , fz] = heading(e.yaw);
   const rx = x - e.x, rz = z - e.z;
   const s = Math.max(-0.55, Math.min(0.55, rx * fx + rz * fz));
-  return (rx - fx * s) ** 2 + (y - e.y - 0.8) ** 2 + (rz - fz * s) ** 2;
+  return (rx - fx * s) ** 2 + (y - e.y - middle(e)) ** 2 + (rz - fz * s) ** 2;
 }
 
 /** open: leave seats empty rather than filling them with bots. */
@@ -92,7 +119,7 @@ export function createGame({ level = 'medium', bots = 6, seed = 1, open = false,
   const place = mapById(map);
   const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, golds: place.golds.map(([x, z]) => ({ x, z, wait: 0 })) };
   for (let i = 0; i <= bots; i++) {
-    g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0, remote: false, off: false, life: 0, score: 0, lost: 0 });
+    g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0 });
     if (open && i) empty(g.ents[i]);
     else spawn(g, g.ents[i]);
   }
@@ -102,7 +129,15 @@ export function createGame({ level = 'medium', bots = 6, seed = 1, open = false,
 
 /** Take a cod out of the game until someone sits down. */
 export function empty(e) {
-  Object.assign(e, { off: true, bot: false, remote: false, hp: 0, dead: 1, shield: 0, hurt: 0, cool: 0, reload: 0, mag: MAG, x: 0, y: -50, z: 0, px: 0, py: -50, pz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, aim: null, score: 0, lost: 0 });
+  Object.assign(e, { off: true, bot: false, remote: false, hp: 0, dead: 1, shield: 0, hurt: 0, cool: 0, reload: 0, mag: MAG, x: 0, y: -50, z: 0, px: 0, py: -50, pz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, aim: null, score: 0, lost: 0, streak: 0, w: 0, charge: 0, slide: 0, low: 0 });
+}
+
+/** What a cod starts a life with. Bots carry fewer of the big weapons. */
+export const kit = (e) => ({ mag: MAG, nades: NADES, rails: e.bot ? 1 : SPECIALS, rockets: e.bot ? 2 : SPECIALS, tossed: 0, cool: 0.4, reload: 0, w: 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true });
+/** A golden cod or a killstreak tops you up. */
+export function restock(e) {
+  const k = kit(e);
+  for (const n of ['nades', 'rails', 'rockets']) e[n] = Math.max(e[n], k[n]);
 }
 
 export function spawn(g, e) {
@@ -114,7 +149,8 @@ export function spawn(g, e) {
     d += random(g) * 6;
     if (d > far) [far, best] = [d, s];
   }
-  Object.assign(e, { x: best[0], y: 0, z: best[1], px: best[0], py: 0, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, mag: MAG, nades: NADES, tossed: 0, cool: 0.4, reload: 0, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
+  const y = groundAt(g.map, ...best);
+  Object.assign(e, { ...kit(e), x: best[0], y, z: best[1], px: best[0], py: y, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
   e.off = false;
   e.life++;
   g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, yaw: e.yaw, life: e.life });
@@ -125,7 +161,7 @@ export function target(g, e, cone) {
   let best = null;
   for (const o of g.ents) {
     if (o === e || o.dead || o.shield > 0) continue;
-    const dx = o.x - e.x, dy = o.y + 0.8 - e.y - EYE, dz = o.z - e.z;
+    const dx = o.x - e.x, dy = o.y + middle(o) - e.y - eyes(e), dz = o.z - e.z;
     const dist = Math.hypot(dx, dy, dz);
     const yaw = turnTo(e.yaw, Math.atan2(-dx, -dz));
     const pitch = Math.asin(dy / dist) - e.pitch;
@@ -135,40 +171,117 @@ export function target(g, e, cone) {
   return best;
 }
 
-/** ago: how far in the past the shooter saw everyone else. */
+/** Send something from the gun's mouth, aimed so that it meets the middle of the view. */
+function launch(g, e, dir, ago, speed, more) {
+  const [fx, , fz] = heading(e.yaw);
+  const top = e.y + eyes(e);
+  const mx = e.x + fx * 0.7 - fz * 0.28, my = top - 0.24, mz = e.z + fz * 0.7 + fx * 0.28;
+  let reach = rayWorld(g.map, e.x, top, e.z, ...dir, 45);
+  for (const o of g.ents) {
+    if (o === e || o.dead) continue;
+    const q = seenAs(g, o, ago);
+    const along = (q.x - e.x) * dir[0] + (q.y + middle(q) - top) * dir[1] + (q.z - e.z) * dir[2];
+    if (along > 1 && along < reach && bodyDistance(q, e.x + dir[0] * along, top + dir[1] * along, e.z + dir[2] * along) < 0.5) reach = along;
+  }
+  reach = Math.max(reach, 2);
+  const d = [e.x + dir[0] * reach - mx, top + dir[1] * reach - my, e.z + dir[2] * reach - mz];
+  const len = Math.hypot(...d);
+  const s = { id: ++g.shotId, ago, by: e.id, x: mx, y: my, z: mz, vx: (d[0] / len) * speed, vy: (d[1] / len) * speed, vz: (d[2] / len) * speed, life: SHOT_LIFE, spin: random(g) * 6, ...more };
+  g.shots.push(s);
+  g.events.push({ type: 'shot', id: e.id, shot: { ...s } });
+}
+/** Pull the trigger of whatever is held. Returns what happened: 'fire', 'charge' or null.
+ *  ago: how far in the past the shooter saw everyone else. */
 export function fire(g, e, dir, ago = 0) {
-  if (e.cool > 0 || e.reload > 0) return;
-  e.cool = e.bot ? g.level.every * (0.8 + random(g) * 0.5) : 0.15;
+  if (e.cool > 0 || e.charge > 0) return null;
+  const { special } = WEAPONS[e.w];
+  if (special && !(e[special] > 0)) { // nothing left: back to the cod gun
+    e.w = 0;
+    g.events.push({ type: 'empty', id: e.id });
+    return null;
+  }
+  if (e.w === 0 && e.reload > 0) return null;
   e.shield = 0;
+  if (e.w === 1) {
+    e.charge = CHARGE;
+    g.events.push({ type: 'charge', id: e.id });
+    return 'charge';
+  }
+  if (e.w === 2) {
+    e.rockets--;
+    e.cool = 1.05;
+    launch(g, e, dir, ago, ROCKET_SPEED, { rocket: true, life: 3 });
+    return 'fire';
+  }
+  e.cool = e.bot ? g.level.every * (0.8 + random(g) * 0.5) : 0.15;
   e.mag--;
   if (e.mag <= 0) {
     e.reload = RELOAD;
     g.events.push({ type: 'reload', id: e.id });
   }
-  // Leaves the gun's mouth, aimed so that it meets the middle of the view.
-  const [fx, , fz] = heading(e.yaw);
-  const mx = e.x + fx * 0.7 - fz * 0.28, my = e.y + EYE - 0.24, mz = e.z + fz * 0.7 + fx * 0.28;
-  let reach = rayWorld(g.map, e.x, e.y + EYE, e.z, ...dir, 45);
+  launch(g, e, dir, ago, SHOT_SPEED);
+  return 'fire';
+}
+/** The charged railcod lets go: instant, through every cod in line, and always fatal. */
+export function rail(g, e, dir, ago = 0) {
+  if (!(e.rails > 0)) return;
+  e.rails--;
+  e.cool = 1.1;
+  e.charge = 0;
+  const from = [e.x, e.y + eyes(e), e.z];
+  const far = rayWalls(g.map, ...from, ...dir);
+  const at = from.map((v, i) => v + dir[i] * far);
+  g.events.push({ type: 'rail', id: e.id, x: from[0], y: from[1], z: from[2], tx: at[0], ty: at[1], tz: at[2] });
   for (const o of g.ents) {
-    if (o === e || o.dead) continue;
+    if (o === e || o.dead || o.off) continue;
     const q = seenAs(g, o, ago);
-    const along = (q.x - e.x) * dir[0] + (q.y + 0.8 - e.y - EYE) * dir[1] + (q.z - e.z) * dir[2];
-    if (along > 1 && along < reach && bodyDistance(q, e.x + dir[0] * along, e.y + EYE + dir[1] * along, e.z + dir[2] * along) < 0.5) reach = along;
+    const along = Math.max(0, Math.min(far, (q.x - from[0]) * dir[0] + (q.y + middle(q) - from[1]) * dir[1] + (q.z - from[2]) * dir[2]));
+    const p = from.map((v, i) => v + dir[i] * along);
+    if (bodyDistance(q, ...p) > 0.4) continue;
+    g.events.push({ type: 'splat', x: p[0], y: p[1], z: p[2], id: o.id, by: e.id, shot: -1, hurt: !(o.shield > 0) });
+    // Whoever it catches is carried along and spiked to whatever is behind.
+    // Level, or slightly up, so a shot aimed at the feet still ends at a wall.
+    const flat = Math.hypot(dir[0], dir[2]);
+    const way = flat > 0.2 ? [dir[0] / flat, 0.04, dir[2] / flat] : [...dir];
+    const y = q.y + 0.95;
+    const back = rayWalls(g.map, q.x, y, q.z, ...way);
+    wound(g, o, e.id, MAX_HP, Math.atan2(dir[0], dir[2]), 'rail', { at: [q.x + way[0] * back, y + way[1] * back, q.z + way[2] * back], dir: way });
   }
-  reach = Math.max(reach, 2);
-  const d = [e.x + dir[0] * reach - mx, e.y + EYE + dir[1] * reach - my, e.z + dir[2] * reach - mz];
-  const len = Math.hypot(...d);
-  const s = { id: ++g.shotId, ago, by: e.id, x: mx, y: my, z: mz, vx: (d[0] / len) * SHOT_SPEED, vy: (d[1] / len) * SHOT_SPEED, vz: (d[2] / len) * SHOT_SPEED, life: SHOT_LIFE, spin: random(g) * 6 };
-  g.shots.push(s);
-  g.events.push({ type: 'shot', id: e.id, shot: { ...s } });
+}
+/** A slap with a wet fish. From behind it is fatal. */
+export function slap(g, e, ago = 0) {
+  if (e.slapped > 0 || e.charge > 0) return null;
+  e.slapped = 0.55;
+  e.shield = 0;
+  g.events.push({ type: 'slap', id: e.id });
+  const [fx, , fz] = heading(e.yaw);
+  e.vx += fx * 4;
+  e.vz += fz * 4;
+  let best = null;
+  let near = SLAP_REACH;
+  for (const o of g.ents) {
+    if (o === e || o.dead || o.off) continue;
+    const q = seenAs(g, o, ago);
+    const dx = q.x - e.x, dz = q.z - e.z, d = Math.hypot(dx, dz) || 1;
+    if (d < near && Math.abs(q.y - e.y) < 1.5 && (dx * fx + dz * fz) / d > 0.68 && sees(g.map, e, q)) [near, best] = [d, o];
+  }
+  if (best) {
+    const [vx, , vz] = heading(best.yaw);
+    const behind = vx * fx + vz * fz > 0.6;
+    g.events.push({ type: 'splat', x: best.x, y: best.y + middle(best), z: best.z, id: best.id, by: e.id, shot: -1, hurt: !(best.shield > 0) });
+    if (!best.remote) shove(e, best, 0.7);
+    wound(g, best, e.id, behind ? MAX_HP : 3, Math.atan2(best.x - e.x, best.z - e.z), 'slap');
+  }
+  return 'slap';
 }
 
 function hit(g, e, s) {
   g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, hurt: !(e.shield > 0) });
   wound(g, e, s.by, 1, Math.atan2(s.vx, s.vz));
 }
-function wound(g, e, by, amount, from) {
-  if (e.shield > 0) return;
+/** how: what did it, for the news. A guest's copy of the match never hurts anyone. */
+function wound(g, e, by, amount, from, how = 'shot', more = {}) {
+  if (e.shield > 0 || e.dead || g.guest) return;
   e.hp = Math.max(0, e.hp - amount);
   e.hurt = 0.18;
   e.hitFrom = from; // yaw that faces the shooter
@@ -178,9 +291,17 @@ function wound(g, e, by, amount, from) {
   e.lost++;
   const who = g.ents[by];
   e.killer = who === e ? 'You' : who.name;
-  g.events.push({ type: 'cod', id: e.id, by });
+  g.events.push({ type: 'cod', id: e.id, by, how, ...more });
+  const ended = e.streak;
+  e.streak = 0;
+  if (ended >= 3 && who !== e) g.events.push({ type: 'ended', id: by, who: e.id, n: ended });
   if (who === e) return; // no points for that
   who.score++;
+  who.streak++;
+  if (STREAKS[who.streak]) {
+    restock(who);
+    g.events.push({ type: 'streak', id: by, n: who.streak });
+  }
   if (who.score >= GOAL && !g.winner) {
     g.winner = who;
     g.events.push({ type: 'win', id: by });
@@ -193,7 +314,7 @@ export function toss(g, e, dir, power = 11.5) {
   e.nades--;
   e.tossed = 0.7;
   e.shield = 0;
-  const n = { id: ++g.shotId, by: e.id, x: e.x + dir[0] * 0.8, y: e.y + EYE, z: e.z + dir[2] * 0.8, vx: dir[0] * power + e.vx * 0.4, vy: dir[1] * power + 3.6, vz: dir[2] * power + e.vz * 0.4, fuse: FUSE };
+  const n = { id: ++g.shotId, by: e.id, x: e.x + dir[0] * 0.8, y: e.y + eyes(e), z: e.z + dir[2] * 0.8, vx: dir[0] * power + e.vx * 0.4, vy: dir[1] * power + 3.6, vz: dir[2] * power + e.vz * 0.4, fuse: FUSE };
   g.nades.push(n);
   g.events.push({ type: 'toss', id: e.id, nade: { ...n } });
   return n;
@@ -209,7 +330,16 @@ export function flyNades(g, dt, onBoom) {
     const z = n.z + n.vz * dt;
     if (Math.abs(z) > ARENA - R || inside(n.x, n.y, z)) n.vz *= -0.45; else n.z = z;
     const y = n.y + n.vy * dt;
-    if (y < R || inside(n.x, y, n.z)) {
+    const bed = groundAt(g.map, n.x, n.z) + R;
+    if (y < bed) { // bounce off the slope, not just the flat
+      const [sx, sz] = slopeAt(g.map, n.x, n.z), l = Math.hypot(sx, 1, sz);
+      const v = (-n.vx * sx + n.vy - n.vz * sz) / l; // speed into the ground
+      const k = v < 0 ? v * (v < -1.5 ? 1.42 : 1) : 0;
+      n.vx = (n.vx + (k * sx) / l) * 0.8;
+      n.vz = (n.vz + (k * sz) / l) * 0.8;
+      n.vy -= k / l;
+      n.y = bed;
+    } else if (inside(n.x, y, n.z)) {
       n.vy *= Math.abs(n.vy) > 1.5 ? -0.42 : 0;
       n.vx *= 0.8;
       n.vz *= 0.8;
@@ -222,43 +352,65 @@ export function flyNades(g, dt, onBoom) {
 }
 /** How hard a blast at n hits a cod: 0 to MAX_HP. Boxes give cover. */
 export function blastOn(map, n, e) {
-  const dx = e.x - n.x, dy = e.y + 0.8 - n.y - 0.25, dz = e.z - n.z;
+  const dx = e.x - n.x, dy = e.y + middle(e) - n.y - 0.25, dz = e.z - n.z;
   const d = Math.hypot(dx, dy, dz);
   if (d > BLAST || (d > 0.8 && rayWorld(map, n.x, n.y + 0.25, n.z, dx / d, dy / d, dz / d, d) < d - 0.4)) return 0;
   return d < 1.5 ? MAX_HP : d < 2.7 ? 3 : 1;
 }
 /** Throw a cod away from a blast. */
-export function shove(n, e) {
+export function shove(n, e, power = 1) {
   const dx = e.x - n.x, dz = e.z - n.z, d = Math.hypot(dx, dz) || 1;
-  e.vx += (dx / d) * 9;
-  e.vz += (dz / d) * 9;
-  e.vy = Math.max(e.vy, 4.5);
+  e.vx += (dx / d) * 9 * power;
+  e.vz += (dz / d) * 9 * power;
+  e.vy = Math.max(e.vy, 4.5 * power);
+  e.launch = true;
 }
 function explode(g, n) {
-  g.events.push({ type: 'boom', id: n.by, x: n.x, y: n.y, z: n.z, nade: n.id });
+  g.events.push({ type: 'boom', id: n.by, x: n.x, y: n.y, z: n.z, nade: n.id, rocket: !!n.rocket });
   for (const e of g.ents) {
     if (e.dead || e.off) continue;
-    const amount = blastOn(g.map, n, e);
+    let amount = blastOn(g.map, n, e);
     if (!amount) continue;
+    if (n.rocket && e.id === n.by) amount = Math.min(amount, 2); // so you can jump with one
     g.events.push({ type: 'splat', x: e.x, y: e.y + 0.8, z: e.z, id: e.id, by: n.by, shot: n.id, hurt: !(e.shield > 0), blast: true });
-    if (!e.remote) shove(n, e);
-    wound(g, e, n.by, amount, Math.atan2(e.x - n.x, e.z - n.z));
+    if (!e.remote) shove(n, e, n.rocket ? 1.5 : 1);
+    wound(g, e, n.by, amount, Math.atan2(e.x - n.x, e.z - n.z), n.rocket ? 'rocket' : 'nade');
   }
 }
 
-/** Walk, slide along boxes, jump and land. mx, mz is the wanted velocity 0..1. */
-export function move(map, e, mx, mz, jump, dt) {
+/** Walk, jump, slide on your belly, and follow the ground. mx, mz is the wanted velocity 0..1. */
+export function move(map, e, mx, mz, jump, dt, slide = false) {
   const len = Math.hypot(mx, mz);
-  const k = (len > 1 ? 1 / len : 1) * SPEED;
-  const grip = 1 - Math.exp(-12 * dt);
-  e.vx += (mx * k - e.vx) * grip;
-  e.vz += (mz * k - e.vz) * grip;
+  const [sx, sz] = slopeAt(map, e.x, e.z);
+  const climb = len ? (mx * sx + mz * sz) / len : 0; // hills slow you down going up
+  const k = (len > 1 ? 1 / len : 1) * SPEED * (e.charge > 0 ? 0.5 : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
+  const pace = Math.hypot(e.vx, e.vz);
+  if (slide && len > 0.2 && e.grounded && !(e.slide > 0) && !(e.slideCool > 0) && !(e.charge > 0) && pace > 3) {
+    const go = Math.max(11.5, pace);
+    e.vx *= go / pace;
+    e.vz *= go / pace;
+    e.slide = SLIDE;
+    e.shield = 0;
+  }
+  if (e.slide > 0) {
+    const drag = Math.exp(-1.2 * dt);
+    e.vx = e.vx * drag + (mx * 5 - (e.grounded ? sx * 13 : 0)) * dt;
+    e.vz = e.vz * drag + (mz * 5 - (e.grounded ? sz * 13 : 0)) * dt;
+    e.slide -= dt;
+    const now = Math.hypot(e.vx, e.vz);
+    if (now > 7.5 && (e.vx * sx + e.vz * sz) / now < -0.12) e.slide = Math.max(e.slide, 0.12); // downhill keeps it going
+    if (e.slide <= 0 || now < 3.2) { e.slide = 0; e.slideCool = 0.45; }
+  } else {
+    const grip = 1 - Math.exp((e.launch ? -2 : -12) * dt); // thrown or slide-jumping cod keep their speed
+    e.vx += (mx * k - e.vx) * grip;
+    e.vz += (mz * k - e.vz) * grip;
+  }
   e.x += e.vx * dt;
   e.z += e.vz * dt;
   const lim = ARENA - RADIUS;
   e.x = Math.max(-lim, Math.min(lim, e.x));
   e.z = Math.max(-lim, Math.min(lim, e.z));
-  let floor = 0;
+  let floor = groundAt(map, e.x, e.z);
   for (const b of map.boxes) {
     const cx = Math.max(b.x - b.w, Math.min(b.x + b.w, e.x)), cz = Math.max(b.z - b.d, Math.min(b.z + b.d, e.z));
     const dx = e.x - cx, dz = e.z - cz;
@@ -274,13 +426,28 @@ export function move(map, e, mx, mz, jump, dt) {
       [e.x, e.z] = sides[0];
     }
   }
-  const ground = e.y <= floor + 0.02;
-  if (ground && jump) e.vy = JUMP;
+  if (map.height) floor = Math.max(floor, groundAt(map, e.x, e.z)); // the boxes may have moved us
+  // On the ground, or close enough above it to follow a slope down.
+  const on = e.vy <= 0 && (e.y <= floor + 0.02 || (e.grounded && e.y - floor < 0.4));
+  if (on && !jump) {
+    e.y = floor;
+    e.vy = 0;
+    e.grounded = true;
+    e.launch = false;
+    return;
+  }
+  if (on) {
+    e.vy = JUMP;
+    if (e.slide > 0) { e.launch = true; e.slide = 0; e.slideCool = 0.25; }
+  }
+  e.grounded = false;
   e.vy -= GRAVITY * dt;
   e.y += e.vy * dt;
   if (e.y <= floor) {
     e.y = floor;
     e.vy = 0;
+    e.grounded = true;
+    e.launch = false;
   }
 }
 
@@ -345,6 +512,10 @@ function runBot(g, e, dt) {
     if (best && e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction * (0.7 + random(g) * 0.6) };
     if (!best) e.aim = null;
     if (random(g) < 0.35) e.side = -e.side;
+    if (!(e.charge > 0)) { // now and then, reach for something bigger
+      const big = best && random(g) < L.fancy;
+      e.w = big && near > 12 && e.rails ? 1 : big && near > 5 && near < 14 && e.rockets ? 2 : 0;
+    }
     const gold = e.hp <= 2 && g.golds.filter((s) => !s.wait).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
     if (gold) e.goal = [gold.x, gold.z];
     else if (!e.goal || Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 2 || random(g) < 0.04) {
@@ -376,12 +547,13 @@ function runBot(g, e, dt) {
   if (foe && !foe.dead) {
     e.aim.wait -= dt;
     const d = Math.hypot(foe.x - e.x, foe.z - e.z);
-    const lead = (d / SHOT_SPEED) * L.lead;
+    if (d < 2 && e.aim.wait <= 0) slap(g, e);
+    const lead = (d / (e.w === 2 ? ROCKET_SPEED : SHOT_SPEED)) * (e.w === 1 ? 0 : L.lead);
     const tx = foe.x + foe.vx * lead - e.x, tz = foe.z + foe.vz * lead - e.z;
     want = Math.atan2(-tx, -tz);
-    e.pitch = Math.atan2(foe.y + 0.8 - e.y - EYE, d);
+    e.pitch = Math.atan2(foe.y + (e.w === 2 ? 0.15 : middle(foe)) - e.y - eyes(e), d);
     const off = turnTo(e.yaw, want);
-    if (e.aim.wait <= 0 && Math.abs(off) < 0.12 && sees(g.map, e, foe)) {
+    if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && sees(g.map, e, foe)) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt) toss(g, e, heading(want, 0.1), d * 0.95);
       const wobble = () => (random(g) + random(g) - 1) * L.error;
       fire(g, e, heading(want + wobble(), e.pitch + wobble() * 0.7));
@@ -389,7 +561,8 @@ function runBot(g, e, dt) {
   }
   const off = turnTo(e.yaw, want);
   e.yaw += Math.max(-L.turn * dt, Math.min(L.turn * dt, off));
-  move(g.map, e, mx * 0.8, mz * 0.8, !!foe && random(g) < 0.004, dt);
+  if (e.charge > 0 && (e.charge -= dt) <= 0) rail(g, e, heading(e.yaw + (random(g) + random(g) - 1) * L.error * 0.4, e.pitch));
+  move(g.map, e, mx * 0.8, mz * 0.8, !!foe && random(g) < 0.004, dt, random(g) < L.fancy * dt);
 }
 
 /** Keep the timers of one cod. */
@@ -397,12 +570,33 @@ export function tick(e, dt) {
   [e.px, e.py, e.pz] = [e.x, e.y, e.z];
   e.cool = Math.max(0, e.cool - dt);
   e.tossed = Math.max(0, e.tossed - dt);
+  e.slapped = Math.max(0, e.slapped - dt);
+  e.slideCool = Math.max(0, e.slideCool - dt);
+  e.low += ((e.slide > 0 ? 1 : 0) - e.low) * Math.min(1, dt * 14);
   e.shield = Math.max(0, e.shield - dt);
   e.hurt = Math.max(0, e.hurt - dt);
   if (e.reload > 0 && (e.reload -= dt) <= 0) { e.reload = 0; e.mag = MAG; }
 }
 
-/** Advance the match. Remote cod are moved by online.js instead. input: { x: right, z: forward, yaw, pitch, fire, toss, jump } */
+/** One player's controls for one step. told(what) hears about anything others need to know. */
+export function act(g, e, input, dt, told = () => {}) {
+  e.yaw = input.yaw;
+  e.pitch = input.pitch;
+  if (!(e.charge > 0) && WEAPONS[input.w]) e.w = input.w;
+  const [fx, , fz] = heading(e.yaw);
+  move(g.map, e, fx * input.z - fz * input.x, fz * input.z + fx * input.x, input.jump, dt, input.slide);
+  const dir = heading(e.yaw, e.pitch);
+  if (e.charge > 0) {
+    if ((e.charge -= dt) <= 0) { rail(g, e, dir); told('rail'); }
+  } else if (input.fire) {
+    const did = fire(g, e, dir);
+    if (did) told(did);
+  }
+  if (input.toss && toss(g, e, dir)) told('toss');
+  if (input.slap && slap(g, e)) told('slap');
+}
+
+/** Advance the match. Remote cod are moved by online.js instead. input: { x: right, z: forward, yaw, pitch, w: weapon, fire, toss, slap, slide, jump } */
 export function step(g, input, dt) {
   g.t += dt;
   for (const e of g.ents) {
@@ -415,19 +609,15 @@ export function step(g, input, dt) {
     }
     if (g.winner) continue;
     if (e.bot) runBot(g, e, dt);
-    else if (!e.remote) {
-      e.yaw = input.yaw;
-      e.pitch = input.pitch;
-      const [fx, , fz] = heading(e.yaw);
-      move(g.map, e, fx * input.z - fz * input.x, fz * input.z + fx * input.x, input.jump, dt);
-      if (input.fire) fire(g, e, heading(e.yaw, e.pitch));
-      if (input.toss) toss(g, e, heading(e.yaw, e.pitch));
-    }
+    else if (!e.remote) act(g, e, input, dt);
+    else e.charge = Math.max(0, e.charge - dt); // online.js fires for them
+    const full = kit(e);
+    const topped = e.hp >= MAX_HP && ['nades', 'rails', 'rockets'].every((n) => e[n] >= full[n]);
     for (const s of g.golds)
-      if (!s.wait && e.hp < MAX_HP && Math.hypot(s.x - e.x, s.z - e.z) < 1.2 && e.y < 1) {
+      if (!s.wait && !topped && Math.hypot(s.x - e.x, s.z - e.z) < 1.2 && e.y - groundAt(g.map, s.x, s.z) < 1.2) {
         s.wait = 14;
         e.hp = MAX_HP;
-        e.nades = NADES;
+        restock(e);
         g.events.push({ type: 'gold', id: e.id });
       }
   }
@@ -439,18 +629,21 @@ export function step(g, input, dt) {
   }
   for (const s of g.golds) s.wait = Math.max(0, s.wait - dt);
   remember(g);
-  flyShots(g, dt, (e, s) => hit(g, e, s));
+  flyShots(g, dt, (e, s) => (s.rocket ? explode(g, { id: s.id, by: s.by, x: s.x, y: s.y, z: s.z, rocket: true }) : hit(g, e, s)));
   flyNades(g, dt, (n) => explode(g, n));
   return g;
 }
 
-/** Move every shot, and call onHit(cod, shot) for each that lands on someone. */
+/** Move every shot, and call onHit(cod, shot) for each that lands on someone. Rockets
+ *  also report walls, with no cod. */
 export function flyShots(g, dt, onHit) {
   for (const s of g.shots) {
     s.life -= dt;
-    const far = SHOT_SPEED * dt;
-    const free = rayWorld(g.map, s.x, s.y, s.z, s.vx / SHOT_SPEED, s.vy / SHOT_SPEED, s.vz / SHOT_SPEED, far);
-    const k = free / SHOT_SPEED;
+    if (s.life <= 0) continue;
+    const v = s.rocket ? ROCKET_SPEED : SHOT_SPEED;
+    const far = v * dt;
+    const free = rayWorld(g.map, s.x, s.y, s.z, s.vx / v, s.vy / v, s.vz / v, far);
+    const k = free / v;
     // Test the middle and end of the move, so fast cod can't pass through.
     for (const f of [0.5, 1]) {
       const x = s.x + s.vx * k * f, y = s.y + s.vy * k * f, z = s.z + s.vz * k * f;
@@ -463,7 +656,10 @@ export function flyShots(g, dt, onHit) {
     s.z += s.vz * k;
     if (free < far || Math.abs(s.x) > ARENA || Math.abs(s.z) > ARENA) {
       s.life = 0;
-      g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: -1, by: s.by, shot: s.id });
+      if (s.rocket) { // step back from the wall, so the blast isn't inside it
+        s.x -= (s.vx / v) * 0.2; s.y -= (s.vy / v) * 0.2; s.z -= (s.vz / v) * 0.2;
+        onHit(null, s);
+      } else g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: -1, by: s.by, shot: s.id });
     }
   }
   g.shots = g.shots.filter((s) => s.life > 0);

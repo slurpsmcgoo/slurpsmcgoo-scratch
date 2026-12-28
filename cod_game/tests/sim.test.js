@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAPS } from '../maps.js';
-import { ARENA, FUSE, GOAL, MAG, MAX_HP, NADES, RADIUS, createGame, flood, heading, openWater, rayWorld, sees, step, target } from '../sim.js';
+import { MAPS, groundAt } from '../maps.js';
+import { ARENA, CHARGE, FUSE, GOAL, MAG, MAX_HP, NADES, RADIUS, SPECIALS, createGame, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0];
 
@@ -9,7 +9,7 @@ const DT = 1 / 60;
 const idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
 const duel = (gap) => {
   const g = createGame({ bots: 1 });
-  Object.assign(g.ents[0], { x: -12, z: 18, y: 0, yaw: 0, shield: 0 });
+  Object.assign(g.ents[0], { x: -12, z: 18, y: 0, yaw: 0, shield: 0, cool: 0 });
   Object.assign(g.ents[1], { x: -12, z: 18 - gap, y: 0, shield: 0, bot: false });
   return g;
 };
@@ -153,4 +153,96 @@ for (const map of MAPS.slice(1)) test(`${map.name}: bots finish a match here too
 test('harder bots shoot straighter', () => {
   const mean = (l) => results[l].reduce((a, r) => a + r.accuracy, 0) / 3;
   assert.ok(mean('easy') < mean('medium') && mean('medium') < mean('hard'), ['easy', 'medium', 'hard'].map(mean).join());
+});
+
+// ---------- weapons, sliding, hills and streaks ----------
+const say = (g, type) => g.events.filter((e) => e.type === type);
+test('a railcod needs its charge, then kills at once and spikes the body to the wall behind', () => {
+  const g = duel(8);
+  let t = 0;
+  while (!g.ents[0].score && t < 2) { still(g, { ...idle, w: 1, fire: t < 0.1 }); t += DT; }
+  assert.ok(t > CHARGE - 0.05 && t < CHARGE + 0.05, `took ${t}`);
+  const [c] = say(g, 'cod');
+  assert.equal(c.how, 'rail');
+  assert.ok(rayWorld(FLATS, ...c.at, ...c.dir, 1) < 0.1 || Math.max(Math.abs(c.at[0]), Math.abs(c.at[2])) > ARENA - 0.1, `at ${c.at}`);
+  assert.equal(g.ents[0].rails, SPECIALS - 1);
+});
+test('a railcod goes through a crowd but not through a box', () => {
+  const g = createGame({ bots: 2 });
+  const [a, b, c] = g.ents;
+  Object.assign(a, { x: -12, y: 0, z: 18, yaw: 0 });
+  Object.assign(b, { x: -12, y: 0, z: 14, shield: 0 });
+  Object.assign(c, { x: -12, y: 0, z: 10, shield: 0 });
+  rail(g, a, heading(0, -0.03));
+  assert.equal(a.score, 2);
+  const h = createGame({ bots: 1 });
+  Object.assign(h.ents[0], { x: 0, y: 0, z: 8 });
+  Object.assign(h.ents[1], { x: 0, y: 0, z: -8, shield: 0 });
+  rail(h, h.ents[0], heading(0));
+  assert.equal(h.ents[0].score, 0);
+});
+test('a slap hurts from the front and is fatal from behind', () => {
+  for (const [yaw, hp] of [[Math.PI, MAX_HP - 3], [0, 0]]) {
+    const g = duel(1.8);
+    g.ents[1].yaw = yaw;
+    slap(g, g.ents[0]);
+    assert.equal(g.ents[1].hp, hp);
+    assert.equal(slap(g, g.ents[0]), null, 'no slapping twice at once');
+  }
+  const far = duel(4);
+  slap(far, far.ents[0]);
+  assert.equal(far.ents[1].hp, MAX_HP);
+});
+test('rockets blow up on cod and on walls, and running out goes back to the cod gun', () => {
+  const g = duel(8);
+  for (let i = 0; i < 60 && !g.ents[0].score; i++) still(g, { ...idle, w: 2, fire: i < 2 });
+  assert.equal(g.ents[0].score, 1);
+  assert.equal(say(g, 'cod')[0].how, 'rocket');
+  const h = duel(8);
+  h.ents[1].x = 15;
+  for (let i = 0; i < 60 * 8; i++) still(h, { ...idle, w: 2, fire: true, yaw: Math.PI / 2 });
+  assert.equal(say(h, 'boom').length, SPECIALS);
+  assert.ok(say(h, 'empty').length > 0);
+});
+test('a rocket at your own feet throws you up without killing you', () => {
+  const g = duel(8);
+  g.ents[1].x = 15;
+  let top = 0;
+  for (let i = 0; i < 90; i++) { still(g, { ...idle, w: 2, pitch: -1.3, fire: i < 2, jump: i < 2 }); top = Math.max(top, g.ents[0].y); }
+  assert.ok(g.ents[0].hp > 0 && top > 1.6, `rose ${top}, hp ${g.ents[0].hp}`);
+});
+test('a slide is faster than walking, lower, and ends', () => {
+  const run = (slide) => { const g = duel(8); g.ents[1].x = 15; Object.assign(g.ents[0], { x: -20, z: 20 }); let low = 0; for (let i = 0; i < 70; i++) { still(g, { ...idle, yaw: -Math.PI / 2, z: 1, slide: slide && i > 15 && i < 20 }); low = Math.max(low, g.ents[0].low); } return [g.ents[0].x + 20, low, g.ents[0].slide]; };
+  const [a] = run(false), [b, low, left] = run(true);
+  assert.ok(b > a + 1, `${a} then ${b}`);
+  assert.ok(low > 0.8 && left === 0);
+});
+test('hills carry cod, stop shots and sight, and speed up slides', () => {
+  const g = createGame({ bots: 1, map: 'seamount' });
+  const m = g.map, [a, b] = g.ents;
+  assert.equal(sees(m, { x: -9, y: groundAt(m, -9, 0), z: 0 }, { x: 9, y: groundAt(m, 9, 0), z: 0 }), false);
+  Object.assign(a, { x: -9, y: groundAt(m, -9, 1), z: 1, shield: 0 });
+  Object.assign(b, { x: 15, z: 15 });
+  let off = 0;
+  for (let i = 0; i < 150; i++) { still(g, { ...idle, yaw: -Math.PI / 2, z: 1 }); off = Math.max(off, Math.abs(a.y - groundAt(m, a.x, a.z))); }
+  assert.ok(a.x > 3, `reached ${a.x}`);
+  assert.ok(off < 0.05, `left the ground by ${off}`);
+  const slide = (x, yaw) => { const h = createGame({ bots: 1, map: 'seamount' }); const e = h.ents[0]; Object.assign(h.ents[1], { x: 15, z: 15 }); Object.assign(e, { x, y: groundAt(m, x, 0), z: 0, vx: Math.sign(-yaw) * 6 }); for (let i = 0; i < 30; i++) still(h, { ...idle, yaw, z: 1, slide: i < 3 }); return Math.hypot(e.vx, e.vz); };
+  assert.ok(slide(4, -Math.PI / 2) > slide(9, Math.PI / 2) + 3);
+});
+test('streaks are announced from three, restock you, and end when you do', () => {
+  const g = duel(6);
+  const [a, b] = g.ents;
+  for (let n = 1; n <= 5; n++) {
+    Object.assign(a, { rails: 1, nades: 0 });
+    Object.assign(b, { hp: MAX_HP, dead: 0, shield: 0, x: -12, y: 0, z: 12 });
+    rail(g, a, heading(0, -0.05));
+    assert.equal(a.streak, n);
+    if (n === 3) assert.equal(a.nades, NADES);
+  }
+  assert.deepEqual(say(g, 'streak').map((e) => e.n), [3, 4, 5]);
+  Object.assign(b, { hp: MAX_HP, dead: 0, yaw: Math.PI });
+  Object.assign(a, { shield: 0 });
+  rail(g, b, heading(Math.PI, -0.05));
+  assert.deepEqual([say(g, 'ended')[0].n, a.streak], [5, 0]);
 });

@@ -62,12 +62,12 @@ for (let seed = 1; seed <= 25; seed++) test(`host and guest agree where everyone
   const trail = [];
   pass(8, (i) => {
     host.step({ ...idle, z: 1, yaw: i / 50 }, DT);
-    trail.push({ t: host.g.t, x: host.g.ents[0].x, z: host.g.ents[0].z, life: host.g.ents[0].life });
+    trail.push({ t: host.g.t, x: host.g.ents[0].x, z: host.g.ents[0].z, life: host.g.ents[0].life, dead: host.g.ents[0].dead });
     a.step({ ...idle, z: 1, yaw: -i / 60 }, DT);
     if (i < 90) return;
     const past = trail.findLast((p) => p.t <= a.t);
     const seen = a.g.ents[0];
-    if (past.life === trail.at(-1).life && !seen.dead) worst = Math.max(worst, Math.hypot(seen.x - past.x, seen.z - past.z));
+    if (past.life === trail.at(-1).life && !trail.at(-1).dead && !seen.dead) worst = Math.max(worst, Math.hypot(seen.x - past.x, seen.z - past.z));
   });
   assert.ok(worst < 0.6, `out by ${worst.toFixed(2)} m`);
 });
@@ -195,4 +195,32 @@ test('a whole match with three guests playing ends the same for all, then restar
   host.start('easy');
   pass(1, () => { host.step(idle, DT); all.forEach((a) => a.step(idle, DT)); });
   assert.ok(all.every((a) => !a.g.winner && a.g.ents[a.seat].score === 0 && a.g.ents[a.seat].life > 0));
+});
+test('a guest’s new weapons work, the charge can’t be skipped, and everyone hears the streak', () => {
+  const { host, all: [a, b], pass } = room({ guests: 2 });
+  host.start('easy', false, 'dunes');
+  const heard = [[], [], []];
+  let act = idle;
+  const go = (s, each = () => {}) => pass(s, (i) => { each(i); heard[0].push(...host.step(idle, DT)); heard[1].push(...a.step(act, DT)); heard[2].push(...b.step(idle, DT)); });
+  go(1.6);
+  const [h, me] = [host.g.ents[0], a.g.ents[1]];
+  const put = () => { Object.assign(h, { x: 14, z: 19, y: 0, hp: 5, dead: 0, shield: 0 }); for (const g of [host.g, b.g]) Object.assign(g.ents[2], { x: -19, z: -19, hp: 5 }); Object.assign(me, { x: 6, z: 19, y: 0 }); };
+  for (let n = 1; n <= 3; n++) {
+    put();
+    act = { ...idle, yaw: -Math.PI / 2, w: 1 };
+    go(0.6, put);
+    act = { ...act, fire: true };
+    go(0.3);
+    act = { ...act, fire: false };
+    assert.equal(host.g.ents[1].score, n - 1, 'not before the charge');
+    go(1.6);
+    assert.equal(host.g.ents[1].score, n);
+  }
+  for (const list of heard) assert.deepEqual(list.filter((e) => e.type === 'streak').map((e) => e.n), [3]);
+  assert.ok(heard[2].some((e) => e.type === 'cod' && e.how === 'rail' && e.at.length === 3));
+  // A cheat that sends the shot without the charge gets nothing.
+  put();
+  const e = host.g.ents[1];
+  host.hear(1, { k: 'rail', w: 1, life: e.life, x: 6, y: 0, z: 19, yaw: -Math.PI / 2, pitch: 0, t: host.g.t });
+  assert.equal(host.g.ents[1].score, 3);
 });

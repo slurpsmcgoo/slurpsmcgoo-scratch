@@ -2,9 +2,9 @@
 
 Plain ES modules and WebGL2, no build step and no dependencies.
 
-- `maps.js`: the arenas: boxes, golden cod and colours. Tests check every spot is reachable.
+- `maps.js`: the arenas: boxes, golden cod, colours, and an optional `height(x, z)` for hills (0 or more, level by the walls). Box heights on hilly maps are measured from the ground. Tests check every spot is reachable.
 - `battle.js`: the air battle in the sky. Scenery only, and different on every device.
-- `sim.js`: rules, shots, grenades and bots. Pure: no DOM, drawing or audio.
+- `sim.js`: rules, weapons, sliding, streaks and bots. `act` is one player's controls for one step, shared by the match and by online guests. Pure: no DOM, drawing or audio.
 - `online.js`: online matches. `Host` runs the real match, `Guest` moves itself at once and shows others 0.1 s late. Pure: no DOM or networking, tested with pretend lag and loss.
 - `net.js`: WebRTC links, found through PeerJS's public server by code. The live server only relays messages with every field the PeerJS library sends (`envelope`); it silently drops others, and local PeerServer doesn't, so test with a strict stand-in. PeerJS's own relays are gone; don't bring them back.
 - `cod.js`: the only 3D model in the game, and the same fish as an SVG icon.
@@ -18,6 +18,8 @@ Rules:
 - **Everything you see is a cod.** New objects are copies of the one model, stretched and tinted. Don't add other shapes.
 - Collision boxes live in `maps.js`; `world.js` draws cod around them. Steps of 1.1 m can be climbed.
 - Run `npm test` after changing `sim.js` or `online.js`.
+- Always use `groundAt` rather than assuming the floor is at 0, and `eyes`/`middle` rather than fixed heights, since sliding cod are lower.
+- A guest's own copy of the match never hurts anyone (`g.guest`); only the host decides hits.
 - Raise `VERSION` in `online.js` whenever the messages change.
 - Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`.
 - Two looks, chosen in the menu and saved on the device. Cartoon (the default) has no blood: codded fish go belly up and burst into smaller cod. Gritty has gore, and every bit of it is a cod too: blood, guts, bones, and bodies cut in half (`cut` in `gl.js`).
