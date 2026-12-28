@@ -1,9 +1,9 @@
 // The game's side of the server in server/. When SERVER is empty, or it doesn't answer,
 // online play goes straight between devices instead (net.js).
 
-/** Where the server is, such as https://NAME.onrender.com. Only ever an address you control:
+/** Where the server is. Only ever an address you control:
  *  people's passwords are sent to it. */
-export const SERVER = globalThis.__codServer ?? '';
+export const SERVER = globalThis.__codServer ?? 'https://slurps-cod.onrender.com';
 
 /** Join a room by code, or make one with no code. Rejects with why: offline, nobody, busy, spent. */
 export function dial(code = '') {
