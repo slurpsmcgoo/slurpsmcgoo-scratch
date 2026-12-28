@@ -4,18 +4,18 @@ A cartoon first-person shooter where everything is a cod: you, the bots, the gun
 
 Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 
-- **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in the menu to use the fire button only.
+- **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in Settings to use the fire button only.
 - **Computer:** WASD, mouse to aim and fire, 1 2 3 or the wheel to change weapon, F to slap, G or right-click to throw (with the Railcod, right-click fires through walls), Shift to slide, Space to jump, Escape to pause.
-- **Full screen:** a button in the menu. iPhones don't allow it for web pages, so there use Share, Add to Home Screen.
+- **Full screen:** a button in Settings. iPhones don't allow it for web pages, so there use Share, Add to Home Screen.
 - **My cod:** five colours, twelve patterns, five builds, ready-made skins, or a random one, and a Santa suit made of cod. Everyone online sees it. Builds are only for looks. In team matches the body and fins stay the team's colour. Saved on the device, and with your account if you have one.
 - **Friends:** with an account, add people by their account name. Once they accept, you each see when the other is playing, and can join if their match is open.
-- **Gore:** off by default, with a switch in the menu. Each player picks their own. How a cod dies depends on the weapon, where it was hit, and how close a blast was.
+- **Gore:** off by default, with a switch in Settings. Each player picks their own. How a cod dies depends on the weapon, where it was hit, and how close a blast was.
 - **Weapons:** you start with the cod gun. Find the others on the map, marked by tall glowing cod; they come back after 20 seconds. The Railcod, which hums for 0.75 s, then kills instantly through everyone in line and spikes them to the wall behind (right-click, or the purple button on a phone, for a 2.2 s charge that uses all three shots and goes through walls, hills and the ground); the rocket cod can also launch you upwards. Three shots per pickup.
 - **Cod shield:** a pickup. Three small cod circle you and take a hit each. A Railcod goes straight through.
 - **Slap:** a wet fish. Three damage from the front, fatal from behind.
 - **Slide:** faster and lower than swimming. It keeps going downhill, and jumping out of one keeps your speed.
 - **Killstreaks:** from three in one life, an announcer tells everyone, and your weapons are topped up.
-- **Match settings:** goal, time limit, number of cod, weapons, ammo (including a bottomless clip), grenades, pickups, speed, gravity, sliding, damage, respawn and streaks, with four presets. Saved on the device; online, the host's apply.
+- **Match rules:** goal, time limit, number of cod, weapons, ammo (including a bottomless clip), grenades, pickups, speed, gravity, sliding, damage, respawn and streaks, with four presets. Saved on the device; online, the host's apply.
 - **Modes:** every cod for itself, teams, or Capture the cod: grab the other team's giant cod and bring it to your base.
 - **Destruction:** rockets and grenades knock holes in walls and blast bowls in the ground, which cook to white fish. Can be turned off.
 - **Rankings:** Elo ratings from online matches. With the server they belong to your account. Without it, each device keeps them under a random number of its own and swaps them with everyone you play.
@@ -26,7 +26,7 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 
 ## Play with friends
 
-One player taps **Play with friends**, then **Host a new match**, and shares the code or link. Up to eight people can play, bots can fill the empty places, and friends can join after the start.
+One player taps **Play online**, then **Host a new match**, and shares the code or link. Up to eight people can play, bots can fill the empty places, and friends can join after the start.
 
 With the server in `server/` set up, matches run there: up to twelve people, nobody has to keep the page open for the others, and any network works. Matches are listed under **Open matches** for anyone to join, unless whoever is in charge switches that off in the lobby. See [server/README.md](server/README.md). The rest of this section is about playing without it, which is also what happens if it doesn't answer.
 

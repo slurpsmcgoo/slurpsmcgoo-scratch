@@ -89,19 +89,18 @@ function mend(map) {
 }
 
 // ---------- menus ----------
-const PARTS = ['skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'resume', 'levels', 'online', 'meet', 'lobby', 'leave', 'row'];
+const PARTS = ['skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'resume', 'nav', 'levels', 'meet', 'lobby', 'extras', 'row', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   $('head').textContent = head;
   $('help').textContent = help;
   for (const p of PARTS) $(p).hidden = !parts.includes(p);
   $('note').textContent = '';
-  $('leave').textContent = net ? 'Leave match' : 'Back';
+  $('leave').textContent = net ? 'Leave match' : parts.includes('board') || parts.includes('resume') ? 'Main menu' : 'Back';
   if (parts.includes('board')) $('board').innerHTML = g.ents.filter((e) => !e.off).sort((a, b) => (g.teams ? (a.team === g.won ? 0 : 1) - (b.team === g.won ? 0 : 1) : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}</span><span>${e.score}</span></div>`).join('');
   $('menu').hidden = false;
   dressing = parts.includes('skin');
-  document.body.classList.toggle('front', parts.includes('levels') && !parts.includes('board'));
-  document.body.classList.toggle('dressable', parts.includes('levels') || parts.includes('lobby'));
+  document.body.classList.toggle('front', parts.includes('nav'));
   $('hud').hidden = $('touch').hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -116,11 +115,29 @@ const goHome = (note = '') => {
   mode = 'menu';
   seat = 0;
   watch();
-  showMenu('Everything is a cod', HELP, 'levels', 'map', 'tune', 'online', 'row');
+  showMenu('Everything is a cod', '', 'nav');
   $('note').textContent = note;
   checkVersion();
   seePals();
 };
+/** Everything about a match against bots. */
+function openSolo() {
+  mode = 'menu';
+  showMenu('Play against bots', 'Pick a difficulty to start.', 'map', 'tune', 'levels', 'leave');
+}
+$('solo').addEventListener('click', openSolo);
+$('online').firstElementChild.innerHTML = codIcon('#3f7fe0');
+$('solo').firstElementChild.innerHTML = codIcon('#ff9d5c');
+let backTo = goHome; // where Back and Done go: the lobby, or a page of the menu
+$('back').addEventListener('click', () => backTo());
+/** Sound, gore and so on: for this device, not the match. */
+function openOptions() {
+  const over = mode === 'over';
+  backTo = net ? () => lobby(over) : () => goHome();
+  showMenu('Settings', HELP, 'row', 'back', ...(SERVER && !net ? ['account-too'] : []));
+  $('menu').scrollTop = 0;
+}
+for (const id of ['options', 'options-too']) $(id).addEventListener('click', openOptions);
 function play() {
   mode = 'play';
   sound.unlock();
@@ -222,7 +239,7 @@ function explainFull() {
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   showMenu('Full screen', '', 'account');
   $('account').innerHTML = `<p>${apple ? 'iPhones only allow this from the Home Screen:' : 'This browser won’t fill the screen by itself. Try the Home Screen:'}</p><ol class="steps">${(apple ? ['Tap the <b>Share</b> button, the square with an arrow. It may be inside a <b>•••</b> menu.', 'Tap <b>Add to Home Screen</b>, then <b>Add</b>.', 'Open <b>Cod</b> from your Home Screen. The bars are gone.'] : ['Open your browser’s menu.', 'Choose <b>Add to Home screen</b> or <b>Install app</b>.', 'Open <b>Cod</b> from there.']).map((t) => `<li>${t}</li>`).join('')}</ol><button type="button" class="big" id="full-ok">OK</button>`;
-  $('full-ok').onclick = () => { if (from === 'paused') { mode = 'play'; pause(); } else if (net) lobby(from === 'over'); else goHome(); };
+  $('full-ok').onclick = () => { if (from === 'paused') { mode = 'play'; pause(); } else openOptions(); };
 }
 for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, showFull);
 showFull();
@@ -262,7 +279,7 @@ let attempt = 0; // so an abandoned connection can't come back to life
 function meet(code = '') {
   mode = 'menu';
   $('code').value = code;
-  showMenu(code ? 'Join the match' : 'Play with friends', SERVER && !code ? 'Up to twelve people. Pick an open match, or use a code.' : `Up to ${SERVER ? 'twelve' : 'eight'} people. Everyone needs the same code.`, 'meet', 'leave');
+  showMenu(code ? 'Join the match' : 'Play online', SERVER && !code ? 'Up to twelve people. Pick an open match, or use a code.' : `Up to ${SERVER ? 'twelve' : 'eight'} people. Everyone needs the same code.`, 'meet', 'leave');
   showAccount();
   $('matches').hidden = !SERVER || !!code;
   if (!code) findMatches();
@@ -280,7 +297,7 @@ function lobby(board = false) {
   mode = board ? 'over' : 'lobby';
   const hosting = leading();
   const { winner } = g;
-  showMenu(board && winner ? verdict() : hosting ? 'Your match' : 'You’re in', hosting ? net instanceof Host ? 'Keep Cod open on screen while friends join.' : 'Share the code. You can start whenever you like.' : planned && !hosting ? `Host picked: ${planned}` : 'Waiting for the host to start.', ...(board ? ['board'] : []), 'lobby', 'leave', 'row');
+  showMenu(board && winner ? verdict() : hosting ? 'Your match' : 'You’re in', hosting ? net instanceof Host ? 'Keep Cod open on screen while friends join.' : 'Share the code. You can start whenever you like.' : planned && !hosting ? `Host picked: ${planned}` : 'Waiting for the host to start.', ...(board ? ['board'] : []), 'lobby', 'extras', 'leave');
   $('ticket').hidden = $('set').hidden = !hosting;
   $('map').hidden = $('tune').hidden = !hosting;
   $('mycode').textContent = matchCode();
@@ -470,7 +487,7 @@ let account = SERVER ? saved('cod-account') : null; // { id, name, token }
 const keep = (a) => { account = a; pals = null; palsAt = -1e9; store('cod-account', JSON.stringify(a)); showAccount(); };
 function showAccount() {
   $('account-open').hidden = !SERVER;
-  $('account-open').textContent = account ? `Signed in as ${account.name}` : 'Sign in or create an account';
+  $('account-open').textContent = $('account-too').textContent = account ? `Signed in as ${account.name}` : 'Sign in or create an account';
   $('name').closest('label').hidden = !!account;
 }
 /** The server's word on the last match. */
@@ -498,7 +515,7 @@ function accountForm(kind) {
     ${f[3].map(([k, t]) => `<button type="button" class="alt" data-go="${k}">${t}</button>`).join('')}</form>` : `<p>Signed in as <b>${safe(account.name)}</b>. Matches on the server count towards your ranking.</p>
     <button type="button" class="alt" data-go="out">Sign out</button><button type="button" class="alt" data-go="gone">Delete account</button>`;
 }
-$('account-open').addEventListener('click', () => { attempt++; afterSignIn = null; busy(false); mode = 'menu'; accountForm(account ? 'me' : 'in'); });
+for (const [id, after] of [['account-open', null], ['account-too', () => openOptions()]]) $(id).addEventListener('click', () => { attempt++; afterSignIn = after; busy(false); mode = 'menu'; accountForm(account ? 'me' : 'in'); });
 $('account').addEventListener('click', (e) => {
   const go = e.target.dataset.go;
   if (!go) return;
@@ -541,7 +558,7 @@ $('share').addEventListener('click', async () => {
 addEventListener('pagehide', () => { if (net) { net.close(); room?.close(); } });
 
 // ---------- match settings ----------
-const showTune = () => { const n = describeRules({ ...rules, mode: 'solo' }).length; $('tune').textContent = `Settings${n ? `: ${n} changed` : ''}`; };
+const showTune = () => { const n = describeRules({ ...rules, mode: 'solo' }).length; $('tune').textContent = `Match rules${n ? `: ${n} changed` : ''}`; };
 function showRules() {
   $('rules').innerHTML = `<div id="presets">${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).map((o) => `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}<button type="button" class="big" id="done">Done</button>`;
 }
@@ -552,11 +569,10 @@ function setRules(r) {
   showMap();
   if (leading()) { plan(); people(); }
 }
-let backTo = null; // where Done goes: the lobby, or the front page
 $('tune').addEventListener('click', () => {
   const [was, over] = [mode, mode === 'over'];
-  backTo = net ? () => lobby(over) : () => { if (over) mode = 'menu'; goHome(); };
-  showMenu('Match settings', net ? 'These apply from the next start.' : '', 'rules');
+  backTo = net ? () => lobby(over) : openSolo;
+  showMenu('Match rules', net ? 'These apply from the next start.' : '', 'rules');
   mode = net ? was : 'menu';
   if (over && !net) { seat = 0; watch(); }
   showRules();
@@ -571,7 +587,7 @@ $('rules').addEventListener('change', (e) => {
 $('rules').addEventListener('click', (e) => {
   const p = e.target.closest('[data-p]');
   if (p) { setRules({ ...PRESETS[+p.dataset.p][1], mode: rules.mode }); showRules(); }
-  if (e.target.id === 'done') backTo?.();
+  if (e.target.id === 'done') backTo();
 });
 
 // ---------- my cod ----------
@@ -592,10 +608,9 @@ function showSkin() {
     <div id="cuts">${pick('pattern', 'Pattern', PATTERNS, s.pattern)}${pick('build', 'Build', BUILDS.map(([n]) => n), s.build)}${pick('gear', 'Wearing', GEAR, s.gear)}</div>
     <div id="skin-end"><button type="button" class="alt" data-t="-2">Surprise me</button><button type="button" class="big" data-t="done">Done</button></div>`;
 }
-let undress = null; // where Done goes
-$('dress').addEventListener('click', () => {
+for (const id of ['dress', 'dress-too']) $(id).addEventListener('click', () => {
   const [was, over] = [mode, mode === 'over'];
-  undress = net ? () => lobby(over) : goHome;
+  backTo = net ? () => lobby(over) : () => goHome();
   showMenu('My cod', net ? 'In team matches your body stays your team’s colour.' : '', 'skin');
   mode = net ? was : 'menu';
   if (over && !net) { seat = 0; watch(); }
@@ -604,7 +619,7 @@ $('dress').addEventListener('click', () => {
 $('skin').addEventListener('click', (e) => {
   const t = e.target.closest('[data-t]')?.dataset.t;
   if (!t) return;
-  if (t === 'done') { saveSkin(); return undress?.(); }
+  if (t === 'done') { saveSkin(); return backTo(); }
   wear(t === '-1' ? null : t === '-2' ? randomSkin() : THEMES[t][1]);
   const { scrollLeft } = $('themes');
   showSkin();
@@ -930,7 +945,7 @@ function react(events, playing) {
       setTimeout(() => {
         if (mode !== 'over') return;
         if (net) lobby(true);
-        else showMenu(verdict(), 'Go again?', 'board', 'levels', 'map', 'tune', 'online', 'row');
+        else showMenu(verdict(), 'Go again?', 'board', 'map', 'tune', 'levels', 'leave');
       }, 1200);
     }
   }
@@ -1199,14 +1214,13 @@ if (gfx) {
   if (store('cod-music') === 'off') $('music').click();
   setGore((store('cod-gore') ?? store('cod-gritty')) === '1');
   document.body.classList.toggle('touch', touch);
+  showAccount();
   goHome();
   const invited = tidyCode(location.hash.slice(1));
   if (invited.length === 5) meet(invited);
   requestAnimationFrame(frame);
 } else {
   watch();
-  $('levels').hidden = $('row').hidden = true;
-  $('head').textContent = 'This browser can’t show 3D';
-  $('help').textContent = 'Cod needs WebGL 2. Try a newer browser.';
+  showMenu('This browser can’t show 3D', 'Cod needs WebGL 2. Try a newer browser.');
 }
 window.__cod = { game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality }; // for automated checks

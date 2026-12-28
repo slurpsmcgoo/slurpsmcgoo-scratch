@@ -52,7 +52,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 @keyframes shout{0%{opacity:0;scale:2.2}8%{opacity:1;scale:.94}13%{scale:1}80%{opacity:1}to{opacity:0}}
 #armor{position:absolute;left:max(14px,var(--l));top:calc(max(10px,var(--t)) + 74px);display:flex;gap:4px}#armor i{width:26px}
 #rules{gap:7px;background:#04121ce0}#rules label{grid-template-columns:1fr minmax(150px,46%)}#rules select{font:inherit;font-size:16px;width:100%;padding:7px 10px;border:0;border-radius:10px;background:#fff;color:#23180a}#rules .changed span{color:#ffe28a}#presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px}#presets button{padding:8px 4px;border-radius:12px;background:#fff3;font-size:15px}
-#map{display:grid;grid-template-columns:1fr 1fr;gap:10px}#map label{display:grid;text-align:left;font-size:14px;line-height:1.2;gap:2px}#map select{font:inherit;font-size:16px;width:100%;padding:9px 10px;border:0;border-radius:12px;background:#fff;color:#23180a}
+#map{display:grid;grid-template-columns:5fr 6fr;gap:8px}#map label{display:grid;text-align:left;font-size:14px;line-height:1.2;gap:2px}#map select{font:inherit;font-size:16px;width:100%;padding:9px 4px 9px 8px;border:0;border-radius:12px;background:#fff;color:#23180a}
 #flags{position:absolute;left:0;right:0;top:calc(max(10px,var(--t)) + 30px);text-align:center;font-size:15px;color:#ffe28a;padding:0 60px}.team0{color:#ff9a8f}.team1{color:#9cc4ff}
 #ladder{text-align:left;background:#04121ce0}#ladder ol{list-style:none;padding:0;display:grid;gap:8px;counter-reset:n}#ladder li{display:grid;grid-template-columns:30px 1fr auto;align-items:center;font-size:18px;counter-increment:n}#ladder li::before{content:counter(n)}#ladder small{display:block;font-size:13px;opacity:.85;line-height:1.3}#ladder .me{color:#ffe28a}
 #account{background:#04121ce0}#account form{display:grid;gap:10px}#account .alt{background:#fff2}#account small:empty{display:none}#account small{font-size:14px;line-height:1.3}.steps{text-align:left;padding-left:24px;display:grid;gap:8px}#recovery{font-size:19px;letter-spacing:.03em;color:#ffe28a;-webkit-user-select:all;user-select:all;overflow-wrap:anywhere}.panel label[hidden]{display:none}
@@ -70,9 +70,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .go:active{translate:0 3px}.go svg{width:52px;flex:none}.go small{display:block;font-size:14px;font-weight:700;line-height:1.1}
 #levels{display:grid;gap:12px}
 .front #head{height:clamp(64px,15vh,130px);color:transparent;text-shadow:none}/* the big title is drawn here */
-.alt{padding:10px;border-radius:14px;background:#0007}
-#row{display:grid;grid-template-columns:1fr 1fr;gap:8px}body:not(.front) :is(#rankings,#friends),body:not(.dressable) #dress{display:none}#row #dress{background:#ffd76a;color:#23180a;text-shadow:none}#friends.lively{background:#7ad0ff;color:#23180a;text-shadow:none}#row .alt{padding:10px 2px;font-size:15px}
-#card .wide{background:#7ad0ff;box-shadow:0 5px 0 #2f7fae;justify-content:center;text-align:center}
+.alt{padding:10px;border-radius:14px;background:#04121cb8}#row :last-child{grid-column:1/-1}
+#row{display:grid;grid-template-columns:1fr 1fr;gap:8px}#extras{display:grid;grid-template-columns:1fr 1fr;gap:8px}#nav{display:grid;gap:14px}#nav .go{padding:13px 18px;font-size:24px;line-height:1.15}#nav .go small{font-size:15px}#nav #online{background:#7ad0ff;box-shadow:0 5px 0 #2f7fae}#nav #solo{background:#ffd76a;box-shadow:0 5px 0 #b9822a}#nav i{flex:none;width:52px}#nav div{display:grid;grid-template-columns:1fr 1fr;gap:10px}#nav div button{padding:13px 6px;border-radius:16px;background:#04121cc0;font-size:18px}#nav div .lively{background:#ffd76a;color:#23180a;text-shadow:none}#help:empty{display:none}#levels{order:1}#note{order:2}#leave,#back{order:3}#row .alt{padding:10px 2px;font-size:15px}
 .panel{display:grid;gap:10px;background:#0007;border-radius:18px;padding:14px}
 .panel label{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;text-align:left}
 input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border:0;border-radius:12px;background:#fff;color:#23180a;-webkit-user-select:text;user-select:text}
@@ -90,7 +89,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
 @keyframes drip{0%{opacity:.95}60%{opacity:.85}to{opacity:0;translate:0 46px}}
 #board{display:grid;gap:3px;background:#0006;border-radius:16px;padding:10px 16px;font-size:16px}
 #board div{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;text-align:left}#board .me{color:#ffe28a}
-@media(orientation:landscape) and (max-height:520px){#card{width:min(720px,100%);grid-template-columns:1fr 1fr}#card>*{grid-column:1/-1}#levels{grid-template-columns:repeat(3,1fr)}#meet:not([hidden]){grid-template-columns:1fr 1fr}#meet #host{grid-column:1}#meet #test{grid-column:2}#set{grid-template-columns:1fr auto}.go{padding:6px 12px;font-size:18px;gap:8px}.go svg{width:38px}.go small{font-size:13px}#board{grid-template-columns:1fr 1fr;column-gap:24px}#help{font-size:14px}}
+@media(orientation:landscape) and (max-height:520px){#card{width:min(720px,100%);grid-template-columns:1fr 1fr}#card>*{grid-column:1/-1}#levels{grid-template-columns:repeat(3,1fr)}#nav{grid-template-columns:1fr 1fr}#nav div{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}#meet:not([hidden]){grid-template-columns:1fr 1fr}#meet #host{grid-column:1}#meet #test{grid-column:2}#set{grid-template-columns:1fr auto}.go{padding:6px 12px;font-size:18px;gap:8px}.go svg{width:38px}.go small{font-size:13px}#board{grid-template-columns:1fr 1fr;column-gap:24px}#help{font-size:14px}}
 @media(orientation:landscape) and (max-height:520px){.touch #guns{right:auto;left:50%;translate:-50% 0;bottom:max(8px,var(--b))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}#shout.on{animation-timing-function:step-end}}
 </style>
@@ -116,9 +115,13 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
   <h1 id="head"></h1>
   <p id="help"></p>
   <div id="board" hidden></div>
-  <button class="alt" id="resume" hidden>Resume</button>
+  <button class="big" id="resume" hidden>Resume</button>
+  <nav id="nav" hidden>
+    <button class="go" id="online"><i></i><span>Play online<small>Join a match, or host one</small></span></button>
+    <button class="go" id="solo"><i></i><span>Play against bots<small>Pick the arena, rules and difficulty</small></span></button>
+    <div><button id="dress">My cod</button><button id="friends">Friends</button><button id="rankings">Rankings</button><button id="options">Settings</button></div>
+  </nav>
   <div id="levels"></div>
-  <button class="go wide" id="online"><span>Play with friends<small>Online: open matches, or a code</small></span></button>
   <div id="account" class="panel" hidden></div>
   <div id="meet" class="panel" hidden>
     <button class="alt" id="account-open" hidden></button>
@@ -142,7 +145,10 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
   <div id="rules" class="panel" hidden></div>
   <div id="map"><label>Arena<select id="arena"></select></label><label>Mode<select id="mode"></select></label></div>
   <button class="alt" id="tune"></button>
-  <div id="row"><button class="alt" id="dress">My cod</button><button class="alt" id="friends">Friends</button><button class="alt" id="rankings">Rankings</button><button class="alt" id="auto" role="switch" aria-checked="true">Auto-fire: on</button><button class="alt" id="mute" role="switch" aria-checked="true">Sound: on</button><button class="alt" id="music" role="switch" aria-checked="true">Menu music: on</button><button class="alt" id="gore" role="switch" aria-checked="false">Gore: off</button><button class="alt" id="full"></button></div>
+  <div id="row"><button class="alt" id="auto" role="switch" aria-checked="true">Auto-fire: on</button><button class="alt" id="mute" role="switch" aria-checked="true">Sound: on</button><button class="alt" id="music" role="switch" aria-checked="true">Menu music: on</button><button class="alt" id="gore" role="switch" aria-checked="false">Gore: off</button><button class="alt" id="full"></button></div>
+  <button class="alt" id="account-too" hidden></button>
+  <div id="extras" hidden><button class="alt" id="dress-too">My cod</button><button class="alt" id="options-too">Settings</button></div>
+  <button class="alt" id="back" hidden>Back</button>
 </div></div>
 <button id="version" aria-label="Version"></button>
 <script type="module" src="./main.js"></script>
