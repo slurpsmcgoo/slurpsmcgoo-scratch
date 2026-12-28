@@ -32,4 +32,5 @@ Rules:
 - Raise `VERSION` in `online.js` whenever the messages change.
 - Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`.
 - One look: flat cartoon colours with ink outlines. Gore is a switch in the menu, off until someone turns it on, saved on the device. Without it, codded fish go belly up and burst into smaller cod. It only changes drawing and sound, never the rules.
+- The corner of the screen shows the version: the Pages workflow's run number, read from the `?v=` it adds to script addresses. Nothing to update by hand; on your machine it says `dev`.
 - Import scripts as `'./name.js'` (lowercase): the deploy adds a version to those addresses.
