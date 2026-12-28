@@ -9,7 +9,7 @@ import { cleanRules } from './rules.js';
 import { cleanSkin } from './skin.js';
 import { NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, empty, fire, flyNades, flyShots, give, heading, isPick, kit, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable } from './sim.js';
 
-export const VERSION = 11; // raise when the messages change
+export const VERSION = 12; // raise when the messages change
 export const SEATS = 12;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -146,7 +146,7 @@ export class Host {
       if (e.reload < 0.3 && e.reload > 0) { e.reload = 0; e.mag = 12; }
       if (m.k === 'toss') toss(g, e, dir);
       if (m.k === 'slap') slap(g, e, ago);
-      if (m.k === 'fire' && w !== 1 && usable(g, e, w)) { Object.assign(e, { w, deep: !!m.deep }); fire(g, e, dir, ago); }
+      if (m.k === 'fire' && w !== 1 && usable(g, e, w)) { Object.assign(e, { w, deep: !!m.deep, fired: Number.isInteger(m.n) ? m.n - 1 : e.fired }); fire(g, e, dir, ago); }
       if (m.k === 'charge') { e.w = 1; e.deep = !!m.deep; if (fire(g, e, dir)) e.primed = g.t; }
       if (m.k === 'rail' && e.primed !== undefined && g.t - e.primed > chargeOf(e) - 0.25) { e.primed = undefined; rail(g, e, dir, ago); } // no skipping the charge
     }
@@ -194,7 +194,7 @@ export class Host {
 }
 
 /** Things a guest shows for itself without waiting for the host. */
-const OWN = ['shot', 'reload', 'toss', 'charge', 'rail', 'slap', 'scatter', 'break'];
+const OWN = ['shot', 'reload', 'toss', 'charge', 'rail', 'slap', 'scatter', 'break', 'zap'];
 
 export class Guest {
   /** on: { joined, go, who, gone(why), ranked(board, change), plan(rules, map) }. me: { id, board, skin } */
@@ -277,6 +277,8 @@ export class Guest {
     if (e.type === 'spawn') return seat(e.id) && at(e) && Number.isFinite(e.yaw) && Number.isInteger(e.life);
     if (e.type === 'shot') return seat(e.id) && e.shot && seat(e.shot.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'life', 'spin', 'id'].every((k) => Number.isFinite(e.shot[k]));
     if (e.type === 'toss') return seat(e.id) && e.nade && seat(e.nade.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'fuse', 'id'].every((k) => Number.isFinite(e.nade[k]));
+    if (e.type === 'zap') return seat(e.id) && (e.to === -1 || seat(e.to)) && Number.isFinite(e.heat);
+    if (e.type === 'clink') return at(e) && Number.isFinite(e.y);
     if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y);
     if (e.type === 'flag') return ['take', 'drop', 'home', 'score'].includes(e.what) && (e.team === 0 || e.team === 1) && (e.id === -1 || seat(e.id));
     if (e.type === 'bomb') return ['start', 'round', 'take', 'drop', 'plant', 'defuse', 'boom'].includes(e.what) && (e.id === -1 || seat(e.id)) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.site === undefined || e.site === 0 || e.site === 1);
@@ -305,7 +307,7 @@ export class Guest {
     if (!me.dead && !g.winner && me.life) {
       const place = () => ({ life: me.life, x: r2(me.x), y: r2(me.y), z: r2(me.z), yaw: me.yaw, pitch: me.pitch });
       // Shown at once here; the host decides what it hits.
-      act(g, me, input, dt, (k) => this.link.send({ k, w: me.w, deep: me.deep, ...place(), t: this.t }));
+      act(g, me, input, dt, (k) => this.link.send({ k, w: me.w, n: me.fired, deep: me.deep, ...place(), t: this.t }));
       this.wait -= dt;
       if (this.wait <= 0) {
         this.wait += SEND_EVERY * 0.66;
@@ -374,6 +376,7 @@ export class Guest {
       if (!me.dead && blastOn(g.map, e, me)) shove(e, me, e.rocket ? 1.5 : 1);
       blow(g, e.x, e.y, e.z);
     }
+    if (e.type === 'zap' && e.to >= 0) Object.assign(g.ents[e.to], { heat: Math.max(0, Math.min(1, e.heat)), warm: 0.25 });
     if (e.type === 'gold' && mine) who.nades = Math.max(who.nades, g.rules.nades);
     if (e.type === 'streak' && mine) restock(g, who);
     if (e.type === 'pick' && mine) give(who, e.kind);

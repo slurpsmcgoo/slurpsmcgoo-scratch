@@ -4,7 +4,7 @@ import { codMesh } from './cod.js';
 const FLOATS = 24; // per cod: 4x4 matrix, colour + wiggle, phase + flash + speed + kind (0..1 hides eyes and marks,
 // 4 to 8 are parts of a body: head, chest, belly, tail, all but the head; 9 is a lump of meat; 11 to 13 fill the cuts;
 // 14 and 15 are a left and a right side, 16 the meat between them, 17 only the back, 18 all but the tail,
-// 19 and 20 the front and back halves). The last row of the matrix is always 0 0 0 1, so a skin travels there.
+// 19 and 20 the front and back halves, 21 and 22 the top and bottom, 23 the meat between those). The last row of the matrix is always 0 0 0 1, so a skin travels there.
 const VERT = `#version 300 es
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in float part;
 layout(location=3) in mat4 raw; layout(location=7) in vec4 tint; layout(location=8) in vec4 misc;
@@ -115,7 +115,8 @@ void main() {
   float end = cut < 11.5 ? -0.23 : cut < 12.5 ? -0.03 : 0.15; // for the meat across a cut, which is a cod pressed flat
   if (cut > 10.5 && cut < 13.5 && (vpart > 0.5 || length(vec2(local.x / 0.74, local.y) * 1.25) > tall(end) * 0.99)) discard;
   float lo = -9.0, hi = 9.0; // which stretch of the body this piece is
-  bool part = (cut > 3.5 && cut < 8.5) || cut > 17.5;
+  bool part = (cut > 3.5 && cut < 8.5) || (cut > 17.5 && cut < 20.5);
+  if (cut > 20.5 && cut < 22.5) { float slip = 0.006 * (noise(local.zx * 40.0) - 0.5); if (cut < 21.5 ? local.y < slip : local.y > slip) discard; }
   if (part) {
     if (cut < 4.5) hi = -0.23; else if (cut < 5.5) { lo = -0.23; hi = -0.03; } else if (cut < 6.5) { lo = -0.03; hi = 0.15; } else if (cut < 8.5) lo = cut < 7.5 ? 0.15 : -0.23; else if (cut < 18.5) hi = 0.15; else if (cut < 19.5) hi = -0.03; else lo = -0.03;
     float tear = 0.055 * (noise(vec2(local.y * 30.0 + seed.x * 9.0, local.x * 34.0)) - 0.5);
@@ -126,13 +127,14 @@ void main() {
   if (side && (cut < 14.5 ? local.x > rip : local.x < rip)) discard;
   bool hull = cut > 16.5 && cut < 17.5;
   if (hull && local.y < -0.012 + rip * 3.0) discard; // only the top: gutted from below
-  if (cut > 15.5 && cut < 16.5 && vpart > 0.5) discard;
+  if (((cut > 15.5 && cut < 16.5) || cut > 22.5) && vpart > 0.5) discard;
   vec3 c;
   if (line > 0.0) c = vec3(0.10, 0.07, 0.09);
   else if (cut > 15.5 && cut < 16.5) c = split(local.zy);
+  else if (cut > 22.5) c = split(vec2(local.z, local.x * 1.3 + 0.004));
   else if (cut > 10.5 && cut < 13.5) c = face(vec3(local.xy * 1.25, end));
   else if ((side || hull) && !gl_FrontFacing && vpart < 0.5) c = abs(fract(local.z * 19.0) - 0.5) < 0.12 && hull ? vec3(0.95, 0.88, 0.78) : vec3(0.45, 0.02, 0.04);
-  else if (part && !gl_FrontFacing) c = vec3(0.45, 0.02, 0.04); // the inside of the skin
+  else if ((part || (cut > 20.5 && cut < 22.5)) && !gl_FrontFacing) c = vec3(0.45, 0.02, 0.04); // the inside of the skin
   else if (vpart > 2.5) c = mix(vec3(0.07), colour * 0.55, plain);
   else if (vpart > 1.5) c = mix(pattern < 0.0 ? vec3(1.0) : eyes, colour * 1.06, plain);
   else {

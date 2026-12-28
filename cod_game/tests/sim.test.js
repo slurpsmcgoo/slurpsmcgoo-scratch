@@ -4,7 +4,7 @@ import { VOICE } from '../voice.js';
 import { DEEPEST } from '../dig.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from '../rules.js';
 import { MAPS, groundAt } from '../maps.js';
-import { ARMOR, CHARGE, DEEP, FUSE, MAG, MAX_HP, RADIUS, ROUND, SHELLS, SPECIALS, STREAKS, blow, createGame, fire, flood, heading, openWater, rail, rayWorld, sees, sitesOf, slap, step, target } from '../sim.js';
+import { ARMOR, BOUNCES, CHARGE, COOK, DEEP, FUSE, MAG, MAX_HP, PLATES, RADIUS, ROUND, SHELLS, SPECIALS, STREAKS, WATTS, blow, createGame, fire, flood, heading, openWater, rail, rayWorld, sees, sitesOf, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
 const ALL = { guns: 'all' };
@@ -544,4 +544,43 @@ test('every arena has two sites that can be reached', () => {
     assert.ok(Math.hypot(spots[0][0] - spots[1][0], spots[0][1] - spots[1][1]) > 12, m.id);
     for (const [x, z] of spots) assert.ok(from[Math.floor(z + m.size) * m.size * 2 + Math.floor(x + m.size)] >= 0, `${m.id} ${x} ${z}`);
   }
+});
+
+const facing = (w, z, more = {}, rules = {}) => {
+  const g = createGame({ bots: 1, seed: 4, rules: { guns: 'all', dig: 0, ...rules } }), [a, b] = g.ents;
+  Object.assign(a, { x: -12, z: 14, y: 0, yaw: 0, w, cool: 0, deep: false, ...more });
+  Object.assign(b, { x: -12, z: 14 - z, y: 0, yaw: 1.5, shield: 0, hp: MAX_HP, bot: false, remote: true });
+  g.events.length = 0;
+  const run = (s, input) => { const got = []; for (let i = 0; i < s * 60; i++) { step(g, { ...idle, w, ...input }, DT); got.push(...g.events.splice(0)); } return got; };
+  return { g, a, b, run };
+};
+test('the cod gun sprays when held, and fires tight bursts of three', () => {
+  const wander = (input, s) => { const { a, run } = facing(0, 90, {}, { ammo: 'endless' }); a.fired = 0; const shots = run(s, input).filter((e) => e.type === 'shot').map((e) => Math.atan2(-e.shot.vx, -e.shot.vz)); return [shots.length, Math.max(...shots) - Math.min(...shots)]; };
+  const [n, held] = wander({ fire: true }, 2), [m, tight] = wander({ fire: true, deep: true }, 2);
+  assert.ok(n >= 12 && m >= 9 && m % 3 === 0, `${n} and ${m}`);
+  assert.ok(held > tight * 3, `${held} against ${tight}`);
+  const { a, run } = facing(0, 90);
+  assert.equal(run(1 / 60, { fire: true, deep: true }).filter((e) => e.type === 'shot').length, 1);
+  assert.equal(run(0.3, {}).filter((e) => e.type === 'shot').length, 2, 'one tap, three shots');
+  assert.equal(a.mag, MAG - 3);
+});
+test('a plate cuts through everyone, bounces, and breaks in the end', () => {
+  const { g, a, b, run } = facing(4, 6);
+  fire(g, a, heading(0, -0.02));
+  const got = run(6, {});
+  assert.deepEqual(got.filter((e) => e.type === 'cod').map((e) => [e.id, e.how]), [[1, 'plate']]);
+  const clinks = got.filter((e) => e.type === 'clink');
+  assert.ok(clinks.length > 1 && clinks.length <= BOUNCES + 1, `${clinks.length}`);
+  assert.equal(clinks.filter((e) => e.last).length, 1);
+  assert.equal(g.shots.length, 0);
+  assert.equal(b.lost, 1);
+  assert.equal(a.plates, PLATES - 1);
+});
+test('a microwave takes a moment, and only up close', () => {
+  const near = facing(5, 4), far = facing(5, 14);
+  const got = near.run(COOK + 0.3, { fire: true });
+  assert.equal(got.find((e) => e.type === 'cod')?.how, 'zap');
+  assert.ok(near.a.watts < WATTS);
+  assert.equal(facing(5, 4).run(COOK * 0.6, { fire: true }).some((e) => e.type === 'cod'), false);
+  assert.equal(far.run(3, { fire: true }).some((e) => e.type === 'cod'), false);
 });

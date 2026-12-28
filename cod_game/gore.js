@@ -12,7 +12,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const BLOOD = [0.72, 0.02, 0.03], DARK = [0.5, 0.01, 0.02], MEAT = [0.86, 0.24, 0.24], GUT = [0.93, 0.5, 0.52], BONE = [0.98, 0.94, 0.83], WHITE = [1, 1, 0.97];
 const MOST = { drops: 520, chunks: 110, stains: 800, ropes: 9 };
 // Parts of the body: the kind gl.js knows, and where along the cod its middle is.
-const HEAD = [4, -0.35], CHEST = [5, -0.13], BELLY = [6, 0.06], TAIL = [7, 0.32], HEADLESS = [8, 0.1], LUMP = [9, 0], LEFT = [14, 0], RIGHT = [15, 0], BACKLESS = [17, 0], TAILLESS = [18, -0.12], FRONT_HALF = [19, -0.24], BACK_HALF = [20, 0.16], WHOLE = [0, 0];
+const HEAD = [4, -0.35], CHEST = [5, -0.13], BELLY = [6, 0.06], TAIL = [7, 0.32], HEADLESS = [8, 0.1], LUMP = [9, 0], LEFT = [14, 0], RIGHT = [15, 0], BACKLESS = [17, 0], TAILLESS = [18, -0.12], FRONT_HALF = [19, -0.24], BACK_HALF = [20, 0.16], WHOLE = [0, 0], TOP = [21, 0], BOTTOM = [22, 0];
 const COOKED = [0.98, 0.95, 0.87], CHAR = [0.14, 0.1, 0.09];
 
 const FRONT = [11, -0.23], WAIST = [12, -0.03], BACK = [13, 0.15];
@@ -202,6 +202,29 @@ export function createGore() {
         scraps(9, at, 3, [dx * 14, 1, dz * 14], meat(tint, 0.14, 0.36));
         scraps(4, at, 3, [dx * 12, 1, dz * 12], bone);
         stain2(e, 1.2);
+      } else if (how === 'plate' && !far) { // level: the top slides off, and nobody is more surprised than the bottom
+        const [rx, rz] = [-fz, fx], side = dx * rx + dz * rz > 0 ? 1 : -1;
+        const top = chunk(TOP, tint, 2.1, at, [dx * 5 + drift[0], 3.6, dz * 5 + drift[2]], { ...facing, slab: true, turn: [rnd(-0.6, 0.6), rnd(-0.6, 0.6), side * 2.6], spurt: 0.6 });
+        const low = chunk(BOTTOM, tint, 2.1, at, [dx * 0.8 + drift[0], 0.6, dz * 0.8 + drift[2]], { ...facing, slab: true, turn: [0.2, 0, 0], spurt: 2.4, jet: true });
+        drip(60, ...at, 1.4, [dx * 11, 0.9, dz * 11], 0.11);
+        rope(at, [dx * 3, 2, dz * 3], 8, top, low);
+        stain2(e, 2.1);
+      } else if (how === 'plate' && Math.abs(dx * fx + dz * fz) < 0.55) { // on its edge, from the side: a clean chop
+        chunk(FRONT_HALF, tint, 2.1, spot(0.45), [fx * 1.8 + dx * 1.4, 1.8, fz * 1.8 + dz * 1.4], { ...facing, turn: [0.9, -0.8, rnd(-1, 1)], spurt: 2 });
+        chunk(BACK_HALF, tint, 2.1, spot(-0.35), [-fx * 1.8 + dx * 1.4, 1.8, -fz * 1.8 + dz * 1.4], { ...facing, turn: [-0.9, 0.8, rnd(-1, 1)], spurt: 2 });
+        drip(60, ...at, 1.4, [dx * 10, 2.4, dz * 10], 0.11);
+        stain2(e, 2);
+      } else if (how === 'plate') { // and from the front or behind: into two sides
+        const [rx, rz] = [-fz, fx];
+        for (const [part, s] of [[LEFT, -1], [RIGHT, 1]]) chunk(part, tint, 2.1, [at[0] + rx * s * 0.03, at[1], at[2] + rz * s * 0.03], [rx * s * 2.2 + dx * 1.5, 1.6, rz * s * 2.2 + dz * 1.5], { ...facing, turn: [s * -0.4, 0, s * -2.4], spurt: 1.2, open: s });
+        drip(60, ...at, 1.2, [dx * 10, 3, dz * 10], 0.11);
+        stain2(e, 2);
+      } else if (how === 'zap') { // cooked through. main.js throws the sticks
+        drip(46, ...at, 6, [0, 3, 0], 0.13);
+        scraps(8, at, 6, [0, 2, 0], (p, v) => chunk([0, 0], COOKED, rnd(0.2, 0.4), p, v, { shape: [0.4, 0.3], plain: 1 }));
+        scraps(2, spot(0.7), 6, [0, 3, 0], eye);
+        for (let k = 0; k < 14; k++) puffs.push({ x: at[0] + rnd(-0.8, 0.8), y: at[1] + rnd(-0.3, 0.9), z: at[2] + rnd(-0.8, 0.8), t: rnd(0, 0.4) });
+        stain2(e, 1.6);
       } else if (how === 'both' && far < 6) { // both barrels, close: nothing left between the head and the tail
         drip(190, ...at, 6, [dx * 17, 3, dz * 17], 0.16);
         const head = chunk(HEAD, tint, 2.1, spot(0.7), go(3.5, 11, 6.5), { ...facing, spurt: 1.6 });
@@ -317,7 +340,7 @@ export function createGore() {
         c.hits++;
         c.vy *= -0.32; c.vx *= 0.62; c.vz *= 0.62;
         c.turn = c.turn.map((t) => t * 0.5);
-        if (c.hits > 5 || (Math.abs(c.vy) < 0.7 && fast < 0.8)) { c.still = true; c.rot = [c.rot[0], 0, c.flat ? 0 : c.up ? Math.PI : c.open ? -c.open * 1.5 : c.kind === 17 ? Math.PI : (Math.random() < 0.5 ? 1 : -1) * rnd(1.25, 1.65)]; if (!c.plain && c.size > 1) stain(map, c.x, c.z, c.size * 0.65, { grow: 2.5 }); }
+        if (c.hits > 5 || (Math.abs(c.vy) < 0.7 && fast < 0.8)) { c.still = true; c.rot = [c.rot[0], 0, c.flat ? 0 : c.up ? Math.PI : c.slab ? (c.kind === 21 ? Math.PI : 0) : c.open ? -c.open * 1.5 : c.kind === 17 ? Math.PI : (Math.random() < 0.5 ? 1 : -1) * rnd(1.25, 1.65)]; if (!c.plain && c.size > 1) stain(map, c.x, c.z, c.size * 0.65, { grow: 2.5 }); }
       }
       chunks = chunks.filter((c) => c.life > 0);
 
@@ -371,6 +394,7 @@ export function createGore() {
           put(loose, [c.x + Math.sin(yaw) * Math.cos(pitch) * along, c.y - Math.sin(pitch) * along, c.z + Math.cos(yaw) * Math.cos(pitch) * along], c.rot, [k * w * 1.25, k * h * 1.25, 0.004], c.tint, { cut: kind, phase: c.phase });
         }
         const flash = c.glow > 0 ? c.glow * 1.2 : 0;
+        if (c.slab) put(solid, at, c.rot, [k * w * 0.98, 0.012, k * 0.98], c.tint, { cut: 23, phase: c.phase }); // the same, for a cut along the level
         if (c.open) put(solid, at, c.rot, [0.012, k * h, k], c.tint, { cut: 16, phase: c.phase, flash }); // the inside, on show
         put(solid, at, c.rot, [k * w, k * h, k], c.tint, { cut: c.kind, mid: c.mid, phase: c.phase, skin: c.skin && !c.plain && c.kind !== 9 ? c.skin : null, wiggle: c.twitch > 0 && !c.gear ? Math.min(0.32, c.twitch * 0.2) : 0, speed: 26, wounds: c.wounds ?? ((c.kind && c.kind < 9) || c.kind > 16 ? 0.55 : 0), plain: c.plain ?? 0, flash });
         if (c.gear) dress(solid, c.gear, at, c.rot, [k * w, k * h, k], { team: c.team, bare: true });

@@ -88,10 +88,10 @@ test('lag compensation: a guest who aims true hits a moving cod', () => {
       if (i === 60) { Object.assign(me, { x: -19, z: 8, y: 0 }); a.aim = { ...idle, yaw: Math.PI }; }
       if (i <= 60) return void a.step(idle, DT);
       const foe = a.g.ents[0];
-      const d = Math.hypot(foe.x - me.x, foe.z - me.z), lead = d / 34;
+      const d = Math.hypot(foe.x - me.x, foe.z - me.z), lead = d / 50;
       a.aim.yaw = Math.atan2(-(foe.x + foe.vx * lead - me.x), -(foe.z + foe.vz * lead - me.z));
       a.aim.pitch = -0.035;
-      shots += a.step({ ...a.aim, fire: true }, DT).filter((e) => e.type === 'shot' && e.id === 1).length;
+      shots += a.step({ ...a.aim, fire: true, deep: true }, DT).filter((e) => e.type === 'shot' && e.id === 1).length;
     });
     assert.ok(shots > 20 && hits / shots > 0.7, `lag ${lag}: ${hits} of ${shots}`);
   }
@@ -365,4 +365,29 @@ test('search and destroy online: everyone sees the bomb, and latecomers wait a r
   assert.ok(seen.includes('round'));
   assert.ok(!a.g.ents[1].dead && !late.g.ents[2].dead, 'everyone back');
   assert.equal(a.g.teams[0] + a.g.teams[1], 1);
+});
+test('the cod gun strays the same way for the shooter and for the host', () => {
+  const { host, all: [a], pass } = room({ lag: 0.06 });
+  host.start('medium', false, 'flats');
+  const mine = [], theirs = [];
+  pass(4, (i) => {
+    theirs.push(...host.step(idle, DT).filter((e) => e.type === 'shot' && e.id === 1).map((e) => e.shot));
+    mine.push(...a.step({ ...idle, yaw: 0.4, fire: i > 40, deep: i > 130 }, DT).filter((e) => e.type === 'shot' && e.id === 1).map((e) => e.shot));
+  });
+  assert.ok(theirs.length > 10);
+  const way = (s) => [Math.atan2(s.vx, s.vz), s.vy / 50];
+  theirs.forEach((s, i) => { const [p, q] = way(s), [r, t] = way(mine[i]); assert.ok(Math.abs(p - r) < 0.004 && Math.abs(q - t) < 0.004, `shot ${i}: ${p - r} ${q - t}`); });
+});
+test('everyone sees which weapon you hold, and who you are cooking', () => {
+  const { host, all: [a, b], pass } = room({ guests: 2 });
+  host.start('medium', false, 'flats', { guns: 'all' });
+  const go = (s, input) => pass(s, () => { host.step(idle, DT); a.step({ ...idle, ...input }, DT); b.step(idle, DT); });
+  go(2, {});
+  for (let w = 0; w < 6; w++) { go(0.5, { w }); assert.deepEqual([host.g.ents[1].w, b.g.ents[1].w], [w, w]); }
+  const put = (g) => { Object.assign(g.ents[1], { x: -12, z: 14, y: 0, vx: 0, vz: 0 }); Object.assign(g.ents[2], { x: -12, z: 10.5, y: 0, vx: 0, vz: 0 }); };
+  put(host.g); put(a.g); put(b.g);
+  Object.assign(host.g.ents[1], { nx: undefined }); Object.assign(host.g.ents[2], { nx: undefined, shield: 0 });
+  go(0.3, { w: 5 });
+  go(0.8, { w: 5, fire: true });
+  assert.ok(host.g.ents[2].heat > 0.3 && b.g.ents[2].heat > 0.3, `${host.g.ents[2].heat} ${b.g.ents[2].heat}`);
 });
