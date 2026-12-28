@@ -401,8 +401,9 @@ test('a deep shot takes its time, then goes through boxes, hills and shields', (
   const aim = Object.assign(a, { x: 0, y: 0, z: 8, yaw: 0, cool: 0, shield: 0 });
   Object.assign(b, { x: 0, y: 0, z: -8, shield: 0, armor: ARMOR, hp: MAX_HP });
   assert.equal(sees(g.map, a, b), false);
-  assert.equal(target(g, a, 0.1), null);
-  assert.equal(target(g, a, 0.1, true)?.id, 1);
+  Object.assign(a, { w: 1, deep: true, charge: 1 });
+  assert.equal(target(g, a, 0.1), null, 'no aim help through walls, even while charging');
+  Object.assign(a, { w: 0, deep: false, charge: 0 });
   let t = 0;
   while (!aim.score && t < 4) { still(g, { ...idle, w: 1, deep: true, fire: t < 0.1, pitch: -0.02 }); t += DT; }
   assert.ok(Math.abs(t - DEEP) < 0.06, `took ${t}`);
