@@ -6,6 +6,9 @@ Runs matches, accounts and rankings. Plain Node with nothing to install.
 - **Accounts:** a name and a password. No email address, so forgotten passwords need the recovery code shown at sign-up. People can delete their account from the game.
 - **Rankings:** Elo ratings, from matches with two or more signed-in people.
 
+- **Open matches:** a list anyone can join from. Whoever is in charge can switch a match to code only.
+- **Friends:** both have to say yes, and only then can each see whether the other is playing. What someone is doing is never written down, only who is friends with whom.
+
 ## Put it online
 
 It is set up for [Render](https://render.com) by `render.yaml` at the top of the repo.

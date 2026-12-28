@@ -161,3 +161,53 @@ test('over the month’s traffic, no new matches start', async () => {
   ws.close(); small.close();
   assert.ok(VERSION);
 });
+
+test('friends: only a yes from both sides, and only friends see what you are doing', async () => {
+  const usual = app;
+  app = await serve({ port: 0, origins: [HOME] }); // a quiet one of its own
+  const [a, b, c] = (await Promise.all(['Fin', 'Gil', 'Ray'].map((name) => ask('/api/signup', { name, password: 'password one' }))));
+  assert.equal((await ask('/api/friends')).status, 401);
+  assert.equal((await ask('/api/befriend', { name: 'Nobody1' }, a.token)).status, 404);
+  assert.equal((await ask('/api/befriend', { name: 'fin' }, a.token)).status, 400);
+  const p = await player('', { name: 'Gil', token: b.token, skin: { body: '#112233' } });
+  let mine = await ask('/api/befriend', { name: 'gil' }, a.token);
+  assert.deepEqual([mine.friends.length, mine.asked.length], [0, 1]);
+  assert.equal(JSON.stringify(mine).includes(p.code), false, 'not told anything yet');
+  assert.equal((await ask('/api/friends', null, b.token)).asking[0].name, 'Fin');
+  await ask('/api/befriend', { name: 'Fin' }, b.token);
+  mine = await ask('/api/friends', null, a.token);
+  assert.deepEqual([mine.friends[0].name, mine.friends[0].doing, mine.friends[0].code], ['Gil', 'lobby', p.code]);
+  assert.deepEqual((await ask('/api/friends', null, c.token)).friends, []);
+  assert.equal(p.guest.g.ents[0].skin.body, '#112233');
+
+  // the list of matches, and leaving it
+  assert.deepEqual((await ask('/api/rooms')).rooms.map((r) => [r.code, r.host, r.people]), [[p.code, 'Gil', 1]]);
+  p.link.send({ k: 'open', open: false });
+  await until(() => p.guest.open === false, 'closed');
+  assert.deepEqual((await ask('/api/rooms')).rooms, []);
+  mine = await ask('/api/friends', null, a.token);
+  assert.deepEqual([mine.friends[0].doing, mine.friends[0].code], ['lobby', undefined]);
+  p.stop();
+  await until(() => !app.rooms.where(b.me.id), 'gone');
+  assert.equal((await ask('/api/friends', null, a.token)).friends[0].doing, 'here');
+  assert.deepEqual((await ask('/api/unfriend', { id: b.me.id }, a.token)).friends, []);
+  assert.deepEqual((await ask('/api/friends', null, b.token)).friends, []);
+  app.close();
+  app = usual;
+});
+test('a skin is kept with the account, and old databases gain the column', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const dir = mkdtempSync('/tmp/cod-'), file = `${dir}/old.sqlite`;
+  const old = new DatabaseSync(file);
+  old.exec("CREATE TABLE people (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, recovery TEXT NOT NULL, made INTEGER NOT NULL, rating INTEGER NOT NULL DEFAULT 1000, games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, kills INTEGER NOT NULL DEFAULT 0, deaths INTEGER NOT NULL DEFAULT 0)");
+  old.close();
+  const a = openAccounts(file), one = await a.signUp('Dismo', 'correct horse');
+  assert.equal(one.me.skin, null);
+  a.wear(one.me.id, { body: '#445566', pattern: 2 });
+  assert.equal(a.whose(one.token).skin.pattern, 2);
+  assert.equal(a.wear(one.me.id, 'junk'), null);
+  a.close();
+  openAccounts(file).close(); // and again, now that it is there
+  rmSync(dir, { recursive: true });
+});

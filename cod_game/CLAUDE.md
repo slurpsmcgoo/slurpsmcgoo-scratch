@@ -12,7 +12,8 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `sim.js`: rules, weapons, sliding, streaks and bots. `act` is one player's controls for one step, shared by the match and by online guests. Pure: no DOM, drawing or audio.
 - `online.js`: online matches. `Host` runs the real match, `Guest` moves itself at once and shows others 0.1 s late. Pure: no DOM or networking, tested with pretend lag and loss.
 - `net.js`: WebRTC links, found through PeerJS's public server by code. The live server only relays messages with every field the PeerJS library sends (`envelope`); it silently drops others, and local PeerServer doesn't, so test with a strict stand-in. PeerJS's own relays are gone; don't bring them back.
-- `gore.js`: everything gore draws: slabs of body (`cut` in `gl.js`, which paints the cut face), guts, bones, blood, and stains on floors and walls. Drawing only, with limits on how many of each.
+- `skin.js`: what a cod looks like: colours, patterns, builds and ready-made skins. Pure. Lists only grow at the end, since skins are saved and sent by position. A pattern also needs painting in `gl.js` (`painted`). Skins never change how easy anyone is to hit, and in team matches body and fins stay the team's colour. Gear should go here too, as one more field in `cleanSkin`.
+- `gore.js`: everything gore draws: slabs of body (`cut` in `gl.js`, which paints the cut face), guts, bones, blood, and stains on floors and walls. Each death depends on the weapon, where the last hit landed (`struck`), and for blasts how close it was. The cod gun leaves the body whole. Drawing only, with limits on how many of each.
 - `cod.js`: the only 3D model in the game, and the same fish as an SVG icon.
 - `gl.js`: draws many copies of that model at once.
 - `world.js`: builds the arena and the title out of cod.
@@ -28,7 +29,7 @@ Rules:
 - Run `npm test` after changing `sim.js` or `online.js`.
 - Arenas differ in size: use `map.size`, never a fixed number. New arenas must look the same turned half way round, so teams are even, and heights are read from a grid (`onGrid`). Always use `groundAt` rather than assuming the floor is at 0, and `eyes`/`middle` rather than fixed heights, since sliding cod are lower.
 - A guest's own copy of the match never hurts anyone (`g.guest`); only the host decides hits.
-- Accounts: never store or log passwords, recovery codes, sign-in tokens or network addresses.
+- Accounts: never store or log passwords, recovery codes, sign-in tokens or network addresses. Only friends are told what someone is doing, and both must have said yes. Which match someone is in is never stored.
 - Raise `VERSION` in `online.js` whenever the messages change.
 - Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`.
 - One look: flat cartoon colours with ink outlines. Gore is a switch in the menu, off until someone turns it on, saved on the device. Without it, codded fish go belly up and burst into smaller cod. It only changes drawing and sound, never the rules.

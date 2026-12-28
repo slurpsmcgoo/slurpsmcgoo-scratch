@@ -4,9 +4,11 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { START, settle } from '../rank.js';
+import { cleanSkin } from '../skin.js';
 
 const DAY = 86400e3;
 const STAY = 180 * DAY; // how long a sign-in lasts without being used
+const MOST_FRIENDS = 100; // including those not answered yet
 const COST = { N: 16384, r: 8, p: 1 };
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ23456789';
 
@@ -30,7 +32,10 @@ export function openAccounts(file, now = Date.now) {
     CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, recovery TEXT NOT NULL, made INTEGER NOT NULL,
       rating INTEGER NOT NULL DEFAULT ${START}, games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, kills INTEGER NOT NULL DEFAULT 0, deaths INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS signins (token TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, used INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS traffic (month TEXT PRIMARY KEY, bytes INTEGER NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS traffic (month TEXT PRIMARY KEY, bytes INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS friends (person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, friend TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY (person, friend)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS asked ON friends (friend);`); // a friendship is a row each way; a single row is somebody asking
+  if (!db.prepare('PRAGMA table_info(people)').all().some((c) => c.name === 'skin')) db.exec('ALTER TABLE people ADD COLUMN skin TEXT');
   const q = (sql) => db.prepare(sql);
   const byName = q('SELECT * FROM people WHERE name = ?'), byId = q('SELECT * FROM people WHERE id = ?');
   const addPerson = q('INSERT INTO people (id, name, password, recovery, made) VALUES (?, ?, ?, ?, ?)');
@@ -40,6 +45,9 @@ export function openAccounts(file, now = Date.now) {
   const score = q('UPDATE people SET rating = ?, games = ?, wins = ?, kills = ?, deaths = ? WHERE id = ?');
   const top = q('SELECT id, name, rating, games, wins, kills, deaths FROM people WHERE games > 0 ORDER BY rating DESC, games DESC LIMIT 100');
   const addBytes = q('INSERT INTO traffic VALUES (?, ?) ON CONFLICT (month) DO UPDATE SET bytes = bytes + excluded.bytes'), getBytes = q('SELECT bytes FROM traffic WHERE month = ?');
+  const setSkin = q('UPDATE people SET skin = ? WHERE id = ?');
+  const addFriend = q('INSERT OR IGNORE INTO friends VALUES (?, ?)'), dropFriend = q('DELETE FROM friends WHERE (person = ?1 AND friend = ?2) OR (person = ?2 AND friend = ?1)');
+  const asks = q('SELECT p.id, p.name, p.rating FROM friends f JOIN people p ON p.id = f.friend WHERE f.person = ? ORDER BY p.name'), askers = q('SELECT p.id, p.name, p.rating FROM friends f JOIN people p ON p.id = f.person WHERE f.friend = ? ORDER BY p.name');
   sweep.run(now() - STAY);
 
   // Wrong passwords, by name and by address, forgotten after a quarter of an hour.
@@ -51,7 +59,9 @@ export function openAccounts(file, now = Date.now) {
   const goodName = (v) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{3,12}$/.test(v)) throw new Refusal(400, 'Names are 3 to 12 letters, numbers, - or _.'); return v; };
   const goodPassword = (v) => { if (typeof v !== 'string' || v.length < 8 || v.length > 100) throw new Refusal(400, 'Passwords need at least 8 characters.'); return v; };
   const publicly = ({ id, name, rating, games, wins, kills, deaths }) => ({ id, name, rating, games, wins, kills, deaths });
-  const enter = (person) => { const token = randomBytes(32).toString('base64url'); addSignin.run(quick(token), person.id, now()); return { token, me: publicly(person) }; };
+  /** What only the person themselves is told. */
+  const mine = (person) => ({ ...publicly(person), skin: cleanSkin(JSON.parse(person.skin ?? 'null')) });
+  const enter = (person) => { const token = randomBytes(32).toString('base64url'); addSignin.run(quick(token), person.id, now()); return { token, me: mine(person) }; };
   const newCode = () => Array.from({ length: 16 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
   const tidy = (code) => String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 40);
   const shownAs = (code) => code.match(/.{4}/g).join('-');
@@ -91,7 +101,7 @@ export function openAccounts(file, now = Date.now) {
       const key = quick(token), s = getSignin.get(key);
       if (!s || s.used < now() - STAY) return null;
       if (s.used < now() - DAY) touch.run(now(), key);
-      return publicly(byId.get(s.person));
+      return mine(byId.get(s.person));
     },
     signOut(token) { dropSignin.run(quick(String(token))); },
     async leave(token, password, from = '') {
@@ -102,6 +112,24 @@ export function openAccounts(file, now = Date.now) {
       return {};
     },
     taken: (name) => !!byName.get(name),
+    wear(id, skin) { const s = cleanSkin(skin); setSkin.run(s && JSON.stringify(s), id); return s; },
+    /** Friends, people who have asked, and people who have been asked. Only a yes from both makes a friend. */
+    friends(id) {
+      const out = asks.all(id), came = askers.all(id), has = (list, p) => list.some((o) => o.id === p.id);
+      return { friends: out.filter((p) => has(came, p)), asking: came.filter((p) => !has(out, p)), asked: out.filter((p) => !has(came, p)) };
+    },
+    /** Ask someone to be friends, or say yes to someone who has asked. */
+    befriend(id, name) {
+      const them = byName.get(String(name ?? '').trim().slice(0, 40));
+      if (!them) throw new Refusal(404, 'Nobody has that name. It has to be the name of their account.');
+      if (them.id === id) throw new Refusal(400, 'That’s you.');
+      const theirs = askers.all(them.id);
+      if (theirs.some((p) => p.id === id)) return; // already asked
+      if (asks.all(id).length >= MOST_FRIENDS) throw new Refusal(400, 'Your friends list is full.');
+      if (!askers.all(id).some((p) => p.id === them.id) && theirs.length >= MOST_FRIENDS * 2) throw new Refusal(400, 'They have too many requests just now.');
+      addFriend.run(id, them.id);
+    },
+    unfriend(id, other) { dropFriend.run(id, String(other)); },
     ranks: () => top.all().map(publicly),
     /** Rate a finished match. people: [{ id, score, lost, team, name }]. Returns the points each gained. */
     rate(people, winner) {

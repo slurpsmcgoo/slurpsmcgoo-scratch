@@ -4,7 +4,7 @@ import { VOICE } from '../voice.js';
 import { DEEPEST } from '../dig.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from '../rules.js';
 import { MAPS, groundAt } from '../maps.js';
-import { ARMOR, CHARGE, DEEP, FUSE, MAG, MAX_HP, RADIUS, SPECIALS, STREAKS, blow, createGame, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
+import { ARMOR, CHARGE, DEEP, FUSE, MAG, MAX_HP, RADIUS, SPECIALS, STREAKS, blow, createGame, fire, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
 const ALL = { guns: 'all' };
@@ -421,4 +421,19 @@ test('the way of firing can’t be switched half way through a charge', () => {
   still(g, { ...idle, w: 1, fire: true });
   for (let i = 0; i < 50; i++) still(g, { ...idle, w: 1, deep: true });
   assert.equal(say(g, 'rail')[0].deep, false);
+});
+
+test('a railcod shot through walls takes a full load', () => {
+  const fresh = (rails) => { const g = createGame({ bots: 1, seed: 3, rules: { guns: 'all' } }); const e = g.ents[0]; Object.assign(e, { w: 1, deep: true, rails, cool: 0 }); return [g, e]; };
+  const [g, e] = fresh(3);
+  assert.equal(fire(g, e, [0, 0, -1]), 'charge');
+  e.charge = 0;
+  rail(g, e, [0, 0, -1]);
+  assert.equal(e.rails, 0);
+  const [g2, e2] = fresh(2);
+  assert.equal(fire(g2, e2, [0, 0, -1]), null);
+  assert.equal(e2.rails, 2);
+  assert.ok(g2.events.some((v) => v.type === 'short'));
+  e2.cool = 0; e2.deep = false;
+  assert.equal(fire(g2, e2, [0, 0, -1]), 'charge', 'the ordinary shot still works');
 });

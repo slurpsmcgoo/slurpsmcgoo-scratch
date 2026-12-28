@@ -1,0 +1,50 @@
+// What a cod looks like. Pure data: gl.js paints it, main.js edits it, online.js passes it on.
+// To add a choice, extend a list below and, for a pattern, paint it in gl.js. Lists only ever
+// grow at the end, because skins are saved and sent by position.
+export const PATTERNS = ['Cod speckles', 'Plain', 'Tiger', 'Bands', 'Zebra', 'Big spots', 'Koi', 'Scales', 'Checks', 'Flames', 'Lightning', 'Galaxy'];
+/** Builds: how much wider, taller and longer. Only looks: everyone is as easy to hit. */
+export const BUILDS = [['Regular', 1, 1, 1], ['Slim', 0.78, 0.88, 1.08], ['Chonky', 1.28, 1.16, 0.94], ['Long', 0.9, 0.84, 1.2], ['Flat', 0.62, 1.22, 1]];
+export const COLOURS = [['body', 'Body'], ['belly', 'Belly'], ['marks', 'Markings'], ['fins', 'Fins'], ['eyes', 'Eyes']];
+const make = (body, belly, marks, fins, eyes, pattern, build = 0) => ({ body, belly, marks, fins, eyes, pattern, build });
+export const THEMES = [
+  ['Classic cod', make('#c98f3c', '#fff5de', '#8f6526', '#a87630', '#ffffff', 0)],
+  ['Tiger', make('#ff8a1f', '#fff0d0', '#24160c', '#e06a10', '#fff27a', 2)],
+  ['Clown', make('#ff6a1a', '#ff8a3c', '#ffffff', '#24160c', '#ffffff', 3)],
+  ['Koi', make('#fff4ec', '#ffffff', '#e8412c', '#ffd9cc', '#ffffff', 6)],
+  ['Zebra', make('#ffffff', '#f2f2f2', '#15151c', '#2a2a33', '#ffffff', 4, 1)],
+  ['Lava', make('#2a1210', '#ff5a14', '#ff7a1a', '#c22a10', '#ffe14d', 9)],
+  ['Storm', make('#2b3f8c', '#9fc3ff', '#ffe95c', '#1b2a66', '#dff1ff', 10)],
+  ['Galaxy', make('#2a1650', '#5a2a86', '#ff7ad9', '#7a4ae0', '#9ff0ff', 11)],
+  ['Bubblegum', make('#ff8fc8', '#ffe3f2', '#ffffff', '#ff5fae', '#ffffff', 5, 2)],
+  ['Golden', make('#ffc72e', '#fff1b0', '#c98a08', '#ffab0f', '#ffffff', 7)],
+  ['Race day', make('#e8232c', '#ffffff', '#ffffff', '#1a1a22', '#ffffff', 8, 1)],
+  ['Swamp', make('#5f8f3e', '#d9e6a0', '#2f5224', '#3f6e2c', '#ffd24a', 5, 2)],
+];
+const isColour = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const within = (v, list) => (Number.isInteger(v) && v >= 0 && v < list.length ? v : 0);
+/** A whole skin from a saved, old or untrusted one; null if there is nothing usable. */
+export function cleanSkin(from) {
+  if (!from || typeof from !== 'object' || !isColour(from.body)) return null;
+  const base = THEMES[0][1];
+  return { ...Object.fromEntries(COLOURS.map(([k]) => [k, isColour(from[k]) ? from[k].toLowerCase() : base[k]])), pattern: within(from.pattern, PATTERNS), build: within(from.build, BUILDS) };
+}
+export const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+const whole = (hex) => parseInt(hex.slice(1), 16) || 1; // a 24-bit number, which a float holds exactly; never 0
+const packed = new Map();
+/** Four numbers that tell gl.js how to paint a skin. fins: a team's colour, to use instead. */
+export function packSkin(skin, fins) {
+  if (!skin) return null;
+  const key = `${Object.values(skin)}${fins ?? ''}`;
+  if (!packed.has(key)) {
+    if (packed.size > 200) packed.clear();
+    const [r, g, b] = rgb(skin.eyes).map((v) => Math.round(v * 31));
+    packed.set(key, [whole(skin.belly), whole(skin.marks), fins ? (Math.round(fins[0] * 255) << 16) + (Math.round(fins[1] * 255) << 8) + Math.round(fins[2] * 255) : whole(skin.fins), 2 + skin.pattern + 64 * (r * 1024 + g * 32 + b)]);
+  }
+  return packed.get(key);
+}
+/** Something nobody has picked before. */
+export function randomSkin(random = Math.random) {
+  const hue = (h, s, l) => { const f = (n) => { const k = (n + h * 12) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return `#${f(0)}${f(8)}${f(4)}`; };
+  const h = random(), away = [0.08, 0.33, 0.5, 0.6][Math.floor(random() * 4)], dark = random() < 0.35;
+  return { body: hue(h, 0.6 + random() * 0.4, dark ? 0.24 : 0.5 + random() * 0.18), belly: hue((h + away / 2) % 1, 0.7, 0.85), marks: hue((h + away) % 1, 0.8, dark ? 0.62 : 0.2 + random() * 0.6), fins: hue((h + away * 0.7) % 1, 0.8, 0.45), eyes: random() < 0.6 ? '#ffffff' : hue(random(), 0.9, 0.75), pattern: Math.floor(random() * PATTERNS.length), build: Math.floor(random() * BUILDS.length) };
+}

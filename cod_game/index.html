@@ -57,6 +57,10 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #ladder{text-align:left;background:#04121ce0}#ladder ol{list-style:none;padding:0;display:grid;gap:8px;counter-reset:n}#ladder li{display:grid;grid-template-columns:30px 1fr auto;align-items:center;font-size:18px;counter-increment:n}#ladder li::before{content:counter(n)}#ladder small{display:block;font-size:13px;opacity:.85;line-height:1.3}#ladder .me{color:#ffe28a}
 #account{background:#04121ce0}#account form{display:grid;gap:10px}#account .alt{background:#fff2}#account small:empty{display:none}#account small{font-size:14px;line-height:1.3}.steps{text-align:left;padding-left:24px;display:grid;gap:8px}#recovery{font-size:19px;letter-spacing:.03em;color:#ffe28a;-webkit-user-select:all;user-select:all;overflow-wrap:anywhere}.panel label[hidden]{display:none}
 #who button{display:flex;gap:6px;align-items:center;background:#fff2;border-radius:10px;padding:5px 10px}#who small{flex-basis:100%;font-size:13px;opacity:.85}
+#matches h2{font-size:17px;line-height:1.1}#matches p,#pal-list p{font-size:15px;opacity:.9}#matches button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:#fff2;border-radius:12px;padding:7px 12px;line-height:1.15}#matches button:disabled{opacity:.5}#matches small,#pal-list small{display:block;font-size:13px;opacity:.85;line-height:1.2}#matches span:last-child{text-align:right;white-space:nowrap}
+#pals{background:#04121ce0}#pal-add{display:grid;grid-template-columns:1fr auto;gap:10px}#pal-list{list-style:none;padding:0;display:grid;gap:8px}#pal-list li{display:flex;gap:8px;align-items:center;text-align:left}#pal-list li>span{flex:1;min-width:0;line-height:1.15}#pal-list .away{opacity:.6}#pal-list .playing b::before,#pal-list .lobby b::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:50%;background:#7be36a}#pal-list button{min-width:44px;min-height:40px;padding:4px 10px;border-radius:12px;background:#fff2;font-size:15px}#pal-list .yes{background:#ffd76a;color:#23180a;text-shadow:none}
+#skin{gap:12px;background:#04121ce0;min-width:0}#themes{display:flex;gap:8px;overflow-x:auto;touch-action:pan-x;padding-bottom:4px}#themes button{flex:none;width:82px;padding:6px 4px;border-radius:12px;background:#fff2;font-size:13px;line-height:1.15;border:2px solid transparent}#themes [aria-pressed=true]{border-color:#ffe28a}#themes svg{width:52px;margin:0 auto 2px}#dyes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}#skin #dyes label{display:grid;grid-template-columns:1fr;gap:3px;justify-items:center;font-size:13px}#dyes input{width:100%;height:42px;padding:3px;border-radius:12px;cursor:pointer}#cuts,#skin-end{display:grid;grid-template-columns:1fr 1fr;gap:10px}#skin #cuts label{grid-template-columns:1fr;gap:2px;font-size:13px}#cuts select{font:inherit;font-size:16px;width:100%;padding:8px 10px;border:0;border-radius:10px;background:#fff;color:#23180a}
+#deep.none{opacity:.4}
 #view.shake{animation:shake .32s linear}@keyframes shake{20%{translate:-7px 5px}40%{translate:6px -6px}60%{translate:-5px -3px}80%{translate:3px 4px}}
 #menu{position:absolute;inset:0;overflow-y:auto;touch-action:pan-y;display:flex;padding:max(16px,var(--t)) max(16px,var(--r)) max(18px,var(--b)) max(16px,var(--l))}
 #card{margin:auto auto 0;width:min(420px,100%);display:grid;gap:10px;text-align:center;text-shadow:0 2px 0 #0006}
@@ -67,7 +71,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #levels{display:grid;gap:12px}
 .front #head{height:clamp(64px,15vh,130px);color:transparent;text-shadow:none}/* the big title is drawn here */
 .alt{padding:10px;border-radius:14px;background:#0007}
-#row{display:grid;grid-template-columns:1fr 1fr;gap:8px}body:not(.front) #rankings{display:none}#row .alt{padding:10px 2px;font-size:15px}
+#row{display:grid;grid-template-columns:1fr 1fr;gap:8px}body:not(.front) :is(#rankings,#friends),body:not(.dressable) #dress{display:none}#row #dress{background:#ffd76a;color:#23180a;text-shadow:none}#friends.lively{background:#7ad0ff;color:#23180a;text-shadow:none}#row .alt{padding:10px 2px;font-size:15px}
 #card .wide{background:#7ad0ff;box-shadow:0 5px 0 #2f7fae;justify-content:center;text-align:center}
 .panel{display:grid;gap:10px;background:#0007;border-radius:18px;padding:14px}
 .panel label{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;text-align:left}
@@ -114,7 +118,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
   <div id="board" hidden></div>
   <button class="alt" id="resume" hidden>Resume</button>
   <div id="levels"></div>
-  <button class="go wide" id="online"><span>Play with friends<small>Online, with a code</small></span></button>
+  <button class="go wide" id="online"><span>Play with friends<small>Online: open matches, or a code</small></span></button>
   <div id="account" class="panel" hidden></div>
   <div id="meet" class="panel" hidden>
     <button class="alt" id="account-open" hidden></button>
@@ -127,14 +131,18 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
     <div id="ticket"><span>Match code</span><b id="mycode"></b><button class="alt" id="share">Share link</button></div>
     <div id="who"></div>
     <div id="set"><div id="bots" role="radiogroup" aria-label="Bots"></div><button class="big" id="start">Start</button></div>
+    <button class="alt" id="open" role="switch" aria-checked="true" hidden></button>
   </div>
+  <div id="matches" class="panel" hidden></div>
+  <div id="pals" class="panel" hidden><form id="pal-add"><input id="pal-name" maxlength="12" placeholder="Their account name" aria-label="Their account name" autocapitalize="none" autocomplete="off" spellcheck="false" required><button class="big">Add</button></form><ul id="pal-list"></ul></div>
+  <div id="skin" class="panel" hidden></div>
   <div id="ladder" class="panel" hidden></div>
   <p id="note" role="status"></p>
   <button class="alt" id="leave" hidden>Back</button>
   <div id="rules" class="panel" hidden></div>
   <div id="map"><label>Arena<select id="arena"></select></label><label>Mode<select id="mode"></select></label></div>
   <button class="alt" id="tune"></button>
-  <div id="row"><button class="alt" id="rankings">Rankings</button><button class="alt" id="auto" role="switch" aria-checked="true">Auto-fire: on</button><button class="alt" id="mute" role="switch" aria-checked="true">Sound: on</button><button class="alt" id="gore" role="switch" aria-checked="false">Gore: off</button><button class="alt" id="full"></button></div>
+  <div id="row"><button class="alt" id="dress">My cod</button><button class="alt" id="friends">Friends</button><button class="alt" id="rankings">Rankings</button><button class="alt" id="auto" role="switch" aria-checked="true">Auto-fire: on</button><button class="alt" id="mute" role="switch" aria-checked="true">Sound: on</button><button class="alt" id="music" role="switch" aria-checked="true">Menu music: on</button><button class="alt" id="gore" role="switch" aria-checked="false">Gore: off</button><button class="alt" id="full"></button></div>
 </div></div>
 <button id="version" aria-label="Version"></button>
 <script type="module" src="./main.js"></script>

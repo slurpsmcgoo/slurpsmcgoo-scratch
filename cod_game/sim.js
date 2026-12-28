@@ -27,6 +27,8 @@ export const CHARGE = 0.75; // seconds a railcod hums before it goes off
 export const DEEP = 2.2; // and for its other way of firing, which goes through everything
 /** How long e's railcod needs, as it is set. */
 export const chargeOf = (e) => (e.deep ? DEEP : CHARGE);
+/** How many shots it takes: the one through walls needs a full load. */
+export const costOf = (e) => (e.deep ? SPECIALS : 1);
 const ROCKET_SPEED = 20;
 const SLAP_REACH = 2.4;
 const SLIDE = 0.75;
@@ -247,6 +249,7 @@ export function fire(g, e, dir, ago = 0) {
   if (!special && e.reload > 0) return null;
   e.shield = 0;
   if (e.w === 1) {
+    if (!endless(g) && e.rails < costOf(e)) { e.cool = 0.4; g.events.push({ type: 'short', id: e.id }); return null; }
     e.charge = chargeOf(e);
     g.events.push({ type: 'charge', id: e.id, deep: !!e.deep });
     return 'charge';
@@ -269,7 +272,7 @@ export function fire(g, e, dir, ago = 0) {
 /** The charged railcod lets go: instant, through every cod in line, and always fatal. */
 export function rail(g, e, dir, ago = 0) {
   if (!(e.rails > 0)) return;
-  if (!endless(g)) e.rails--;
+  if (!endless(g)) e.rails = Math.max(0, e.rails - costOf(e));
   e.cool = 1.1;
   e.charge = 0;
   const from = [e.x, e.y + eyes(e), e.z];
