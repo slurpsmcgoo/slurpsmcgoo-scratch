@@ -153,7 +153,7 @@ function pause() {
 }
 $('pause').addEventListener('click', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.hidden(); } });
-for (const t of ['touchend', 'click', 'keydown']) document.addEventListener(t, sound.wake, { capture: true, passive: true });
+for (const t of ['touchend', 'click', 'keydown']) document.addEventListener(t, () => (demo() ? sound.unlock : sound.wake)(), { capture: true, passive: true }); // browsers only allow the menu music after a tap
 const flip = (id, name, get, set) => $(id).addEventListener('click', () => {
   set(!get());
   $(id).setAttribute('aria-checked', get());
@@ -774,6 +774,7 @@ function update(dt) {
   while (pinned.length && clock - pinned[0].t > 12) pinned.shift();
   swing = Math.max(0, swing - dt * 2.6);
   kick = Math.max(0, kick - dt * 8);
+  sound.music(demo());
   const live = !!net?.playing && mode !== 'menu' && mode !== 'lobby'; // an online match never stops
   if (mode === 'paused' && !live) return;
   for (const n of battle.update(dt, g.map.size)) if (mode === 'play') sound.distant(n.type, n.far);

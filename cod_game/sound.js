@@ -13,6 +13,7 @@ export function unlock() {
     if (ctx && (stale || tries > 1 || ctx.state === 'closed')) { // resuming isn't enough: start afresh
       ctx.close().catch(() => {});
       ctx = null;
+      tune = null;
     }
     if (!ctx) {
       stale = false;
@@ -36,7 +37,35 @@ let tries = 0; // taps spent asking a stopped sound to carry on
 let clips = null; // the announcer's lines, decoded
 /** On every tap: mend the sound if the phone has stopped it. */
 export function wake() { if (ctx && (stale || ctx.state !== 'running')) unlock(); }
-export function hidden() { stale = true; }
+export function hidden() { stale = true; music(false); }
+
+// ---------- menu music ----------
+const LOOP = 21; // seconds: eight phrases. The file is a little longer, so nothing is cut short.
+let song = null; // the recording, once it has loaded
+let tune = null; // it playing: { source, gain }
+/** Call as often as you like: starts, keeps going or fades away. */
+export function music(on) {
+  if (!ctx || ctx.state !== 'running') return;
+  if (!on) {
+    if (!tune) return;
+    tune.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+    tune.source.stop(ctx.currentTime + 0.7);
+    tune = null;
+    return;
+  }
+  if (tune) return;
+  if (!song) {
+    song = 'coming';
+    fetch('./menu.mp3').then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)).then((a) => { song = a; }).catch(() => { song = 'missing'; });
+  }
+  if (typeof song === 'string') return;
+  const source = ctx.createBufferSource(), gain = ctx.createGain();
+  Object.assign(source, { buffer: song, loop: true, loopStart: 0, loopEnd: Math.min(LOOP, song.duration) });
+  gain.gain.value = 0.9;
+  source.connect(gain).connect(out);
+  source.start();
+  tune = { source, gain };
+}
 export function mute(m) { muted = m; if (ctx) out.gain.value = m ? 0 : 0.6; }
 function tone(from, to, len, vol, type = 'sine', wait = 0) {
   if (!ctx || ctx.state !== 'running' || vol < 0.004) return;
