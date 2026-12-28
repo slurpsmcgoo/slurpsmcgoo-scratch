@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BACKING, BAND, SONGS } from '../party.js';
 import { Guest, Host } from '../online.js';
-import { cleanRules, describeRules } from '../rules.js';
+import { cleanRules, describeRules, played } from '../rules.js';
 import { MAX_HP, WEAPONS, createGame, rail, step } from '../sim.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
@@ -127,4 +127,9 @@ for (const song of SONGS) {
 }
 test('the lights stay well under three pulses a second', () => {
   for (const q of SONGS) assert.ok(q.bpm / 60 / q.pulse < 2.5);
+});
+
+test('every weapon you can hold in a party has an instrument', () => {
+  const { arms } = played(cleanRules({ mode: 'party' }));
+  WEAPONS.forEach((w, i) => assert.ok(BAND[i] || !((arms >> i) & 1), w.name));
 });
