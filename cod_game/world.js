@@ -1,5 +1,5 @@
 // The arena, built out of cod.
-import { ROW, dentAt } from './dig.js';
+import { brickAt, brickPlace, dentAt, hash } from './dig.js';
 import { groundAt, mapById, slopeAt } from './maps.js';
 import { put } from './gl.js';
 
@@ -28,11 +28,11 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 /** Colour of ground dug `dent` deep: browned at the edge, then white flakes. */
 const cooked = (color, dent) => (dent < 0.02 ? color : dent < 0.14 ? mix(color, SEARED, Math.min(1, dent / 0.07)) : mix(SEARED, COOKED, Math.min(1, (dent - 0.14) / 0.1)));
 
-/** The arena as lists of cod: floor and solid hardly ever change, and rubble stands in for
- *  whatever has been broken. mend(x, z, reach) brings them up to date around a blast, and
- *  returns which of floor and solid changed. */
+/** The arena as lists of cod: floor, solid and roof hardly ever change, and rubble stands in for
+ *  whatever has been broken. mend(x, z, reach) brings them up to date after a blast, and
+ *  returns which of floor, solid and roof changed. The roof is apart so the menu can look in. */
 export function buildArena(map) {
-  const floor = [], solid = [], rubble = [], tiles = [], spans = [];
+  const floor = [], solid = [], roof = [], rubble = [], tiles = [], spans = [], broken = [];
   const hills = !!map.land;
   const k = map.tile ?? (hills ? (map.size > 30 ? 1.5 : 1) : map.size > 30 ? 1.3 : 1); // big arenas have gentler hills, so bigger cod will do
   const [gapX, gapZ, wide, long] = hills ? [0.88, 0.94, 1.5, 2.2] : [1.32, 1.62, 2, 3.5];
@@ -63,11 +63,18 @@ export function buildArena(map) {
   };
   const e = map.size + 0.35;
   for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3 + map.rim, map.wall);
-  const colorOf = (of) => map.crates[of % map.crates.length];
-  /** Draw one box, whole: four walls and a lid. */
+  const originals = mapById(map.id).boxes; // those already broken are drawn too, then hidden by mend
+  const colorOf = (of) => map.crates[(originals[of].look ?? of) % map.crates.length];
+  /** Draw one box, whole: a thin wall, a floor, or four walls and a lid. */
   const whole = (b) => {
     const color = colorOf(b.of);
-    const w = b.w - 0.2, d = b.d - 0.2, low = b.base ?? 0, tall = b.h - 0.12 - low;
+    const w = b.w - 0.2, d = b.d - 0.2, low = b.under ?? b.base ?? 0, tall = b.h - 0.12 - low;
+    if (b.under !== undefined && b.h - low < 0.5) { // one layer of flat cod, seen from above and below
+      const [gx, gz] = b.roof ? [2.4, 3] : [1, 2.05], nx = Math.max(1, Math.round((b.w * 2) / gx)), nz = Math.max(1, Math.round((b.d * 2) / gz));
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) put(b.roof ? roof : solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, low + 0.19 + (i % 2) * 0.02, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.55, 0.42, (b.d * 2 / nz) * 1.3], shade(color, 0.14), { plain: 0.85 });
+      return;
+    }
+    if (Math.min(b.w, b.d) < 0.3) { if (b.w > b.d) stack(solid, b.x - b.w, b.z, b.x + b.w, b.z, b.h - low, color, low); else stack(solid, b.x, b.z - b.d, b.x, b.z + b.d, b.h - low, color, low); return; }
     stack(solid, b.x - w, b.z - d, b.x + w, b.z - d, tall, color, low);
     stack(solid, b.x + w, b.z + d, b.x - w, b.z + d, tall, color, low);
     stack(solid, b.x + w, b.z - d, b.x + w, b.z + d, tall, color, low);
@@ -76,28 +83,34 @@ export function buildArena(map) {
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) // the lid
       put(solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, b.h - 0.14, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.45, 0.3, (b.d * 2 / nz) * 1.2], shade(color, 0.2));
   };
-  const originals = mapById(map.id).boxes; // those already broken are drawn too, then hidden by mend
-  originals.forEach((b, of) => { const from = solid.length; whole({ ...b, of }); spans[of] = [from, solid.length]; });
+  originals.forEach((b, of) => { const list = b.roof ? roof : solid, from = list.length; whole({ ...b, of }); spans[of] = [list, from, list.length]; });
   // Towers beyond the walls: cod standing on their tails.
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + rand() * 0.1;
     const r = map.size + 12 + rand() * 9, h = 9 + rand() * 11;
     put(solid, [Math.cos(a) * r, h * 0.42, Math.sin(a) * r], [rand() * 6, HALF, 0], [h * 0.26, h * 0.36, h], shade([0.4, 0.66, 0.6], 0.3));
   }
-  /** What is left of a column: crossed cod, white where they were torn. */
-  const stump = (b) => {
-    const color = colorOf(b.of), low = (b.base ?? 0), full = originals[b.of].h;
-    const rows = Math.round((b.h - low) / ROW);
-    for (let r = -1; r < rows; r++) {
-      const torn = r === rows - 1 && b.h < full - 0.1, across = r % 2 !== 0;
-      const [span, side] = across ? [b.w, b.d] : [b.d, b.w];
-      for (const s of [-0.5, 0.5]) put(rubble, [b.x + (across ? 0 : s * side), low + (r + 0.5) * ROW, b.z + (across ? s * side : 0)], [(across ? HALF : 0) + (s > 0 ? Math.PI : 0), 0, 0], [side * 1.25, ROW * 1.45, span * 2.45], torn ? cooked(color, 0.16 + ((b.x * 5 + b.z * 3 + s) % 0.12)) : (r * 7 + b.x * 3 + b.z * 5 + 99) % 4 < 1 && b.h < full - 0.1 ? cooked(color, 0.2) : color);
+  /** What is left of a broken wall, one cod to a brick: white where it was torn, brown where it was scorched. */
+  const remains = (w) => {
+    const out = [], color = colorOf(w.box.of), alongX = w.sx * w.nx >= w.sz * w.nz;
+    const has = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < w.nx && j < w.ny && k < w.nz && !!w.up[brickAt(w, i, j, k)], was = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < w.nx && j < w.ny && k < w.nz;
+    const beside = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    for (let j = 0; j < w.ny; j++) for (let k = 0; k < w.nz; k++) for (let i = 0; i < w.nx; i++) {
+      if (!has(i, j, k)) continue;
+      let bare = false, torn = false;
+      for (const [a, b, c] of beside) if (!has(i + a, j + b, k + c)) { bare = true; torn ||= was(i + a, j + b, k + c); }
+      if (!bare) continue; // buried in the others
+      const n = brickAt(w, i, j, k), luck = hash(n, w.box.of), scar = w.scar[n];
+      const paint = torn ? cooked(color, 0.13 + luck * 0.13) : scar ? mix(color, SEARED, scar === 2 ? 0.85 : 0.4) : color.map((v) => v * (0.9 + luck * 0.2));
+      const [len, side] = alongX ? [w.sx, w.sz] : [w.sz, w.sx], tilt = torn ? (luck - 0.5) * 0.7 : 0;
+      put(out, brickPlace(w, i, j, k), [(alongX ? HALF : 0) + ((i + j + k) % 2 ? Math.PI : 0) + tilt, tilt * 0.5, 0], [Math.max(0.46, side * 1.25), w.sy * 1.5, len * (torn ? 1.7 : 1.45)], paint);
     }
+    return out;
   };
   return {
-    floor, solid, rubble,
+    floor, solid, roof, rubble, colorOf,
     mend(x, z, reach) {
-      const changed = { floor: false, solid: false };
+      const changed = { floor: false, solid: false, roof: false };
       tiles.forEach((t, i) => {
         if (Math.abs(t.x - x) > reach + gapX * k || Math.abs(t.z - z) > reach + gapZ * k) return;
         if (!t.bits && ![[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].some(([a, b]) => dentAt(map, t.x + a * gapX * k * 0.75, t.z + b * gapZ * k * 0.75) > 0.01)) return;
@@ -110,9 +123,12 @@ export function buildArena(map) {
         } else if (fresh) { floor.fill(0, i * FLOATS, (i + 1) * FLOATS); changed.floor = true; }
       });
       rubble.length = 0;
-      const standing = new Set();
-      for (const b of map.boxes) if (b.part) stump(b); else standing.add(b.of);
-      spans.forEach((s, of) => { if (s && !standing.has(of)) { solid.fill(0, ...s); spans[of] = null; changed.solid = true; } });
+      map.walls.forEach((w, of) => {
+        if (!w) return;
+        if (spans[of]) { const [list, from, to] = spans[of]; list.fill(0, from, to); spans[of] = null; changed[list === roof ? 'roof' : 'solid'] = true; }
+        if (broken[of]?.seen !== w.seen) broken[of] = { seen: w.seen, cod: remains(w) };
+        for (const v of broken[of].cod) rubble.push(v);
+      });
       for (const t of tiles) if (t.bits) for (const v of t.bits) rubble.push(v);
       return changed;
     },

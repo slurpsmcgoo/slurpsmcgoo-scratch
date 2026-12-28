@@ -1,5 +1,5 @@
 // Wet, silly noises, made on the spot, and a recorded announcer.
-import { DAYUM, SHOTGUN, SLAP, VOICE } from './voice.js';
+import { DAYUM, GUNS, SHOTGUN, SLAP, VOICE } from './voice.js';
 
 let ctx, out, hiss;
 let muted = false;
@@ -29,7 +29,7 @@ export function unlock() {
     if (ctx.state !== 'running') { tries++; ctx.resume().catch(() => {}); }
     if (!clips) {
       clips = {};
-      for (const [n, b] of Object.entries({ ...VOICE, ...SHOTGUN, slap: SLAP, dayum: DAYUM })) ctx.decodeAudioData(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, (a) => { clips[n] = a; }, () => {});
+      for (const [n, b] of Object.entries({ ...VOICE, ...SHOTGUN, ...GUNS, slap: SLAP, dayum: DAYUM })) ctx.decodeAudioData(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, (a) => { clips[n] = a; }, () => {});
     }
   } catch { ctx = null; }
 }
@@ -92,7 +92,9 @@ function wet(freq, len, vol) {
   s.stop(t + len);
 }
 /** near is 0..1: how close the noise is. */
-export const shot = (near) => { tone(240, 620, 0.09, 0.32 * near, 'triangle'); wet(900, 0.07, 0.4 * near); };
+let last = 0;
+/** The cod gun. Never the same one twice running. */
+export const shot = (near) => clip(`gun${(last = (last + 1 + (Math.random() < 0.5)) % 3) + 1}`, 1.05 * near, 0.95 + Math.random() * 0.1);
 export const splat = (near) => {
   if (bloody) { wet(240, 0.24, 1.3 * near); wet(900, 0.1, 0.7 * near); tone(120, 45, 0.16, 0.4 * near, 'sawtooth'); return; } wet(420, 0.13, 0.6 * near); tone(190, 80, 0.1, 0.25 * near); };
 /** A body coming apart. */
@@ -107,7 +109,7 @@ export const hurt = () => { tone(300, 110, 0.2, 0.4, 'sawtooth'); wet(300, 0.15,
 export const codded = () => { for (const [i, f] of [523, 659, 784].entries()) tone(f, f * 1.02, 0.14, 0.2, 'triangle', i * 0.06); };
 export const gold = () => { for (const [i, f] of [659, 880, 1319].entries()) tone(f, f, 0.18, 0.18, 'sine', i * 0.07); };
 /** A grenade going off. */
-export const blast = (near) => { wet(260, 0.7, 2.2 * near); wet(1200, 0.12, 0.9 * near); tone(110, 26, 0.6, 1.1 * near, 'triangle'); tone(700, 180, 0.35, 0.2 * near, 'square', 0.05); };
+export const blast = (near) => clip('boom', 1.4 * near, 0.94 + Math.random() * 0.12);
 export const throwing = () => { wet(1400, 0.12, 0.35); tone(300, 520, 0.12, 0.14, 'triangle'); };
 /** The battle in the distance: always quieter than the match. */
 let busy = 0;
@@ -137,10 +139,19 @@ export function announce(n) {
 /** Hot ground: the hiss of fish in a pan. */
 export const sizzle = (near) => { wet(4200, 0.9, 0.5 * near); wet(2600, 0.5, 0.3 * near); };
 export const charge = (near, deep) => { if (deep) { tone(55, 900, 2.2, 0.32 * near, 'sawtooth'); tone(82, 1350, 2.2, 0.2 * near, 'square'); tone(40, 120, 2.2, 0.4 * near); return; } tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); };
-export const rail = (near, deep) => { if (deep) { wet(180, 1.1, 1.8 * near); tone(1400, 30, 0.7, 0.6 * near, 'sawtooth'); tone(60, 22, 1.1, 1 * near); return; } wet(3200, 0.16, 1.5 * near); tone(2600, 90, 0.28, 0.6 * near, 'sawtooth'); tone(90, 30, 0.5, 0.8 * near); };
+export const rail = (near, deep) => clip(deep ? 'through' : 'snap', 1.18 * near);
 /** A body arriving at a wall. */
 export const spike = (near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); tone(160, 60, 0.18, 0.7 * near, 'square'); }, 110); };
-export const rocket = (near) => { wet(620, 0.5, 1.2 * near); tone(180, 60, 0.35, 0.5 * near, 'sawtooth'); };
+export const rocket = (near) => clip('launch', 1.25 * near, 0.95 + Math.random() * 0.1);
+/** Part of a building coming down. */
+export const crumble = (near) => { for (let i = 0; i < 9; i++) setTimeout(() => wet(120 + Math.random() * 700, 0.1 + Math.random() * 0.22, 1.5 * near * (1 - i * 0.07)), i * 60 + Math.random() * 50); tone(70, 28, 0.7, 0.6 * near); };
+/** A plate: thrown, bouncing, broken, and through somebody. */
+export const plate = (near) => clip('throw', 1.1 * near, 0.95 + Math.random() * 0.1);
+export const clink = (near, last) => clip(last ? 'smash' : 'ting', (last ? 1 : 0.75) * near, 0.9 + Math.random() * 0.2);
+export const slice = (near) => clip('slice', 1.05 * near);
+/** A microwave running, a tenth of a second at a time, and done. */
+export const hum = (near, heat) => { for (const [f, v] of [[120, 0.34], [240, 0.2], [361, 0.1], [2450, 0.02]]) tone(f * (1 + heat * 0.25), f * (1 + heat * 0.25), 0.2, v * near, f > 1000 ? 'sine' : 'sawtooth'); };
+export const ding = (near) => { clip('pop', 1.12 * near); setTimeout(() => clip('ding', 0.7 * near), 260); };
 /** The bomb, counting down. */
 export const beep = (near, high) => tone(high ? 1320 : 990, high ? 1320 : 990, 0.07, 0.3 * near, 'square');
 /** Play one of the recorded noises. */

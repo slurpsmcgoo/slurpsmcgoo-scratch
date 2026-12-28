@@ -1,19 +1,23 @@
 // The rules of Cod: arena, movement, shots and bots. Pure: no DOM, drawing or audio.
 // Metres and seconds. Yaw 0 looks along -z, and yaw grows to the left.
 
-import { DEEPEST, dig, ownMap } from './dig.js';
+import { DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
 import { groundAt, mapById, slopeAt } from './maps.js';
 import { cleanRules } from './rules.js';
 
 export const RADIUS = 0.55;
 export const EYE = 1.15;
+const TALL = 1.5; // room a cod needs above its feet
+const STEP = 0.62; // it can swim up this much without jumping
 export const MAX_HP = 5;
 export const MAG = 12;
 const SPEED = 6.4;
 const JUMP = 6.6;
 const GRAVITY = 17;
-const SHOT_SPEED = 34;
-const SHOT_LIFE = 1.7;
+const SHOT_SPEED = 50;
+const SHOT_LIFE = 1.3;
+const PLATE_SPEED = 23;
+export const BOUNCES = 4; // walls a plate survives; the next one breaks it
 const RELOAD = 1.1;
 const SHIELD = 1.3; // seconds of safety after a respawn
 /** Hits a cod shield takes for you. */
@@ -21,7 +25,13 @@ export const ARMOR = 3;
 export const FUSE = 1.6;
 const BLAST = 4.2; // metres
 /** Weapons, in the order of the number keys. special: where the big two keep their shots. */
-export const WEAPONS = [{ name: 'Cod gun' }, { name: 'Railcod', special: 'rails' }, { name: 'Rocket cod', special: 'rockets' }, { name: 'Double-barrelled cod', special: 'shells' }];
+export const WEAPONS = [{ name: 'Cod gun' }, { name: 'Railcod', special: 'rails' }, { name: 'Rocket cod', special: 'rockets' }, { name: 'Double-barrelled cod', special: 'shells' }, { name: 'Plate of cod', special: 'plates' }, { name: 'Microwave', special: 'watts' }];
+export const PLATES = 4;
+export const WATTS = 60; // tenths of a second in a full microwave
+export const COOK = 1.15; // seconds in the beam until a cod is done
+export const OVEN = 8; // metres it reaches
+/** Which weapons have another way of firing. */
+export const other = (g, w) => g.rules.guns !== 'slaps' && [0, 1, 3, 4].includes(w);
 export const SHELLS = 8;
 const RUSH = 2; // seconds to get three kills in, for a "coddayum"
 export const BREAK = 1.25; // seconds to put two more in
@@ -61,19 +71,20 @@ export function rayWorld(map, ox, oy, oz, dx, dy, dz, max) {
   if (dy < 0) best = Math.min(best, -(oy + (map.dents ? DEEPEST : 0)) / dy);
   // A step along nothing at all would divide by zero; one along next to nothing is fine.
   const ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12);
-  for (const b of map.boxes) {
+  along(map, ox, oz, dx, dz, max, (b) => {
     const ax = (b.x - b.w - ox) * ix, bx = (b.x + b.w - ox) * ix;
     let near = ax < bx ? ax : bx, far = ax < bx ? bx : ax;
-    if (far < 0 || near > best) continue;
+    if (far < 0 || near > best) return best;
     const az = (b.z - b.d - oz) * iz, bz = (b.z + b.d - oz) * iz;
     near = Math.max(near, az < bz ? az : bz);
     far = Math.min(far, az < bz ? bz : az);
-    if (near > far) continue;
-    const ay = (-2 - oy) * iy, by = (b.h - oy) * iy;
+    if (near > far) return best;
+    const ay = ((b.under ?? -2) - oy) * iy, by = (b.h - oy) * iy;
     near = Math.max(near, ay < by ? ay : by, 0);
     far = Math.min(far, ay < by ? by : ay, best);
     if (near <= far) best = near;
-  }
+    return best;
+  });
   if (map.height) { // feel along the hills, then home in on where the ray goes under
     for (let t = 0.3; t < best; t += 0.5) {
       if (oy + dy * t >= map.height(ox + dx * t, oz + dz * t)) continue;
@@ -144,7 +155,7 @@ function bodyDistance(e, x, y, z) {
 export function createGame({ level = 'medium', rules, bots = cleanRules(rules).cods - 1, seats = bots + 1, seed = 1, open = false, map = 'flats', sides = {} } = {}) {
   const place = ownMap(mapById(map));
   rules = cleanRules(rules);
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, teams: rules.mode === 'solo' ? null : [0, 0], won: null, bomb: null, flags: [], golds: rules.gold ? place.golds.map(([x, z]) => ({ x, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups')).map(([kind, x, z]) => ({ kind, x, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, teams: rules.mode === 'solo' ? null : [0, 0], won: null, bomb: null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups')).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i && (open || i > bots)) empty(g.ents[i]);
@@ -164,21 +175,21 @@ export function empty(e) {
   Object.assign(e, { off: true, bot: false, remote: false, hp: 0, dead: 1, shield: 0, hurt: 0, cool: 0, reload: 0, mag: MAG, x: 0, y: -50, z: 0, px: 0, py: -50, pz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, aim: null, score: 0, lost: 0, streak: 0, w: 0, charge: 0, slide: 0, low: 0, armor: 0 });
 }
 
-const ONLY = { rails: 1, rockets: 2, shells: 3 };
-const LOADS = { rails: SPECIALS, rockets: SPECIALS, shells: SHELLS }; // weapon rules that leave a single gun
+const ONLY = { rails: 1, rockets: 2, shells: 3, plates: 4, watts: 5 }; // weapon rules that leave a single gun
+const LOADS = { rails: SPECIALS, rockets: SPECIALS, shells: SHELLS, plates: PLATES, watts: WATTS };
 /** Can this cod use weapon w now? */
 export const usable = (g, e, w) => (w ? e[WEAPONS[w].special] > 0 : !(g.rules.guns in ONLY));
 /** Do the big weapons never run out? */
 export const endless = (g) => g.rules.ammo === 'endless' || g.rules.guns in ONLY;
 /** What a cod starts a life with. */
-export const kit = (g) => ({ mag: MAG, nades: g.rules.nades, rails: ['all', 'rails'].includes(g.rules.guns) ? SPECIALS : 0, rockets: ['all', 'rockets'].includes(g.rules.guns) ? SPECIALS : 0, shells: ['all', 'shells'].includes(g.rules.guns) ? SHELLS : 0, barrels: 2, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: ONLY[g.rules.guns] ?? 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false });
+export const kit = (g) => ({ mag: MAG, nades: g.rules.nades, rails: ['all', 'rails'].includes(g.rules.guns) ? SPECIALS : 0, rockets: ['all', 'rockets'].includes(g.rules.guns) ? SPECIALS : 0, shells: ['all', 'shells'].includes(g.rules.guns) ? SHELLS : 0, barrels: 2, plates: ['all', 'plates'].includes(g.rules.guns) ? PLATES : 0, watts: ['all', 'watts'].includes(g.rules.guns) ? WATTS : 0, heat: 0, warm: 0, bloom: 0, burst: 0, fired: 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: ONLY[g.rules.guns] ?? 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false });
 /** A killstreak tops up grenades and any big weapon you hold. */
 export function restock(g, e) {
   e.nades = Math.max(e.nades, g.rules.nades);
   for (const n in LOADS) if (e[n] > 0) e[n] = Math.max(e[n], LOADS[n]);
 }
 /** Things lying about: which number each one fills, and how full. */
-const PICKS = { rail: ['rails', SPECIALS], rocket: ['rockets', SPECIALS], shell: ['shells', SHELLS], armor: ['armor', ARMOR] };
+const PICKS = { rail: ['rails', SPECIALS], rocket: ['rockets', SPECIALS], shell: ['shells', SHELLS], plate: ['plates', PLATES], zap: ['watts', WATTS], armor: ['armor', ARMOR] };
 export const isPick = (kind) => Object.hasOwn(PICKS, kind);
 const wants = (e, kind) => e[PICKS[kind][0]] < PICKS[kind][1];
 export const give = (e, kind) => { const [n, full] = PICKS[kind]; e[n] = full; };
@@ -278,15 +289,58 @@ export function fire(g, e, dir, ago = 0) {
     scatter(g, e, dir, ago, both);
     return 'fire';
   }
-  e.cool = e.bot ? g.level.every * (0.8 + random(g) * 0.5) : 0.15;
+  if (e.w === 4) { // flat, or on its edge, which rolls
+    if (!endless(g)) e.plates--;
+    e.cool = 0.75;
+    launch(g, e, dir, ago, PLATE_SPEED, { plate: true, edge: !!e.deep, life: 5, left: BOUNCES });
+    return 'fire';
+  }
+  if (e.w === 5) {
+    if (!endless(g)) e.watts--;
+    e.cool = 0.095;
+    zap(g, e, dir, ago);
+    return 'fire';
+  }
+  if (e.burst > 0) e.burst--;
+  else if (e.deep && !e.bot) e.burst = 2;
+  e.cool = e.bot ? g.level.every * (0.8 + random(g) * 0.5) : e.burst > 0 ? 0.06 : e.deep ? 0.4 : 0.15;
+  if (!e.bot) dir = stray(e, dir);
   if (g.rules.ammo === 'normal') e.mag--;
   if (e.mag <= 0) {
+    e.burst = 0;
     e.reload = RELOAD;
     g.events.push({ type: 'reload', id: e.id });
   }
-  launch(g, e, dir, ago, SHOT_SPEED);
+  launch(g, e, dir, ago, SHOT_SPEED, { tight: !!e.deep });
   return 'fire';
 }
+/** How far, in radians, the cod gun may stray: more the longer it is held, hardly at all in a burst. */
+export const spreadOf = (e) => (e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
+/** The same shot strays the same way for everyone, since it depends only on how many came before it. */
+function stray(e, dir) {
+  const wide = spreadOf(e), n = ++e.fired, luck = (k) => { const v = Math.sin(n * k + e.life * 7.3) * 43758.5453; return v - Math.floor(v); };
+  const r = wide * luck(12.9898), a = luck(78.233) * 6.2832, right = [Math.cos(e.yaw), 0, -Math.sin(e.yaw)];
+  const up = [right[1] * dir[2] - right[2] * dir[1], right[2] * dir[0] - right[0] * dir[2], right[0] * dir[1] - right[1] * dir[0]];
+  e.bloom = Math.min(6, e.bloom + 1);
+  const d = dir.map((v, i) => v + right[i] * Math.cos(a) * r + up[i] * Math.sin(a) * r), len = Math.hypot(...d);
+  return d.map((v) => v / len);
+}
+/** The microwave: heats whoever is nearest the middle of its beam, until they burst into cod sticks. */
+function zap(g, e, dir, ago) {
+  const top = e.y + eyes(e);
+  let best = null, least = 0.3;
+  for (const o of g.ents) {
+    if (o === e || o.dead || o.off || o.shield > 0 || spared(g, o, e.id)) continue;
+    const q = seenAs(g, o, ago), d = [q.x - e.x, q.y + middle(q) - top, q.z - e.z], len = Math.hypot(...d);
+    if (len > OVEN) continue;
+    const off = Math.acos(Math.max(-1, Math.min(1, (d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2]) / (len || 1)))) - 0.35 / Math.max(0.6, len);
+    if (off < least && sees(g.map, e, q)) [least, best] = [off, o];
+  }
+  if (best) Object.assign(best, { heat: Math.min(1, best.heat + (0.1 / COOK) * (best.armor > 0 ? 0.6 : 1)), warm: 0.25 });
+  g.events.push({ type: 'zap', id: e.id, to: best?.id ?? -1, heat: best ? r2(best.heat) : 0 });
+  if (best?.heat >= 0.999) wound(g, best, e.id, MAX_HP, Math.atan2(best.x - e.x, best.z - e.z), 'zap');
+}
+
 /** One barrel, or both: a cone of small cod, there at once. The closer, the worse. */
 function scatter(g, e, dir, ago, both) {
   const n = both ? 18 : 9, wide = both ? 0.115 : 0.085, top = e.y + eyes(e), turn = random(g) * 6.3;
@@ -381,6 +435,11 @@ export function slap(g, e, ago = 0) {
 }
 
 function hit(g, e, s) {
+  if (s.plate) {
+    g.events.push({ type: 'splat', x: r2(s.x), y: r2(s.y), z: r2(s.z), id: e.id, by: s.by, shot: -3, hurt: hurts(g, e, s.by) });
+    return wound(g, e, s.by, MAX_HP, Math.atan2(s.vx, s.vz), 'plate', { edge: s.edge, dx: r2(s.vx / PLATE_SPEED), dz: r2(s.vz / PLATE_SPEED) });
+  }
+  if (!e.remote) { e.vx += s.vx * 0.035; e.vz += s.vz * 0.035; } // a nudge
   g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, hurt: hurts(g, e, s.by) });
   wound(g, e, s.by, 1, Math.atan2(s.vx, s.vz));
 }
@@ -388,7 +447,7 @@ function hit(g, e, s) {
 function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   if (e.shield > 0 || e.dead || g.guest || spared(g, e, by)) return;
   if (amount < MAX_HP && by !== e.id) amount *= g.rules.damage;
-  if (e.armor > 0 && how !== 'rail' && how !== 'deep') { // the shield goes first, but a railcod goes through it
+  if (e.armor > 0 && !['rail', 'deep', 'zap'].includes(how)) { // the shield goes first, but a railcod goes through it
     const saved = Math.min(e.armor, amount);
     e.armor -= saved;
     amount -= saved;
@@ -491,33 +550,33 @@ function runBomb(g, dt) {
   if (b.idle) return newRound(g);
   if (b.over > 0) { if ((b.over -= dt) <= 0) newRound(g); return; }
   const crew = alive(g, b.attack), guards = alive(g, 1 - b.attack), holder = g.ents[b.by];
-  const close = (e, x, z, r) => Math.hypot(e.x - x, e.z - z) < r && Math.abs(e.y - groundAt(g.map, x, z)) < 2.5;
+  const close = (e, x, z, r, y = groundAt(g.map, x, z)) => Math.hypot(e.x - x, e.z - z) < r && Math.abs(e.y - y) < 2;
   /** Somebody keeps at it, for as long as they stay. */
   const toil = (e, seconds) => { if (!e) { b.who = -1; b.work = 0; return false; } if (b.who !== e.id) { b.who = e.id; b.work = 0; } e.shield = 0; return (b.work += dt / seconds) >= 1; };
   if (b.planted < 0) {
     b.left -= dt;
-    if (holder && (holder.dead || holder.off)) { bombEvent(g, 'drop', b.by); Object.assign(b, { by: -1, y: groundAt(g.map, b.x, b.z) }); }
+    if (holder && (holder.dead || holder.off)) { bombEvent(g, 'drop', b.by); Object.assign(b, { by: -1, y: floorAt(g.map, b.x, b.z, b.y) }); }
     if (b.by >= 0) {
       Object.assign(b, { x: holder.x, y: holder.y, z: holder.z });
       const at = sitesOf(g.map, 1 - b.attack).findIndex(([x, z]) => close(holder, x, z, SITE));
       if (toil(at >= 0 && holder, PLANT)) {
         bombEvent(g, 'plant', b.by, { site: at });
-        Object.assign(b, { by: -1, planted: at, fuse: BOMB, y: groundAt(g.map, b.x, b.z), who: -1, work: 0 });
+        Object.assign(b, { by: -1, planted: at, fuse: BOMB, y: floorAt(g.map, b.x, b.z, holder.y), who: -1, work: 0 });
       }
     } else {
       toil(null);
-      const e = crew.find((q) => close(q, b.x, b.z, 1.5));
+      const e = crew.find((q) => close(q, b.x, b.z, 1.5, b.y));
       if (e) { b.by = e.id; bombEvent(g, 'take', e.id); }
     }
   } else {
-    b.y = groundAt(g.map, b.x, b.z);
-    const near = guards.filter((e) => close(e, b.x, b.z, 1.9));
+    b.y = floorAt(g.map, b.x, b.z, b.y);
+    const near = guards.filter((e) => close(e, b.x, b.z, 1.9, b.y));
     if (toil(near.find((e) => e.id === b.who) ?? near[0], DEFUSE)) { bombEvent(g, 'defuse', b.who); return endRound(g, 1 - b.attack, 'defuse'); }
     if ((b.fuse -= dt) <= 0) {
       const by = (crew[0] ?? g.ents.find((e) => !e.off && e.team === b.attack)).id;
       bombEvent(g, 'boom', -1, { site: b.planted });
       endRound(g, b.attack, 'boom');
-      for (const [i, j] of [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]]) explode(g, { id: ++g.shotId, by, x: b.x + i, y: groundAt(g.map, b.x + i, b.z + j) + 0.2, z: b.z + j, rocket: true });
+      for (const [i, j] of [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]]) explode(g, { id: ++g.shotId, by, x: b.x + i, y: b.y + 0.2, z: b.z + j, rocket: true });
       return;
     }
   }
@@ -550,7 +609,7 @@ function sendHome(g, f) {
 export function dropFlag(g, e) {
   const f = carrying(g, e);
   if (!f || g.guest) return;
-  Object.assign(f, { by: -1, x: e.x, y: groundAt(g.map, e.x, e.z), z: e.z, wait: FLAG_BACK });
+  Object.assign(f, { by: -1, x: e.x, y: floorAt(g.map, e.x, e.z, e.y), z: e.z, wait: FLAG_BACK });
   flagEvent(g, 'drop', f, e);
 }
 function runFlags(g, dt) {
@@ -603,7 +662,7 @@ export function toss(g, e, dir, power = 11.5) {
 /** Bounce every grenade about, and call onBoom for those whose time is up. */
 export function flyNades(g, dt, onBoom) {
   const R = 0.2;
-  const inside = (x, y, z) => g.map.boxes.some((b) => y < b.h + R && Math.abs(x - b.x) < b.w + R && Math.abs(z - b.z) < b.d + R);
+  const inside = (x, y, z) => around(g.map, x, z).some((b) => y < b.h + R && y > (b.under ?? -9) - R && Math.abs(x - b.x) < b.w + R && Math.abs(z - b.z) < b.d + R);
   for (const n of g.nades) {
     n.vy -= GRAVITY * g.rules.gravity * dt;
     const x = n.x + n.vx * dt;
@@ -664,9 +723,14 @@ function explode(g, n) {
 /** Break the arena, if the rules allow it. */
 export function blow(g, x, y, z) {
   if (!g.rules.dig || !dig(g.map, x, y, z, g.rules.dig)) return;
-  const water = grids.get(g.map); // bots may now have new ways through
-  const N = g.map.size * 2, reach = 5;
-  if (water) for (let j = cell(g.map, z - reach); j <= cell(g.map, z + reach); j++) for (let i = cell(g.map, x - reach); i <= cell(g.map, x + reach); i++) water[j * N + i] = blocked(g.map, j * N + i);
+  const known = grids.get(g.map); // bots may now have new ways through, or fewer
+  if (!known) return;
+  const N = g.map.size * 2, reach = g.map.levels ? 11 : 5;
+  for (let j = cell(g.map, z - reach); j <= cell(g.map, z + reach); j++) for (let i = cell(g.map, x - reach); i <= cell(g.map, x + reach); i++) {
+    const c = j * N + i;
+    survey(g.map, c, known.h, known.L);
+    known.shut[c] = +Number.isNaN(known.h[c * known.L]);
+  }
 }
 
 /** Walk, jump, slide on your belly, and follow the ground. mx, mz is the wanted velocity 0..1. */
@@ -702,13 +766,17 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   const lim = map.size - RADIUS;
   e.x = Math.max(-lim, Math.min(lim, e.x));
   e.z = Math.max(-lim, Math.min(lim, e.z));
-  let floor = groundAt(map, e.x, e.z);
-  for (const b of map.boxes) {
+  let floor = groundAt(map, e.x, e.z), roof = Infinity;
+  for (const b of around(map, e.x, e.z)) {
+    if (b.under !== undefined && e.y + TALL - 0.1 <= b.under) { // it is over our head
+      if (Math.abs(e.x - b.x) < b.w + 0.3 && Math.abs(e.z - b.z) < b.d + 0.3) roof = Math.min(roof, b.under);
+      continue;
+    }
     const cx = Math.max(b.x - b.w, Math.min(b.x + b.w, e.x)), cz = Math.max(b.z - b.d, Math.min(b.z + b.d, e.z));
     const dx = e.x - cx, dz = e.z - cz;
     const d = Math.hypot(dx, dz);
     if (d >= RADIUS) continue;
-    if (e.y >= b.h - 0.12) { floor = Math.max(floor, b.h); continue; }
+    if (e.y >= b.h - 0.12 || (e.grounded && b.h - e.y <= STEP)) { floor = Math.max(floor, b.h); continue; }
     if (d > 1e-6) {
       e.x = cx + (dx / d) * RADIUS;
       e.z = cz + (dz / d) * RADIUS;
@@ -720,7 +788,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   }
   if (map.height) floor = Math.max(floor, groundAt(map, e.x, e.z)); // the boxes may have moved us
   // On the ground, or close enough above it to follow a slope down.
-  const on = e.vy <= 0 && (e.y <= floor + 0.02 || (e.grounded && e.y - floor < 0.4));
+  const on = e.vy <= 0 && (e.y <= floor + 0.02 || (e.grounded && e.y - floor < (map.levels ? STEP : 0.4)));
   if (on && !jump) {
     e.y = floor;
     e.vy = 0;
@@ -735,6 +803,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   e.grounded = false;
   e.vy -= GRAVITY * rules.gravity * dt;
   e.y += e.vy * dt;
+  if (e.vy > 0 && e.y + TALL > roof) { e.y = Math.max(floor, roof - TALL); e.vy = 0; }
   if (e.y <= floor) {
     e.y = floor;
     e.vy = 0;
@@ -746,47 +815,70 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
 // ---------- bots ----------
 const cell = (map, v) => Math.max(0, Math.min(map.size * 2 - 1, Math.floor(v + map.size)));
 const grids = new WeakMap();
-function blocked(map, c) {
-  const N = map.size * 2, x = (c % N) + 0.5 - map.size, z = ((c / N) | 0) + 0.5 - map.size;
-  return +map.boxes.some((b) => Math.abs(x - b.x) < b.w + RADIUS + 0.05 && Math.abs(z - b.z) < b.d + RADIUS + 0.05);
+/** Can a cod fit with its feet at height y? */
+const roomAt = (map, x, y, z) => !around(map, x, z).some((b) => b.h > y + STEP && (b.under ?? -99) < y + TALL && Math.abs(x - b.x) < b.w + RADIUS + 0.05 && Math.abs(z - b.z) < b.d + RADIUS + 0.05);
+/** Where one can swim, by square metre: the height of the ground, and on maps with several levels, of up to
+ *  two things to stand on above it. NaN where there is no room. Square c, level l is number c * L + l. */
+function survey(map, c, h, L) {
+  const N = map.size * 2, x = (c % N) + 0.5 - map.size, z = ((c / N) | 0) + 0.5 - map.size, low = groundAt(map, x, z);
+  h[c * L] = roomAt(map, x, low, z) ? low : NaN;
+  if (L < 2) return;
+  const tops = [...new Set(around(map, x, z).filter((b) => !b.roof && b.h > low + 0.2 && Math.abs(x - b.x) <= b.w && Math.abs(z - b.z) <= b.d && roomAt(map, x, b.h, z)).map((b) => b.h))].sort((a, b) => a - b);
+  for (let l = 1; l < L; l++) h[c * L + l] = tops[l - 1] ?? NaN;
 }
-/** Which one-metre cells of an arena are blocked: 1 where a cod can't stand. */
-export function openWater(map) {
-  const N = map.size * 2;
-  if (!grids.has(map)) grids.set(map, Uint8Array.from({ length: N * N }, (_, c) => blocked(map, c)));
+export function levels(map) {
+  if (!grids.has(map)) {
+    const N = map.size * 2, L = map.levels ? 3 : 1, h = new Float32Array(N * N * L);
+    for (let c = 0; c < N * N; c++) survey(map, c, h, L);
+    grids.set(map, { L, h, shut: Uint8Array.from({ length: N * N }, (_, c) => +Number.isNaN(h[c * L])) });
+  }
   return grids.get(map);
 }
-/** Steps to the goal from every open cell. */
-export function flood(map, x, z) {
-  const N = map.size * 2;
-  const solid = openWater(map);
-  const field = new Int16Array(N * N).fill(-1);
-  const queue = [cell(map, z) * N + cell(map, x)];
+/** Squares of ground nobody can swim over. */
+export const openWater = (map) => levels(map).shut;
+/** The number of the place to stand nearest to a point. */
+export function placeAt(map, x, z, y = groundAt(map, x, z)) {
+  const { L, h } = levels(map), c = cell(map, z) * map.size * 2 + cell(map, x);
+  let best = c * L;
+  for (let l = 1; l < L; l++) if (h[c * L + l] <= y + 0.7) best = c * L + l;
+  return best;
+}
+/** How many steps from everywhere to a point, or -1. You can drop down, but only climb steps. */
+export function flood(map, x, z, y) {
+  const N = map.size * 2, { L, h, shut } = levels(map), field = new Int16Array(N * N * L).fill(-1), queue = [placeAt(map, x, z, y)];
   field[queue[0]] = 0;
   for (let n = 0; n < queue.length; n++) {
-    const c = queue[n], i = c % N, j = (c / N) | 0;
+    const q = queue[n], c = (q / L) | 0, i = c % N, j = (c / N) | 0;
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const a = i + di, b = j + dj, k = b * N + a;
-      if (a >= 0 && b >= 0 && a < N && b < N && field[k] < 0 && !solid[k]) { field[k] = field[c] + 1; queue.push(k); }
+      if (a < 0 || b < 0 || a >= N || b >= N) continue;
+      if (L === 1) { if (field[k] < 0 && !shut[k]) { field[k] = field[q] + 1; queue.push(k); } continue; }
+      for (let l = 0; l < L; l++) {
+        const o = k * L + l; // from o to q: is that a step anyone can take?
+        if (field[o] >= 0 || Number.isNaN(h[o]) || (h[q] - h[o] > STEP && (l || q % L)) || (h[o] - h[q] > 0.8 && !drop(map, i, j, h[o]))) continue;
+        field[o] = field[q] + 1;
+        queue.push(o);
+      }
     }
   }
   return field;
 }
-function downhill(map, field, x, z) {
-  const N = map.size * 2;
-  const solid = openWater(map);
-  const i = cell(map, x), j = cell(map, z);
-  let best = field[j * N + i] < 0 ? 9999 : field[j * N + i];
-  let to = null;
-  for (let dj = -1; dj <= 1; dj++)
-    for (let di = -1; di <= 1; di++) {
-      const a = i + di, b = j + dj;
-      if ((!di && !dj) || a < 0 || b < 0 || a >= N || b >= N) continue;
-      const v = field[b * N + a];
-      if (v < 0 || v >= best || (di && dj && (solid[j * N + a] || solid[b * N + i]))) continue;
+/** Is there room at height y over the middle of a square, to swim off a ledge? */
+const drop = (map, i, j, y) => roomAt(map, i + 0.5 - map.size, y, j + 0.5 - map.size);
+function downhill(map, field, e) {
+  const N = map.size * 2, { L, h, shut } = levels(map), i = cell(map, e.x), j = cell(map, e.z), at = placeAt(map, e.x, e.z, e.y);
+  let best = field[at] < 0 ? 9999 : field[at], to = null;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const a = i + di, b = j + dj;
+    if ((!di && !dj) || a < 0 || b < 0 || a >= N || b >= N) continue;
+    if (di && dj && (L > 1 || shut[j * N + a] || shut[b * N + i])) continue;
+    for (let l = 0; l < L; l++) {
+      const o = (b * N + a) * L + l, v = field[o];
+      if (v < 0 || v >= best || (L > 1 && h[o] - e.y > 0.9 && (l || at % L))) continue;
       best = v;
-      to = [a + 0.5 - map.size - x, b + 0.5 - map.size - z];
+      to = [a + 0.5 - map.size - e.x, b + 0.5 - map.size - e.z];
     }
+  }
   return to;
 }
 
@@ -810,7 +902,7 @@ function runBot(g, e, dt) {
     if (random(g) < 0.35) e.side = -e.side;
     if (!(e.charge > 0)) { // now and then, reach for something bigger
       const big = best && random(g) < L.fancy;
-      e.w = ONLY[g.rules.guns] ?? (big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : 0);
+      e.w = ONLY[g.rules.guns] ?? (big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : e.watts && near < 7 && (big || e.w === 5) ? 5 : big && near > 3 && near < 16 && e.plates ? 4 : 0);
       e.deep = false;
     }
     const gold = e.hp <= 2 && g.golds.filter((s) => !s.wait).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
@@ -818,14 +910,17 @@ function runBot(g, e, dt) {
     const order = orders(g, e);
     e.busy = !!order && (Math.hypot(order[0] - e.x, order[1] - e.z) > 3 || g.bomb?.who === e.id);
     if (order && !(gold && !carrying(g, e) && ![g.bomb?.by, g.bomb?.who].includes(e.id) && Math.hypot(gold.x - e.x, gold.z - e.z) < 10)) e.goal = [...order];
-    else if (gold) e.goal = [gold.x, gold.z];
-    else if (find && (Math.hypot(find.x - e.x, find.z - e.z) < 12 || (!e.goal && random(g) < 0.5))) e.goal = [find.x, find.z];
-    else if (!e.goal || Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 2 || random(g) < 0.04) {
-      let i;
-      do i = Math.floor(random(g) * N * N); while (openWater(g.map)[i]);
-      e.goal = [(i % N) + 0.5 - g.map.size, ((i / N) | 0) + 0.5 - g.map.size];
+    else if (gold) e.goal = [gold.x, gold.z, gold.y];
+    else if (find && (Math.hypot(find.x - e.x, find.z - e.z) < 12 || (!e.goal && random(g) < 0.5))) e.goal = [find.x, find.z, find.y];
+    else if (!e.goal || (Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 2 && Math.abs((e.goal[2] ?? e.y) - e.y) < 1.5) || random(g) < 0.04) {
+      const { L, h } = levels(g.map);
+      let i, c;
+      do i = Math.floor(random(g) * N * N * L); while (Number.isNaN(h[i]));
+      c = (i / L) | 0;
+      e.goal = [(c % N) + 0.5 - g.map.size, ((c / N) | 0) + 0.5 - g.map.size, h[i]];
     }
     e.field = flood(g.map, ...e.goal);
+    if (e.field[placeAt(g.map, e.x, e.z, e.y)] < 0) e.goal = null; // no way there: think of somewhere else
   }
   const foe = e.aim && g.ents[e.aim.id];
   let mx = 0;
@@ -835,11 +930,11 @@ function runBot(g, e, dt) {
   if (foe && !foe.dead && !passing && !(e.hp <= 2 && g.golds.some((s) => !s.wait))) {
     const dx = foe.x - e.x, dz = foe.z - e.z;
     const d = Math.hypot(dx, dz) || 1;
-    const push = slapping ? 1 : d > (e.w === 3 ? 4 : 12) ? 0.8 : d < 6 && e.w !== 3 ? -0.8 : 0;
+    const push = slapping ? 1 : d > ([3, 5].includes(e.w) ? 4 : 12) ? 0.8 : d < 6 && ![3, 5].includes(e.w) ? -0.8 : 0;
     mx = (dx / d) * push - (dz / d) * e.side * (slapping ? 0.3 : 0.75);
     mz = (dz / d) * push + (dx / d) * e.side * 0.75;
   } else if (e.field) {
-    const to = downhill(g.map, e.field, e.x, e.z);
+    const to = downhill(g.map, e.field, e);
     if (to) {
       const d = Math.hypot(...to) || 1;
       mx = to[0] / d;
@@ -851,7 +946,7 @@ function runBot(g, e, dt) {
     e.aim.wait -= dt;
     const d = Math.hypot(foe.x - e.x, foe.z - e.z);
     if (d < 2 && e.aim.wait <= 0) slap(g, e);
-    const lead = (d / (e.w === 2 ? ROCKET_SPEED : SHOT_SPEED)) * (e.w === 1 ? 0 : L.lead);
+    const lead = (d / (e.w === 2 ? ROCKET_SPEED : e.w === 4 ? PLATE_SPEED : SHOT_SPEED)) * ([1, 5].includes(e.w) ? 0 : L.lead);
     const tx = foe.x + foe.vx * lead - e.x, tz = foe.z + foe.vz * lead - e.z;
     want = Math.atan2(-tx, -tz);
     e.pitch = Math.atan2(foe.y + (e.w === 2 ? 0.15 : middle(foe)) - e.y - eyes(e), d);
@@ -860,6 +955,7 @@ function runBot(g, e, dt) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt) toss(g, e, heading(want, 0.1), d * 0.95);
       const wobble = () => (random(g) + random(g) - 1) * L.error;
       if (e.w === 3) e.deep = d < 4;
+      if (e.w === 4 && e.cool <= 0) e.deep = random(g) < 0.4;
       fire(g, e, heading(want + wobble(), e.pitch + wobble() * 0.7));
     }
   }
@@ -879,6 +975,8 @@ export function tick(e, dt) {
   e.low += ((e.slide > 0 ? 1 : 0) - e.low) * Math.min(1, dt * 14);
   e.shield = Math.max(0, e.shield - dt);
   e.hurt = Math.max(0, e.hurt - dt);
+  e.bloom = Math.max(0, e.bloom - dt * (e.cool > 0 ? 2.5 : 14));
+  if (e.warm > 0) e.warm -= dt; else e.heat = Math.max(0, e.heat - dt * 0.5); // cools once out of the beam
   if (e.reload > 0 && (e.reload -= dt) <= 0) { e.reload = 0; e.mag = MAG; }
 }
 
@@ -886,14 +984,15 @@ export function tick(e, dt) {
 export function act(g, e, input, dt, told = () => {}) {
   e.yaw = input.yaw;
   e.pitch = input.pitch;
-  if (!(e.charge > 0) && WEAPONS[input.w] && usable(g, e, input.w)) e.w = input.w;
-  if (!(e.charge > 0)) e.deep = !!input.deep;
+  const held = e.charge > 0 || e.burst > 0; // in the middle of something
+  if (!held && WEAPONS[input.w] && usable(g, e, input.w)) e.w = input.w;
+  if (!held) e.deep = !!input.deep;
   const [fx, , fz] = heading(e.yaw);
   move(g, e, fx * input.z - fz * input.x, fz * input.z + fx * input.x, input.jump, dt, input.slide);
   const dir = heading(e.yaw, e.pitch);
   if (e.charge > 0) {
     if ((e.charge -= dt) <= 0) { rail(g, e, dir); told('rail'); }
-  } else if (input.fire) {
+  } else if (input.fire || e.burst > 0) {
     const did = fire(g, e, dir);
     if (did) told(did);
   }
@@ -918,7 +1017,7 @@ export function step(g, input, dt) {
     else if (!e.remote) act(g, e, input, dt);
     else e.charge = Math.max(0, e.charge - dt); // online.js fires for them
     const topped = e.hp >= MAX_HP && e.nades >= g.rules.nades;
-    const over = (s) => !s.wait && Math.hypot(s.x - e.x, s.z - e.z) < 1.2 && e.y - groundAt(g.map, s.x, s.z) < 1.2;
+    const over = (s) => !s.wait && Math.hypot(s.x - e.x, s.z - e.z) < 1.2 && Math.abs(e.y - (s.y = floorAt(g.map, s.x, s.z, s.y))) < 1.2;
     for (const s of g.picks) if (over(s) && wants(e, s.kind)) {
       s.wait = g.rules.back;
       give(e, s.kind);
@@ -953,11 +1052,36 @@ export function step(g, input, dt) {
 
 /** Move every shot, and call onHit(cod, shot) for each that lands on someone. Rockets
  *  also report walls, with no cod. */
+/** A plate bounces, and goes on through whoever it meets. On its edge it drops and rolls. */
+function flyPlate(g, s, dt, onHit) {
+  const { map } = g, clink = () => { g.events.push({ type: 'clink', x: r2(s.x), y: r2(s.y), z: r2(s.z), last: s.left < 1 || s.life <= 0 }); if (--s.left < 0) s.life = 0; };
+  if (s.life <= 0) { s.left = 0; return void clink(); }
+  if (s.edge) s.vy -= 15 * dt;
+  const [ox, oz] = [s.x, s.z];
+  s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+  const wall = map.size - 0.25, bed = groundAt(map, s.x, s.z) + (s.edge ? 0.45 : 0.25);
+  if (s.y < bed) { if (s.edge) { s.y = bed; s.vy = Math.max(0, s.vy); } else { s.y = bed; s.vy = Math.abs(s.vy) * 0.7 + 0.6; clink(); } }
+  let struck = false;
+  if (Math.abs(s.x) > wall) { s.x = Math.sign(s.x) * wall; s.vx *= -1; struck = true; }
+  if (Math.abs(s.z) > wall) { s.z = Math.sign(s.z) * wall; s.vz *= -1; struck = true; }
+  const b = around(map, s.x, s.z).find((q) => Math.abs(s.x - q.x) < q.w + 0.2 && Math.abs(s.z - q.z) < q.d + 0.2 && s.y < q.h && s.y > (q.under ?? -9) - 0.15);
+  if (b) {
+    if (Math.abs(ox - b.x) >= b.w + 0.2) { s.vx *= -1; s.x = ox; } else if (Math.abs(oz - b.z) >= b.d + 0.2) { s.vz *= -1; s.z = oz; } else if (s.vy > 0) { s.y = b.under - 0.2; s.vy *= -0.5; } else { s.y = b.h + (s.edge ? 0.45 : 0.25); s.vy = s.edge ? 0 : Math.abs(s.vy) * 0.5; }
+    struck = !s.edge || s.vy !== 0 || ox !== s.x - s.vx * dt;
+  }
+  if (struck) clink();
+  for (const o of g.ents) {
+    if (o.id === s.by || o.dead || o.off || s.cut?.includes(o.id) || spared(g, o, s.by) || bodyDistance(seenAs(g, o, s.ago), s.x, s.y, s.z) > 0.85 ** 2) continue;
+    (s.cut ??= []).push(o.id);
+    onHit(o, s);
+  }
+}
 export function flyShots(g, dt, onHit) {
   for (const s of g.shots) {
     s.life -= dt;
+    if (s.plate) { flyPlate(g, s, dt, onHit); continue; }
     if (s.life <= 0) continue;
-    const v = s.rocket ? ROCKET_SPEED : SHOT_SPEED;
+    const v = Math.hypot(s.vx, s.vy, s.vz);
     const far = v * dt;
     const free = rayWorld(g.map, s.x, s.y, s.z, s.vx / v, s.vy / v, s.vz / v, far);
     const k = free / v;

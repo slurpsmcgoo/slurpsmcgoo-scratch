@@ -4,7 +4,7 @@ import { codMesh } from './cod.js';
 const FLOATS = 24; // per cod: 4x4 matrix, colour + wiggle, phase + flash + speed + kind (0..1 hides eyes and marks,
 // 4 to 8 are parts of a body: head, chest, belly, tail, all but the head; 9 is a lump of meat; 11 to 13 fill the cuts;
 // 14 and 15 are a left and a right side, 16 the meat between them, 17 only the back, 18 all but the tail,
-// 19 and 20 the front and back halves). The last row of the matrix is always 0 0 0 1, so a skin travels there.
+// 19 and 20 the front and back halves, 21 and 22 the top and bottom, 23 the meat between those). The last row of the matrix is always 0 0 0 1, so a skin travels there.
 const VERT = `#version 300 es
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in float part;
 layout(location=3) in mat4 raw; layout(location=7) in vec4 tint; layout(location=8) in vec4 misc;
@@ -115,7 +115,8 @@ void main() {
   float end = cut < 11.5 ? -0.23 : cut < 12.5 ? -0.03 : 0.15; // for the meat across a cut, which is a cod pressed flat
   if (cut > 10.5 && cut < 13.5 && (vpart > 0.5 || length(vec2(local.x / 0.74, local.y) * 1.25) > tall(end) * 0.99)) discard;
   float lo = -9.0, hi = 9.0; // which stretch of the body this piece is
-  bool part = (cut > 3.5 && cut < 8.5) || cut > 17.5;
+  bool part = (cut > 3.5 && cut < 8.5) || (cut > 17.5 && cut < 20.5);
+  if (cut > 20.5 && cut < 22.5) { float slip = 0.006 * (noise(local.zx * 40.0) - 0.5); if (cut < 21.5 ? local.y < slip : local.y > slip) discard; }
   if (part) {
     if (cut < 4.5) hi = -0.23; else if (cut < 5.5) { lo = -0.23; hi = -0.03; } else if (cut < 6.5) { lo = -0.03; hi = 0.15; } else if (cut < 8.5) lo = cut < 7.5 ? 0.15 : -0.23; else if (cut < 18.5) hi = 0.15; else if (cut < 19.5) hi = -0.03; else lo = -0.03;
     float tear = 0.055 * (noise(vec2(local.y * 30.0 + seed.x * 9.0, local.x * 34.0)) - 0.5);
@@ -126,13 +127,14 @@ void main() {
   if (side && (cut < 14.5 ? local.x > rip : local.x < rip)) discard;
   bool hull = cut > 16.5 && cut < 17.5;
   if (hull && local.y < -0.012 + rip * 3.0) discard; // only the top: gutted from below
-  if (cut > 15.5 && cut < 16.5 && vpart > 0.5) discard;
+  if (((cut > 15.5 && cut < 16.5) || cut > 22.5) && vpart > 0.5) discard;
   vec3 c;
   if (line > 0.0) c = vec3(0.10, 0.07, 0.09);
   else if (cut > 15.5 && cut < 16.5) c = split(local.zy);
+  else if (cut > 22.5) c = split(vec2(local.z, local.x * 1.3 + 0.004));
   else if (cut > 10.5 && cut < 13.5) c = face(vec3(local.xy * 1.25, end));
   else if ((side || hull) && !gl_FrontFacing && vpart < 0.5) c = abs(fract(local.z * 19.0) - 0.5) < 0.12 && hull ? vec3(0.95, 0.88, 0.78) : vec3(0.45, 0.02, 0.04);
-  else if (part && !gl_FrontFacing) c = vec3(0.45, 0.02, 0.04); // the inside of the skin
+  else if ((part || (cut > 20.5 && cut < 22.5)) && !gl_FrontFacing) c = vec3(0.45, 0.02, 0.04); // the inside of the skin
   else if (vpart > 2.5) c = mix(vec3(0.07), colour * 0.55, plain);
   else if (vpart > 1.5) c = mix(pattern < 0.0 ? vec3(1.0) : eyes, colour * 1.06, plain);
   else {
@@ -218,17 +220,28 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     for (let i = 0; i < 6; i++) { gl.enableVertexAttribArray(3 + i); gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16); gl.vertexAttribDivisor(3 + i, 1); }
     gl.bindVertexArray(null);
+    const point = (from) => { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (let i = 0; i < 6; i++) gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16 + from * FLOATS * 4); };
     return {
-      n: 0,
-      set(list) {
+      n: 0, parts: null,
+      /** split: scenery, which stays put. It is sorted into patches, so that those out of view can be left out. */
+      set(list, split) {
         this.n = list.length / FLOATS;
+        this.parts = null;
+        let data;
+        if (split) [data, this.parts] = patches(list); else data = new Float32Array(list);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), usage);
+        gl.bufferData(gl.ARRAY_BUFFER, data, usage);
       },
-      draw() {
+      draw(vp) {
         if (!this.n) return;
         gl.bindVertexArray(vao);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.count, this.n);
+        if (!this.parts) { if (this.moved) point(0); this.moved = false; }
+        this.moved ||= !!this.parts;
+        if (!this.parts) return void gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.count, this.n);
+        let from = -1, n = 0; // patches next to each other go in one go
+        const flush = () => { if (n) { point(from); gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.count, n); } n = 0; };
+        for (const p of this.parts) { if (!inView(vp, p)) { flush(); continue; } if (!n) from = p.from; n += p.n; }
+        flush();
       },
     };
   };
@@ -260,16 +273,46 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform1f(cod.u.fog, fog);
       gl.uniform1f(cod.u.aspect, canvas.width / canvas.height);
       gl.uniform1f(cod.u.line, 0);
-      for (const b of [...plain, ...inked]) b.draw();
+      for (const b of [...plain, ...inked]) b.draw(vp);
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
       gl.uniform1f(cod.u.line, ink);
-      for (const b of inked) b.draw();
+      for (const b of inked) b.draw(vp);
       gl.disable(gl.CULL_FACE);
     },
   };
 }
 
+const PATCH = 7; // metres
+/** Sort a list of cod into square patches. Returns the numbers, in order, and where each patch is: { from, n, x, y, z, r }. */
+export function patches(list) {
+  const by = new Map();
+  for (let i = 0; i < list.length; i += FLOATS) {
+    const wide = Math.max(Math.hypot(list[i], list[i + 1], list[i + 2]) * 0.2, Math.hypot(list[i + 4], list[i + 5], list[i + 6]) * 0.25, Math.hypot(list[i + 8], list[i + 9], list[i + 10]) * 0.55);
+    if (!wide) continue; // rubbed out
+    const x = list[i + 12], y = list[i + 13], z = list[i + 14], key = `${Math.floor(x / PATCH)},${Math.floor(z / PATCH)}`;
+    let p = by.get(key);
+    if (!p) by.set(key, (p = { at: [], lo: [x, y, z], hi: [x, y, z] }));
+    p.at.push(i);
+    [x, y, z].forEach((v, k) => { p.lo[k] = Math.min(p.lo[k], v - wide); p.hi[k] = Math.max(p.hi[k], v + wide); });
+  }
+  const parts = [], total = [...by.values()].reduce((n, p) => n + p.at.length, 0), data = new Float32Array(total * FLOATS);
+  let from = 0;
+  for (const { at, lo, hi } of by.values()) {
+    parts.push({ from, n: at.length, x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 });
+    for (const i of at) { for (let k = 0; k < FLOATS; k++) data[from * FLOATS + k] = list[i + k]; from++; }
+  }
+  return [data, parts];
+}
+/** Could any of a ball be on the screen? */
+export function inView(m, { x, y, z, r }) {
+  const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+  for (const a of [0, 1]) for (const s of [1, -1]) {
+    const A = m[3] + s * m[a], B = m[7] + s * m[4 + a], C = m[11] + s * m[8 + a];
+    if (s * (m[a] * x + m[4 + a] * y + m[8 + a] * z + m[12 + a]) + w < -r * Math.hypot(A, B, C)) return false;
+  }
+  return w > -r;
+}
 const BARE = [0, 0, 0, 1];
 /** Append one cod to a list. skin: from packSkin, for a cod with one of its own. rot is [yaw, pitch, roll]; size is [width, height, length]
  *  in metres. A cod with yaw 0 faces -z, like a player. */
