@@ -8,7 +8,7 @@ export const OPTIONS = [
   { id: 'goal', name: 'Win at', normal: 15, choices: [[5, '5'], [10, '10'], [15, '15'], [25, '25'], [50, '50']] },
   { id: 'time', name: 'Time limit', normal: 0, choices: [[0, 'None'], [3, '3 minutes'], [5, '5 minutes'], [10, '10 minutes']] },
   { id: 'cods', name: 'Cod in the match', normal: 7, choices: [[2, '2'], [4, '4'], [7, '7'], [10, '10'], [12, '12'], [16, '16'], [24, '24'], [32, '32']] },
-  { id: 'arms', name: 'Weapons in the match', normal: 63, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave'] }, // one bit each, in the order of WEAPONS. None: slaps only
+  { id: 'arms', name: 'Weapons in the match', normal: 127, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun'] }, // one bit each, in the order of WEAPONS. None: slaps only
   { id: 'guns', name: 'Getting weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['streaks', 'Earn them with kills'], ['all', 'Start with all']] },
   { id: 'ammo', name: 'Ammo', normal: 'normal', choices: [['normal', 'Normal'], ['bottomless', 'Bottomless clip'], ['endless', 'Endless everything']] },
   { id: 'nades', name: 'Grenades', normal: 2, choices: [[0, 'None'], [2, '2'], [5, '5']] },
@@ -39,6 +39,12 @@ export function cleanRules(from) {
   if (from && Object.hasOwn(OLD, from.guns)) from = { ...from, arms: OLD[from.guns], guns: 'all' };
   return Object.fromEntries(OPTIONS.map((o) => [o.id, fits(o, from?.[o.id]) ? from[o.id] : o.normal]));
 }
+/** Settings kept on a device, perhaps since before there were as many weapons. Someone who had them all still does. */
+export function keptRules(from) {
+  const weapons = OPTIONS.find((o) => o.flags), had = from?.weapons ?? 6;
+  return cleanRules(from?.arms === (1 << had) - 1 ? { ...from, arms: weapons.normal } : from);
+}
+export const toKeep = (rules) => ({ ...rules, weapons: OPTIONS.find((o) => o.flags).flags.length });
 const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)[1]).toLowerCase();
 /** What differs from normal, in words. */
 export const describeRules = (rules) => OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => `${o.name}: ${said(o, rules[o.id])}`);

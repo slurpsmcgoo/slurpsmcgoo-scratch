@@ -25,13 +25,15 @@ export const ARMOR = 3;
 export const FUSE = 1.6;
 const BLAST = 4.2; // metres
 /** Weapons, in the order of the number keys. special: where the big two keep their shots. */
-export const WEAPONS = [{ name: 'Cod gun' }, { name: 'Railcod', special: 'rails' }, { name: 'Rocket cod', special: 'rockets' }, { name: 'Double-barrelled cod', special: 'shells' }, { name: 'Plate of cod', special: 'plates' }, { name: 'Microwave', special: 'watts' }];
+export const WEAPONS = [{ name: 'Cod gun' }, { name: 'Railcod', special: 'rails' }, { name: 'Rocket cod', special: 'rockets' }, { name: 'Double-barrelled cod', special: 'shells' }, { name: 'Plate of cod', special: 'plates' }, { name: 'Microwave', special: 'watts' }, { name: 'Cod minigun', special: 'belt' }];
+export const BELT = 120; // cod in a full minigun
+export const SPIN = 0.7; // seconds until it is fast enough to fire
 export const PLATES = 4;
 export const WATTS = 60; // tenths of a second in a full microwave
 export const COOK = 1.15; // seconds in the beam until a cod is done
 export const OVEN = 8; // metres it reaches
 /** Which weapons have another way of firing. */
-export const other = (g, w) => (w ? [1, 3, 4].includes(w) : allows(g, 0));
+export const other = (g, w) => (w ? [1, 2, 3, 4, 6].includes(w) : allows(g, 0));
 export const SHELLS = 8;
 const RUSH = 2; // seconds to get three kills in, for a "coddayum"
 export const BREAK = 1.25; // seconds to put two more in
@@ -44,6 +46,10 @@ export const chargeOf = (e) => (e.deep ? DEEP : CHARGE);
 /** How many shots it takes: the one through walls needs a full load. */
 export const costOf = (e) => (e.deep ? SPECIALS : 1);
 const ROCKET_SPEED = 20;
+// The big one: a rocket's other way of firing. Three rockets' worth of blast fills three times the
+// room, so it reaches the cube root of three times as far.
+export const BIG = Math.cbrt(3);
+const LOB = 11, LOFT = 4.5, SINK = 10; // how fast it leaves, how much of that is extra upwards, and how fast it falls
 const SLAP_REACH = 2.4;
 const SLIDE = 0.75;
 /** What the announcer shouts at this many codded in one life. */
@@ -178,30 +184,30 @@ export function empty(e) {
 
 /** Is this weapon in the match? Without the cod gun, holding weapon 0 means a slap. */
 export const allows = (g, w) => !!((g.rules.arms >> w) & 1);
-const single = (g) => (g.rules.guns === 'all' && [2, 4, 8, 16, 32].includes(g.rules.arms) ? Math.log2(g.rules.arms) : 0); // the only weapon there is
+const single = (g) => (g.rules.guns === 'all' && [2, 4, 8, 16, 32, 64].includes(g.rules.arms) ? Math.log2(g.rules.arms) : 0); // the only weapon there is
 const loaded = (e) => WEAPONS.findIndex((w) => w.special && e[w.special] > 0);
 export const slapping = (g, e) => !e.w && !allows(g, 0);
-const LOADS = { rails: SPECIALS, rockets: SPECIALS, shells: SHELLS, plates: PLATES, watts: WATTS };
+const LOADS = { rails: SPECIALS, rockets: SPECIALS, shells: SHELLS, plates: PLATES, watts: WATTS, belt: BELT };
 /** Can this cod use weapon w now? */
 export const usable = (g, e, w) => (w ? e[WEAPONS[w].special] > 0 : allows(g, 0) || loaded(e) < 0);
 /** Do the big weapons never run out? */
-const KINDS = { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5 };
+const KINDS = { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6 };
 export const endless = (g) => g.rules.ammo === 'endless' || single(g) > 0;
 /** What a cod starts a life with. */
-export const kit = (g) => ({ mag: MAG, nades: g.rules.nades, rails: g.rules.guns === 'all' && allows(g, 1) ? SPECIALS : 0, rockets: g.rules.guns === 'all' && allows(g, 2) ? SPECIALS : 0, shells: g.rules.guns === 'all' && allows(g, 3) ? SHELLS : 0, barrels: 2, plates: g.rules.guns === 'all' && allows(g, 4) ? PLATES : 0, watts: g.rules.guns === 'all' && allows(g, 5) ? WATTS : 0, heat: 0, warm: 0, bloom: 0, burst: 0, fired: 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: g.rules.guns === 'all' && !allows(g, 0) && g.rules.arms ? Math.log2(g.rules.arms & -g.rules.arms) : 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false });
+export const kit = (g) => ({ mag: MAG, nades: g.rules.nades, rails: g.rules.guns === 'all' && allows(g, 1) ? SPECIALS : 0, rockets: g.rules.guns === 'all' && allows(g, 2) ? SPECIALS : 0, shells: g.rules.guns === 'all' && allows(g, 3) ? SHELLS : 0, barrels: 2, plates: g.rules.guns === 'all' && allows(g, 4) ? PLATES : 0, watts: g.rules.guns === 'all' && allows(g, 5) ? WATTS : 0, belt: g.rules.guns === 'all' && allows(g, 6) ? BELT : 0, spin: 0, heat: 0, warm: 0, bloom: 0, burst: 0, fired: 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: g.rules.guns === 'all' && !allows(g, 0) && g.rules.arms ? Math.log2(g.rules.arms & -g.rules.arms) : 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false });
 /** A killstreak tops up grenades and any big weapon you hold. */
 export function restock(g, e) {
   e.nades = Math.max(e.nades, g.rules.nades);
   for (const n in LOADS) if (e[n] > 0) e[n] = Math.max(e[n], LOADS[n]);
 }
 /** Things lying about: which number each one fills, and how full. */
-const PICKS = { rail: ['rails', SPECIALS], rocket: ['rockets', SPECIALS], shell: ['shells', SHELLS], plate: ['plates', PLATES], zap: ['watts', WATTS], armor: ['armor', ARMOR] };
+const PICKS = { rail: ['rails', SPECIALS], rocket: ['rockets', SPECIALS], shell: ['shells', SHELLS], plate: ['plates', PLATES], zap: ['watts', WATTS], mini: ['belt', BELT], armor: ['armor', ARMOR] };
 export const isPick = (kind) => Object.hasOwn(PICKS, kind);
 const wants = (e, kind) => e[PICKS[kind][0]] < PICKS[kind][1];
 export const give = (e, kind) => { const [n, full] = PICKS[kind]; e[n] = full; };
 
 const EARN = 2; // kills in one life for each weapon, when that is how you get them
-const PRIZES = ['plate', 'shell', 'zap', 'rocket', 'rail'];
+const PRIZES = ['plate', 'shell', 'zap', 'mini', 'rocket', 'rail'];
 /** The next weapon on the way up, or everything refilled once you have them all. */
 function earn(g, e) {
   if (g.rules.guns !== 'streaks' || e.dead || e.streak % EARN) return;
@@ -272,6 +278,23 @@ export function target(g, e, cone) {
 }
 
 /** Send something from the gun's mouth, aimed so that it meets the middle of the view. */
+/** Heave the big one: slow, and up before it comes down. */
+function lob(g, e, dir, ago) {
+  const [fx, , fz] = heading(e.yaw), wall = rayWorld(g.map, e.x, e.y + eyes(e), e.z, fx, 0, fz, 1.2) - 0.5; // not through a wall in our face
+  const out = Math.max(0, Math.min(0.7, wall));
+  const s = { id: ++g.shotId, ago, by: e.id, x: e.x + fx * out, y: e.y + eyes(e), z: e.z + fz * out, vx: dir[0] * LOB, vy: dir[1] * LOB + LOFT, vz: dir[2] * LOB, life: 8, spin: random(g) * 6, rocket: true, big: true };
+  g.shots.push(s);
+  g.events.push({ type: 'shot', id: e.id, shot: { ...s } });
+}
+/** How high to aim so that it comes down `far` metres away, `up` metres above our eyes. */
+function lobAt(far, up) {
+  let best = 0, least = Infinity;
+  for (let p = -0.7; p < 0.8; p += 0.04) {
+    const t = far / (LOB * Math.cos(p)), off = Math.abs((LOB * Math.sin(p) + LOFT) * t - (SINK / 2) * t * t - up);
+    if (off < least) [least, best] = [off, p];
+  }
+  return best;
+}
 function launch(g, e, dir, ago, speed, more) {
   const [fx, , fz] = heading(e.yaw);
   const top = e.y + eyes(e);
@@ -310,6 +333,13 @@ export function fire(g, e, dir, ago = 0) {
     return 'charge';
   }
   if (e.w === 2) {
+    if (e.deep) {
+      if (!endless(g) && e.rockets < costOf(e)) { e.cool = 0.4; g.events.push({ type: 'short', id: e.id }); return null; }
+      if (!endless(g)) e.rockets -= costOf(e);
+      e.cool = 1.7;
+      lob(g, e, dir, ago);
+      return 'fire';
+    }
     if (!endless(g)) e.rockets--;
     e.cool = 1.05;
     launch(g, e, dir, ago, ROCKET_SPEED, { rocket: true, life: 3 });
@@ -339,6 +369,13 @@ export function fire(g, e, dir, ago = 0) {
     zap(g, e, dir, ago);
     return 'fire';
   }
+  if (e.w === 6) { // it has to be spinning, and the other trigger only spins it
+    if (e.deep || (!e.remote && e.spin < 1)) return null;
+    if (!endless(g)) e.belt--;
+    e.cool = 0.06;
+    launch(g, e, stray(e, dir), ago, SHOT_SPEED, { mini: true });
+    return 'fire';
+  }
   if (e.burst > 0) e.burst--;
   else if (e.deep && !e.bot) e.burst = 2;
   e.cool = e.bot ? g.level.every * (0.8 + random(g) * 0.5) : e.burst > 0 ? 0.06 : e.deep ? 0.4 : 0.15;
@@ -353,7 +390,7 @@ export function fire(g, e, dir, ago = 0) {
   return 'fire';
 }
 /** How far, in radians, the cod gun may stray: more the longer it is held, hardly at all in a burst. */
-export const spreadOf = (e) => (e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
+export const spreadOf = (e) => (e.w === 6 ? 0.045 : e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
 /** The same shot strays the same way for everyone, since it depends only on how many came before it. */
 function stray(e, dir) {
   const wide = spreadOf(e), n = ++e.fired, luck = (k) => { const v = Math.sin(n * k + e.life * 7.3) * 43758.5453; return v - Math.floor(v); };
@@ -526,7 +563,7 @@ function hit(g, e, s) {
   }
   if (!e.remote) { e.vx += s.vx * 0.035; e.vz += s.vz * 0.035; } // a nudge
   g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, hurt: hurts(g, e, s.by) });
-  wound(g, e, s.by, 1, Math.atan2(s.vx, s.vz));
+  wound(g, e, s.by, s.mini ? 0.5 : 1, Math.atan2(s.vx, s.vz), s.mini ? 'mini' : 'shot');
 }
 /** how: what did it, for the news. A guest's copy of the match never hurts anyone. */
 function wound(g, e, by, amount, from, how = 'shot', more = {}) {
@@ -781,10 +818,12 @@ export function flyNades(g, dt, onBoom) {
 /** How hard a blast at n hits a cod: 0 to MAX_HP. Boxes give cover. */
 export function blastOn(map, n, e) {
   const dx = e.x - n.x, dy = e.y + middle(e) - n.y - 0.25, dz = e.z - n.z;
-  const d = Math.hypot(dx, dy, dz);
-  if (d > BLAST || (d > 0.8 && rayWorld(map, n.x, n.y + 0.25, n.z, dx / d, dy / d, dz / d, d) < d - 0.4)) return 0;
-  return d < 1.5 ? MAX_HP : d < 2.7 ? 3 : 1;
+  const d = Math.hypot(dx, dy, dz), k = n.big ? BIG : 1;
+  if (d > BLAST * k || (d > 0.8 && rayWorld(map, n.x, n.y + 0.25, n.z, dx / d, dy / d, dz / d, d) < d - 0.4)) return 0;
+  return d < 1.5 * k ? MAX_HP : d < 2.7 * k ? 3 : 1;
 }
+/** How hard a blast throws people. */
+export const push = (n) => (n.big ? 1.5 * BIG : n.rocket ? 1.5 : 1);
 /** Throw a cod away from a blast. */
 export function shove(n, e, power = 1) {
   const dx = e.x - n.x, dz = e.z - n.z, d = Math.hypot(dx, dz) || 1;
@@ -796,28 +835,28 @@ export function shove(n, e, power = 1) {
 const r2 = (v) => Math.round(v * 100) / 100;
 function explode(g, n) {
   Object.assign(n, { x: r2(n.x), y: r2(n.y), z: r2(n.z) }); // so that guests dig in exactly the same place
-  g.events.push({ type: 'boom', id: n.by, x: n.x, y: n.y, z: n.z, nade: n.id, rocket: !!n.rocket, ...(n.keg === undefined ? {} : { keg: n.keg }) });
+  g.events.push({ type: 'boom', id: n.by, x: n.x, y: n.y, z: n.z, nade: n.id, rocket: !!n.rocket, ...(n.big ? { big: true } : {}), ...(n.keg === undefined ? {} : { keg: n.keg }) });
   for (const e of g.ents) {
     if (e.dead || e.off) continue;
     let amount = blastOn(g.map, n, e);
     if (!amount) continue;
-    if (n.rocket && e.id === n.by) amount = Math.min(amount, 2); // so you can jump with one
+    if (n.rocket && e.id === n.by) amount = Math.min(amount, n.big ? 3 : 2); // so you can jump with one
     g.events.push({ type: 'splat', x: e.x, y: e.y + 0.8, z: e.z, id: e.id, by: n.by, shot: n.id, hurt: hurts(g, e, n.by), blast: true });
-    if (!e.remote) shove(n, e, n.rocket ? 1.5 : 1);
-    wound(g, e, n.by, amount, Math.atan2(e.x - n.x, e.z - n.z), n.rocket ? 'rocket' : n.keg === undefined ? 'nade' : 'keg');
+    if (!e.remote) shove(n, e, push(n));
+    wound(g, e, n.by, amount, Math.atan2(e.x - n.x, e.z - n.z), n.big ? 'lob' : n.rocket ? 'rocket' : n.keg === undefined ? 'nade' : 'keg');
   }
   for (const k of kegs(g)) { // one sets off the next, a moment later
     const d = [k.x - n.x, k.y + 0.6 - n.y, k.z - n.z], len = Math.hypot(...d);
-    if (len < 3.8 && (len < 1 || rayWorld(g.map, n.x, n.y, n.z, ...d.map((v) => v / len), len) > len - 0.7)) hurtKeg(g, k, n.by, KEG, 0.1 + random(g) * 0.15);
+    if (len < 3.8 * (n.big ? BIG : 1) && (len < 1 || rayWorld(g.map, n.x, n.y, n.z, ...d.map((v) => v / len), len) > len - 0.7)) hurtKeg(g, k, n.by, KEG, 0.1 + random(g) * 0.15);
   }
-  blow(g, n.x, n.y, n.z);
+  blow(g, n.x, n.y, n.z, n.big);
 }
 /** Break the arena, if the rules allow it. */
-export function blow(g, x, y, z) {
-  if (!g.rules.dig || !dig(g.map, x, y, z, g.rules.dig)) return;
+export function blow(g, x, y, z, big = false) {
+  if (!g.rules.dig || !dig(g.map, x, y, z, g.rules.dig * (big ? BIG : 1))) return;
   const known = grids.get(g.map); // bots may now have new ways through, or fewer
   if (!known) return;
-  const N = g.map.size * 2, reach = g.map.levels ? 11 : 5;
+  const N = g.map.size * 2, reach = (g.map.levels ? 11 : 5) + (big ? 3 : 0);
   for (let j = cell(g.map, z - reach); j <= cell(g.map, z + reach); j++) for (let i = cell(g.map, x - reach); i <= cell(g.map, x + reach); i++) {
     const c = j * N + i;
     survey(g.map, c, known.h, known.L);
@@ -831,7 +870,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   const len = Math.hypot(mx, mz);
   const [sx, sz] = slopeAt(map, e.x, e.z);
   const climb = len ? (mx * sx + mz * sz) / len : 0; // hills slow you down going up
-  const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (carrying(g, e) ? 0.9 : 1) * (e.charge > 0 ? 0.5 : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
+  const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (carrying(g, e) ? 0.9 : 1) * (e.charge > 0 ? 0.5 : 1) * (e.w === 6 ? 1 - 0.45 * Math.min(1, e.spin) : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
   const pace = Math.hypot(e.vx, e.vz);
   if (slide && rules.slide && len > 0.2 && e.grounded && !(e.slide > 0) && !(e.slideCool > 0) && !(e.charge > 0) && pace > 3 * rules.speed) {
     const go = Math.max(11.5 * rules.speed, pace);
@@ -1012,8 +1051,8 @@ function runBot(g, e, dt) {
     if (random(g) < 0.35) e.side = -e.side;
     if (!(e.charge > 0)) { // now and then, reach for something bigger
       const big = best && random(g) < L.fancy;
-      e.w = (big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : e.watts && near < 7 && (big || e.w === 5) ? 5 : big && near > 3 && near < 16 && e.plates ? 4 : 0);
-      if (!e.w && !allows(g, 0)) e.w = [near < 7 && e.shells && 3, near < 7 && e.watts && 5, near > 5 && e.rockets && 2, e.plates && 4, e.rails && 1, loaded(e)].find((w) => w > 0) ?? 0; // no cod gun to fall back on
+      e.w = (big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : e.watts && near < 7 && (big || e.w === 5) ? 5 : big && near > 3 && near < 16 && e.plates ? 4 : e.belt && near > 3 && near < 22 && (big || e.w === 6) ? 6 : 0);
+      if (!e.w && !allows(g, 0)) e.w = [near < 7 && e.shells && 3, near < 7 && e.watts && 5, near > 5 && e.rockets && 2, near < 22 && e.belt && 6, e.plates && 4, e.rails && 1, loaded(e)].find((w) => w > 0) ?? 0; // no cod gun to fall back on
       e.deep = false;
     }
     const gold = e.hp <= 2 && g.golds.filter((s) => !s.wait).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
@@ -1034,6 +1073,7 @@ function runBot(g, e, dt) {
     if (e.field[placeAt(g.map, e.x, e.z, e.y)] < 0) e.goal = null; // no way there: think of somewhere else
   }
   const foe = e.aim && g.ents[e.aim.id];
+  wind(e, !!foe && !foe.dead, dt);
   let mx = 0;
   let mz = 0;
   let want = e.yaw;
@@ -1070,6 +1110,10 @@ function runBot(g, e, dt) {
       const wobble = () => (random(g) + random(g) - 1) * L.error;
       if (e.w === 3) e.deep = d < 4;
       if (e.w === 4 && e.cool <= 0) e.deep = random(g) < 0.4;
+      if (e.w === 2 && e.cool <= 0) { // the big one, now and then, with room to get clear
+        e.deep = (endless(g) || e.rockets >= SPECIALS) && !g.map.inside && d > 8 && d < 17 && random(g) < 0.35;
+        if (e.deep) e.pitch = lobAt(d, foe.y - e.y - eyes(e));
+      }
       fire(g, e, heading(want + wobble(), e.pitch + wobble() * 0.7));
     }
   }
@@ -1095,12 +1139,15 @@ export function tick(e, dt) {
 }
 
 /** One player's controls for one step. told(what) hears about anything others need to know. */
+/** The minigun's barrels, up to speed or slowing down. */
+function wind(e, on, dt) { e.spin = Math.max(0, Math.min(1.01, (e.spin || 0) + (on && e.w === 6 ? dt / SPIN : -dt / 0.5))); }
 export function act(g, e, input, dt, told = () => {}) {
   e.yaw = input.yaw;
   e.pitch = input.pitch;
   const held = e.charge > 0 || e.burst > 0; // in the middle of something
   if (!held && WEAPONS[input.w] && usable(g, e, input.w)) e.w = input.w;
   if (!held) e.deep = !!input.deep;
+  wind(e, input.fire, dt);
   const [fx, , fz] = heading(e.yaw);
   move(g, e, fx * input.z - fz * input.x, fz * input.z + fx * input.x, input.jump, dt, input.slide);
   const dir = heading(e.yaw, e.pitch);
@@ -1174,7 +1221,7 @@ export function step(g, input, dt) {
   if (g.bomb && !g.winner) runBomb(g, dt);
   for (const s of [...g.golds, ...g.picks]) s.wait = Math.max(0, s.wait - dt);
   remember(g);
-  flyShots(g, dt, (e, s) => (s.rocket ? explode(g, { id: s.id, by: s.by, x: s.x, y: s.y, z: s.z, rocket: true }) : hit(g, e, s)));
+  flyShots(g, dt, (e, s) => (s.rocket ? explode(g, { id: s.id, by: s.by, x: s.x, y: s.y, z: s.z, rocket: true, big: s.big }) : hit(g, e, s)));
   flyNades(g, dt, (n) => explode(g, n));
   if (g.rules.time && !g.bomb && !g.winner && g.t >= g.rules.time * 60) { // out of time: the leader wins, or the next to lead
     const best = g.ents.filter((e) => !e.off).sort((p, q) => q.score - p.score);
@@ -1215,6 +1262,7 @@ export function flyShots(g, dt, onHit) {
     s.life -= dt;
     if (s.plate) { flyPlate(g, s, dt, onHit); continue; }
     if (s.life <= 0) continue;
+    if (s.big) s.vy -= SINK * dt;
     const v = Math.hypot(s.vx, s.vy, s.vz);
     const far = v * dt;
     const free = rayWorld(g.map, s.x, s.y, s.z, s.vx / v, s.vy / v, s.vz / v, far);
@@ -1222,7 +1270,7 @@ export function flyShots(g, dt, onHit) {
     // Test the middle and end of the move, so fast cod can't pass through.
     for (const f of [0.5, 1]) {
       const x = s.x + s.vx * k * f, y = s.y + s.vy * k * f, z = s.z + s.vz * k * f;
-      const e = g.ents.find((o) => o.id !== s.by && !o.dead && !spared(g, o, s.by) && bodyDistance(seenAs(g, o, s.ago), x, y, z) < 0.62 ** 2);
+      const e = g.ents.find((o) => o.id !== s.by && !o.dead && !spared(g, o, s.by) && bodyDistance(seenAs(g, o, s.ago), x, y, z) < (s.big ? 0.95 : 0.62) ** 2);
       if (e) { Object.assign(s, { x, y, z, life: 0 }); onHit(e, s); break; }
       const keg = kegs(g).find((q) => Math.hypot(q.x - x, q.z - z) < WIDEKEG + 0.12 && y > q.y - 0.1 && y < q.y + TALLKEG);
       if (keg) {

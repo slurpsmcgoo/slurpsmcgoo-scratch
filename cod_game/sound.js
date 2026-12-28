@@ -95,6 +95,10 @@ function wet(freq, len, vol) {
 let last = 0;
 /** The cod gun. Never the same one twice running. */
 export const shot = (near) => clip(`gun${(last = (last + 1 + (Math.random() < 0.5)) % 3) + 1}`, 1.05 * near, 0.95 + Math.random() * 0.1);
+/** The minigun: the same guns, tighter and higher, since they run together. */
+export const mini = (near) => clip(`gun${(last = (last + 1) % 3) + 1}`, 0.62 * near, 1.35 + Math.random() * 0.15);
+/** And its barrels going round. */
+export const whirr = (speed) => tone(70 + speed * 190, 80 + speed * 200, 0.06, 0.05, 'sawtooth');
 export const splat = (near) => {
   if (bloody) { wet(240, 0.24, 1.3 * near); wet(900, 0.1, 0.7 * near); tone(120, 45, 0.16, 0.4 * near, 'sawtooth'); return; } wet(420, 0.13, 0.6 * near); tone(190, 80, 0.1, 0.25 * near); };
 /** A body coming apart. */
@@ -109,7 +113,7 @@ export const hurt = () => { tone(300, 110, 0.2, 0.4, 'sawtooth'); wet(300, 0.15,
 export const codded = () => { for (const [i, f] of [523, 659, 784].entries()) tone(f, f * 1.02, 0.14, 0.2, 'triangle', i * 0.06); };
 export const gold = () => { for (const [i, f] of [659, 880, 1319].entries()) tone(f, f, 0.18, 0.18, 'sine', i * 0.07); };
 /** A grenade going off. */
-export const blast = (near) => clip('boom', 1.4 * near, 0.94 + Math.random() * 0.12);
+export const blast = (near, big) => clip('boom', 1.4 * near, big ? 0.62 : 0.94 + Math.random() * 0.12); // slower is deeper, and longer
 export const throwing = () => { wet(1400, 0.12, 0.35); tone(300, 520, 0.12, 0.14, 'triangle'); };
 /** The battle in the distance: always quieter than the match. */
 let busy = 0;

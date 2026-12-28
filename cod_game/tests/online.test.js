@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createGame } from '../sim.js';
-import { Guest, Host, VERSION, cleanName, SEATS, packAll, unpackAll } from '../online.js';
+import { groundAt } from '../maps.js';
+import { Guest, Host, VERSION, cleanName, SEATS, packAll, packShot, unpackAll, unpackShot } from '../online.js';
 import { target } from '../sim.js';
 const NADES = 2;
 
@@ -448,4 +449,43 @@ test('thirty-two people can play at once', () => {
   assert.ok(host.g.ents.reduce((n, e) => n + e.lost, 0) > 10);
   const places = new Set(host.g.ents.map((e) => `${Math.round(e.x)},${Math.round(e.z)}`));
   assert.ok(places.size > 20, 'spread out');
+});
+test('big holes are the same size for everyone, late joiners too', () => {
+  const { net, host, all: [a], pass } = room({ lag: 0.09 });
+  host.start('hard', true, 'highlands', { guns: 'rockets', cods: 12, goal: 50 });
+  pass(25, () => { host.step(idle, DT); a.step(idle, DT); });
+  assert.ok(host.g.map.digs.length > 20, `${host.g.map.digs.length} blasts`);
+  for (const [bx, bz] of [[4, 6], [-9, 3], [5, 7]]) { const n = host.g.ents.find((e) => !e.off); host.g.shots.push({ id: 9000 + bx, by: n.id, ago: 0, x: bx, y: groundAt(host.g.map, bx, bz) + 1, z: bz, vx: 0.01, vy: -1, vz: 0, life: 3, spin: 0, rocket: true, big: true }); pass(1, () => { host.step(idle, DT); a.step(idle, DT); }); }
+  assert.ok(host.g.map.digs.filter((d) => d[3] > 1.2).length >= 3);
+  const [x, y] = net.pair();
+  host.accept(x);
+  const late = new Guest(y, 'Late', { ...quiet });
+  host.g.shots.length = host.g.nades.length = 0;
+  for (const e of host.g.ents) if (e.bot) { e.dead = 1e6; e.hp = 0; }
+  pass(1, () => { host.step(idle, DT); a.step(idle, DT); if (late.playing) late.step(idle, DT); });
+  for (const g of [a.g, late.g]) {
+    assert.equal(g.map.digs.length, host.g.map.digs.length);
+    assert.deepEqual(g.map.boxes, host.g.map.boxes);
+    assert.deepEqual(g.map.dents, host.g.map.dents);
+  }
+});
+test('a guest’s minigun fires for everyone, but no faster than it can', () => {
+  const { host, all: [a], pass } = room();
+  host.start('easy', false, 'flats', { guns: 'all' });
+  pass(1, () => { host.step(idle, DT); a.step(idle, DT); });
+  const me = a.g.ents[a.seat], there = host.g.ents[a.seat], was = there.belt;
+  pass(3, () => { host.step(idle, DT); a.step({ ...idle, w: 6, fire: true, pitch: 0.4 }, DT); });
+  pass(0.5, () => { host.step(idle, DT); a.step(idle, DT); });
+  assert.ok(was - me.belt > 25 && Math.abs(there.belt - me.belt) <= 3, `${me.belt} and ${there.belt}`);
+  const before = there.belt;
+  pass(1, (i) => { host.step(idle, DT); for (let k = 0; k < 4; k++) a.link.send({ k: 'fire', w: 6, n: i, deep: false, x: there.x, y: there.y, z: there.z, yaw: 0, pitch: 0.4, life: there.life, t: host.g.t }); });
+  assert.ok(before - there.belt < 28, `${before - there.belt} in a second`);
+});
+test('shots survive being packed small, whatever they are', () => {
+  const s = { id: 41, by: 3, x: -39.994, y: 1.2, z: 7, vx: 50, vy: -2.25, vz: 0, life: 1.5, spin: 4.21 };
+  for (const kind of [{}, { mini: true }, { tight: true }, { rocket: true }, { rocket: true, big: true }, { plate: true, left: 4 }, { plate: true, edge: true, left: 4 }]) {
+    const back = unpackShot(JSON.parse(JSON.stringify(packShot({ type: 'shot', id: 3, shot: { ...s, ...kind, ago: 0.1 } }))));
+    assert.deepEqual(back, { type: 'shot', id: 3, shot: { ...s, x: -39.99, spin: 4.2, ...kind } });
+  }
+  for (const bad of [{}, { s: 5 }, { s: [1, 2] }, { s: Array(11).fill('x') }]) assert.notEqual(unpackShot(bad).type, 'shot');
 });
