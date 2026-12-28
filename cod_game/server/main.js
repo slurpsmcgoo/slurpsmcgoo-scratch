@@ -35,6 +35,15 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     req.on('error', reject);
   });
   const token = (req) => /^Bearer (.{20,100})$/.exec(req.headers.authorization ?? '')?.[1];
+  const known = (req) => { const me = accounts.whose(token(req)); if (!me) throw new Refusal(401, 'You are signed out.'); return me; };
+  const around = new Map(); // who has the game open: id → when they last asked about their friends. Never stored.
+  /** Someone's friends, and what each is doing. Only friends are told this. */
+  const friends = (id) => {
+    if (around.size > 5000) around.clear();
+    around.set(id, Date.now());
+    const list = accounts.friends(id);
+    return { ...list, friends: list.friends.map((p) => ({ ...p, ...(rooms.where(p.id) ?? { doing: Date.now() - (around.get(p.id) ?? 0) < 75e3 ? 'here' : 'away' }) })) };
+  };
   const API = {
     'POST /api/signup': async (req) => { const b = await body(req); return accounts.signUp(b.name, b.password); },
     'POST /api/signin': async (req) => { const b = await body(req); return accounts.signIn(b.name, b.password, from(req)); },
@@ -42,6 +51,11 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/signout': async (req) => { accounts.signOut(token(req)); return {}; },
     'POST /api/delete': async (req) => { const b = await body(req); return accounts.leave(token(req), b.password, from(req)); },
     'GET /api/me': async (req) => ({ me: accounts.whose(token(req)) }),
+    'POST /api/skin': async (req) => { const b = await body(req); return { skin: accounts.wear(known(req).id, b.skin) }; },
+    'GET /api/rooms': async () => ({ rooms: rooms.listed() }),
+    'GET /api/friends': async (req) => friends(known(req).id),
+    'POST /api/befriend': async (req) => { const b = await body(req), { id } = known(req); if (often(`friend ${id}`, 20)) throw new Refusal(429, 'Slow down a little, then try again.'); accounts.befriend(id, b.name); return friends(id); },
+    'POST /api/unfriend': async (req) => { const b = await body(req), { id } = known(req); accounts.unfriend(id, b.id); return friends(id); },
     'GET /api/ranks': async () => ({ ranks: accounts.ranks() }),
     'GET /health': async () => ({ ok: true, version: VERSION, commit: (process.env.RENDER_GIT_COMMIT ?? '').slice(0, 7), rooms: rooms.size, people: rooms.people }),
   };

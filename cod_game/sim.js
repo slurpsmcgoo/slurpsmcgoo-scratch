@@ -27,6 +27,8 @@ export const CHARGE = 0.75; // seconds a railcod hums before it goes off
 export const DEEP = 2.2; // and for its other way of firing, which goes through everything
 /** How long e's railcod needs, as it is set. */
 export const chargeOf = (e) => (e.deep ? DEEP : CHARGE);
+/** How many shots it takes: the one through walls needs a full load. */
+export const costOf = (e) => (e.deep ? SPECIALS : 1);
 const ROCKET_SPEED = 20;
 const SLAP_REACH = 2.4;
 const SLIDE = 0.75;
@@ -199,8 +201,8 @@ export function spawn(g, e) {
   g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, yaw: e.yaw, life: e.life });
 }
 
-/** What the player's crosshair is near, within `cone` radians: for aim help. through: walls don't matter. */
-export function target(g, e, cone, through = false) {
+/** What the player's crosshair is near, within `cone` radians: for aim help. */
+export function target(g, e, cone) {
   let best = null;
   for (const o of g.ents) {
     if (o === e || o.dead || o.shield > 0 || allies(g, o, e)) continue;
@@ -209,7 +211,7 @@ export function target(g, e, cone, through = false) {
     const yaw = turnTo(e.yaw, Math.atan2(-dx, -dz));
     const pitch = Math.asin(dy / dist) - e.pitch;
     const off = Math.hypot(yaw, pitch);
-    if (off < cone + 0.5 / dist && (!best || off < best.off) && (through || sees(g.map, e, o))) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
+    if (off < cone + 0.5 / dist && (!best || off < best.off) && sees(g.map, e, o)) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
   }
   return best;
 }
@@ -247,6 +249,7 @@ export function fire(g, e, dir, ago = 0) {
   if (!special && e.reload > 0) return null;
   e.shield = 0;
   if (e.w === 1) {
+    if (!endless(g) && e.rails < costOf(e)) { e.cool = 0.4; g.events.push({ type: 'short', id: e.id }); return null; }
     e.charge = chargeOf(e);
     g.events.push({ type: 'charge', id: e.id, deep: !!e.deep });
     return 'charge';
@@ -269,7 +272,7 @@ export function fire(g, e, dir, ago = 0) {
 /** The charged railcod lets go: instant, through every cod in line, and always fatal. */
 export function rail(g, e, dir, ago = 0) {
   if (!(e.rails > 0)) return;
-  if (!endless(g)) e.rails--;
+  if (!endless(g)) e.rails = Math.max(0, e.rails - costOf(e));
   e.cool = 1.1;
   e.charge = 0;
   const from = [e.x, e.y + eyes(e), e.z];

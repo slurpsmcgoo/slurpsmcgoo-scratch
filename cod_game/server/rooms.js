@@ -2,11 +2,12 @@
 // but with nobody playing on it: everyone is a guest, and one of them is in charge.
 import { randomInt } from 'node:crypto';
 import { MAPS } from '../maps.js';
-import { Host, cleanName } from '../online.js';
+import { Host, SEATS, cleanName } from '../online.js';
 import { LEVELS } from '../sim.js';
 
 const DT = 1 / 60;
 const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0 };
+const NEVER_USED = 10e3; // how long a room nobody has sat down in is kept
 const EMPTY_FOR = 120e3; // an empty room is kept this long, so people can come back
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ23456789';
 const FASTEST = 40; // metres a second: more than any slide or rocket gives
@@ -14,7 +15,12 @@ const FASTEST = 40; // metres a second: more than any slide or rocket gives
 export class Room extends Host {
   constructor(code, accounts) {
     super({ name: '', bots: true, level: 'medium', headless: true });
-    Object.assign(this, { code, accounts, left: 0, empty: Date.now() });
+    Object.assign(this, { code, accounts, left: 0, empty: Date.now(), used: false, open: true });
+  }
+  /** For the list of matches: nothing that isn't on everyone's screen in there. */
+  about() {
+    const { rules, map } = this.playing && !this.g.winner ? this : { rules: this.next?.rules ?? this.rules, map: this.next?.map ?? this.map };
+    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, people: this.guests.size, most: SEATS, playing: this.playing && !this.g.winner };
   }
   admit(m, link) {
     const me = this.accounts.whose(m.token);
@@ -23,7 +29,9 @@ export class Room extends Host {
     const name = cleanName(m.name);
     return { link, name: this.accounts.taken(name) ? `guest ${name}`.slice(0, 12) : name, id: null };
   }
+  everyone() { return { ...super.everyone(), open: this.open }; }
   hear(seat, m) {
+    if (m.k === 'open' && seat === this.boss) { this.open = !!m.open; return this.tell(this.everyone()); }
     if (seat === this.boss && (!this.playing || this.g.winner)) {
       if (m.k === 'start') return this.start(LEVELS[m.level] ? m.level : 'medium', !!m.bots, MAPS.some((q) => q.id === m.map) ? m.map : 'flats', m.rules);
       if (m.k === 'plan') return this.plan(m.rules, MAPS.some((q) => q.id === m.map) ? m.map : 'flats');
@@ -54,8 +62,8 @@ export function openRooms(accounts, { most = 30 } = {}) {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
     for (const [code, room] of rooms) {
-      if (room.guests.size) room.empty = Date.now();
-      else if (Date.now() - room.empty > EMPTY_FOR) { rooms.delete(code); continue; }
+      if (room.guests.size) Object.assign(room, { empty: Date.now(), used: true });
+      else if (Date.now() - room.empty > (room.used ? EMPTY_FOR : NEVER_USED)) { rooms.delete(code); continue; }
       if (!room.playing || !room.guests.size) continue;
       try { room.run(dt); } catch (err) { console.error('room', code, err); room.close(); rooms.delete(code); } // one bad match mustn't end the rest
     }
@@ -64,6 +72,13 @@ export function openRooms(accounts, { most = 30 } = {}) {
     get: (code) => rooms.get(code),
     get size() { return rooms.size; },
     get people() { return [...rooms.values()].reduce((n, r) => n + r.guests.size, 0); },
+    /** Matches anyone may join, fullest first. */
+    listed() { return [...rooms.values()].filter((r) => r.open && r.guests.size).map((r) => r.about()).sort((a, b) => b.people - a.people); },
+    /** What an account is doing, if it is in a match. The code only if anyone may join. */
+    where(id) {
+      for (const r of rooms.values()) if ([...r.guests.values()].some((p) => p.id === id)) { const { code, ...rest } = r.about(); return { doing: rest.playing ? 'playing' : 'lobby', ...rest, ...(r.open ? { code } : {}) }; }
+      return null;
+    },
     create() {
       if (rooms.size >= most) return null;
       let code;

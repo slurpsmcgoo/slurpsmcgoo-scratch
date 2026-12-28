@@ -6,9 +6,10 @@
 import { groundAt, mapById } from './maps.js';
 import { cleanBoard, isId, mergeBoards, settle } from './rank.js';
 import { cleanRules } from './rules.js';
+import { cleanSkin } from './skin.js';
 import { NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, empty, fire, flyNades, flyShots, give, heading, isPick, kit, rail, restock, shove, slap, spawn, step, tick, toss, usable } from './sim.js';
 
-export const VERSION = 7; // raise when the messages change
+export const VERSION = 8; // raise when the messages change
 export const SEATS = 12;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past
@@ -26,19 +27,20 @@ export class Host {
   /** changed() is called when someone sits down or leaves. seed is for repeatable tests.
    *  headless: nobody plays on this device (the server), so seat 0 is open to guests too.
    *  id and board are for rankings; ranked(board, change) is called when they are updated. */
-  constructor({ headless = false, id, board = {}, ranked = () => {}, name, level = 'medium', bots = true, seed, map = 'flats', rules, changed = () => {} }) {
-    Object.assign(this, { headless, boss: -1, id, board, ranked, sides: headless ? {} : { 0: 0 }, name: cleanName(name), level, bots, seed, map, rules: cleanRules(rules), changed, playing: false, guests: new Map(), wait: 0, seat: 0, tick: 0 });
+  constructor({ headless = false, skin = null, id, board = {}, ranked = () => {}, name, level = 'medium', bots = true, seed, map = 'flats', rules, changed = () => {} }) {
+    Object.assign(this, { headless, skin: cleanSkin(skin), boss: -1, id, board, ranked, sides: headless ? {} : { 0: 0 }, name: cleanName(name), level, bots, seed, map, rules: cleanRules(rules), changed, playing: false, guests: new Map(), wait: 0, seat: 0, tick: 0 });
     this.build();
   }
   build() {
     this.g = createGame({ level: this.level, open: !this.bots, map: this.map, rules: this.rules, seats: SEATS, sides: this.sides, seed: this.seed ?? (Math.random() * 1e9) | 0 });
-    this.g.ents[0].name = this.name;
+    Object.assign(this.g.ents[0], { name: this.name, skin: this.skin });
     if (this.headless && !this.guests.has(0)) this.vacate(0);
     for (const [seat, p] of this.guests) this.sit(seat, p);
   }
   /** Nobody sits here now: a bot takes over, or it stays empty. */
   vacate(seat) {
     const e = this.g.ents[seat];
+    e.skin = null;
     if (!this.bots || seat >= this.g.rules.cods) return empty(e);
     Object.assign(e, { remote: false, bot: true, name: seat ? NAMES[seat - 1] : 'Codbert', score: 0, lost: 0 });
     spawn(this.g, e);
@@ -50,15 +52,23 @@ export class Host {
       this.sides[seat] = this.playing && !e.off ? e.team : +(all.filter((t) => t === 0).length > all.filter((t) => t === 1).length);
     }
     dropFlag(this.g, e);
-    Object.assign(e, { bot: false, remote: true, name: p.name, score: 0, lost: 0, team: this.sides[seat] });
+    Object.assign(e, { bot: false, remote: true, name: p.name, skin: p.skin, score: 0, lost: 0, team: this.sides[seat] });
     spawn(this.g, e);
   }
-  roster() { return this.g.ents.map((e) => [e.name, e.off ? 0 : e.bot ? 1 : 2, e.team]); }
+  roster() { return this.g.ents.map((e) => [e.name, e.off ? 0 : e.bot ? 1 : 2, e.team, e.skin ?? 0]); }
   /** Someone changes sides. Only between matches. */
   swap(seat) {
     if (this.sides[seat] === undefined || (this.playing && !this.g.winner)) return;
     this.sides[seat] = 1 - this.sides[seat];
     this.g.ents[seat].team = this.sides[seat];
+    this.tell(this.everyone());
+    this.changed('');
+  }
+  /** Someone has changed how they look. */
+  wear(seat, skin) {
+    const p = seat || this.headless ? this.guests.get(seat) : this;
+    p.skin = cleanSkin(skin);
+    this.g.ents[seat].skin = p.skin;
     this.tell(this.everyone());
     this.changed('');
   }
@@ -80,7 +90,7 @@ export class Host {
         const free = Array.from({ length: this.headless ? SEATS : MOST_GUESTS }, (_, i) => i + (this.headless ? 0 : 1)).find((i) => !this.guests.has(i));
         if (m.v !== VERSION || free === undefined) { link.send({ k: 'no', why: m.v !== VERSION ? 'version' : 'full' }); setTimeout(() => link.close(), 500); return; }
         seat = free;
-        const p = this.admit(m, link);
+        const p = { ...this.admit(m, link), skin: cleanSkin(m.skin) };
         this.guests.set(seat, p);
         this.sit(seat, p);
         const news = this.everyone();
@@ -112,6 +122,7 @@ export class Host {
   /** A guest reports where it is, or that it fired. Trust it, within reason. */
   hear(seat, m) {
     const e = this.g.ents[seat];
+    if (m.k === 'wear') return this.wear(seat, m.skin);
     if (m.k === 'swap') return this.swap(seat === this.boss && Number.isInteger(m.seat) ? m.seat : seat);
     if (!this.playing || e.dead || m.life !== e.life) return;
     const { size } = this.g.map;
@@ -182,7 +193,7 @@ export class Host {
 const OWN = ['shot', 'reload', 'toss', 'charge', 'rail', 'slap'];
 
 export class Guest {
-  /** on: { joined, go, who, gone(why), ranked(board, change), plan(rules, map) }. me: { id, board } */
+  /** on: { joined, go, who, gone(why), ranked(board, change), plan(rules, map) }. me: { id, board, skin } */
   constructor(link, name, on, me = {}) {
     Object.assign(this, { link, on, boss: -1, code: '', seat: -1, playing: false, g: null, snaps: [], queue: [], t: 0, quiet: 0, n: 0, wait: 0, mine: new Set(), over: false });
     link.onMessage((m) => this.hear(m));
@@ -198,7 +209,7 @@ export class Guest {
     if (!Array.isArray(list) || !this.g) return;
     list.slice(0, SEATS).forEach((w, i) => {
       const e = this.g.ents[i];
-      Object.assign(e, { name: cleanName(w?.[0]), bot: w?.[1] === 1, team: w?.[2] === 1 ? 1 : 0 });
+      Object.assign(e, { name: cleanName(w?.[0]), bot: w?.[1] === 1, team: w?.[2] === 1 ? 1 : 0, skin: cleanSkin(w?.[3]) });
       if (!w?.[1]) empty(e);
       else e.off = false;
     });
@@ -230,7 +241,7 @@ export class Guest {
     else if (m.k === 'ranks') this.on.ranked?.(cleanBoard(m.board, cleanName), m.change && typeof m.change === 'object' ? Object.fromEntries(Object.entries(m.change).filter(([id, n]) => isId(id) && Number.isInteger(n))) : null);
     else if (m.k === 'plan') this.on.plan?.(cleanRules(m.rules), mapById(m.map).id);
     else if (this.seat < 0) return;
-    else if (m.k === 'go') { this.playing = true; this.map = mapById(m.map).id; this.rules = cleanRules(m.rules); this.fresh(); this.who(m.who); this.on.go(); } else if (m.k === 'who') { this.boss = num(m.boss, 0, SEATS - 1) ?? -1; this.who(m.who); }
+    else if (m.k === 'go') { this.playing = true; this.map = mapById(m.map).id; this.rules = cleanRules(m.rules); this.fresh(); this.who(m.who); this.on.go(); } else if (m.k === 'who') { this.boss = num(m.boss, 0, SEATS - 1) ?? -1; this.open = m.open !== false; this.who(m.who); }
     else if (m.k === 'ev' && Array.isArray(m.ev) && num(m.t, 0, 1e6) !== null) {
       for (const e of m.ev) if (e && this.sound(e)) this.queue.push({ t: m.t, e });
     } else if (m.k === 'now' && Array.isArray(m.e) && num(m.t, 0, 1e6) !== null) {
@@ -285,7 +296,7 @@ export class Guest {
         this.link.send({ k: 'at', n: ++this.n, ...place(), vx: r2(me.vx), vz: r2(me.vz), p: pose(me) }, true);
       }
     }
-    const ev = g.events.splice(0).filter((e) => OWN.includes(e.type) || e.type === 'empty');
+    const ev = g.events.splice(0).filter((e) => OWN.includes(e.type) || ['empty', 'short'].includes(e.type));
     flyShots(g, dt, () => {});
     flyNades(g, dt, () => {});
     g.events.length = 0; // the host reports the splats
