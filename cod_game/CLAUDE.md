@@ -5,7 +5,7 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `maps.js`: the arenas: boxes, golden cod, colours, and an optional `height(x, z)` for hills (0 or more, level by the walls). Box heights on hilly maps are measured from the ground. Tests check every spot is reachable.
 - `server/`: the optional server: `ws.js` (WebSocket), `accounts.js` (SQLite: accounts, sign-ins, rankings, traffic), `rooms.js` (a `Host` with nobody playing on it), `main.js`. No dependencies. It imports the game's own rules, so a change to the rules needs both the site and the server to update.
 - `live.js`: the game's side of it. `SERVER` must only ever be an address the owner controls, since passwords go there.
-- `dig.js`: destruction. Everything depends only on the list of blasts in order, so all players agree; a match plays on its own copy of the arena (`ownMap`).
+- `dig.js`: destruction. A box becomes a grid of bricks the first time a blast reaches it (`bricksOf`); `settle` drops bricks nothing holds up, `sag` does the same for whole floors, and `boxesOf` turns what is left back into as few boxes as possible, which everything else then treats like any other box. Everything depends only on the list of blasts in order, so all players agree; a match plays on its own copy of the arena (`ownMap`). Look boxes up with `around` and `along`, not by looping over `map.boxes`: a wrecked arena has hundreds.
 - `rank.js`: ratings and merging of boards. Pure.
 - `rules.js`: the match settings and presets. To add one, add it to `OPTIONS` and read `g.rules.<id>` in `sim.js`; the menu and online play pick it up.
 - `battle.js`: the air battle in the sky. Scenery only, and different on every device.
@@ -28,6 +28,7 @@ Rules:
 - **Everything you see is a cod.** New objects are copies of the one model, stretched and tinted. Don't add other shapes.
 - Collision boxes live in `maps.js`; `world.js` draws cod around them. Steps of 1.1 m can be climbed.
 - Run `npm test` after changing `sim.js` or `online.js`.
+- A box with `under` hangs in the air from that height: floors, roofs, lintels and anything upstairs. Arenas that have them set `levels: true` so that bots use stairs, which must start on a whole metre with their middle on a half. Use `floorAt(map, x, z, y)` for what is under something, and `groundAt` only for the ground itself. Build them with `wall`, `deck`, `stairs`, `post` and `crate` in `maps.js`.
 - Arenas differ in size: use `map.size`, never a fixed number. New arenas must look the same turned half way round, so teams are even, and heights are read from a grid (`onGrid`). Always use `groundAt` rather than assuming the floor is at 0, and `eyes`/`middle` rather than fixed heights, since sliding cod are lower.
 - Search and destroy (`runBomb` in `sim.js`): the sites are worked out from the unbroken arena (`sitesOf`), so a new arena gets them by itself. Anyone who arrives mid-round waits (`sitOut`).
 - A weapon's other way of firing is `deep` in the code (`other` says which weapons have one). At most eight weapons fit in `pose`. The cod gun's spread (`stray`) must depend only on the count of shots, so that the shooter and the host agree. Each weapon has its own crosshair in `SIGHTS` in `main.js`, made of cod icons.

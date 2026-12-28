@@ -3,6 +3,7 @@ import { createBattle } from './battle.js';
 import { codIcon } from './cod.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
+import { floorAt } from './dig.js';
 import { createGore } from './gore.js';
 import { MAPS, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
@@ -55,6 +56,8 @@ let kick = 0; // gun recoil
 let punch = 0; // how far a shotgun has knocked our aim up; it settles by itself
 let flare = 0; // its muzzle flash, 1 to 0
 let bob = 0;
+let drawn = 0;
+let height = null; // of the view, which glides up steps rather than jumping
 let fallen = 0; // how far the view has tipped after being codded
 let swing = 0; // how far through a slap we are, 1 to 0
 let bits = []; // little cod flying about
@@ -64,15 +67,17 @@ const FLAKE = [0.98, 0.95, 0.87];
 let lines = [];
 let quality = Math.min(1.75, devicePixelRatio || 1);
 
-const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), war = gfx?.fine(true), rubble = gfx?.rough(false), outfits = gfx?.rough(true, true);
+const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), war = gfx?.fine(true), rubble = gfx?.rough(false), outfits = gfx?.rough(true, true), roof = gfx?.rough(false);
 const battle = createBattle();
 let arena = null, mended = 0; // its cod, and how many blasts have been drawn
 let built = null; // the arena the graphics chip currently holds
 function build(map) {
   arena = buildArena(map);
-  floor.set(arena.floor);
-  solid.set(arena.solid);
+  floor.set(arena.floor, true);
+  solid.set(arena.solid, true);
+  roof.set(arena.roof, true);
   rubble.set([]);
+  map.fallen = []; // dig.js notes every brick that goes, for us to throw about
   mended = 0;
   built = map;
   gore.clear();
@@ -85,9 +90,20 @@ function mend(map) {
   const [x, , z, power] = n === 1 ? map.digs.at(-1) : [0, 0, 0, 50];
   mended = map.digs.length;
   const changed = arena.mend(x, z, 2.5 * power);
-  if (changed.floor) floor.set(arena.floor);
-  if (changed.solid) solid.set(arena.solid);
-  rubble.set(arena.rubble);
+  if (changed.floor) floor.set(arena.floor, true);
+  if (changed.solid) solid.set(arena.solid, true);
+  if (changed.roof) roof.set(arena.roof, true);
+  rubble.set(arena.rubble, true);
+  debris(map, map.digs.at(-1));
+}
+/** Bricks on their way down: blown out from the blast, or simply dropping. */
+function debris(map, [x, y, z]) {
+  const gone = map.fallen.splice(0), step = Math.max(1, gone.length / 80), dropped = gone.filter((b) => b[4]).length;
+  for (let i = 0; i < gone.length; i += step) {
+    const [bx, by, bz, of, fell] = gone[Math.floor(i)], d = Math.hypot(bx - x, by - y, bz - z) || 1, k = fell ? 0 : (3.5 + Math.random() * 6) / Math.max(0.6, d);
+    bits.push({ x: bx, y: by, z: bz, vx: (bx - x) * k + Math.random() - 0.5, vy: fell ? -Math.random() : (by - y) * k + 1 + Math.random() * 3, vz: (bz - z) * k + Math.random() - 0.5, spin: Math.random() * TAU, life: 3 + Math.random() * 3, tint: Math.random() < 0.3 ? FLAKE : arena.colorOf(of), size: 0.75, shape: [0.5, 0.6], lasting: true });
+  }
+  if (dropped > 9) sound.crumble(Math.max(0.15, 1 - Math.hypot(self().x - x, self().z - z) / 34));
 }
 
 // ---------- menus ----------
@@ -636,7 +652,7 @@ $('skin').addEventListener('input', (e) => {
 $('skin').addEventListener('change', () => wear(skin));
 
 // ---------- arena ----------
-const KINDS = [['Close quarters', (m) => m.size <= 26 && !m.height], ['Hills and trenches', (m) => m.height], ['Big and flat', (m) => m.size > 26 && !m.height]];
+const KINDS = [['Close quarters', (m) => m.size <= 26 && !m.height && !m.inside && !m.levels], ['Hills and trenches', (m) => m.height], ['Big and flat', (m) => m.size > 26 && !m.height && !m.levels], ['Indoors', (m) => m.inside], ['Several levels', (m) => m.levels && !m.inside]];
 const showMap = () => {
   $('arena').innerHTML = KINDS.map(([name, fits]) => `<optgroup label="${name}">${MAPS.filter(fits).map((m) => `<option value="${m.id}"${m.id === mapId ? ' selected' : ''}>${m.name.replace('The ', '')}${m.size > 30 ? ' (big)' : ''}</option>`).join('')}</optgroup>`).join('');
   $('mode').innerHTML = OPTIONS[0].choices.map(([v, n]) => `<option value="${v}"${v === rules.mode ? ' selected' : ''}>${n}</option>`).join('');
@@ -869,7 +885,7 @@ function burst(x, y, z, n, power, tint) {
     const a = Math.random() * TAU, u = Math.random();
     bits.push({ x, y, z, vx: Math.cos(a) * power * (0.4 + u), vy: power * (0.5 + Math.random()), vz: Math.sin(a) * power * (0.4 + u), spin: Math.random() * TAU, life: 0.55 + Math.random() * 0.4, tint, size: 0.2 + Math.random() * 0.16 });
   }
-  if (bits.length > 160) bits = bits.slice(-160);
+  if (bits.length > 160) bits = bits.slice(-260);
 }
 const spray = (n, x, y, z, power, tint, size, more) => {
   for (let i = 0; i < n; i++) {
@@ -1096,7 +1112,7 @@ function update(dt) {
   for (const b of bits) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vy -= 13 * dt; b.spin += dt * (b.still ? 0 : 9); b.life -= dt;
     if (b.y > 7) continue;
-    const bed = groundAt(g.map, b.x, b.z);
+    const bed = floorAt(g.map, b.x, b.z, b.y + 0.3);
     if (b.y < bed + 0.1) { b.y = bed + 0.1; b.vy *= b.lasting ? -0.15 : -0.4; b.vx *= 0.7; b.vz *= 0.7; b.still ||= b.lasting; }
   }
   bits = bits.filter((b) => b.life > 0);
@@ -1191,7 +1207,10 @@ function draw() {
     yaw = a;
     pitch = aspect > 1 ? -0.42 : -0.3;
   } else {
-    eye = [mix(cam.px, cam.x), mix(cam.py, cam.y) + eyes(cam) - fallen * 0.75 + (calm ? 0 : Math.sin(bob * 1.7) * 0.035), mix(cam.pz, cam.z)];
+    const at = mix(cam.py, cam.y);
+    height = height === null || Math.abs(at - height) > 0.9 || !cam.grounded || g.map.land ? at : height + (at - height) * Math.min(1, (clock - drawn) * 16);
+    drawn = clock;
+    eye = [mix(cam.px, cam.x), height + eyes(cam) - fallen * 0.75 + (calm ? 0 : Math.sin(bob * 1.7) * 0.035), mix(cam.pz, cam.z)];
     yaw = cam === me ? input.yaw : cam.yaw;
     pitch = cam === me ? Math.min(1.45, input.pitch + punch) : cam.pitch;
     roll = fallen * 1.2 - (calm ? 0 : me.low * 0.09);
@@ -1230,10 +1249,11 @@ function draw() {
     for (let i = 0; i < n; i++) { const a = clock * 3.4 + (i / n) * TAU, [x, y, z] = [mix(e.px, e.x), mix(e.py, e.y), mix(e.pz, e.z)]; put(list, [x + Math.cos(a) * 1.35, y + middle(e) + 0.1 + Math.sin(a * 2 + i) * 0.14, z + Math.sin(a) * 1.35], [Math.PI - a, 0, 0], [0.28, 0.4, 0.95], SLAPPER, { wiggle: 0.7, phase: i, speed: 14, flash: 0.18 }); }
   }
   for (const s of g.picks) { // each on a flat cod, with a tall thin one to be seen from afar
-    const y = groundAt(g.map, s.x, s.z), c = PICKED[s.kind], up = y + 0.95 + Math.sin(clock * 2.4 + s.x) * 0.12;
+    const y = floorAt(g.map, s.x, s.z, s.y), c = PICKED[s.kind], up = y + 0.95 + Math.sin(clock * 2.4 + s.x) * 0.12;
     put(list, [s.x, y + 0.06, s.z], lie(...slopeAt(g.map, s.x, s.z), 0.8), [1.3, 0.12, 2], c.map((v) => v * (s.wait ? 0.35 : 0.8)), { plain: 1 });
     if (s.wait) continue;
-    put(list, [s.x, y + 4.6, s.z], [clock, HALF_PI, 0], [0.16, 0.2, 4.6], c, { flash: 0.5 + 0.2 * Math.sin(clock * 4), wiggle: 0.15, speed: 5 });
+    const high = g.map.levels || g.map.inside ? 1.1 : 4.6; // no taller than a room
+    put(list, [s.x, y + (high < 2 ? 2 : high), s.z], [clock, HALF_PI, 0], [0.16, 0.2, high], c, { flash: 0.5 + 0.2 * Math.sin(clock * 4), wiggle: 0.15, speed: 5 });
     if (s.kind === 'rail') put(list, [s.x, up, s.z], [clock * 1.8, 0.25, 0], [0.24, 0.32, 2.1], c, { flash: 0.3 });
     else if (s.kind === 'rocket') put(list, [s.x, up, s.z], [clock * 1.8, 0.25, 0], [0.55, 0.62, 1.4], c, { flash: 0.12 });
     else if (s.kind === 'plate') platter(list, [s.x, up, s.z], clock * 1.8, 1, false);
@@ -1286,7 +1306,7 @@ function draw() {
     // The spike: a long thin cod, right through the middle.
     put(list, at.map((v, i) => v - p.dir[i] * 0.45), [Math.atan2(-p.dir[0], -p.dir[2]), Math.asin(Math.max(-1, Math.min(1, p.dir[1]))), 0], [0.12 * gone, 0.16 * gone, 1.9 * gone], [0.45, 0.95, 1], { flash: 0.25 + shake * 0.6, wiggle: shake, speed: 40 });
   }
-  for (const s of g.golds) if (!s.wait) put(list, [s.x, groundAt(g.map, s.x, s.z) + 0.95 + Math.sin(clock * 2.4 + s.x) * 0.14, s.z], [clock * 1.8, 0, 0], [0.42, 0.56, 1.25], [1, 0.82, 0.18], { wiggle: 0.4, flash: 0.12 + 0.12 * Math.sin(clock * 6) });
+  for (const s of g.golds) if (!s.wait) put(list, [s.x, floorAt(g.map, s.x, s.z, s.y) + 0.95 + Math.sin(clock * 2.4 + s.x) * 0.14, s.z], [clock * 1.8, 0, 0], [0.42, 0.56, 1.25], [1, 0.82, 0.18], { wiggle: 0.4, flash: 0.12 + 0.12 * Math.sin(clock * 6) });
   for (const n of g.nades) { // blinking faster as the fuse runs down
     const left = Math.max(0, n.fuse), blink = Math.sin((FUSE - left) * (9 + (FUSE - left) * 16)) > 0.3;
     put(list, [n.x, n.y, n.z], [n.id + clock * 7, clock * 5, 0], [0.4, 0.44, 0.5], [0.56, 0.82, 0.42], { flash: blink ? 0.6 : 0 });
@@ -1297,7 +1317,8 @@ function draw() {
     if (!b.over || b.planted < 0) sitesOf(g.map, 1 - b.attack).forEach(([x, z], i) => { // a ring of cod to stand in, and its letter
       const c = b.planted === i ? [1, 0.35, 0.28] : [1, 0.82, 0.25], y0 = groundAt(g.map, x, z);
       for (let k = 0; k < 13; k++) { const a = (k / 13) * TAU + clock * 0.25, [px, pz] = [x + Math.cos(a) * SITE, z + Math.sin(a) * SITE]; put(list, [px, groundAt(g.map, px, pz) + 0.09, pz], [Math.PI - a, 0, 1.45], [0.3, 0.46, 1.15], c, { flash: 0.18, wiggle: 0.3, phase: k, speed: 6 }); }
-      writeLetter(list, 'AB'[i], [x, y0 + 4.4 + Math.sin(clock * 1.7 + i) * 0.12, z], yaw, 0.85, c, 0.28);
+      const low = g.map.levels || g.map.inside;
+      writeLetter(list, 'AB'[i], [x, y0 + (low ? 1.9 : 4.4) + Math.sin(clock * 1.7 + i) * 0.12, z], yaw, low ? 0.5 : 0.85, c, 0.28);
     });
     const held = g.ents[b.by];
     if (!b.idle && !(held === cam && !menu) && !(b.over && b.planted >= 0) && !(held?.dead)) { // a very round black cod with a lit one on top
@@ -1340,7 +1361,7 @@ function draw() {
   mark(vp, eye);
   gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0 });
   gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12 });
-  gfx.draw(vp, eye, clock, { plain: [floor, rubble, pools, loose], inked: [solid, crowd, outfits] });
+  gfx.draw(vp, eye, clock, { plain: menu ? [floor, rubble, pools, loose] : [floor, rubble, pools, loose, roof], inked: [solid, crowd, outfits] });
 
   if (dressing) { // our own cod, turning round above the editor
     const s = skin, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), room = $('head').getBoundingClientRect().top;

@@ -220,17 +220,28 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     for (let i = 0; i < 6; i++) { gl.enableVertexAttribArray(3 + i); gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16); gl.vertexAttribDivisor(3 + i, 1); }
     gl.bindVertexArray(null);
+    const point = (from) => { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (let i = 0; i < 6; i++) gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16 + from * FLOATS * 4); };
     return {
-      n: 0,
-      set(list) {
+      n: 0, parts: null,
+      /** split: scenery, which stays put. It is sorted into patches, so that those out of view can be left out. */
+      set(list, split) {
         this.n = list.length / FLOATS;
+        this.parts = null;
+        let data;
+        if (split) [data, this.parts] = patches(list); else data = new Float32Array(list);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), usage);
+        gl.bufferData(gl.ARRAY_BUFFER, data, usage);
       },
-      draw() {
+      draw(vp) {
         if (!this.n) return;
         gl.bindVertexArray(vao);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.count, this.n);
+        if (!this.parts) { if (this.moved) point(0); this.moved = false; }
+        this.moved ||= !!this.parts;
+        if (!this.parts) return void gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.count, this.n);
+        let from = -1, n = 0; // patches next to each other go in one go
+        const flush = () => { if (n) { point(from); gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.count, n); } n = 0; };
+        for (const p of this.parts) { if (!inView(vp, p)) { flush(); continue; } if (!n) from = p.from; n += p.n; }
+        flush();
       },
     };
   };
@@ -262,16 +273,46 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform1f(cod.u.fog, fog);
       gl.uniform1f(cod.u.aspect, canvas.width / canvas.height);
       gl.uniform1f(cod.u.line, 0);
-      for (const b of [...plain, ...inked]) b.draw();
+      for (const b of [...plain, ...inked]) b.draw(vp);
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
       gl.uniform1f(cod.u.line, ink);
-      for (const b of inked) b.draw();
+      for (const b of inked) b.draw(vp);
       gl.disable(gl.CULL_FACE);
     },
   };
 }
 
+const PATCH = 7; // metres
+/** Sort a list of cod into square patches. Returns the numbers, in order, and where each patch is: { from, n, x, y, z, r }. */
+export function patches(list) {
+  const by = new Map();
+  for (let i = 0; i < list.length; i += FLOATS) {
+    const wide = Math.max(Math.hypot(list[i], list[i + 1], list[i + 2]) * 0.2, Math.hypot(list[i + 4], list[i + 5], list[i + 6]) * 0.25, Math.hypot(list[i + 8], list[i + 9], list[i + 10]) * 0.55);
+    if (!wide) continue; // rubbed out
+    const x = list[i + 12], y = list[i + 13], z = list[i + 14], key = `${Math.floor(x / PATCH)},${Math.floor(z / PATCH)}`;
+    let p = by.get(key);
+    if (!p) by.set(key, (p = { at: [], lo: [x, y, z], hi: [x, y, z] }));
+    p.at.push(i);
+    [x, y, z].forEach((v, k) => { p.lo[k] = Math.min(p.lo[k], v - wide); p.hi[k] = Math.max(p.hi[k], v + wide); });
+  }
+  const parts = [], total = [...by.values()].reduce((n, p) => n + p.at.length, 0), data = new Float32Array(total * FLOATS);
+  let from = 0;
+  for (const { at, lo, hi } of by.values()) {
+    parts.push({ from, n: at.length, x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 });
+    for (const i of at) { for (let k = 0; k < FLOATS; k++) data[from * FLOATS + k] = list[i + k]; from++; }
+  }
+  return [data, parts];
+}
+/** Could any of a ball be on the screen? */
+export function inView(m, { x, y, z, r }) {
+  const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+  for (const a of [0, 1]) for (const s of [1, -1]) {
+    const A = m[3] + s * m[a], B = m[7] + s * m[4 + a], C = m[11] + s * m[8 + a];
+    if (s * (m[a] * x + m[4 + a] * y + m[8 + a] * z + m[12 + a]) + w < -r * Math.hypot(A, B, C)) return false;
+  }
+  return w > -r;
+}
 const BARE = [0, 0, 0, 1];
 /** Append one cod to a list. skin: from packSkin, for a cod with one of its own. rot is [yaw, pitch, roll]; size is [width, height, length]
  *  in metres. A cod with yaw 0 faces -z, like a player. */

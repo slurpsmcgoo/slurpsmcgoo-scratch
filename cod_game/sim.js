@@ -1,12 +1,14 @@
 // The rules of Cod: arena, movement, shots and bots. Pure: no DOM, drawing or audio.
 // Metres and seconds. Yaw 0 looks along -z, and yaw grows to the left.
 
-import { DEEPEST, dig, ownMap } from './dig.js';
+import { DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
 import { groundAt, mapById, slopeAt } from './maps.js';
 import { cleanRules } from './rules.js';
 
 export const RADIUS = 0.55;
 export const EYE = 1.15;
+const TALL = 1.5; // room a cod needs above its feet
+const STEP = 0.62; // it can swim up this much without jumping
 export const MAX_HP = 5;
 export const MAG = 12;
 const SPEED = 6.4;
@@ -69,19 +71,20 @@ export function rayWorld(map, ox, oy, oz, dx, dy, dz, max) {
   if (dy < 0) best = Math.min(best, -(oy + (map.dents ? DEEPEST : 0)) / dy);
   // A step along nothing at all would divide by zero; one along next to nothing is fine.
   const ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12);
-  for (const b of map.boxes) {
+  along(map, ox, oz, dx, dz, max, (b) => {
     const ax = (b.x - b.w - ox) * ix, bx = (b.x + b.w - ox) * ix;
     let near = ax < bx ? ax : bx, far = ax < bx ? bx : ax;
-    if (far < 0 || near > best) continue;
+    if (far < 0 || near > best) return best;
     const az = (b.z - b.d - oz) * iz, bz = (b.z + b.d - oz) * iz;
     near = Math.max(near, az < bz ? az : bz);
     far = Math.min(far, az < bz ? bz : az);
-    if (near > far) continue;
-    const ay = (-2 - oy) * iy, by = (b.h - oy) * iy;
+    if (near > far) return best;
+    const ay = ((b.under ?? -2) - oy) * iy, by = (b.h - oy) * iy;
     near = Math.max(near, ay < by ? ay : by, 0);
     far = Math.min(far, ay < by ? by : ay, best);
     if (near <= far) best = near;
-  }
+    return best;
+  });
   if (map.height) { // feel along the hills, then home in on where the ray goes under
     for (let t = 0.3; t < best; t += 0.5) {
       if (oy + dy * t >= map.height(ox + dx * t, oz + dz * t)) continue;
@@ -152,7 +155,7 @@ function bodyDistance(e, x, y, z) {
 export function createGame({ level = 'medium', rules, bots = cleanRules(rules).cods - 1, seats = bots + 1, seed = 1, open = false, map = 'flats', sides = {} } = {}) {
   const place = ownMap(mapById(map));
   rules = cleanRules(rules);
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, teams: rules.mode === 'solo' ? null : [0, 0], won: null, bomb: null, flags: [], golds: rules.gold ? place.golds.map(([x, z]) => ({ x, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups')).map(([kind, x, z]) => ({ kind, x, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, teams: rules.mode === 'solo' ? null : [0, 0], won: null, bomb: null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups')).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i && (open || i > bots)) empty(g.ents[i]);
@@ -547,33 +550,33 @@ function runBomb(g, dt) {
   if (b.idle) return newRound(g);
   if (b.over > 0) { if ((b.over -= dt) <= 0) newRound(g); return; }
   const crew = alive(g, b.attack), guards = alive(g, 1 - b.attack), holder = g.ents[b.by];
-  const close = (e, x, z, r) => Math.hypot(e.x - x, e.z - z) < r && Math.abs(e.y - groundAt(g.map, x, z)) < 2.5;
+  const close = (e, x, z, r, y = groundAt(g.map, x, z)) => Math.hypot(e.x - x, e.z - z) < r && Math.abs(e.y - y) < 2;
   /** Somebody keeps at it, for as long as they stay. */
   const toil = (e, seconds) => { if (!e) { b.who = -1; b.work = 0; return false; } if (b.who !== e.id) { b.who = e.id; b.work = 0; } e.shield = 0; return (b.work += dt / seconds) >= 1; };
   if (b.planted < 0) {
     b.left -= dt;
-    if (holder && (holder.dead || holder.off)) { bombEvent(g, 'drop', b.by); Object.assign(b, { by: -1, y: groundAt(g.map, b.x, b.z) }); }
+    if (holder && (holder.dead || holder.off)) { bombEvent(g, 'drop', b.by); Object.assign(b, { by: -1, y: floorAt(g.map, b.x, b.z, b.y) }); }
     if (b.by >= 0) {
       Object.assign(b, { x: holder.x, y: holder.y, z: holder.z });
       const at = sitesOf(g.map, 1 - b.attack).findIndex(([x, z]) => close(holder, x, z, SITE));
       if (toil(at >= 0 && holder, PLANT)) {
         bombEvent(g, 'plant', b.by, { site: at });
-        Object.assign(b, { by: -1, planted: at, fuse: BOMB, y: groundAt(g.map, b.x, b.z), who: -1, work: 0 });
+        Object.assign(b, { by: -1, planted: at, fuse: BOMB, y: floorAt(g.map, b.x, b.z, holder.y), who: -1, work: 0 });
       }
     } else {
       toil(null);
-      const e = crew.find((q) => close(q, b.x, b.z, 1.5));
+      const e = crew.find((q) => close(q, b.x, b.z, 1.5, b.y));
       if (e) { b.by = e.id; bombEvent(g, 'take', e.id); }
     }
   } else {
-    b.y = groundAt(g.map, b.x, b.z);
-    const near = guards.filter((e) => close(e, b.x, b.z, 1.9));
+    b.y = floorAt(g.map, b.x, b.z, b.y);
+    const near = guards.filter((e) => close(e, b.x, b.z, 1.9, b.y));
     if (toil(near.find((e) => e.id === b.who) ?? near[0], DEFUSE)) { bombEvent(g, 'defuse', b.who); return endRound(g, 1 - b.attack, 'defuse'); }
     if ((b.fuse -= dt) <= 0) {
       const by = (crew[0] ?? g.ents.find((e) => !e.off && e.team === b.attack)).id;
       bombEvent(g, 'boom', -1, { site: b.planted });
       endRound(g, b.attack, 'boom');
-      for (const [i, j] of [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]]) explode(g, { id: ++g.shotId, by, x: b.x + i, y: groundAt(g.map, b.x + i, b.z + j) + 0.2, z: b.z + j, rocket: true });
+      for (const [i, j] of [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]]) explode(g, { id: ++g.shotId, by, x: b.x + i, y: b.y + 0.2, z: b.z + j, rocket: true });
       return;
     }
   }
@@ -606,7 +609,7 @@ function sendHome(g, f) {
 export function dropFlag(g, e) {
   const f = carrying(g, e);
   if (!f || g.guest) return;
-  Object.assign(f, { by: -1, x: e.x, y: groundAt(g.map, e.x, e.z), z: e.z, wait: FLAG_BACK });
+  Object.assign(f, { by: -1, x: e.x, y: floorAt(g.map, e.x, e.z, e.y), z: e.z, wait: FLAG_BACK });
   flagEvent(g, 'drop', f, e);
 }
 function runFlags(g, dt) {
@@ -659,7 +662,7 @@ export function toss(g, e, dir, power = 11.5) {
 /** Bounce every grenade about, and call onBoom for those whose time is up. */
 export function flyNades(g, dt, onBoom) {
   const R = 0.2;
-  const inside = (x, y, z) => g.map.boxes.some((b) => y < b.h + R && Math.abs(x - b.x) < b.w + R && Math.abs(z - b.z) < b.d + R);
+  const inside = (x, y, z) => around(g.map, x, z).some((b) => y < b.h + R && y > (b.under ?? -9) - R && Math.abs(x - b.x) < b.w + R && Math.abs(z - b.z) < b.d + R);
   for (const n of g.nades) {
     n.vy -= GRAVITY * g.rules.gravity * dt;
     const x = n.x + n.vx * dt;
@@ -720,9 +723,14 @@ function explode(g, n) {
 /** Break the arena, if the rules allow it. */
 export function blow(g, x, y, z) {
   if (!g.rules.dig || !dig(g.map, x, y, z, g.rules.dig)) return;
-  const water = grids.get(g.map); // bots may now have new ways through
-  const N = g.map.size * 2, reach = 5;
-  if (water) for (let j = cell(g.map, z - reach); j <= cell(g.map, z + reach); j++) for (let i = cell(g.map, x - reach); i <= cell(g.map, x + reach); i++) water[j * N + i] = blocked(g.map, j * N + i);
+  const known = grids.get(g.map); // bots may now have new ways through, or fewer
+  if (!known) return;
+  const N = g.map.size * 2, reach = g.map.levels ? 11 : 5;
+  for (let j = cell(g.map, z - reach); j <= cell(g.map, z + reach); j++) for (let i = cell(g.map, x - reach); i <= cell(g.map, x + reach); i++) {
+    const c = j * N + i;
+    survey(g.map, c, known.h, known.L);
+    known.shut[c] = +Number.isNaN(known.h[c * known.L]);
+  }
 }
 
 /** Walk, jump, slide on your belly, and follow the ground. mx, mz is the wanted velocity 0..1. */
@@ -758,13 +766,17 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   const lim = map.size - RADIUS;
   e.x = Math.max(-lim, Math.min(lim, e.x));
   e.z = Math.max(-lim, Math.min(lim, e.z));
-  let floor = groundAt(map, e.x, e.z);
-  for (const b of map.boxes) {
+  let floor = groundAt(map, e.x, e.z), roof = Infinity;
+  for (const b of around(map, e.x, e.z)) {
+    if (b.under !== undefined && e.y + TALL - 0.1 <= b.under) { // it is over our head
+      if (Math.abs(e.x - b.x) < b.w + 0.3 && Math.abs(e.z - b.z) < b.d + 0.3) roof = Math.min(roof, b.under);
+      continue;
+    }
     const cx = Math.max(b.x - b.w, Math.min(b.x + b.w, e.x)), cz = Math.max(b.z - b.d, Math.min(b.z + b.d, e.z));
     const dx = e.x - cx, dz = e.z - cz;
     const d = Math.hypot(dx, dz);
     if (d >= RADIUS) continue;
-    if (e.y >= b.h - 0.12) { floor = Math.max(floor, b.h); continue; }
+    if (e.y >= b.h - 0.12 || (e.grounded && b.h - e.y <= STEP)) { floor = Math.max(floor, b.h); continue; }
     if (d > 1e-6) {
       e.x = cx + (dx / d) * RADIUS;
       e.z = cz + (dz / d) * RADIUS;
@@ -776,7 +788,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   }
   if (map.height) floor = Math.max(floor, groundAt(map, e.x, e.z)); // the boxes may have moved us
   // On the ground, or close enough above it to follow a slope down.
-  const on = e.vy <= 0 && (e.y <= floor + 0.02 || (e.grounded && e.y - floor < 0.4));
+  const on = e.vy <= 0 && (e.y <= floor + 0.02 || (e.grounded && e.y - floor < (map.levels ? STEP : 0.4)));
   if (on && !jump) {
     e.y = floor;
     e.vy = 0;
@@ -791,6 +803,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   e.grounded = false;
   e.vy -= GRAVITY * rules.gravity * dt;
   e.y += e.vy * dt;
+  if (e.vy > 0 && e.y + TALL > roof) { e.y = Math.max(floor, roof - TALL); e.vy = 0; }
   if (e.y <= floor) {
     e.y = floor;
     e.vy = 0;
@@ -802,47 +815,70 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
 // ---------- bots ----------
 const cell = (map, v) => Math.max(0, Math.min(map.size * 2 - 1, Math.floor(v + map.size)));
 const grids = new WeakMap();
-function blocked(map, c) {
-  const N = map.size * 2, x = (c % N) + 0.5 - map.size, z = ((c / N) | 0) + 0.5 - map.size;
-  return +map.boxes.some((b) => Math.abs(x - b.x) < b.w + RADIUS + 0.05 && Math.abs(z - b.z) < b.d + RADIUS + 0.05);
+/** Can a cod fit with its feet at height y? */
+const roomAt = (map, x, y, z) => !around(map, x, z).some((b) => b.h > y + STEP && (b.under ?? -99) < y + TALL && Math.abs(x - b.x) < b.w + RADIUS + 0.05 && Math.abs(z - b.z) < b.d + RADIUS + 0.05);
+/** Where one can swim, by square metre: the height of the ground, and on maps with several levels, of up to
+ *  two things to stand on above it. NaN where there is no room. Square c, level l is number c * L + l. */
+function survey(map, c, h, L) {
+  const N = map.size * 2, x = (c % N) + 0.5 - map.size, z = ((c / N) | 0) + 0.5 - map.size, low = groundAt(map, x, z);
+  h[c * L] = roomAt(map, x, low, z) ? low : NaN;
+  if (L < 2) return;
+  const tops = [...new Set(around(map, x, z).filter((b) => !b.roof && b.h > low + 0.2 && Math.abs(x - b.x) <= b.w && Math.abs(z - b.z) <= b.d && roomAt(map, x, b.h, z)).map((b) => b.h))].sort((a, b) => a - b);
+  for (let l = 1; l < L; l++) h[c * L + l] = tops[l - 1] ?? NaN;
 }
-/** Which one-metre cells of an arena are blocked: 1 where a cod can't stand. */
-export function openWater(map) {
-  const N = map.size * 2;
-  if (!grids.has(map)) grids.set(map, Uint8Array.from({ length: N * N }, (_, c) => blocked(map, c)));
+export function levels(map) {
+  if (!grids.has(map)) {
+    const N = map.size * 2, L = map.levels ? 3 : 1, h = new Float32Array(N * N * L);
+    for (let c = 0; c < N * N; c++) survey(map, c, h, L);
+    grids.set(map, { L, h, shut: Uint8Array.from({ length: N * N }, (_, c) => +Number.isNaN(h[c * L])) });
+  }
   return grids.get(map);
 }
-/** Steps to the goal from every open cell. */
-export function flood(map, x, z) {
-  const N = map.size * 2;
-  const solid = openWater(map);
-  const field = new Int16Array(N * N).fill(-1);
-  const queue = [cell(map, z) * N + cell(map, x)];
+/** Squares of ground nobody can swim over. */
+export const openWater = (map) => levels(map).shut;
+/** The number of the place to stand nearest to a point. */
+export function placeAt(map, x, z, y = groundAt(map, x, z)) {
+  const { L, h } = levels(map), c = cell(map, z) * map.size * 2 + cell(map, x);
+  let best = c * L;
+  for (let l = 1; l < L; l++) if (h[c * L + l] <= y + 0.7) best = c * L + l;
+  return best;
+}
+/** How many steps from everywhere to a point, or -1. You can drop down, but only climb steps. */
+export function flood(map, x, z, y) {
+  const N = map.size * 2, { L, h, shut } = levels(map), field = new Int16Array(N * N * L).fill(-1), queue = [placeAt(map, x, z, y)];
   field[queue[0]] = 0;
   for (let n = 0; n < queue.length; n++) {
-    const c = queue[n], i = c % N, j = (c / N) | 0;
+    const q = queue[n], c = (q / L) | 0, i = c % N, j = (c / N) | 0;
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const a = i + di, b = j + dj, k = b * N + a;
-      if (a >= 0 && b >= 0 && a < N && b < N && field[k] < 0 && !solid[k]) { field[k] = field[c] + 1; queue.push(k); }
+      if (a < 0 || b < 0 || a >= N || b >= N) continue;
+      if (L === 1) { if (field[k] < 0 && !shut[k]) { field[k] = field[q] + 1; queue.push(k); } continue; }
+      for (let l = 0; l < L; l++) {
+        const o = k * L + l; // from o to q: is that a step anyone can take?
+        if (field[o] >= 0 || Number.isNaN(h[o]) || (h[q] - h[o] > STEP && (l || q % L)) || (h[o] - h[q] > 0.8 && !drop(map, i, j, h[o]))) continue;
+        field[o] = field[q] + 1;
+        queue.push(o);
+      }
     }
   }
   return field;
 }
-function downhill(map, field, x, z) {
-  const N = map.size * 2;
-  const solid = openWater(map);
-  const i = cell(map, x), j = cell(map, z);
-  let best = field[j * N + i] < 0 ? 9999 : field[j * N + i];
-  let to = null;
-  for (let dj = -1; dj <= 1; dj++)
-    for (let di = -1; di <= 1; di++) {
-      const a = i + di, b = j + dj;
-      if ((!di && !dj) || a < 0 || b < 0 || a >= N || b >= N) continue;
-      const v = field[b * N + a];
-      if (v < 0 || v >= best || (di && dj && (solid[j * N + a] || solid[b * N + i]))) continue;
+/** Is there room at height y over the middle of a square, to swim off a ledge? */
+const drop = (map, i, j, y) => roomAt(map, i + 0.5 - map.size, y, j + 0.5 - map.size);
+function downhill(map, field, e) {
+  const N = map.size * 2, { L, h, shut } = levels(map), i = cell(map, e.x), j = cell(map, e.z), at = placeAt(map, e.x, e.z, e.y);
+  let best = field[at] < 0 ? 9999 : field[at], to = null;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const a = i + di, b = j + dj;
+    if ((!di && !dj) || a < 0 || b < 0 || a >= N || b >= N) continue;
+    if (di && dj && (L > 1 || shut[j * N + a] || shut[b * N + i])) continue;
+    for (let l = 0; l < L; l++) {
+      const o = (b * N + a) * L + l, v = field[o];
+      if (v < 0 || v >= best || (L > 1 && h[o] - e.y > 0.9 && (l || at % L))) continue;
       best = v;
-      to = [a + 0.5 - map.size - x, b + 0.5 - map.size - z];
+      to = [a + 0.5 - map.size - e.x, b + 0.5 - map.size - e.z];
     }
+  }
   return to;
 }
 
@@ -874,14 +910,17 @@ function runBot(g, e, dt) {
     const order = orders(g, e);
     e.busy = !!order && (Math.hypot(order[0] - e.x, order[1] - e.z) > 3 || g.bomb?.who === e.id);
     if (order && !(gold && !carrying(g, e) && ![g.bomb?.by, g.bomb?.who].includes(e.id) && Math.hypot(gold.x - e.x, gold.z - e.z) < 10)) e.goal = [...order];
-    else if (gold) e.goal = [gold.x, gold.z];
-    else if (find && (Math.hypot(find.x - e.x, find.z - e.z) < 12 || (!e.goal && random(g) < 0.5))) e.goal = [find.x, find.z];
-    else if (!e.goal || Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 2 || random(g) < 0.04) {
-      let i;
-      do i = Math.floor(random(g) * N * N); while (openWater(g.map)[i]);
-      e.goal = [(i % N) + 0.5 - g.map.size, ((i / N) | 0) + 0.5 - g.map.size];
+    else if (gold) e.goal = [gold.x, gold.z, gold.y];
+    else if (find && (Math.hypot(find.x - e.x, find.z - e.z) < 12 || (!e.goal && random(g) < 0.5))) e.goal = [find.x, find.z, find.y];
+    else if (!e.goal || (Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 2 && Math.abs((e.goal[2] ?? e.y) - e.y) < 1.5) || random(g) < 0.04) {
+      const { L, h } = levels(g.map);
+      let i, c;
+      do i = Math.floor(random(g) * N * N * L); while (Number.isNaN(h[i]));
+      c = (i / L) | 0;
+      e.goal = [(c % N) + 0.5 - g.map.size, ((c / N) | 0) + 0.5 - g.map.size, h[i]];
     }
     e.field = flood(g.map, ...e.goal);
+    if (e.field[placeAt(g.map, e.x, e.z, e.y)] < 0) e.goal = null; // no way there: think of somewhere else
   }
   const foe = e.aim && g.ents[e.aim.id];
   let mx = 0;
@@ -895,7 +934,7 @@ function runBot(g, e, dt) {
     mx = (dx / d) * push - (dz / d) * e.side * (slapping ? 0.3 : 0.75);
     mz = (dz / d) * push + (dx / d) * e.side * 0.75;
   } else if (e.field) {
-    const to = downhill(g.map, e.field, e.x, e.z);
+    const to = downhill(g.map, e.field, e);
     if (to) {
       const d = Math.hypot(...to) || 1;
       mx = to[0] / d;
@@ -978,7 +1017,7 @@ export function step(g, input, dt) {
     else if (!e.remote) act(g, e, input, dt);
     else e.charge = Math.max(0, e.charge - dt); // online.js fires for them
     const topped = e.hp >= MAX_HP && e.nades >= g.rules.nades;
-    const over = (s) => !s.wait && Math.hypot(s.x - e.x, s.z - e.z) < 1.2 && e.y - groundAt(g.map, s.x, s.z) < 1.2;
+    const over = (s) => !s.wait && Math.hypot(s.x - e.x, s.z - e.z) < 1.2 && Math.abs(e.y - (s.y = floorAt(g.map, s.x, s.z, s.y))) < 1.2;
     for (const s of g.picks) if (over(s) && wants(e, s.kind)) {
       s.wait = g.rules.back;
       give(e, s.kind);
@@ -1025,10 +1064,10 @@ function flyPlate(g, s, dt, onHit) {
   let struck = false;
   if (Math.abs(s.x) > wall) { s.x = Math.sign(s.x) * wall; s.vx *= -1; struck = true; }
   if (Math.abs(s.z) > wall) { s.z = Math.sign(s.z) * wall; s.vz *= -1; struck = true; }
-  const b = map.boxes.find((q) => Math.abs(s.x - q.x) < q.w + 0.2 && Math.abs(s.z - q.z) < q.d + 0.2 && s.y < q.h && s.y > (q.from ?? -9));
+  const b = around(map, s.x, s.z).find((q) => Math.abs(s.x - q.x) < q.w + 0.2 && Math.abs(s.z - q.z) < q.d + 0.2 && s.y < q.h && s.y > (q.under ?? -9) - 0.15);
   if (b) {
-    if (Math.abs(ox - b.x) >= b.w + 0.2) { s.vx *= -1; s.x = ox; } else if (Math.abs(oz - b.z) >= b.d + 0.2) { s.vz *= -1; s.z = oz; } else { s.y = b.h + 0.05; s.vy = Math.abs(s.vy) * 0.5; }
-    struck = true;
+    if (Math.abs(ox - b.x) >= b.w + 0.2) { s.vx *= -1; s.x = ox; } else if (Math.abs(oz - b.z) >= b.d + 0.2) { s.vz *= -1; s.z = oz; } else if (s.vy > 0) { s.y = b.under - 0.2; s.vy *= -0.5; } else { s.y = b.h + (s.edge ? 0.45 : 0.25); s.vy = s.edge ? 0 : Math.abs(s.vy) * 0.5; }
+    struck = !s.edge || s.vy !== 0 || ox !== s.x - s.vx * dt;
   }
   if (struck) clink();
   for (const o of g.ents) {

@@ -143,6 +143,8 @@ export const rail = (near, deep) => clip(deep ? 'through' : 'snap', 1.18 * near)
 /** A body arriving at a wall. */
 export const spike = (near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); tone(160, 60, 0.18, 0.7 * near, 'square'); }, 110); };
 export const rocket = (near) => clip('launch', 1.25 * near, 0.95 + Math.random() * 0.1);
+/** Part of a building coming down. */
+export const crumble = (near) => { for (let i = 0; i < 9; i++) setTimeout(() => wet(120 + Math.random() * 700, 0.1 + Math.random() * 0.22, 1.5 * near * (1 - i * 0.07)), i * 60 + Math.random() * 50); tone(70, 28, 0.7, 0.6 * near); };
 /** A plate: thrown, bouncing, broken, and through somebody. */
 export const plate = (near) => clip('throw', 1.1 * near, 0.95 + Math.random() * 0.1);
 export const clink = (near, last) => clip(last ? 'smash' : 'ting', (last ? 1 : 0.75) * near, 0.9 + Math.random() * 0.2);

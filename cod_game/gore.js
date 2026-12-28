@@ -3,6 +3,7 @@
 // ones for bones, strings of small ones for guts, and red ones for blood.
 import { dress, loosened } from './gear.js';
 import { BUILDS } from './skin.js';
+import { around, floorAt } from './dig.js';
 import { groundAt, slopeAt } from './maps.js';
 import { put } from './gl.js';
 import { lie } from './world.js';
@@ -56,7 +57,8 @@ export function createGore() {
 
   function stain(map, x, z, size, more) {
     if (Math.abs(x) > map.size || Math.abs(z) > map.size) return;
-    stains.push({ x, z, size, a: rnd(0, TAU), lift: 0.04 + (stains.length % 50) * 0.001, tint: Math.random() < 0.4 ? DARK : BLOOD, t: now, ...more });
+    const deck = more?.at === undefined ? 0 : floorAt(map, x, z, more.at); // on an upper floor
+    stains.push({ x, z, size, deck: deck > groundAt(map, x, z) + 0.05 ? deck : null, a: rnd(0, TAU), lift: 0.04 + (stains.length % 50) * 0.001, tint: Math.random() < 0.4 ? DARK : BLOOD, t: now, ...more });
     trim(stains, MOST.stains);
     changed = true;
   }
@@ -65,8 +67,8 @@ export function createGore() {
     const lim = map.size;
     if (Math.abs(p.x) > lim) return ['x', -Math.sign(p.x), Math.sign(p.x) * lim];
     if (Math.abs(p.z) > lim) return ['z', -Math.sign(p.z), Math.sign(p.z) * lim];
-    for (const b of map.boxes) {
-      if (p.y > b.h || Math.abs(p.x - b.x) > b.w || Math.abs(p.z - b.z) > b.d) continue;
+    for (const b of around(map, p.x, p.z)) {
+      if (p.y > b.h || p.y < (b.under ?? -9) || Math.abs(p.x - b.x) > b.w || Math.abs(p.z - b.z) > b.d) continue;
       if (Math.abs(p.x - p.vx * dt - b.x) >= b.w) { const s = Math.sign(p.x - p.vx * dt - b.x); return ['x', s, b.x + s * b.w]; }
       if (Math.abs(p.z - p.vz * dt - b.z) >= b.d) { const s = Math.sign(p.z - p.vz * dt - b.z); return ['z', s, b.z + s * b.d]; }
       return ['y', 1, b.h];
@@ -277,7 +279,7 @@ export function createGore() {
         scraps(3, at, 2, [dx * 6, 1, dz * 6], meat(tint, 0.1, 0.2));
         stain2(e, 1.9);
       }
-      function stain2(who, size) { later.push({ x: who.x, z: who.z, size }); }
+      function stain2(who, size) { later.push({ x: who.x, y: who.y, z: who.z, size }); }
     },
     /** Somebody has just been spiked to a wall at `at`: most of what was in them carries on into it. */
     smear(map, at, dir) {
@@ -286,7 +288,7 @@ export function createGore() {
         const a = rnd(0, TAU), u = Math.random() ** 0.7 * 1.7, size = rnd(0.2, 1.1) * (1.2 - u * 0.4);
         const p = { x: at[0] + (axis === 'x' ? 0 : Math.cos(a) * u), y: Math.max(0.1, at[1] + Math.sin(a) * u * 0.8), z: at[2] + (axis === 'z' ? 0 : Math.cos(a) * u) };
         const [bx, bz] = axis === 'x' ? [p.x - side * 0.2, p.z] : [p.x, p.z - side * 0.2]; // is there any wall there?
-        if (Math.max(Math.abs(bx), Math.abs(bz)) > map.size ? p.y < 3 + map.rim : map.boxes.some((b) => p.y + size * 0.4 < b.h && Math.abs(bx - b.x) < b.w && Math.abs(bz - b.z) < b.d)) paint(map, p, [axis, side, at[i]], size);
+        if (Math.max(Math.abs(bx), Math.abs(bz)) > map.size ? p.y < 3 + map.rim : around(map, bx, bz).some((b) => p.y + size * 0.4 < b.h && p.y - size * 0.4 > (b.under ?? -9) && Math.abs(bx - b.x) < b.w && Math.abs(bz - b.z) < b.d)) paint(map, p, [axis, side, at[i]], size);
       }
       drip(30, at[0] - dir[0] * 0.4, at[1], at[2] - dir[2] * 0.4, 3, [-dir[0] * 3, 1, -dir[2] * 3]);
     },
@@ -295,12 +297,12 @@ export function createGore() {
 
     step(dt, map) {
       now += dt;
-      for (const s of later.splice(0)) for (let i = 0; i < 4; i++) stain(map, s.x + rnd(-0.5, 0.5), s.z + rnd(-0.5, 0.5), s.size * rnd(0.5, 1), { grow: rnd(0.8, 2.2) }); // a pool, spreading
+      for (const s of later.splice(0)) for (let i = 0; i < 4; i++) stain(map, s.x + rnd(-0.5, 0.5), s.z + rnd(-0.5, 0.5), s.size * rnd(0.5, 1), { grow: rnd(0.8, 2.2), at: s.y }); // a pool, spreading
       for (const d of drops) {
         d.vy -= 13 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.life -= dt;
         const w = wall(map, d, dt);
         if (w && w[0] !== 'y') { paint(map, d, w, 0.18 + d.size * rnd(1, 3.6)); d.life = 0; continue; }
-        if (w) { d.life = 0; continue; } // on top of a box: out of sight, mostly
+        if (w) { stain(map, d.x, d.z, 0.15 + d.size * rnd(1.4, 4.4), { at: w[2] }); d.life = 0; continue; }
         if (d.y < groundAt(map, d.x, d.z) + 0.05) { stain(map, d.x, d.z, 0.15 + d.size * rnd(1.4, 4.4), { long: Math.min(2.4, 1 + Math.hypot(d.vx, d.vz) * 0.14), a: Math.atan2(-d.vx, -d.vz) }); d.life = 0; }
       }
       drops = drops.filter((d) => d.life > 0);
@@ -336,11 +338,11 @@ export function createGore() {
         if (c.y > low) continue;
         c.y = low;
         const fast = Math.hypot(c.vx, c.vz);
-        if (!c.plain && c.hits < 4 && (c.vy < -1.5 || fast > 2)) stain(map, c.x, c.z, Math.max(0.3, c.size * rnd(0.5, 0.9)), { long: 1 + fast * 0.2, a: Math.atan2(-c.vx, -c.vz) });
+        if (!c.plain && c.hits < 4 && (c.vy < -1.5 || fast > 2)) stain(map, c.x, c.z, Math.max(0.3, c.size * rnd(0.5, 0.9)), { long: 1 + fast * 0.2, a: Math.atan2(-c.vx, -c.vz), at: bed });
         c.hits++;
         c.vy *= -0.32; c.vx *= 0.62; c.vz *= 0.62;
         c.turn = c.turn.map((t) => t * 0.5);
-        if (c.hits > 5 || (Math.abs(c.vy) < 0.7 && fast < 0.8)) { c.still = true; c.rot = [c.rot[0], 0, c.flat ? 0 : c.up ? Math.PI : c.slab ? (c.kind === 21 ? Math.PI : 0) : c.open ? -c.open * 1.5 : c.kind === 17 ? Math.PI : (Math.random() < 0.5 ? 1 : -1) * rnd(1.25, 1.65)]; if (!c.plain && c.size > 1) stain(map, c.x, c.z, c.size * 0.65, { grow: 2.5 }); }
+        if (c.hits > 5 || (Math.abs(c.vy) < 0.7 && fast < 0.8)) { c.still = true; c.rot = [c.rot[0], 0, c.flat ? 0 : c.up ? Math.PI : c.slab ? (c.kind === 21 ? Math.PI : 0) : c.open ? -c.open * 1.5 : c.kind === 17 ? Math.PI : (Math.random() < 0.5 ? 1 : -1) * rnd(1.25, 1.65)]; if (!c.plain && c.size > 1) stain(map, c.x, c.z, c.size * 0.65, { grow: 2.5, at: bed }); }
       }
       chunks = chunks.filter((c) => c.life > 0);
 
@@ -422,7 +424,7 @@ export function createGore() {
           continue;
         }
         const k = s.grow ? s.size * Math.sqrt(Math.min(1, 0.05 + t / s.grow)) : s.size;
-        put(out, [s.x, groundAt(map, s.x, s.z) + s.lift, s.z], lie(...slopeAt(map, s.x, s.z), s.a), [k * 0.8, 0.035, k * (s.long ?? 1)], s.tint, { plain: 1 });
+        put(out, [s.x, (s.deck ?? groundAt(map, s.x, s.z)) + s.lift, s.z], s.deck === null ? lie(...slopeAt(map, s.x, s.z), s.a) : [s.a, 0, 0], [k * 0.8, 0.035, k * (s.long ?? 1)], s.tint, { plain: 1 });
       }
       return out;
     },
