@@ -12,7 +12,7 @@ It is set up for [Render](https://render.com) by `render.yaml` at the top of the
 
 1. Open <https://render.com/deploy?repo=https://github.com/slurpsmcgoo/slurpsmcgoo-scratch> and sign in with GitHub.
 2. Add a payment method and approve the plan it shows.
-3. When it is live, copy its address (`https://….onrender.com`) into `SERVER` in `../live.js`.
+3. When it is live, copy its address into `SERVER` in `../live.js`. It is https://slurps-cod.onrender.com at present; `/health` shows whether it is up.
 
 After that, changes pushed to `main` go live once the checks pass. An update ends any match in progress.
 
