@@ -2,12 +2,12 @@
 import { codMesh } from './cod.js';
 
 const FLOATS = 24; // per cod: 4x4 matrix, colour + wiggle, phase + flash + speed + kind (0..1 hides eyes and marks,
-// 2 only the head, 3 only the tail; the cut shows raw flesh)
+// 4 to 8 are parts of a body: head, chest, belly, tail, all but the head; 9 is a lump of meat; 11 to 13 fill the cuts)
 const VERT = `#version 300 es
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in float part;
 layout(location=3) in mat4 m; layout(location=7) in vec4 tint; layout(location=8) in vec4 misc;
 uniform mat4 vp; uniform float line, aspect; uniform highp float time; uniform vec3 eye;
-out vec3 local, n; out float vpart, dist; out vec3 colour; out float flash, plain, cut, wounds; out vec3 at, seed;
+out vec3 local, n; out float vpart, dist; out vec3 colour; out float flash, plain, cut, wounds; out vec3 seed;
 void main() {
   vec3 p = pos;
   float bend = (p.z + 0.45) * (p.z + 0.45) * tint.w;
@@ -23,12 +23,12 @@ void main() {
     if (l > 1e-5) gl_Position.xy += d / l * vec2(1.0 / aspect, 1.0) * line * min(gl_Position.w, 14.0);
   }
   local = pos; vpart = part; colour = tint.rgb; flash = max(misc.y, 0.0); wounds = max(-misc.y, 0.0); plain = misc.w > 1.5 ? 0.0 : misc.w; cut = misc.w > 1.5 ? misc.w : 0.0;
-  at = w.xyz; seed = vec3(misc.x);
+  seed = vec3(misc.x);
 }`;
 const FRAG = `#version 300 es
 precision highp float;
-in vec3 local, n; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds; in vec3 at, seed;
-uniform float line, fog, grit, time; uniform vec3 haze, eye;
+in vec3 local, n; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds; in vec3 seed;
+uniform float line, fog; uniform vec3 haze;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -36,58 +36,47 @@ float noise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
-/** The gritty look: wet scales, grime, murky light, and open wounds. */
-vec3 gritty() {
-  vec2 skin = vec2(local.z, local.y) + step(0.0, local.x) * 3.0;
-  vec3 raw = mix(vec3(0.42, 0.0, 0.01), vec3(0.80, 0.10, 0.08), noise(at.xy * 23.0 + at.z * 17.0));
-  vec3 N = normalize(gl_FrontFacing ? n : -n);
-  vec3 V = normalize(eye - at);
-  float wet = 0.35;
-  vec3 c;
-  if (cut > 0.0 && !gl_FrontFacing) { c = raw; wet = 0.9; }
-  else if (vpart > 2.5) c = mix(vec3(0.02), colour * 0.3, plain);
-  else if (vpart > 1.5) { c = mix(mix(vec3(0.72, 0.68, 0.55), vec3(0.55, 0.12, 0.08), noise(local.yz * 90.0) * 0.6), colour * 0.5, plain); wet = 1.0; }
-  else {
-    float grey = dot(colour, vec3(0.3, 0.55, 0.15));
-    bool blood = colour.r > colour.g * 6.0;
-    c = blood ? colour * 1.25 : mix(vec3(grey), colour, 0.62) * mix(0.82, 0.56, plain);
-    if (min(colour.r, colour.b) > 0.8) c = colour * 1.15; // cooked: the one clean, pale thing here
-    if (blood) wet = 0.8;
-    if (vpart > 0.5) c *= 0.6 + 0.35 * abs(sin(local.z * 160.0 + local.y * 90.0)); // fin rays
-    else {
-      vec2 g = vec2(local.z * 46.0, local.y * 40.0);
-      g.x += mod(floor(g.y), 2.0) * 0.5;
-      vec2 f = fract(g) - vec2(0.5);
-      c *= 0.72 + 0.4 * smoothstep(0.62, 0.2, length(f + vec2(0.18, 0.0))); // scales
-      c = mix(c, vec3(0.42, 0.40, 0.33), smoothstep(-0.03, -0.09, local.y) * 0.7 * (1.0 - plain));
-      c *= 0.62 + 0.6 * noise(skin * vec2(7.0, 12.0) + seed.xy * 3.1); // blotches and grime
-      if (local.z < -0.43 && abs(local.y + 0.03) < 0.009) c = vec3(0.05, 0.01, 0.01);
-    }
-    float hurt = noise(skin * vec2(9.0, 15.0) + seed.xy * 7.7 + 40.0);
-    float edge = 1.0 - wounds * 0.62;
-    if (wounds > 0.0 && vpart < 0.5) { float w = smoothstep(edge, edge - 0.07 + 0.14, hurt); c = mix(c, raw, w); wet += w; c = mix(c, vec3(0.16, 0.01, 0.01), smoothstep(edge - 0.16, edge, hurt) * (1.0 - w) * 0.8); }
-  }
-  vec3 L = normalize(vec3(-0.55, 0.42, -0.72)); // a low, dirty sun
-  float sun = max(dot(N, L), 0.0);
-  vec3 light = vec3(0.46, 0.50, 0.50) * (0.62 + 0.38 * N.y) + vec3(1.15, 0.78, 0.48) * sun;
-  c *= light;
-  c += vec3(0.9, 0.85, 0.75) * pow(max(dot(N, normalize(L + V)), 0.0), 38.0) * wet * 0.55;
-  c += vec3(0.55, 0.60, 0.56) * pow(1.0 - max(dot(N, V), 0.0), 2.6) * mix(0.55, 0.12, plain);
-  return c + flash * vec3(1.6, 0.9, 0.35);
+/** Half the height of the body at z, as in cod.js. */
+float tall(float z) { return z < -0.12 ? mix(0.012, 0.158, smoothstep(-0.52, -0.16, z)) : mix(0.158, 0.036, clamp((z + 0.12) / 0.48, 0.0, 1.0)); }
+/** Raw fish: flakes of muscle with pale lines between them. */
+vec3 raw(vec2 p) {
+  vec3 c = mix(vec3(0.74, 0.10, 0.12), vec3(0.93, 0.36, 0.34), smoothstep(0.3, 0.7, noise(p * 7.0 + seed.xy)));
+  float line = abs(fract(p.x * 2.6 + noise(p * 4.0 + seed.xy) * 0.9) - 0.5);
+  return line < 0.07 ? vec3(0.99, 0.74, 0.68) : c;
+}
+/** The face of a cut, at a point on it: skin, fat, muscle, the gut and the backbone. */
+vec3 face(vec3 q) {
+  float h = tall(q.z);
+  vec2 p = vec2(q.x / (h * 0.74), q.y / h);
+  float r = length(p) + (noise(p * 9.0 + seed.xy) - 0.5) * 0.12;
+  vec3 c = raw(vec2(r * 1.5 + abs(p.x) * 0.5, atan(p.y, abs(p.x))));
+  if (r > 0.78) c = vec3(1.0, 0.88, 0.80);
+  if (r > 0.92) c = colour * 0.72;
+  if (length((p - vec2(0.0, -0.46)) * vec2(1.0, 1.25)) < 0.31) c = vec3(0.36, 0.02, 0.05);
+  float bone = length(p - vec2(0.0, 0.14));
+  if (bone < 0.23) c = bone < 0.1 ? vec3(0.55, 0.05, 0.07) : bone < 0.19 ? vec3(0.99, 0.95, 0.84) : vec3(0.45, 0.03, 0.05);
+  return c;
 }
 void main() {
-  if (cut > 0.0) { // torn in half, unevenly
-    float tear = -0.02 + 0.07 * (noise(vec2(local.y * 30.0 + seed.x * 9.0, local.x * 34.0)) - 0.5);
-    if (cut < 2.5 ? local.z > tear : local.z < tear) discard;
+  float end = cut < 11.5 ? -0.23 : cut < 12.5 ? -0.03 : 0.15; // for the meat across a cut, which is a cod pressed flat
+  if (cut > 10.5 && (vpart > 0.5 || length(vec2(local.x / 0.74, local.y) * 1.25) > tall(end) * 0.99)) discard;
+  float lo = -9.0, hi = 9.0; // which stretch of the body this piece is
+  if (cut > 3.5 && cut < 8.5) {
+    if (cut < 4.5) hi = -0.23; else if (cut < 5.5) { lo = -0.23; hi = -0.03; } else if (cut < 6.5) { lo = -0.03; hi = 0.15; } else lo = cut < 7.5 ? 0.15 : -0.23;
+    float tear = 0.055 * (noise(vec2(local.y * 30.0 + seed.x * 9.0, local.x * 34.0)) - 0.5);
+    if (local.z < lo + tear || local.z > hi + tear) discard;
   }
   vec3 c;
-  if (grit > 0.5) { o = vec4(mix(gritty(), haze, fog * smoothstep(8.0, 66.0, dist)), 1.0); return; }
   if (line > 0.0) c = vec3(0.10, 0.07, 0.09);
+  else if (cut > 10.5) c = face(vec3(local.xy * 1.25, end));
+  else if (cut > 3.5 && cut < 8.5 && !gl_FrontFacing) c = vec3(0.45, 0.02, 0.04); // the inside of the skin
   else if (vpart > 2.5) c = mix(vec3(0.07), colour * 0.55, plain);
   else if (vpart > 1.5) c = mix(vec3(1.0), colour * 1.06, plain);
   else {
     c = colour;
-    if (vpart > 0.5) c *= 0.8;
+    bool blood = colour.r > colour.g * 12.0;
+    if (cut > 8.5) c = noise(local.yz * 11.0 + seed.xy * 3.0) > 0.66 ? colour * 0.85 : raw(local.zy * 5.0); // a lump, some skin still on
+    else if (vpart > 0.5) c *= wounds > 0.3 && hash(floor(local.zy * 60.0)) < wounds * 0.4 ? 0.45 : 0.8;
     else {
       vec2 g = vec2(local.z * 24.0, local.y * 24.0 + step(0.0, local.x) * 40.0);
       vec2 f = fract(g) - 0.5;
@@ -97,20 +86,30 @@ void main() {
       float stripe = abs(local.y - 0.035 - 0.03 * smoothstep(0.1, -0.3, local.z));
       if (local.z > -0.3 && stripe < 0.007) c = mix(c, vec3(1.0, 0.98, 0.9), 0.75);
       if (local.z < -0.43 && abs(local.y + 0.03) < 0.007) c = mix(vec3(0.2, 0.08, 0.08), colour * 0.7, plain); // mouth
+      if (wounds > 0.0) { // torn open: ragged edges, meat, and ribs where it is deepest
+        vec2 skin = vec2(local.z, local.y) + step(0.0, local.x) * 3.0;
+        float deep = max(noise(skin * vec2(9.0, 15.0) + seed.xy * 7.7 + 40.0), noise(skin * vec2(9.0, 15.0) + seed.xy * 3.1 + 11.0)) - (1.04 - wounds * 0.46);
+        float run = noise(vec2(local.z * 38.0 + seed.x * 5.0, local.y * 6.0)) * noise(vec2(local.z * 9.0 + seed.x, 3.0)) - (0.86 - wounds * 0.36);
+        if (run > 0.0 && local.y < 0.09) c = vec3(0.70, 0.02, 0.03);
+        if (deep > -0.045) c = vec3(0.40, 0.01, 0.03);
+        if (deep > 0.0) c = raw(skin.yx * 9.0);
+        if (deep > 0.1 && abs(fract(local.z * 19.0) - 0.5) < 0.17) c = vec3(0.98, 0.94, 0.83);
+      }
+      if (cut > 3.5 && cut < 8.5 && min(abs(local.z - lo), abs(local.z - hi)) < 0.032) c = min(abs(local.z - lo), abs(local.z - hi)) < 0.016 ? vec3(0.80, 0.12, 0.13) : vec3(0.42, 0.01, 0.03); // the ragged edge
     }
     float l = dot(normalize(n), normalize(vec3(0.35, 0.9, 0.3)));
     c *= l > 0.45 ? 1.0 : l > -0.05 ? 0.84 : 0.66; // three flat tones
+    if (blood || cut > 8.5) c += l > 0.955 ? 0.4 : l > 0.9 ? 0.12 : 0.0; // wet
   }
   c = mix(c, vec3(1.0, 0.95, 0.85), flash);
   o = vec4(mix(c, haze, fog * smoothstep(26.0, 90.0, dist)), 1.0);
 }`;
 const SKY = `#version 300 es
-precision highp float; uniform vec2 res; uniform float tilt, span, grit; out vec4 o;
+precision highp float; uniform vec2 res; uniform float tilt, span; out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
   float a = tilt + (gl_FragCoord.y / res.y - 0.5) * span;
   vec3 c = a > 0.0 ? mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.52, 0.80), smoothstep(0.0, 0.9, a)) : mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.45, 0.52), smoothstep(0.0, 0.35, -a));
-  if (grit > 0.5) c = mix(vec3(0.27, 0.27, 0.24), vec3(0.07, 0.08, 0.09), smoothstep(-0.05, 0.75, a)) + (hash(gl_FragCoord.xy) - 0.5) * 0.02;
   o = vec4(c, 1.0);
 }`;
 
@@ -171,8 +170,8 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
 
   return {
     fine: (moving) => batch(meshes[0], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
-    rough: (eyes = true) => batch(meshes[eyes ? 1 : 2], gl.STATIC_DRAW),
-    begin(w, h, tilt, span, grit = false) {
+    rough: (eyes = true, moving = false) => batch(meshes[eyes ? 1 : 2], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
+    begin(w, h, tilt, span) {
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       gl.viewport(0, 0, w, h);
       gl.disable(gl.DEPTH_TEST);
@@ -180,26 +179,23 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform2f(sky.u.res, w, h);
       gl.uniform1f(sky.u.tilt, tilt);
       gl.uniform1f(sky.u.span, span);
-      gl.uniform1f(sky.u.grit, +grit);
       gl.bindVertexArray(empty);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.DEPTH_TEST);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     },
     /** inked cod get an outline, plain ones don't. onTop draws over what is there. */
-    draw(vp, eye, time, { inked = [], plain = [], onTop = false, fog = 1, ink = 0.0032, grit = false }) {
+    draw(vp, eye, time, { inked = [], plain = [], onTop = false, fog = 1, ink = 0.0032 }) {
       if (onTop) gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(cod.p);
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
       gl.uniform3fv(cod.u.eye, eye);
-      gl.uniform3f(cod.u.haze, ...(grit ? [0.25, 0.25, 0.225] : [0.62, 0.86, 0.92]));
-      gl.uniform1f(cod.u.grit, +grit);
+      gl.uniform3f(cod.u.haze, 0.62, 0.86, 0.92);
       gl.uniform1f(cod.u.time, time);
       gl.uniform1f(cod.u.fog, fog);
       gl.uniform1f(cod.u.aspect, canvas.width / canvas.height);
       gl.uniform1f(cod.u.line, 0);
       for (const b of [...plain, ...inked]) b.draw();
-      if (grit) return; // no cartoon outlines
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
       gl.uniform1f(cod.u.line, ink);
@@ -211,13 +207,14 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
 
 /** Append one cod to a list. rot is [yaw, pitch, roll]; size is [width, height, length]
  *  in metres. A cod with yaw 0 faces -z, like a player. */
-export function put(list, [x, y, z], [yaw, pitch, roll], [w, h, l], [r, g, b], { wiggle = 0, phase = 0, speed = 8, flash = 0, wounds = 0, plain = 0, cut = 0 } = {}) {
+export function put(list, [x, y, z], [yaw, pitch, roll], [w, h, l], [r, g, b], { wiggle = 0, phase = 0, speed = 8, flash = 0, wounds = 0, plain = 0, cut = 0, mid = 0 } = {}) {
   const sx = w / 0.236, sy = h / 0.316;
   const cy = Math.cos(yaw), sY = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
   // yaw * pitch * roll
   const X = [cy * cr + sY * sp * sr, cp * sr, -sY * cr + cy * sp * sr];
   const Y = [-cy * sr + sY * sp * cr, cp * cr, sY * sr + cy * sp * cr];
   const Z = [sY * cp, -sp, cy * cp];
+  if (mid) { x -= Z[0] * l * mid; y -= Z[1] * l * mid; z -= Z[2] * l * mid; } // turn about the middle of a part
   list.push(X[0] * sx, X[1] * sx, X[2] * sx, 0, Y[0] * sy, Y[1] * sy, Y[2] * sy, 0, Z[0] * l, Z[1] * l, Z[2] * l, 0, x, y, z, 1, r, g, b, wiggle, phase, flash || -wounds, speed, cut || plain);
 }
 
