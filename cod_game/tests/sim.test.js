@@ -716,7 +716,7 @@ test('bots play a whole match with nobody in our seat', () => {
     const g = createGame({ rules: { mode, goal: 5, caps: 1, rounds: 2 }, bots: 7, ghost: true, level: 'hard' });
     assert.ok(g.ents[0].off && g.ents.filter((e) => !e.off).length === 7);
     const touched = [];
-    for (let t = 0; t < 900 && !g.winner; t += DT) touched.push(...step(g, idle, DT).events.splice(0).filter((e) => e.id === 0 || e.by === 0));
+    for (let t = 0; t < 900 && !g.winner; t += DT) touched.push(...step(g, idle, DT).events.splice(0).filter((e) => e.type !== 'copter' && (e.id === 0 || e.by === 0)));
     assert.ok(g.winner && g.winner.id !== 0, mode);
     assert.equal(touched.length, 0, `${mode}: ${JSON.stringify(touched[0])}`);
   }
@@ -725,7 +725,7 @@ test('bots play a whole match with nobody in our seat', () => {
 // ---------- choosing the weapons ----------
 test('only the ticked weapons are in the match', () => {
   const g = createGame({ map: 'harbour', rules: { arms: 1 | 8 } }); // cod gun and shotgun
-  assert.deepEqual([...new Set(g.picks.map((p) => p.kind))].sort(), ['armor', 'shell']);
+  assert.deepEqual([...new Set(g.picks.map((p) => p.kind))].sort(), ['armor', 'copter', 'shell']);
   const all = createGame({ rules: { guns: 'all', arms: 1 | 4 | 32 } }).ents[0];
   assert.deepEqual([all.rails, all.rockets > 0, all.shells, all.plates, all.watts > 0, all.w], [0, true, 0, 0, true, 0]);
   assert.match(describeRules(g.rules).join(), /cod gun, shotgun/);
@@ -745,15 +745,15 @@ test('without the cod gun you slap until you find something, and fall back on wh
 });
 test('settings saved before there were checkboxes still work', () => {
   for (const [guns, arms] of [['gun', 1], ['rails', 2], ['slaps', 0]]) assert.equal(cleanRules({ guns }).arms, arms);
-  for (const arms of [256, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 255);
+  for (const arms of [1024, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 1023);
   assert.equal(cleanRules({ arms: 0 }).arms, 0);
-  assert.equal(keptRules({ arms: 63 }).arms, 255, 'all of them then is all of them now');
+  assert.equal(keptRules({ arms: 63 }).arms, 1023, 'all of them then is all of them now');
   assert.equal(keptRules(toKeep(cleanRules({ arms: 63 }))).arms, 63, 'but leaving out the minigun is remembered');
   assert.equal(keptRules({ arms: 9 }).arms, 9);
   assert.deepEqual(keptRules(null), cleanRules());
 });
 test('bots finish a match with any choice of weapons', () => {
-  for (const arms of [0, 1, 2, 4, 8, 16, 32, 64, 128, 2 | 32, 4 | 8 | 16]) for (const guns of ['pickups', 'streaks', 'all']) {
+  for (const arms of [0, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 2 | 32, 4 | 8 | 16]) for (const guns of ['pickups', 'streaks', 'all']) {
     const g = createGame({ level: 'hard', map: 'cannery', seed: 2, rules: { arms, guns, goal: 5 } });
     g.ents[0].bot = true;
     while (!g.winner && g.t < 900) { step(g, idle, DT); g.events.length = 0; }
@@ -777,7 +777,7 @@ test('huge arenas aren’t square, nobody gets out, and their edge can’t be br
   }
 });
 test('weapons can be earned: one with every second kill in a life, then a refill', () => {
-  const g = createGame({ bots: 1, map: 'flats', rules: { guns: 'streaks', arms: 1 | 8 | 16, streaks: 0, armor: 0 } }), [a, b] = g.ents;
+  const g = createGame({ bots: 1, map: 'flats', rules: { guns: 'streaks', arms: 1 | 8 | 16, streaks: 0, armor: 0, copter: 0 } }), [a, b] = g.ents;
   assert.equal(g.picks.length, 0);
   const kill = () => {
     Object.assign(a, { x: -12, z: 18, y: 0, yaw: 0, hp: MAX_HP, dead: 0, shield: 0, cool: 0, slapped: 0, w: 0, reload: 0, mag: MAG });

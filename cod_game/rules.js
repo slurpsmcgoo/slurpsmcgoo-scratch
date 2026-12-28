@@ -6,14 +6,13 @@ import { HELPERS } from './zombies.js';
 export const OPTIONS = [
   { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Teams'], ['flag', 'Capture the cod'], ['bomb', 'Search and destroy'], ['party', 'Cod party (experimental)'], ['zombies', 'Zombies']] },
   { id: 'song', name: 'Song', normal: 'techno', choices: SONGS.map((q) => [q.id, q.name]) },
-  { id: 'waves', name: 'Waves to survive', normal: 10, choices: [[5, '5'], [10, '10'], [20, '20'], [0, 'As many as you can']] },
   { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },
   { id: 'rounds', name: 'Rounds to win', normal: 4, choices: [[2, '2'], [4, '4'], [6, '6'], [8, '8']] },
   { id: 'friendly', name: 'Friendly fire', normal: 0, choices: [[0, 'Off'], [1, 'On']] },
   { id: 'goal', name: 'Win at', normal: 15, choices: [[5, '5'], [10, '10'], [15, '15'], [25, '25'], [50, '50']] },
   { id: 'time', name: 'Time limit', normal: 0, choices: [[0, 'None'], [3, '3 minutes'], [5, '5 minutes'], [10, '10 minutes']] },
   { id: 'cods', name: 'Cod in the match', normal: 7, choices: [[2, '2'], [4, '4'], [7, '7'], [10, '10'], [12, '12'], [16, '16'], [24, '24'], [32, '32']] },
-  { id: 'arms', name: 'Weapons in the match', normal: 255, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG'] }, // one bit each, in the order of WEAPONS. None: slaps only
+  { id: 'arms', name: 'Weapons in the match', normal: 1023, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG', 'Sniper', 'Chainsaw'] }, // one bit each, in the order of WEAPONS. None: slaps only
   { id: 'guns', name: 'Getting weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['streaks', 'Earn them with kills'], ['all', 'Start with all']] },
   { id: 'ammo', name: 'Ammo', normal: 'normal', choices: [['normal', 'Normal'], ['bottomless', 'Bottomless clip'], ['endless', 'Endless everything']] },
   { id: 'nades', name: 'Grenades', normal: 2, choices: [[0, 'None'], [2, '2'], [5, '5']] },
@@ -36,6 +35,8 @@ export const PRESETS = [
   ['Moon rockets', { arms: 4, guns: 'all', gravity: 0.3 }],
   ['Shotgun party', { arms: 8, guns: 'all', nades: 0, respawn: 1 }],
   ['Dinner time', { arms: 16, guns: 'all', nades: 0, respawn: 1 }],
+  ['Sharpshooters', { arms: 256, guns: 'all', nades: 0, armor: 0 }],
+  ['Codsaw massacre', { arms: 512, guns: 'all', nades: 0, speed: 1.3, respawn: 1 }],
   ['Slapfest', { arms: 0, nades: 0, speed: 1.3 }],
 ];
 const OLD = { gun: 1, rails: 2, rockets: 4, shells: 8, plates: 16, watts: 32, slaps: 0 }; // how these were once saved
@@ -57,8 +58,10 @@ const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(',
 // In a party the song decides these, whatever was picked for other modes. No rockets, and no barrels.
 const PARTY = { arms: 127 - 4, copter: 0, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
 const UNUSED = ['goal', 'caps', 'rounds', 'back']; // and these mean nothing there
-export const settled = (rules, id) => (rules.mode === 'party' ? id in PARTY || UNUSED.includes(id) || id === 'waves' : id === 'song' || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'time', 'respawn', 'cods'].includes(id) : id === 'waves'));
+export const settled = (rules, id) => (rules.mode === 'party' ? id in PARTY || UNUSED.includes(id) : id === 'song' || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'time', 'respawn', 'cods'].includes(id) : false));
 /** The rules as they are played. */
 export const played = (rules) => (rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules);
+/** Is nothing that matters in this mode changed? Records are only for those. */
+export const standard = (rules) => OPTIONS.every((o) => o.id === 'mode' || rules[o.id] === o.normal || settled(rules, o.id));
 /** What differs from normal, in words. */
 export const describeRules = (rules, mode = true) => OPTIONS.filter((o) => rules[o.id] !== o.normal && !settled(rules, o.id) && (mode || o.id !== 'mode')).map((o) => `${o.name}: ${said(o, rules[o.id])}`);

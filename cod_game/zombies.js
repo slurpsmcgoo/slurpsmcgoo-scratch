@@ -16,15 +16,17 @@ export const LOOKS = [
   [look('#9a8f5a', '#cfc79a', '#7a3f35', '#75683a', '#ff4a30', 2, 1), look('#8aa06a', '#cfd3ae', '#7a3f35', '#6a7a4a', '#ff4a30', 0, 1)],
   [look('#4f6a5c', '#93a08c', '#2f3f3a', '#3a4d45', '#ff2a1a', 5, 2), look('#6a5570', '#a596a6', '#3d3045', '#4b3b52', '#ff2a1a', 5, 2)],
 ];
-/** Wave n, for so many defenders. grade: 0 easy, 1 medium, 2 hard. */
+/** Wave n, each worse than the last for ever, for so many defenders. grade: 0 easy, 1 medium, 2 hard. */
 export function waveOf(n, folk, grade = 1) {
+  const late = Math.max(0, n - 10); // from here on there is no end to it, but a very good crew could still see wave 100
   return {
-    total: Math.round((4 + 2.6 * n) * (0.6 + 0.4 * folk) * [0.8, 1, 1.2][grade]),
-    most: Math.min(20, 5 + 2 * n + folk), // at once
-    every: Math.max(0.35, 1.7 - 0.1 * n) / (0.7 + 0.3 * folk), // seconds from one to the next
-    hp: Math.min(9, 1.6 + 0.45 * n) * [0.8, 1, 1.15][grade],
-    pace: Math.min(0.62, 0.3 + 0.026 * n + [-0.04, 0, 0.05][grade]), // of a defender's
-    runners: n < 3 ? 0 : Math.min(0.35, 0.08 * (n - 2)),
-    brutes: n < 5 ? 0 : Math.min(0.14, 0.025 * (n - 3)),
+    total: Math.round((4 + 2.6 * Math.min(n, 12) + 0.6 * Math.max(0, n - 12)) * (0.6 + 0.4 * folk) * [0.8, 1, 1.2][grade]),
+    most: Math.min(24, 5 + 2 * n + folk), // at once
+    every: Math.max(0.35, 1.7 - 0.1 * n) / (0.7 + 0.3 * folk) * 0.97 ** late, // seconds from one to the next
+    hp: (1.6 + 0.45 * Math.min(n, 10) + 0.22 * late) * [0.8, 1, 1.15][grade],
+    bite: 1 + 0.02 * late,
+    pace: Math.min(0.56, 0.3 + 0.026 * n) + 0.3 * (1 - 0.97 ** late) + [-0.04, 0, 0.05][grade], // of a defender's
+    runners: n < 3 ? 0 : Math.min(0.35, 0.08 * (n - 2)) + 0.15 * (1 - 0.97 ** late),
+    brutes: n < 5 ? 0 : Math.min(0.14, 0.025 * (n - 3)) + 0.26 * (1 - 0.98 ** late),
   };
 }

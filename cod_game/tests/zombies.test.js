@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Guest, Host } from '../online.js';
-import { cleanRules, describeRules } from '../rules.js';
+import { cleanRules, describeRules, standard } from '../rules.js';
 import { MAX_HP, allies, createGame, folk, step, target } from '../sim.js';
 import { FIRST, KINDS, waveOf } from '../zombies.js';
 
@@ -16,7 +16,7 @@ test('waves grow, and get runners and then brutes', () => {
   assert.deepEqual([waveOf(2, 4).runners, waveOf(4, 4).brutes], [0, 0]);
   assert.ok(waveOf(3, 4).runners > 0 && waveOf(5, 4).brutes > 0);
   assert.ok(waveOf(5, 8).total > waveOf(5, 1).total && waveOf(5, 4, 0).hp < waveOf(5, 4, 2).hp);
-  assert.ok(waveOf(99, 32, 2).most <= 20);
+  assert.ok(waveOf(99, 32, 2).most <= 24);
 });
 test('four defend together, zombies come up away from them, and nobody shoots a friend', () => {
   const g = start();
@@ -52,13 +52,16 @@ test('whoever is down waits for the wave to end, then everyone is mended and arm
   Object.assign(g.wave, { n: 2, rest: 0, left: 0, kind: waveOf(2, 2) });
   assert.ok(run(g, 0.1).some((e) => e.type === 'pick' && e.id === 0), 'a weapon every second wave');
 });
-test('the last wave wins it, and without a limit there is no last wave', () => {
-  for (const [waves, won] of [[5, true], [0, false]]) {
-    const g = start({ waves });
-    Object.assign(g.wave, { n: 5, rest: 0, left: 0, kind: waveOf(5, 4) });
-    run(g, 0.05);
-    assert.equal(!!g.winner && !g.winner.zombie, won);
+test('there is no last wave, and every one is worse than the one before', () => {
+  for (const grade of [0, 1, 2]) for (let n = 1; n < 80; n++) {
+    const a = waveOf(n, 4, grade), b = waveOf(n + 1, 4, grade);
+    assert.ok(b.total > a.total && b.hp > a.hp && b.bite >= a.bite && b.pace >= a.pace && b.every <= a.every && b.runners >= a.runners && b.brutes >= a.brutes, `${n}`);
+    assert.ok(b.pace < 0.92 && b.runners + b.brutes < 0.95, `${n}`);
   }
+  const g = start();
+  Object.assign(g.wave, { n: 40, rest: 0, left: 0, kind: waveOf(40, 4) });
+  assert.ok(run(g, 0.05).some((e) => e.type === 'wave' && e.what === 'clear'));
+  assert.ok(!g.winner && g.wave.rest > 5);
 });
 test('getting up on something isn’t safe: they spit', () => {
   const g = start({}, { bots: 0, map: 'flats' }), [me] = g.ents;
@@ -91,8 +94,8 @@ test('a brute is bigger, tougher, and hit where it is seen', () => {
   assert.equal(target(g, me, 0.3)?.id, FIRST);
 });
 test('the menu shows only what counts', () => {
-  assert.deepEqual(describeRules(cleanRules({ mode: 'zombies', goal: 5, time: 3, waves: 20 })), ['Mode: zombies', 'Waves to survive: 20']);
-  assert.deepEqual(describeRules(cleanRules({ mode: 'solo', waves: 20 })), []);
+  assert.deepEqual(describeRules(cleanRules({ mode: 'zombies', goal: 5, time: 3, gravity: 0.3 })), ['Mode: zombies', 'Gravity: moon']);
+  assert.ok(standard(cleanRules({ mode: 'zombies', goal: 5 })) && !standard(cleanRules({ mode: 'zombies', ammo: 'endless' })));
 });
 test('online: a guest defends too, sees them where they are, and can take any seat', () => {
   let now = 0;

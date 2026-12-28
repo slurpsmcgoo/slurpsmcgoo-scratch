@@ -199,3 +199,16 @@ test('online, a guest can aim it, and everyone gets the same holes', () => {
   pass(0.6, { call: true });
   assert.ok(!gunning(host.g, host.g.ents[1]));
 });
+
+test('now and then one lies in the middle, for whoever gets there', () => {
+  for (const m of MAPS) { const p = createGame({ map: m.id }).picks.find((q) => q.kind === 'copter'); assert.equal(!!p, !m.inside, m.name); if (p) assert.ok(Math.hypot(p.x, p.z) < m.size * 0.45 && p.wait > 20, `${m.name}: ${p.x},${p.z}`); }
+  assert.ok(!createGame({ rules: { copter: 0 } }).picks.some((q) => q.kind === 'copter'));
+  const g = createGame({ bots: 0 }), [e] = g.ents, p = g.picks.find((q) => q.kind === 'copter'), seen = [];
+  const go = (s) => { for (let t = 0; t < s; t += DT) { step(g, idle, DT); seen.push(...g.events.splice(0)); } };
+  Object.assign(e, { x: p.x, z: p.z, y: p.y });
+  go(p.wait - 1);
+  assert.ok(!e.copter);
+  go(1.2);
+  assert.ok(e.copter && seen.some((q) => q.what === 'lies') && seen.some((q) => q.type === 'pick' && q.kind === 'copter'));
+  assert.ok(p.wait > 60, 'the next is a long way off');
+});
