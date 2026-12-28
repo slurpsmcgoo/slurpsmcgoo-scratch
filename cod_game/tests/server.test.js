@@ -125,6 +125,9 @@ test('a whole match on the server: codes, who is in charge, scoring and rankings
   const { ranks } = await ask('/api/ranks');
   assert.deepEqual(ranks.map((r) => [r.name, r.rating, r.wins]), [['Gill', 1016, 1], ['Cap', 984, 0]]);
   assert.ok(!('password' in ranks[0]));
+  const { points, stats } = await ask('/api/stats', null, y.token);
+  assert.ok(stats.seconds >= 0 || points === 0);
+  assert.equal((await ask('/api/stats')).status, 401, 'your own only');
   a.stop();
   await until(() => b.guest.boss === 1, 'someone else takes charge');
   b.link.send({ k: 'start', level: 'easy', bots: true, map: 'flats', rules: {} });

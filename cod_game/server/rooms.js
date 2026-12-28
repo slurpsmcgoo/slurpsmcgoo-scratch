@@ -4,6 +4,7 @@ import { randomInt } from 'node:crypto';
 import { MAPS } from '../maps.js';
 import { Host, SEATS, cleanName } from '../online.js';
 import { LEVELS } from '../sim.js';
+import { count, newTally, reckon } from '../stats.js';
 
 const DT = 1 / 60;
 const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0 };
@@ -15,7 +16,7 @@ const FASTEST = 40; // metres a second: more than any slide or rocket gives
 export class Room extends Host {
   constructor(code, accounts) {
     super({ name: '', bots: true, level: 'medium', headless: true });
-    Object.assign(this, { code, accounts, left: 0, empty: Date.now(), used: false, open: true });
+    Object.assign(this, { code, accounts, left: 0, empty: Date.now(), used: false, open: true, tallies: new Map() });
   }
   /** For the list of matches: nothing that isn't on everyone's screen in there. */
   about() {
@@ -44,6 +45,35 @@ export class Room extends Host {
     }
     super.hear(seat, m);
   }
+  /** Someone sits down, or a new match begins: start counting for them, if they have an account. */
+  sit(seat, p) {
+    super.sit(seat, p);
+    if (p.id) this.tallies.set(seat, { ...newTally(), id: p.id, link: p.link, from: this.g.t });
+  }
+  /** They have left. What they did until then still counts. */
+  vacate(seat) {
+    this.bank(seat, false);
+    super.vacate(seat);
+  }
+  bank(seat, ended) {
+    const t = this.tallies?.get(seat);
+    if (!t) return;
+    this.tallies.delete(seat);
+    const { g } = this, seconds = g.t - t.from;
+    if (!this.playing || seconds < 5 || (g.winner && !ended)) return; // or came in when it was over
+    const e = g.ents[seat], won = !!g.winner && (g.won === null ? g.winner === e : g.won === e.team);
+    try {
+      const done = reckon(t, seconds, ended, won), total = this.accounts.record(t.id, done);
+      if (ended && total !== null) t.link.send({ k: 'earned', points: done.points, total });
+    } catch (err) { console.error('stats', err); } // the match goes on
+  }
+  step(input, dt) {
+    const was = this.g.winner, ev = super.step(input, dt);
+    if (!was) count(this.tallies, ev, this.g.ents, this.g.teams);
+    if (!was && this.g.winner) for (const seat of [...this.tallies.keys()]) this.bank(seat, true);
+    return ev;
+  }
+  close() { for (const seat of [...this.tallies.keys()]) this.bank(seat, false); super.close(); }
   settle() {
     const people = [...this.guests].map(([seat, p]) => { const e = this.g.ents[seat]; return { id: p.id, name: p.name, score: e.score, lost: e.lost, team: e.team }; });
     const { board, change } = this.accounts.rate(people, this.g.won);
