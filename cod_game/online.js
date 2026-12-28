@@ -7,10 +7,10 @@ import { groundAt, mapById } from './maps.js';
 import { cleanBoard, isId, mergeBoards, settle } from './rank.js';
 import { cleanRules } from './rules.js';
 import { cleanSkin } from './skin.js';
-import { BOUNCES, NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, dropKegs, empty, fire, flyNades, flyShots, give, heading, isPick, kit, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, cue, party, strike } from './sim.js';
+import { BOUNCES, NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, dropKegs, empty, fire, flyNades, flyShots, give, heading, isPick, kit, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, cue, hop, party, strike } from './sim.js';
 import { noteBefore, stepAt } from './party.js';
 
-export const VERSION = 18; // raise when the messages change
+export const VERSION = 19; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -369,6 +369,7 @@ export class Guest {
     g.t = this.t;
     for (const e of g.ents) if (!e.off) tick(e, dt);
     this.others();
+    hop(g);
 
     if (!me.dead && !g.winner && me.life) {
       const place = () => ({ life: me.life, x: r2(me.x), y: r2(me.y), z: r2(me.z), yaw: me.yaw, pitch: me.pitch });

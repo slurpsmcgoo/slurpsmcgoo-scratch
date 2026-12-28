@@ -2,7 +2,7 @@
 import { dayOf, visit } from './usage.js';
 import { createBattle } from './battle.js';
 import { codIcon } from './cod.js';
-import { BAND, INTRO, beatAt, playing as performing, quiet as restful, stepAt } from './party.js';
+import { BAND, INTRO, beatAt, hopAt, playing as performing, quiet as restful, stepAt } from './party.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
@@ -1221,7 +1221,7 @@ function shout(e, n) {
   const mine = e.id === seat;
   const rush = n === 'dayum';
   banner(rush ? 'Coddayum!' : `${STREAKS[n]}!`, `${label(e)}: ${rush ? 'three in two seconds' : `${n} in a row`}`);
-  if (mine || clock > hush) sound.announce(n); // yours is never talked over
+  if (mine || (clock > hush && !partying())) sound.announce(n); // yours is never talked over
   if (mine) hush = clock + 2;
 }
 function banner(big, small) {
@@ -1524,7 +1524,7 @@ function draw() {
     const at = mix(cam.py, cam.y);
     height = height === null || Math.abs(at - height) > 0.9 || !cam.grounded || g.map.land ? at : height + (at - height) * Math.min(1, (clock - drawn) * 16);
     drawn = clock;
-    eye = [mix(cam.px, cam.x), height + eyes(cam) - fallen * 0.75 + (calm ? 0 : Math.sin(bob * 1.7) * 0.035), mix(cam.pz, cam.z)];
+    eye = [mix(cam.px, cam.x), height + eyes(cam) - fallen * 0.75 + (calm ? 0 : Math.sin(bob * 1.7) * 0.035 + (partying() && !me.dead ? hopAt(g.t) * 0.3 : 0)), mix(cam.pz, cam.z)];
     yaw = cam === me ? input.yaw : cam.yaw;
     pitch = cam === me ? Math.min(1.45, input.pitch + punch) : cam.pitch;
     roll = fallen * 1.2 - (calm ? 0 : me.low * 0.09);

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BAND, INTRO, LENGTH, PLAN, STEP, noteAt, noteBefore, stepAt } from '../party.js';
+import { BACKING, BAND, INTRO, LENGTH, PLAN, STEP, hopAt, noteAt, noteBefore, playing, stepAt } from '../party.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules, describeRules } from '../rules.js';
-import { MAX_HP, WEAPONS, createGame, cue, step } from '../sim.js';
+import { MAX_HP, WEAPONS, createGame, cue, rail, step } from '../sim.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
 const FIRES = ['shot', 'scatter', 'rail', 'zap'];
@@ -21,6 +21,7 @@ test('every weapon is an instrument, and the ones that play often are the weak o
 });
 test('weapons fire by themselves, on their notes and never otherwise', () => {
   for (let w = 0; w < WEAPONS.length; w++) {
+    if (BACKING.includes(w)) continue;
     const g = start();
     Object.assign(g.ents[1], { off: true });
     let fired = 0, notes = 0;
@@ -56,12 +57,12 @@ test('a tie goes on, and the band with it', () => {
 });
 test('you can’t hurt yourself, and other rules can’t spoil it', () => {
   const g = createGame({ map: 'reef', rules: { mode: 'party', cods: 32, arms: 1, nades: 5, time: 3, goal: 5 } });
-  assert.deepEqual([g.map.id, g.ents.filter((e) => !e.off).length, g.rules.arms, g.rules.nades, g.teams], ['club', 12, 127, 0, null]);
+  assert.deepEqual([g.map.id, g.ents.filter((e) => !e.off).length, g.rules.arms, g.rules.nades, g.teams], ['club', 12, 123, 0, null]);
   assert.deepEqual(describeRules(cleanRules({ mode: 'party', arms: 1, goal: 5, gravity: 0.3 })), ['Mode: cod party (experimental)', 'Gravity: moon']);
-  Object.assign(g.ents[0], { x: 0, z: 12.2, shield: 0 });
+  assert.deepEqual([g.map.kegs.length, g.ents[0].rockets], [0, 0]);
   for (const e of g.ents) if (e.id) e.off = true;
-  g.t = INTRO + 21 * 16 * STEP - 0.02;
-  for (let i = 0; i < 300; i++) step(g, { ...idle, w: 2, yaw: Math.PI, pitch: -1.3 }, DT); // rockets at our own feet
+  g.ents[0].shield = 0;
+  while (g.t < INTRO + LENGTH - 1) { step(g, { ...idle, yaw: g.t, pitch: -1, w: 4 }, DT); assert.ok(!g.events.splice(0).some((e) => e.type === 'boom')); } // plates that come back
   assert.equal(g.ents[0].hp, MAX_HP);
 });
 
@@ -100,4 +101,24 @@ test('online, everyone fires and sees others fire on the beat, and extra shots d
 test('late news of a shot is put on the note it was for', () => {
   const t = INTRO + 4 * STEP;
   assert.ok(Math.abs(noteBefore(3, t + 0.15) - t) < 1e-9);
+});
+test('everybody hops, landing on the beat, and a shot has to follow them up', () => {
+  assert.ok(hopAt(INTRO) < 1e-9 && hopAt(INTRO + 8 * STEP) < 1e-6 && hopAt(INTRO + 2 * STEP) > 0.4);
+  const at = (beats, up) => {
+    const g = start();
+    Object.assign(g.ents[1], { bot: true, think: 9, aim: null, field: null, x: 0, z: 12, y: 0, shield: 0 });
+    g.t = INTRO + beats * 4 * STEP - DT;
+    step(g, { ...idle, w: 0 }, DT);
+    Object.assign(g.ents[0], { x: 10, z: 5, y: 0 });
+    Object.assign(g.ents[1], { x: 10, z: 0, y: 0, yaw: 1.57 });
+    g.past = [];
+    g.events.length = 0;
+    rail(g, g.ents[0], [0, Math.sin(up), -Math.cos(up)]);
+    return g.events.some((e) => e.type === 'cod');
+  };
+  const low = Math.atan2(0.45 - 1.15, 5), high = Math.atan2(1.6 - 1.15, 5);
+  assert.deepEqual([at(8, low), at(8, high), at(8.5, low), at(8.5, high)], [true, false, false, true]);
+});
+test('no weapon is left without its instrument for long', () => {
+  for (let s = 0; s < 1088; s += 16) assert.ok(playing(s).length > 1 && !playing(s).includes(2));
 });

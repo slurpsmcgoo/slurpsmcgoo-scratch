@@ -7,7 +7,7 @@ let ctx, out, hiss;
 let muted = false;
 let bloody = false;
 let stale = false; // the page was hidden, after which iPhones may play nothing though all looks well
-let dancing = false; // in a party the song is the sound of the guns
+let dancing = false; // in a party the song is the sound of the guns, and of nearly everything else
 const gunfire = (f) => (...how) => { if (!dancing) f(...how); };
 export const gory = (on) => { bloody = on; };
 /** Start the sound, or start it again. Browsers only allow this during a tap or click. */
@@ -103,21 +103,21 @@ export const shot = gunfire((near) => clip(`gun${(last = (last + 1 + (Math.rando
 export const mini = gunfire((near) => clip(`gun${(last = (last + 1) % 3) + 1}`, 0.62 * near, 1.35 + Math.random() * 0.15));
 /** And its barrels going round. */
 export const whirr = gunfire((speed) => tone(70 + speed * 190, 80 + speed * 200, 0.06, 0.05, 'sawtooth'));
-export const splat = (near) => {
-  if (bloody) { wet(240, 0.24, 1.3 * near); wet(900, 0.1, 0.7 * near); tone(120, 45, 0.16, 0.4 * near, 'sawtooth'); return; } wet(420, 0.13, 0.6 * near); tone(190, 80, 0.1, 0.25 * near); };
+export const splat = gunfire((near) => {
+  if (bloody) { wet(240, 0.24, 1.3 * near); wet(900, 0.1, 0.7 * near); tone(120, 45, 0.16, 0.4 * near, 'sawtooth'); return; } wet(420, 0.13, 0.6 * near); tone(190, 80, 0.1, 0.25 * near); });
 /** A body coming apart. */
-export const gore = (near) => {
+export const gore = gunfire((near) => {
   wet(3000, 0.05, 1.2 * near); tone(420, 60, 0.12, 0.5 * near, 'square'); // the crack
   for (let i = 0; i < 8; i++) setTimeout(() => { wet(140 + Math.random() * 620, 0.12 + Math.random() * 0.2, 1.1 * near); if (i % 3 === 0) tone(150 + Math.random() * 60, 50, 0.1, 0.3 * near); }, i * 48 + Math.random() * 30);
   for (let i = 0; i < 5; i++) setTimeout(() => wet(300 + Math.random() * 500, 0.09, 0.5 * near), 480 + i * 110 + Math.random() * 80); // and the pieces landing
   tone(85, 28, 0.45, 0.7 * near, 'sawtooth');
-};
-export const land = () => tone(900, 1300, 0.06, 0.16, 'square');
+});
+export const land = gunfire(() => tone(900, 1300, 0.06, 0.16, 'square'));
 export const hurt = () => { tone(300, 110, 0.2, 0.4, 'sawtooth'); wet(300, 0.15, 0.5); };
 export const codded = () => { for (const [i, f] of [523, 659, 784].entries()) tone(f, f * 1.02, 0.14, 0.2, 'triangle', i * 0.06); };
 export const gold = () => { for (const [i, f] of [659, 880, 1319].entries()) tone(f, f, 0.18, 0.18, 'sine', i * 0.07); };
 /** A grenade going off. */
-export const blast = (near, big) => clip('boom', 1.4 * near, big ? 0.62 : 0.94 + Math.random() * 0.12); // slower is deeper, and longer
+export const blast = gunfire((near, big) => clip('boom', 1.4 * near, big ? 0.62 : 0.94 + Math.random() * 0.12)); // slower is deeper, and longer
 export const throwing = () => { wet(1400, 0.12, 0.35); tone(300, 520, 0.12, 0.14, 'triangle'); };
 /** The battle in the distance: always quieter than the match. */
 let busy = 0;
@@ -134,8 +134,8 @@ export const over = (won) => { for (const [i, f] of (won ? [523, 659, 784, 1047]
 /** The announcer: a fanfare, then the streak's name or a flag's news. The newest one wins. */
 let talking = null;
 export function announce(n) {
-  if (n !== 'dayum') for (const [i, f] of [196, 262, 330, 392].entries()) { tone(f, f, 0.32, 0.14, 'square', i * 0.07); tone(f / 2, f / 2, 0.36, 0.16, 'triangle', i * 0.07); }
-  if (n >= 7) tone(65, 40, 1, 0.6, 'sawtooth', 0.1);
+  if (n !== 'dayum' && !dancing) for (const [i, f] of [196, 262, 330, 392].entries()) { tone(f, f, 0.32, 0.14, 'square', i * 0.07); tone(f / 2, f / 2, 0.36, 0.16, 'triangle', i * 0.07); }
+  if (n >= 7 && !dancing) tone(65, 40, 1, 0.6, 'sawtooth', 0.1);
   if (!ctx || ctx.state !== 'running' || !clips?.[n]) return;
   try { talking?.stop(); } catch { /* already finished */ }
   const s = talking = ctx.createBufferSource(), g = ctx.createGain();
@@ -145,21 +145,21 @@ export function announce(n) {
   s.start(ctx.currentTime + (n === 'dayum' ? 0 : 0.18));
 }
 /** Hot ground: the hiss of fish in a pan. */
-export const sizzle = (near) => { wet(4200, 0.9, 0.5 * near); wet(2600, 0.5, 0.3 * near); };
+export const sizzle = gunfire((near) => { wet(4200, 0.9, 0.5 * near); wet(2600, 0.5, 0.3 * near); });
 export const charge = gunfire((near, deep) => { if (deep) { tone(55, 900, 2.2, 0.32 * near, 'sawtooth'); tone(82, 1350, 2.2, 0.2 * near, 'square'); tone(40, 120, 2.2, 0.4 * near); return; } tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); });
 export const rail = gunfire((near, deep) => clip(deep ? 'through' : 'snap', 1.18 * near));
 /** A body arriving at a wall. */
-export const spike = (near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); tone(160, 60, 0.18, 0.7 * near, 'square'); }, 110); };
+export const spike = gunfire((near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); tone(160, 60, 0.18, 0.7 * near, 'square'); }, 110); });
 export const rocket = gunfire((near) => clip('launch', 1.25 * near, 0.95 + Math.random() * 0.1));
 /** Part of a building coming down. */
-export const crumble = (near) => { for (let i = 0; i < 9; i++) setTimeout(() => wet(120 + Math.random() * 700, 0.1 + Math.random() * 0.22, 1.5 * near * (1 - i * 0.07)), i * 60 + Math.random() * 50); tone(70, 28, 0.7, 0.6 * near); };
+export const crumble = gunfire((near) => { for (let i = 0; i < 9; i++) setTimeout(() => wet(120 + Math.random() * 700, 0.1 + Math.random() * 0.22, 1.5 * near * (1 - i * 0.07)), i * 60 + Math.random() * 50); tone(70, 28, 0.7, 0.6 * near); });
 /** A plate: thrown, bouncing, broken, and through somebody. */
 export const plate = gunfire((near) => clip('throw', 1.1 * near, 0.95 + Math.random() * 0.1));
-export const clink = (near, last) => clip(last ? 'smash' : 'ting', (last ? 1 : 0.75) * near, 0.9 + Math.random() * 0.2);
-export const slice = (near) => clip('slice', 1.05 * near);
+export const clink = gunfire((near, last) => clip(last ? 'smash' : 'ting', (last ? 1 : 0.75) * near, 0.9 + Math.random() * 0.2));
+export const slice = gunfire((near) => clip('slice', 1.05 * near));
 /** A microwave running, a tenth of a second at a time, and done. */
 export const hum = gunfire((near, heat) => { for (const [f, v] of [[120, 0.34], [240, 0.2], [361, 0.1], [2450, 0.02]]) tone(f * (1 + heat * 0.25), f * (1 + heat * 0.25), 0.2, v * near, f > 1000 ? 'sine' : 'sawtooth'); });
-export const ding = (near) => { clip('pop', 1.12 * near); setTimeout(() => clip('ding', 0.7 * near), 260); };
+export const ding = gunfire((near) => { clip('pop', 1.12 * near); setTimeout(() => clip('ding', 0.7 * near), 260); });
 /** The bomb, counting down. */
 export const beep = (near, high) => tone(high ? 1320 : 990, high ? 1320 : 990, 0.07, 0.3 * near, 'square');
 /** Play one of the recorded noises. */
@@ -186,11 +186,11 @@ export function slap(near) {
   s.connect(v).connect(out);
   s.start();
 }
-export const slide = () => { wet(800, 0.4, 0.55); wet(350, 0.45, 0.4); };
+export const slide = gunfire(() => { wet(800, 0.4, 0.55); wet(350, 0.45, 0.4); });
 /** A cod shield taking a hit. */
-export const guard = (near) => { tone(1250, 520, 0.16, 0.35 * near, 'triangle'); wet(1800, 0.08, 0.6 * near); };
+export const guard = gunfire((near) => { tone(1250, 520, 0.16, 0.35 * near, 'triangle'); wet(1800, 0.08, 0.6 * near); });
 export const pick = () => { for (const [i, f] of [392, 523, 784].entries()) tone(f, f * 1.03, 0.13, 0.2, 'triangle', i * 0.05); };
-export const change = () => { tone(420, 640, 0.07, 0.14, 'triangle'); };
+export const change = gunfire(() => { tone(420, 640, 0.07, 0.14, 'triangle'); });
 
 // ---------- cod party ----------
 let band = null, ahead = 0, upto = 0; // ahead: our clock minus the match's

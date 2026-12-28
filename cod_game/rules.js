@@ -48,8 +48,8 @@ export const toKeep = (rules) => ({ ...rules, weapons: OPTIONS.find((o) => o.fla
 /** Only what differs from normal: shorter to send, and cleanRules puts the rest back. */
 export const briefRules = (rules) => Object.fromEntries(OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => [o.id, rules[o.id]]));
 const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)[1]).toLowerCase();
-// In a party the song decides these, whatever was picked for other modes.
-const PARTY = { arms: 127, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
+// In a party the song decides these, whatever was picked for other modes. No rockets, and no barrels.
+const PARTY = { arms: 127 - 4, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
 const UNUSED = ['goal', 'caps', 'rounds', 'back']; // and these mean nothing there
 export const settled = (rules, id) => rules.mode === 'party' && (id in PARTY || UNUSED.includes(id));
 /** The rules as they are played. */
