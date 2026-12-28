@@ -4,10 +4,12 @@
 // here: a link is anything with send(message, fast), onMessage, onClose and close().
 // fast messages may be lost or arrive out of order; the others always arrive.
 import { groundAt, mapById } from './maps.js';
-import { ARENA, NAMES, WEAPONS, act, blastOn, createGame, empty, fire, flyNades, flyShots, heading, kit, rail, restock, shove, slap, spawn, step, tick, toss } from './sim.js';
+import { cleanRules } from './rules.js';
+import { NAMES, WEAPONS, act, blastOn, createGame, empty, fire, flyNades, flyShots, give, heading, isPick, kit, rail, restock, shove, slap, spawn, step, tick, toss, usable } from './sim.js';
 
-export const VERSION = 3; // raise when the messages change
-export const SEATS = 7;
+export const VERSION = 4; // raise when the messages change
+export const SEATS = 12;
+const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past
 const SEND_EVERY = 0.05;
 const MAX_REWIND = 0.4;
@@ -21,12 +23,12 @@ export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} '._-]/gu, 
 
 export class Host {
   /** changed() is called when someone sits down or leaves. seed is for repeatable tests. */
-  constructor({ name, level = 'medium', bots = true, seed, map = 'flats', changed = () => {} }) {
-    Object.assign(this, { name: cleanName(name), level, bots, seed, map, changed, playing: false, guests: new Map(), wait: 0, seat: 0, tick: 0 });
+  constructor({ name, level = 'medium', bots = true, seed, map = 'flats', rules, changed = () => {} }) {
+    Object.assign(this, { name: cleanName(name), level, bots, seed, map, rules: cleanRules(rules), changed, playing: false, guests: new Map(), wait: 0, seat: 0, tick: 0 });
     this.build();
   }
   build() {
-    this.g = createGame({ level: this.level, open: !this.bots, map: this.map, seed: this.seed ?? (Math.random() * 1e9) | 0 });
+    this.g = createGame({ level: this.level, open: !this.bots, map: this.map, rules: this.rules, seats: SEATS, seed: this.seed ?? (Math.random() * 1e9) | 0 });
     this.g.ents[0].name = this.name;
     for (const [seat, p] of this.guests) this.sit(seat, p);
   }
@@ -44,13 +46,13 @@ export class Host {
     link.onMessage((m) => {
       if (!m || typeof m !== 'object') return;
       if (m.k === 'hello' && !seat) {
-        const free = [1, 2, 3, 4, 5, 6].find((i) => !this.guests.has(i));
+        const free = Array.from({ length: MOST_GUESTS }, (_, i) => i + 1).find((i) => !this.guests.has(i));
         if (m.v !== VERSION || !free) { link.send({ k: 'no', why: m.v !== VERSION ? 'version' : 'full' }); setTimeout(() => link.close(), 500); return; }
         seat = free;
         const p = { link, name: cleanName(m.name) };
         this.guests.set(seat, p);
         this.sit(seat, p);
-        link.send({ k: 'hi', seat, level: this.level, map: this.map, playing: this.playing, t: this.g.t, who: this.roster() });
+        link.send({ k: 'hi', seat, level: this.level, map: this.map, rules: this.g.rules, playing: this.playing, t: this.g.t, who: this.roster() });
         if (this.playing) link.send(this.placing(seat));
         this.tell({ k: 'who', who: this.roster() }, false, seat);
         this.changed(`${p.name} joined`);
@@ -61,7 +63,7 @@ export class Host {
       const { name } = this.guests.get(seat);
       this.guests.delete(seat);
       const e = this.g.ents[seat];
-      if (this.bots) { Object.assign(e, { remote: false, bot: true, name: NAMES[seat - 1], score: 0, lost: 0 }); spawn(this.g, e); } else empty(e);
+      if (this.bots && seat < this.g.rules.cods) { Object.assign(e, { remote: false, bot: true, name: NAMES[seat - 1], score: 0, lost: 0 }); spawn(this.g, e); } else empty(e);
       this.tell({ k: 'who', who: this.roster() });
       this.changed(`${name} left`);
     });
@@ -72,11 +74,12 @@ export class Host {
   hear(seat, m) {
     const e = this.g.ents[seat];
     if (!this.playing || e.dead || m.life !== e.life) return;
-    const x = num(m.x, -ARENA, ARENA), y = num(m.y, -1, 30), z = num(m.z, -ARENA, ARENA), yaw = num(m.yaw, -1e4, 1e4), pitch = num(m.pitch, -1.6, 1.6);
+    const { size } = this.g.map;
+    const x = num(m.x, -size, size), y = num(m.y, -1, 60), z = num(m.z, -size, size), yaw = num(m.yaw, -1e4, 1e4), pitch = num(m.pitch, -1.6, 1.6);
     if (x === null || y === null || z === null || yaw === null || pitch === null) return;
     if (m.k === 'at' && m.n > (this.guests.get(seat).n ?? -1)) {
       this.guests.get(seat).n = m.n;
-      Object.assign(e, { nx: x, ny: y, nz: z, yaw, pitch, vx: num(m.vx, -20, 20) ?? 0, vz: num(m.vz, -20, 20) ?? 0, w: WEAPONS[m.p & 3] ? m.p & 3 : 0, slide: m.p & 8 ? 0.15 : 0 });
+      Object.assign(e, { nx: x, ny: y, nz: z, yaw, pitch, vx: num(m.vx, -40, 40) ?? 0, vz: num(m.vz, -40, 40) ?? 0, w: WEAPONS[m.p & 3] ? m.p & 3 : 0, slide: m.p & 8 ? 0.15 : 0 });
     } else if (['fire', 'charge', 'rail', 'slap', 'toss'].includes(m.k)) {
       const { g } = this;
       const w = WEAPONS[m.w] ? m.w : 0;
@@ -88,17 +91,17 @@ export class Host {
       if (e.reload < 0.3 && e.reload > 0) { e.reload = 0; e.mag = 12; }
       if (m.k === 'toss') toss(g, e, dir);
       if (m.k === 'slap') slap(g, e, ago);
-      if (m.k === 'fire' && w !== 1) { e.w = w; fire(g, e, dir, ago); }
+      if (m.k === 'fire' && w !== 1 && usable(g, e, w)) { e.w = w; fire(g, e, dir, ago); }
       if (m.k === 'charge') { e.w = 1; if (fire(g, e, dir)) e.primed = g.t; }
       if (m.k === 'rail' && e.primed !== undefined && g.t - e.primed > 0.5) { e.primed = undefined; rail(g, e, dir, ago); } // no skipping the charge
     }
   }
-  start(level = this.level, bots = this.bots, map = this.map) {
-    Object.assign(this, { level, bots, map, playing: true });
+  start(level = this.level, bots = this.bots, map = this.map, rules = this.rules) {
+    Object.assign(this, { level, bots, map, rules: cleanRules(rules), playing: true });
     for (const p of this.guests.values()) p.n = -1;
     this.build();
     this.g.events.length = 0;
-    this.tell({ k: 'go', level, map, who: this.roster() });
+    this.tell({ k: 'go', level, map, rules: this.rules, who: this.roster() });
     for (const seat of this.guests.keys()) this.guests.get(seat).link.send(this.placing(seat));
   }
   /** One step of the match. Returns what happened, for drawing and sound. */
@@ -118,7 +121,7 @@ export class Host {
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait += SEND_EVERY;
-      this.tell({ k: 'now', n: ++this.tick, t: g.t, e: g.ents.map((e) => (e.off ? 0 : [r2(e.x), r2(e.y), r2(e.z), r2(e.yaw), r2(e.pitch), e.hp, e.dead ? Math.max(0.01, r2(e.dead)) : 0, r2(e.shield), e.score, e.lost, e.life, pose(e)])), gold: g.golds.map((s) => +(s.wait > 0)) }, true);
+      this.tell({ k: 'now', n: ++this.tick, t: g.t, e: g.ents.map((e) => (e.off ? 0 : [r2(e.x), r2(e.y), r2(e.z), r2(e.yaw), r2(e.pitch), e.hp, e.dead ? Math.max(0.01, r2(e.dead)) : 0, r2(e.shield), e.score, e.lost, e.life, pose(e), e.armor])), gold: g.golds.map((s) => +(s.wait > 0)), picks: g.picks.map((s) => +(s.wait > 0)) }, true);
     }
     return ev;
   }
@@ -152,7 +155,7 @@ export class Guest {
     this.on.who();
   }
   fresh(t = 0) {
-    this.g = createGame({ seed: 1, map: this.map });
+    this.g = createGame({ seed: 1, map: this.map, rules: this.rules, bots: SEATS - 1 });
     this.g.events.length = 0;
     this.g.guest = true;
     Object.assign(this, { snaps: [], queue: [], t, quiet: 0 });
@@ -164,19 +167,20 @@ export class Guest {
       this.seat = m.seat | 0;
       this.playing = !!m.playing;
       this.map = mapById(m.map).id;
+      this.rules = cleanRules(m.rules);
       this.fresh(num(m.t, 0, 1e6) ?? 0);
       this.who(m.who);
       this.on.joined(this.playing);
     } else if (m.k === 'no') this.end(m.why === 'full' ? 'full' : 'version');
     else if (m.k === 'bye') this.end('closed');
     else if (this.seat < 0) return;
-    else if (m.k === 'go') { this.playing = true; this.map = mapById(m.map).id; this.fresh(); this.who(m.who); this.on.go(); } else if (m.k === 'who') this.who(m.who);
+    else if (m.k === 'go') { this.playing = true; this.map = mapById(m.map).id; this.rules = cleanRules(m.rules); this.fresh(); this.who(m.who); this.on.go(); } else if (m.k === 'who') this.who(m.who);
     else if (m.k === 'ev' && Array.isArray(m.ev) && num(m.t, 0, 1e6) !== null) {
       for (const e of m.ev) if (e && this.sound(e)) this.queue.push({ t: m.t, e });
     } else if (m.k === 'now' && Array.isArray(m.e) && num(m.t, 0, 1e6) !== null) {
       const last = this.snaps.at(-1);
       if (last && m.n <= last.n) return; // late
-      if (m.e.length !== SEATS || !m.e.every((q) => q === 0 || (Array.isArray(q) && q.length === 12 && q.every(Number.isFinite)))) return;
+      if (m.e.length !== SEATS || !m.e.every((q) => q === 0 || (Array.isArray(q) && q.length === 13 && q.every(Number.isFinite)))) return;
       this.snaps.push(m);
       this.quiet = 0;
       if (!last || Math.abs(m.t - DELAY - this.t) > 0.6) this.t = Math.max(0, m.t - DELAY);
@@ -196,7 +200,8 @@ export class Guest {
     if (e.type === 'shot') return seat(e.id) && e.shot && seat(e.shot.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'life', 'spin', 'id'].every((k) => Number.isFinite(e.shot[k]));
     if (e.type === 'toss') return seat(e.id) && e.nade && seat(e.nade.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'fuse', 'id'].every((k) => Number.isFinite(e.nade[k]));
     if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y);
-    return ['gold', 'reload', 'win', 'charge', 'slap'].includes(e.type) && seat(e.id);
+    if (e.type === 'pick') return seat(e.id) && isPick(e.kind);
+    return ['guard', 'gold', 'reload', 'win', 'charge', 'slap'].includes(e.type) && seat(e.id);
   }
 
   step(input, dt) {
@@ -242,6 +247,7 @@ export class Guest {
       if (!p || !q || e.off) return;
       const now = t >= b.t ? q : p;
       [e.hp, , , e.score, e.lost] = now.slice(5);
+      e.armor = now[12];
       if (i === this.seat) return;
       e.dead = now[6];
       e.shield = now[7];
@@ -255,6 +261,7 @@ export class Guest {
       Object.assign(e, { x, y, z, yaw: mix(3), pitch: mix(4), vx: same && dt ? (q[0] - p[0]) / dt : 0, vz: same && dt ? (q[2] - p[2]) / dt : 0 });
     });
     g.golds.forEach((s, i) => { s.wait = a.gold?.[i] ? 1 : 0; });
+    g.picks.forEach((s, i) => { s.wait = a.picks?.[i] ? 1 : 0; });
   }
   happen(e, out) {
     const { g } = this;
@@ -271,16 +278,18 @@ export class Guest {
       if (e.rocket) g.shots = g.shots.filter((s) => s.id !== e.nade || s.by === this.seat);
       if (!me.dead && blastOn(g.map, e, me)) shove(e, me, e.rocket ? 1.5 : 1);
     }
-    if ((e.type === 'gold' || e.type === 'streak') && mine) restock(who);
+    if (e.type === 'gold' && mine) who.nades = Math.max(who.nades, g.rules.nades);
+    if (e.type === 'streak' && mine) restock(g, who);
+    if (e.type === 'pick' && mine) give(who, e.kind);
     if (e.type === 'streak') who.streak = e.n;
     if (e.type === 'splat') {
       g.shots = g.shots.filter((s) => s.by === this.seat || s.id !== e.shot);
       if (who && e.hurt) who.hurt = 0.18;
     }
-    if (e.type === 'cod') { who.dead = 2.2; who.killer = e.by === e.id ? 'You' : g.ents[e.by].name; }
+    if (e.type === 'cod') { who.dead = g.rules.respawn; who.killer = e.by === e.id ? 'You' : g.ents[e.by].name; }
     if (e.type === 'spawn' && mine) {
       const y = groundAt(g.map, e.x, e.z);
-      Object.assign(who, { ...kit(who), x: e.x, y, z: e.z, px: e.x, py: y, pz: e.z, vx: 0, vy: 0, vz: 0, yaw: e.yaw, life: e.life, dead: 0, shield: 1.3 });
+      Object.assign(who, { ...kit(g), x: e.x, y, z: e.z, px: e.x, py: y, pz: e.z, vx: 0, vy: 0, vz: 0, yaw: e.yaw, life: e.life, dead: 0, shield: 1.3 });
     }
     if (e.type === 'win') g.winner = who;
     out.push(e);

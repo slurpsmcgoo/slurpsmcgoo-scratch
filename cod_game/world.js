@@ -1,5 +1,4 @@
 // The arena, built out of cod.
-import { ARENA } from './sim.js';
 import { groundAt, slopeAt } from './maps.js';
 import { put } from './gl.js';
 
@@ -25,15 +24,19 @@ export const lie = (sx, sz, yaw) => [yaw, Math.atan(-sx * Math.sin(yaw) - sz * M
 /** Fills the lists with everything that never moves. */
 export function buildArena(map, floor, solid) {
   if (map.height) { // hills need smaller cod, tilted to lie along the slope
-    for (let j = -26; j <= 26; j++) for (let i = -27; i <= 27; i++) {
-      const x = i * 0.88 + (j % 2 ? 0.44 : 0), z = j * 0.94;
+    const k = map.size > 30 ? 1.5 : 1; // big arenas have gentler hills, so bigger cod will do
+    const m = Math.ceil(map.size / 0.94 / k) + 2, n = Math.ceil(map.size / 0.88 / k) + 2;
+    for (let j = -m; j <= m; j++) for (let i = -n; i <= n; i++) {
+      const x = (i * 0.88 + (j % 2 ? 0.44 : 0)) * k, z = j * 0.94 * k;
       const y = groundAt(map, x, z), [sx, sz] = slopeAt(map, x, z);
       const lit = 0.86 + Math.min(0.42, y * 0.075); // higher is paler, so the shape reads
-      put(floor, [x, y - 0.1 + (i % 2) * 0.012, z], lie(sx, sz, 0), [1.5, 0.3, 2.2], shade(map.floor.map((v) => v * lit), 0.12), { plain: 0.85 });
+      put(floor, [x, y - 0.1 + (i % 2) * 0.012, z], lie(sx, sz, 0), [1.5 * k, 0.3, 2.2 * k], shade(map.floor.map((v) => v * lit), 0.12), { plain: 0.85 });
     }
-  } else for (let j = -15; j <= 15; j++) for (let i = -18; i <= 18; i++)
-    put(floor, [i * 1.32 + (j % 2 ? 0.66 : 0), -0.13 + (i % 2) * 0.012, j * 1.62], [0, 0.035, 0], [2, 0.3, 3.5], shade(map.floor, 0.12), { plain: 0.85 });
-  const e = ARENA + 0.35;
+  } else {
+    const k = map.size > 30 ? 1.3 : 1, m = Math.ceil(map.size / 1.62 / k) + 1, n = Math.ceil(map.size / 1.32 / k) + 1;
+    for (let j = -m; j <= m; j++) for (let i = -n; i <= n; i++) put(floor, [(i * 1.32 + (j % 2 ? 0.66 : 0)) * k, -0.13 + (i % 2) * 0.012, j * 1.62 * k], [0, 0.035 / k, 0], [2 * k, 0.3, 3.5 * k], shade(map.floor, 0.12), { plain: 0.85 });
+  }
+  const e = map.size + 0.35;
   for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3, map.wall);
   map.boxes.forEach((b, k) => {
     const color = map.crates[k % map.crates.length];
@@ -49,7 +52,7 @@ export function buildArena(map, floor, solid) {
   // Towers beyond the walls: cod standing on their tails.
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + rand() * 0.1;
-    const r = 34 + rand() * 9, h = 9 + rand() * 11;
+    const r = map.size + 12 + rand() * 9, h = 9 + rand() * 11;
     put(solid, [Math.cos(a) * r, h * 0.42, Math.sin(a) * r], [rand() * 6, HALF, 0], [h * 0.26, h * 0.36, h], shade([0.4, 0.66, 0.6], 0.3));
   }
 }

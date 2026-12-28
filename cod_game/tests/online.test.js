@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Guest, Host, VERSION, cleanName } from '../online.js';
-import { NADES, target } from '../sim.js';
+import { target } from '../sim.js';
+const NADES = 2;
 
 const DT = 1 / 60;
 const idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
@@ -134,9 +135,9 @@ test('being codded and coming back reaches the guest', () => {
   assert.equal(a.g.ents[1].dead, 0);
   assert.equal(a.g.ents[1].life, host.g.ents[1].life);
 });
-test('seven can play, the eighth is turned away, and a leaver becomes a bot', () => {
-  const { net, host, all, pass } = room({ guests: 6 });
-  assert.deepEqual(all.map((a) => a.seat).sort(), [1, 2, 3, 4, 5, 6]);
+test('eight can play, the ninth is turned away, and a leaver becomes a bot', () => {
+  const { net, host, all, pass } = room({ guests: 7 });
+  assert.deepEqual(all.map((a) => a.seat).sort(), [1, 2, 3, 4, 5, 6, 7]);
   const [x, y] = net.pair();
   let why;
   host.accept(x);
@@ -152,7 +153,7 @@ test('without bots the other seats stay empty, and joining mid-match works', () 
   const { net, host, all: [a], pass } = room({ bots: false });
   host.start();
   pass(1, () => { host.step(idle, DT); a.step(idle, DT); });
-  assert.deepEqual(host.g.ents.map((e) => e.off), [false, false, true, true, true, true, true]);
+  assert.deepEqual(host.g.ents.map((e) => e.off), [false, false, ...Array(10).fill(true)]);
   const [x, y] = net.pair();
   host.accept(x);
   const late = new Guest(y, 'Late', quiet);
@@ -198,7 +199,7 @@ test('a whole match with three guests playing ends the same for all, then restar
 });
 test('a guest’s new weapons work, the charge can’t be skipped, and everyone hears the streak', () => {
   const { host, all: [a, b], pass } = room({ guests: 2 });
-  host.start('easy', false, 'dunes');
+  host.start('easy', false, 'dunes', { guns: 'all' });
   const heard = [[], [], []];
   let act = idle;
   const go = (s, each = () => {}) => pass(s, (i) => { each(i); heard[0].push(...host.step(idle, DT)); heard[1].push(...a.step(act, DT)); heard[2].push(...b.step(idle, DT)); });
@@ -223,4 +224,29 @@ test('a guest’s new weapons work, the charge can’t be skipped, and everyone 
   const e = host.g.ents[1];
   host.hear(1, { k: 'rail', w: 1, life: e.life, x: 6, y: 0, z: 19, yaw: -Math.PI / 2, pitch: 0, t: host.g.t });
   assert.equal(host.g.ents[1].score, 3);
+});
+test('rules, pickups and shields reach guests, and late joiners', () => {
+  const { net, host, all: [a], pass } = room();
+  host.start('easy', false, 'atlantis', { gravity: 0.3, back: 8, cods: 12 });
+  const go = (s, each = () => {}) => pass(s, (i) => { each(i); host.step(idle, DT); a.step(idle, DT); });
+  go(1.5);
+  assert.deepEqual(a.g.rules, host.g.rules);
+  assert.equal(a.g.map.size, 40);
+  const me = a.g.ents[1];
+  for (const kind of ['rocket', 'armor']) {
+    const p = a.g.picks.find((q) => q.kind === kind);
+    Object.assign(me, { x: p.x, z: p.z, y: 0 });
+    go(0.8);
+  }
+  assert.deepEqual([me.rockets, me.armor, host.g.ents[1].armor], [3, 3, 3]);
+  assert.ok(a.g.picks.some((p) => p.wait), 'the guest sees it gone');
+  const [x, y] = net.pair();
+  host.accept(x);
+  const late = new Guest(y, 'Late', { ...quiet });
+  go(0.5);
+  assert.equal(late.g.rules.gravity, 0.3);
+  host.start('easy', true, 'flats', { cods: 4 });
+  go(1);
+  assert.equal(host.g.ents.filter((e) => !e.off).length, 4);
+  assert.equal(a.g.ents.filter((e) => !e.off).length, 4);
 });
