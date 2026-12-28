@@ -6,7 +6,7 @@ import { put } from './gl.js';
 
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
-const GUNS = [0.45, 2.05, 3.5, 5.1].map((a, i) => ({ x: Math.cos(a) * 36, z: Math.sin(a) * 36, yaw: a, pitch: 1, wait: i * 0.8, burst: 0, kick: 0, side: 1 }));
+const GUNS = [0.45, 2.05, 3.5, 5.1].map((a, i) => ({ a, x: 0, z: 0, yaw: a, pitch: 1, wait: i * 0.8, burst: 0, kick: 0, side: 1 }));
 
 export function createBattle() {
   const planes = [], tracers = [], puffs = [], trails = [];
@@ -16,7 +16,8 @@ export function createBattle() {
 
   return {
     /** Returns the noises made: { type, far }. */
-    update(dt) {
+    update(dt, size) {
+      for (const g of GUNS) { g.x = Math.cos(g.a) * (size * 1.25 + 9); g.z = Math.sin(g.a) * (size * 1.25 + 9); }
       noises = [];
       if ((next -= dt) <= 0 && planes.length < 4) { // a new formation crosses over
         next = rnd(13, 20);
@@ -35,8 +36,8 @@ export function createBattle() {
           p.y += p.vy * dt;
           p.roll += dt * 2.4;
           if ((p.smoke -= dt) < 0) { p.smoke = 0.09; trails.push({ x: p.x, y: p.y, z: p.z, age: 0, spin: Math.random() * TAU }); }
-          if (p.y < 1 && Math.hypot(p.x, p.z) > 27) { boom(p.x, 4, p.z, 9, true); noises.push({ type: 'crash', far: Math.hypot(p.x, p.z) }); p.life = 0; }
-          if (p.y < 14 && Math.hypot(p.x, p.z) < 34) { p.dx *= 1 + dt * 2; p.dz *= 1 + dt * 2; p.y = 14; p.vy = 0; } // never lands on the players
+          if (p.y < 1 && Math.hypot(p.x, p.z) > size * 1.41 + 3) { boom(p.x, 4, p.z, 9, true); noises.push({ type: 'crash', far: Math.hypot(p.x, p.z) }); p.life = 0; }
+          if (p.y < 14 && Math.hypot(p.x, p.z) < size * 1.41 + 5) { p.dx *= 1 + dt * 2; p.dz *= 1 + dt * 2; p.y = 14; p.vy = 0; } // never lands on the players
         }
       }
       for (const g of GUNS) {

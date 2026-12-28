@@ -7,18 +7,20 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 - **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in the menu to use the fire button only.
 - **Computer:** WASD, mouse to aim and fire, 1 2 3 or the wheel to change weapon, F to slap, G or right-click to throw, Shift to slide, Space to jump, Escape to pause.
 - **Two looks:** Cartoon, or Gritty, which is dark and gory. Switch in the menu. Everyone in an online match can pick their own.
-- **Weapons:** the cod gun; the Railcod, which hums for 0.75 s, then kills instantly through everyone in line and spikes them to the wall behind; and the rocket cod, which can also launch you upwards. Three shots each per life for the big two.
+- **Weapons:** you start with the cod gun. Find the others on the map, marked by tall glowing cod; they come back after 20 seconds. The Railcod, which hums for 0.75 s, then kills instantly through everyone in line and spikes them to the wall behind; the rocket cod can also launch you upwards. Three shots per pickup.
+- **Cod shield:** a pickup. Three small cod circle you and take a hit each. A Railcod goes straight through.
 - **Slap:** a wet fish. Three damage from the front, fatal from behind.
 - **Slide:** faster and lower than swimming. It keeps going downhill, and jumping out of one keeps your speed.
 - **Killstreaks:** from three in one life, an announcer tells everyone, and your weapons are topped up.
-- **Six arenas:** The Flats, The Trawler (long lanes and climbable cargo), The Reef (a forest of pillars) The Cannery (a tower with steps), and two with hills: The Dunes and The Seamount. Pick one in the menu; online, the host picks.
+- **Match settings:** goal, time limit, number of cod, weapons, ammo (including a bottomless clip), grenades, pickups, speed, gravity, sliding, damage, respawn and streaks, with four presets. Saved on the device; online, the host's apply.
+- **Nine arenas:** The Flats, The Trawler (long lanes and climbable cargo), The Reef (a forest of pillars) The Cannery (a tower with steps), and two with hills: The Dunes and The Seamount. Three are big: The Harbour, The Trench (a canyon) and Atlantis (a temple to climb). Pick one in the menu; online, the host picks.
 - **Grenades:** a very round cod, two per life. The green button, or G or right-click on a computer. They hurt you too.
 - Anti-aircraft guns fight bombers overhead. It's only scenery.
-- Golden cod restore your health, grenades and big weapons. The gun reloads itself after 12 cod.
+- Golden cod restore your health and grenades. The gun reloads itself after 12 cod.
 
 ## Play with friends
 
-One player taps **Play with friends**, then **Host a new match**, and shares the code or link. Up to seven can play, bots can fill the empty places, and friends can join after the start.
+One player taps **Play with friends**, then **Host a new match**, and shares the code or link. Up to eight people can play, bots can fill the empty places, and friends can join after the start.
 
 - The host's device runs the match, so the host must keep the page open. If the host leaves, the match ends.
 - Devices connect directly with WebRTC. PeerJS's free public server introduces them. No accounts.

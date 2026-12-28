@@ -110,4 +110,7 @@ export const spike = (near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); 
 export const rocket = (near) => { wet(620, 0.5, 1.2 * near); tone(180, 60, 0.35, 0.5 * near, 'sawtooth'); };
 export const slap = (near) => { wet(2100, 0.07, 1.6 * near); wet(500, 0.16, 1.1 * near); };
 export const slide = () => { wet(800, 0.4, 0.55); wet(350, 0.45, 0.4); };
+/** A cod shield taking a hit. */
+export const guard = (near) => { tone(1250, 520, 0.16, 0.35 * near, 'triangle'); wet(1800, 0.08, 0.6 * near); };
+export const pick = () => { for (const [i, f] of [392, 523, 784].entries()) tone(f, f * 1.03, 0.13, 0.2, 'triangle', i * 0.05); };
 export const change = () => { tone(420, 640, 0.07, 0.14, 'triangle'); };

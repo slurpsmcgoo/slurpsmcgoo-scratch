@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VOICE } from '../voice.js';
+import { OPTIONS, PRESETS, cleanRules, describeRules } from '../rules.js';
 import { MAPS, groundAt } from '../maps.js';
-import { ARENA, CHARGE, FUSE, GOAL, MAG, MAX_HP, NADES, RADIUS, SPECIALS, STREAKS, createGame, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
+import { ARMOR, CHARGE, FUSE, MAG, MAX_HP, RADIUS, SPECIALS, STREAKS, createGame, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
 
-const FLATS = MAPS[0];
+const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
+const ALL = { guns: 'all' };
 
 const DT = 1 / 60;
 const idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
 const duel = (gap) => {
-  const g = createGame({ bots: 1 });
+  const g = createGame({ bots: 1, rules: ALL });
   Object.assign(g.ents[0], { x: -12, z: 18, y: 0, yaw: 0, shield: 0, cool: 0 });
   Object.assign(g.ents[1], { x: -12, z: 18 - gap, y: 0, shield: 0, bot: false });
   return g;
@@ -68,10 +70,10 @@ test('you can hop onto low boxes but not through them', () => {
   for (let i = 0; i < 40; i++) step(g, { ...idle, z: 1, jump: i === 0 }, DT);
   assert.ok(g.ents[0].y >= 1.09, `y ${g.ents[0].y}`);
 });
-for (const map of MAPS) test(`${map.name}: every spawn and golden cod is clear and reachable`, () => {
-  const n = ARENA * 2, cell = (x, z) => Math.floor(z + ARENA) * n + Math.floor(x + ARENA);
+for (const map of MAPS) test(`${map.name}: everything to reach is clear and reachable`, () => {
+  const n = map.size * 2, cell = (x, z) => Math.floor(z + map.size) * n + Math.floor(x + map.size);
   const field = flood(map, ...map.spawns[0]);
-  for (const [x, z] of [...map.spawns, ...map.golds]) {
+  for (const [x, z] of [...map.spawns, ...map.golds, ...map.picks.map((p) => p.slice(1))]) {
     assert.ok(map.boxes.every((b) => Math.abs(x - b.x) > b.w + 0.8 || Math.abs(z - b.z) > b.d + 0.8), `${x},${z} is in a box`);
     assert.ok(field[cell(x, z)] >= 0, `${x},${z} is cut off`);
   }
@@ -113,8 +115,8 @@ test('codding yourself with a grenade earns nothing', () => {
 });
 
 /** A whole match with nobody at the controls. */
-function match(level, seed, map) {
-  const g = createGame({ level, seed, map });
+function match(level, seed, map, rules) {
+  const g = createGame({ level, seed, map, rules });
   let tosses = 0;
   let shots = 0;
   let hits = 0;
@@ -127,7 +129,7 @@ function match(level, seed, map) {
       if (e.type === 'toss') tosses++;
     }
     for (const e of g.ents) {
-      assert.ok(Math.abs(e.x) <= ARENA && Math.abs(e.z) <= ARENA && e.y >= 0 && Number.isFinite(e.yaw), `${e.name} escaped`);
+      assert.ok(Math.abs(e.x) <= g.map.size && Math.abs(e.z) <= g.map.size && e.y >= 0 && Number.isFinite(e.yaw), `${e.name} escaped`);
       for (const b of g.map.boxes) if (e.y < b.h - 0.2 && Math.abs(e.x - b.x) < b.w && Math.abs(e.z - b.z) < b.d) stuck++;
     }
   }
@@ -169,14 +171,14 @@ test('a railcod needs its charge, then kills at once and spikes the body to the 
   assert.equal(g.ents[0].rails, SPECIALS - 1);
 });
 test('a railcod goes through a crowd but not through a box', () => {
-  const g = createGame({ bots: 2 });
+  const g = createGame({ bots: 2, rules: ALL });
   const [a, b, c] = g.ents;
   Object.assign(a, { x: -12, y: 0, z: 18, yaw: 0 });
   Object.assign(b, { x: -12, y: 0, z: 14, shield: 0 });
   Object.assign(c, { x: -12, y: 0, z: 10, shield: 0 });
   rail(g, a, heading(0, -0.03));
   assert.equal(a.score, 2);
-  const h = createGame({ bots: 1 });
+  const h = createGame({ bots: 1, rules: ALL });
   Object.assign(h.ents[0], { x: 0, y: 0, z: 8 });
   Object.assign(h.ents[1], { x: 0, y: 0, z: -8, shield: 0 });
   rail(h, h.ents[0], heading(0));
@@ -248,3 +250,61 @@ test('streaks are announced from three, restock you, and end when you do', () =>
   assert.deepEqual([say(g, 'ended')[0].n, a.streak], [5, 0]);
 });
 test('the announcer has a recording for every streak', () => assert.deepEqual(Object.keys(VOICE), Object.keys(STREAKS)));
+
+// ---------- pickups, shields and match settings ----------
+const onSpot = (g, kind) => { const p = g.picks.find((q) => q.kind === kind); Object.assign(g.ents[0], { x: p.x, z: p.z, y: groundAt(g.map, p.x, p.z) }); return p; };
+test('big weapons have to be found, and come back later', () => {
+  const g = createGame({ bots: 1, rules: { back: 8 } });
+  const e = g.ents[0];
+  still(g, { ...idle, w: 1, fire: true });
+  assert.deepEqual([e.w, e.rails, e.rockets], [0, 0, 0]);
+  const p = onSpot(g, 'rail');
+  still(g, idle);
+  assert.deepEqual([e.rails, say(g, 'pick')[0].kind], [SPECIALS, 'rail']);
+  assert.ok(p.wait > 7);
+  e.rails = 0;
+  still(g, idle);
+  assert.equal(e.rails, 0, 'gone until it returns');
+  for (let i = 0; i < 60 * 8; i++) { onSpot(g, 'rail'); e.hp = 5; still(g, idle); }
+  assert.equal(e.rails, SPECIALS);
+});
+test('a cod shield takes three hits, but a railcod goes through it', () => {
+  const g = duel(8), b = g.ents[1];
+  b.armor = ARMOR;
+  let guards = 0;
+  for (let i = 0; i < 40 && b.hp === MAX_HP; i++) { still(g, { ...idle, fire: true }); guards += say(g, 'guard').length; g.events.length = 0; }
+  assert.deepEqual([guards, b.armor], [ARMOR, 0]);
+  const h = duel(8);
+  h.ents[1].armor = ARMOR;
+  rail(h, h.ents[0], heading(0, -0.04));
+  assert.equal(h.ents[1].hp, 0);
+});
+test('rules: ammo, damage, speed, gravity, sliding, goal and time all do what they say', () => {
+  const run = (rules, input, secs, set = {}) => { const g = createGame({ bots: 1, rules }); Object.assign(g.ents[0], { x: -20, z: 20, yaw: 0, shield: 0, cool: 0, ...set }); Object.assign(g.ents[1], { x: 15, z: -10 }); let top = 0, n = 0; for (let i = 0; i < secs * 60; i++) { still(g, { ...idle, yaw: -Math.PI / 2, ...input }); top = Math.max(top, g.ents[0].y); n += say(g, 'reload').length; g.events.length = 0; } return { g, e: g.ents[0], top, n }; };
+  assert.equal(run({ ammo: 'bottomless' }, { fire: true }, 5).n, 0);
+  assert.equal(run({ guns: 'all', ammo: 'endless' }, { fire: true, w: 2 }, 6).e.rockets, SPECIALS);
+  assert.ok(run({ speed: 1.65 }, { z: 1 }, 1).e.x + 20 > 1.5 * (run({}, { z: 1 }, 1).e.x + 20));
+  assert.ok(run({ gravity: 0.3 }, { jump: true }, 1).top > 2 * run({}, { jump: true }, 1).top);
+  assert.ok(run({ slide: 0 }, { z: 1, slide: true }, 1).e.low === 0);
+  const hurt = (damage) => { const g = createGame({ bots: 1, rules: { damage } }); Object.assign(g.ents[0], { x: -12, z: 18, yaw: 0, y: 0, cool: 0 }); Object.assign(g.ents[1], { x: -12, z: 11, y: 0, shield: 0 }); for (let i = 0; i < 25; i++) still(g, { ...idle, fire: i < 2 }); return MAX_HP - g.ents[1].hp; };
+  assert.deepEqual([0.5, 1, 2, 5].map(hurt), [0.5, 1, 2, 5]);
+  const g = createGame({ bots: 1, rules: { time: 3 } });
+  g.t = 179.99;
+  still(g, idle); still(g, idle);
+  assert.equal(g.winner, null, 'a draw goes on');
+  g.ents[1].score = 1;
+  still(g, idle);
+  assert.equal(g.winner, g.ents[1]);
+});
+test('rules from elsewhere are cleaned, and presets are valid', () => {
+  assert.deepEqual(cleanRules({ goal: 1e9, guns: '<b>', speed: '1.3', extra: 1 }), cleanRules());
+  for (const o of OPTIONS) assert.ok(o.choices.some(([v]) => v === o.normal), o.id);
+  for (const [name, r] of PRESETS) assert.equal(describeRules(cleanRules(r)).length, Object.keys(r).length, name);
+});
+for (const [name, rules] of [...PRESETS.slice(1), ['twelve cod, one hit', { cods: 12, damage: 5, speed: 1.65 }]]) test(`bots can finish a match: ${name}`, () => {
+  for (const map of ['cannery', 'harbour', 'trench', 'atlantis']) {
+    const r = match('medium', 3, map, rules);
+    assert.ok(r.winner, `${map} never ended: ${r.scores}`);
+    assert.equal(r.stuck, 0);
+  }
+});
