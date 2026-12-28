@@ -10,7 +10,7 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `rules.js`: the match settings and presets. To add one, add it to `OPTIONS` and read `g.rules.<id>` in `sim.js`; the menu and online play pick it up.
 - `battle.js`: the air battle in the sky. Scenery only, and different on every device.
 - `sim.js`: rules, weapons, sliding, streaks and bots. `act` is one player's controls for one step, shared by the match and by online guests. Pure: no DOM, drawing or audio.
-- `online.js`: online matches. `Host` runs the real match, `Guest` moves itself at once and shows others 0.1 s late. Pure: no DOM or networking, tested with pretend lag and loss.
+- `online.js`: online matches. `Host` runs the real match, `Guest` moves itself at once and shows others 0.1 to 0.3 s late, depending on how evenly messages arrive. Pure: no DOM or networking, tested with pretend lag and loss.
 - `net.js`: WebRTC links, found through PeerJS's public server by code. The live server only relays messages with every field the PeerJS library sends (`envelope`); it silently drops others, and local PeerServer doesn't, so test with a strict stand-in. PeerJS's own relays are gone; don't bring them back.
 - `skin.js`: what a cod looks like: colours, patterns, builds and ready-made skins. Pure. Lists only grow at the end, since skins are saved and sent by position. A pattern also needs painting in `gl.js` (`painted`). Skins never change how easy anyone is to hit, and in team matches body and fins stay the team's colour. `GEAR` lists what they can wear.
 - `gear.js`: outfits, built from small cod placed on the model's own measurements. They bend with the body as it swims, and take the team's colour in team matches.
@@ -21,7 +21,7 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `main.js`: loop, controls, menus, and where each cod goes on screen.
 - `sound.js`: synthesised noises. iPhones stop web sound for many reasons, so every tap checks it (`wake`) and it is rebuilt after the page was hidden. Don't use `speechSynthesis`: on iPhones it silences the rest.
 - `menu.mp3`: the owner's own recording, looped on the menu and in the lobby (`music` in `sound.js`).
-- `voice.js`: the announcer's recorded lines, one per streak in `sim.js`, and the slap, which is the owner's own recording.
+- `voice.js`: the announcer's recorded lines, one per streak in `sim.js`, and the slap and the "coddayum", which are the owner's own recordings.
 
 Rules:
 

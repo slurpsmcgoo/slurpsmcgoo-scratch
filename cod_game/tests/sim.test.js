@@ -4,7 +4,7 @@ import { VOICE } from '../voice.js';
 import { DEEPEST } from '../dig.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from '../rules.js';
 import { MAPS, groundAt } from '../maps.js';
-import { ARMOR, CHARGE, DEEP, FUSE, MAG, MAX_HP, RADIUS, SPECIALS, STREAKS, blow, createGame, fire, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
+import { ARMOR, CHARGE, DEEP, FUSE, MAG, MAX_HP, RADIUS, SHELLS, SPECIALS, STREAKS, blow, createGame, fire, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
 const ALL = { guns: 'all' };
@@ -437,4 +437,48 @@ test('a railcod shot through walls takes a full load', () => {
   assert.ok(g2.events.some((v) => v.type === 'short'));
   e2.cool = 0; e2.deep = false;
   assert.equal(fire(g2, e2, [0, 0, -1]), 'charge', 'the ordinary shot still works');
+});
+
+const shotgun = (z, rules = {}) => {
+  const g = createGame({ bots: 1, seed: 4, rules: { guns: 'all', ...rules } }), [a, b] = g.ents;
+  Object.assign(a, { x: -12, z: 14, y: 0, yaw: 0, w: 3, cool: 0, deep: false });
+  Object.assign(b, { x: -12, z: 14 - z, y: 0, yaw: 1.5, shield: 0, hp: MAX_HP, bot: false });
+  g.events.length = 0;
+  return [g, a, b];
+};
+test('the shotgun kills up close, wounds from afar, and reloads after two', () => {
+  let [g, a, b] = shotgun(2.5);
+  assert.equal(fire(g, a, heading(0, -0.1)), 'fire');
+  assert.ok(b.dead, 'one barrel at arm’s length');
+  assert.deepEqual([a.shells, a.barrels], [SHELLS - 1, 1]);
+  a.cool = 0;
+  fire(g, a, heading(0, 0));
+  assert.equal(a.barrels, 2);
+  assert.ok(a.cool > 1, 'broken open');
+  [g, a, b] = shotgun(14);
+  fire(g, a, heading(0, -0.03));
+  assert.ok(b.hp > 0 && b.hp < MAX_HP, `far off: ${b.hp}`);
+  [g, a, b] = shotgun(14);
+  Object.assign(a, { deep: true });
+  fire(g, a, heading(0, -0.03));
+  assert.deepEqual([a.shells, a.barrels, g.events.find((e) => e.type === 'scatter').to.length], [SHELLS - 2, 2, 54]);
+  assert.ok(a.vz > 5, 'it kicks');
+});
+test('three kills in two seconds is a coddayum', () => {
+  const spree = (gap) => {
+    const g = createGame({ bots: 5, seed: 4, rules: { guns: 'all', dig: 0 } }), a = g.ents[0], got = [];
+    for (let i = 1; i < 6; i++) Object.assign(g.ents[i], { bot: false, shield: 0, x: 0, z: -90, hp: 1 });
+    for (let i = 1; i < 4; i++) {
+      const b = g.ents[i];
+      Object.assign(a, { x: -12, z: 14, y: 0, yaw: 0, w: 3, cool: 0, dead: 0 });
+      Object.assign(b, { x: -12, z: 12, y: 0, shield: 0, armor: 0, dead: 0, hp: 1 });
+      fire(g, a, heading(0, -0.1));
+      assert.ok(b.dead);
+      got.push(...g.events.splice(0).filter((e) => e.type === 'rush'));
+      g.t += gap;
+    }
+    return got.length;
+  };
+  assert.equal(spree(0.9), 1);
+  assert.equal(spree(1.1), 0);
 });

@@ -1,5 +1,5 @@
 // Wet, silly noises, made on the spot, and a recorded announcer.
-import { SLAP, VOICE } from './voice.js';
+import { DAYUM, SLAP, VOICE } from './voice.js';
 
 let ctx, out, hiss;
 let muted = false;
@@ -29,7 +29,7 @@ export function unlock() {
     if (ctx.state !== 'running') { tries++; ctx.resume().catch(() => {}); }
     if (!clips) {
       clips = {};
-      for (const [n, b] of Object.entries({ ...VOICE, slap: SLAP })) ctx.decodeAudioData(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, (a) => { clips[n] = a; }, () => {});
+      for (const [n, b] of Object.entries({ ...VOICE, slap: SLAP, dayum: DAYUM })) ctx.decodeAudioData(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, (a) => { clips[n] = a; }, () => {});
     }
   } catch { ctx = null; }
 }
@@ -124,15 +124,15 @@ export const over = (won) => { for (const [i, f] of (won ? [523, 659, 784, 1047]
 /** The announcer: a fanfare, then the streak's name or a flag's news. The newest one wins. */
 let talking = null;
 export function announce(n) {
-  for (const [i, f] of [196, 262, 330, 392].entries()) { tone(f, f, 0.32, 0.14, 'square', i * 0.07); tone(f / 2, f / 2, 0.36, 0.16, 'triangle', i * 0.07); }
+  if (n !== 'dayum') for (const [i, f] of [196, 262, 330, 392].entries()) { tone(f, f, 0.32, 0.14, 'square', i * 0.07); tone(f / 2, f / 2, 0.36, 0.16, 'triangle', i * 0.07); }
   if (n >= 7) tone(65, 40, 1, 0.6, 'sawtooth', 0.1);
   if (!ctx || ctx.state !== 'running' || !clips?.[n]) return;
   try { talking?.stop(); } catch { /* already finished */ }
   const s = talking = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = clips[n];
-  g.gain.value = 1.5;
+  g.gain.value = n === 'dayum' ? 1.3 : 1.5;
   s.connect(g).connect(out);
-  s.start(ctx.currentTime + 0.18);
+  s.start(ctx.currentTime + (n === 'dayum' ? 0 : 0.18));
 }
 /** Hot ground: the hiss of fish in a pan. */
 export const sizzle = (near) => { wet(4200, 0.9, 0.5 * near); wet(2600, 0.5, 0.3 * near); };
@@ -141,6 +141,10 @@ export const rail = (near, deep) => { if (deep) { wet(180, 1.1, 1.8 * near); ton
 /** A body arriving at a wall. */
 export const spike = (near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); tone(160, 60, 0.18, 0.7 * near, 'square'); }, 110); };
 export const rocket = (near) => { wet(620, 0.5, 1.2 * near); tone(180, 60, 0.35, 0.5 * near, 'sawtooth'); };
+/** A shotgun: a crack, a boom and a rumble. */
+export const scatter = (near, both) => { const k = near * (both ? 1.35 : 1); wet(2600, 0.05, 1.5 * k); wet(420, both ? 0.5 : 0.32, 2 * k); tone(130, 34, both ? 0.45 : 0.3, 1 * k); };
+/** Broken open, two in, and shut. */
+export const reopen = () => { setTimeout(() => { wet(1500, 0.04, 0.7); tone(420, 260, 0.05, 0.2, 'square'); }, 220); for (const t of [560, 760]) setTimeout(() => wet(900, 0.05, 0.5), t); setTimeout(() => { wet(2200, 0.05, 1); tone(260, 480, 0.06, 0.3, 'square'); }, 1050); };
 export function slap(near) {
   if (!ctx || ctx.state !== 'running' || near < 0.004) return;
   if (!clips?.slap) { wet(2100, 0.07, 1.6 * near); wet(500, 0.16, 1.1 * near); return; } // not decoded yet
