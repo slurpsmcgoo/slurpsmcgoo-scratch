@@ -144,7 +144,7 @@ function bodyDistance(e, x, y, z) {
 export function createGame({ level = 'medium', rules, bots = cleanRules(rules).cods - 1, seats = bots + 1, seed = 1, open = false, map = 'flats', sides = {} } = {}) {
   const place = ownMap(mapById(map));
   rules = cleanRules(rules);
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, teams: rules.mode === 'solo' ? null : [0, 0], won: null, flags: [], golds: rules.gold ? place.golds.map(([x, z]) => ({ x, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups')).map(([kind, x, z]) => ({ kind, x, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, teams: rules.mode === 'solo' ? null : [0, 0], won: null, bomb: null, flags: [], golds: rules.gold ? place.golds.map(([x, z]) => ({ x, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups')).map(([kind, x, z]) => ({ kind, x, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i && (open || i > bots)) empty(g.ents[i]);
@@ -153,6 +153,7 @@ export function createGame({ level = 'medium', rules, bots = cleanRules(rules).c
   const size = [0, 1].map((t) => g.ents.filter((e) => !e.off && sides[e.id] === t).length);
   for (const e of g.ents) if (sides[e.id] === undefined) { e.team = size[0] <= size[1] ? 0 : 1; if (!e.off) size[e.team]++; }
   if (rules.mode === 'flag') g.flags = place.bases.map(([x, z], team) => ({ team, x, y: groundAt(place, x, z), z, home: [x, z], by: -1, out: false, wait: 0 }));
+  if (rules.mode === 'bomb') g.bomb = { round: 0, attack: 0, over: 0, by: -1, x: 0, y: -50, z: 0, planted: -1, fuse: 0, left: ROUND, who: -1, work: 0, aim: 0, idle: true };
   for (const e of g.ents) if (!e.off) spawn(g, e);
   g.events.length = 0;
   return g;
@@ -186,7 +187,7 @@ export function spawn(g, e) {
   let best = g.map.spawns[0];
   let far = -1;
   // With flags, or at the start, a team appears on its own side.
-  const near = g.teams && (g.flags.length || g.t < 1) ? g.map.spawns.filter(([x, z]) => (e.team ? z > 0 : z < 0) && (x || g.t < 1)) // later, not right beside their cod
+  const near = g.teams && (g.flags.length || g.bomb || g.t < 1) ? g.map.spawns.filter(([x, z]) => (e.team ? z > 0 : z < 0) && (x || g.t < 1 || g.bomb)) // later, not right beside their cod
      : g.map.spawns;
   for (const s of near) {
     let d = 99;
@@ -310,16 +311,16 @@ function scatter(g, e, dir, ago, both) {
   }
   g.events.push({ type: 'scatter', id: e.id, x: r2(e.x), y: r2(top), z: r2(e.z), to, both });
   if (both && !e.remote) { // it kicks: aim at the floor and you leave it
-    e.vx -= dir[0] * 9;
-    e.vz -= dir[2] * 9;
-    e.vy = Math.max(e.vy, -dir[1] * 9);
+    e.vx -= dir[0] * 11;
+    e.vz -= dir[2] * 11;
+    e.vy = Math.max(e.vy, -dir[1] * 10, e.grounded ? 1.6 : 0);
     e.launch = true;
   }
   if (g.guest) return;
   for (const [o, s] of struck) {
     const far = Math.hypot(o.x - e.x, o.z - e.z);
     g.events.push({ type: 'splat', x: s.at[0], y: s.at[1], z: s.at[2], id: o.id, by: e.id, shot: -2, n: s.n, hurt: hurts(g, o, e.id) });
-    if (!o.remote && s.n > 3) shove(e, o, both ? 0.9 : 0.5);
+    if (!o.remote && s.n > 3) shove(e, o, both ? 1.5 : 0.95);
     wound(g, o, e.id, Math.max(0.5, Math.round(s.hurt * 2) / 2), Math.atan2(o.x - e.x, o.z - e.z), both ? 'both' : 'shell', { far: r2(far) });
   }
 }
@@ -420,7 +421,7 @@ function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   }
   if (rush) g.events.push({ type: 'rush', id: by });
   if (g.rules.mode === 'teams') g.teams[who.team]++;
-  if (g.rules.mode !== 'flag' && (g.teams ? g.teams[who.team] : who.score) >= g.rules.goal) win(g, who);
+  if (['solo', 'teams'].includes(g.rules.mode) && (g.teams ? g.teams[who.team] : who.score) >= g.rules.goal) win(g, who);
 }
 /** The match is over. With teams, e's whole team has won. */
 function win(g, e) {
@@ -428,6 +429,114 @@ function win(g, e) {
   g.winner = e;
   g.won = g.teams ? e.team : null;
   g.events.push({ type: 'win', id: e.id });
+}
+
+// ---------- search and destroy ----------
+// One side carries a bomb (a cod) to site A or B and sets it; the other stops them, or
+// defuses it. One life a round, and the sides change over at half time.
+export const ROUND = 100, BOMB = 35, SITE = 2.6; // seconds to plant it in, seconds until it goes off, and how wide a site is
+const PLANT = 3, DEFUSE = 5, REST = 4.5;
+const sites = new Map();
+/** Where A and B are when `team` defends. Found from the unbroken arena, so everyone agrees. */
+export function sitesOf(map, team) {
+  if (!sites.has(map.id)) {
+    const whole = mapById(map.id), solid = openWater(whole), N = whole.size * 2, s = whole.size, from = flood(whole, ...whole.spawns[1]);
+    sites.set(map.id, [-1, 1].map((side) => {
+      let best = null, least = Infinity;
+      for (let x = 4 - s; x <= s - 4; x++) for (let z = 3; z <= s - 4; z++) {
+        if (x * side < s * 0.25) continue;
+        let free = true;
+        for (let i = -3; i < 3 && free; i++) for (let j = -3; j < 3; j++) { const k = (z + j + s) * N + x + i + s; if (solid[k] || from[k] < 0) { free = false; break; } }
+        const [a, b] = free ? slopeAt(whole, x, z) : [9, 9], off = Math.hypot(x - side * s * 0.55, z - s * 0.38) + Math.hypot(a, b) * 8;
+        if (free && off < least) [least, best] = [off, [x, z]];
+      }
+      return best ?? [side * s * 0.5, s * 0.4];
+    }));
+  }
+  return sites.get(map.id).map(([x, z]) => (team ? [x, z] : [-x, -z]));
+}
+const bombEvent = (g, what, id = -1, more = {}) => g.events.push({ type: 'bomb', what, id, ...more });
+const alive = (g, team) => g.ents.filter((e) => !e.off && !e.dead && e.team === team);
+const here = (g, team) => g.ents.some((e) => !e.off && e.team === team);
+/** Is a round being fought, so that whoever arrives has to wait for the next? */
+const underway = (g) => !!g.bomb && g.t > 1 && !g.bomb.idle;
+/** After a spawn in the middle of a round: not until the next one. */
+export function sitOut(g, e) {
+  if (!underway(g)) return;
+  Object.assign(e, { hp: 0, dead: 0.01 });
+  g.events = g.events.filter((v) => v.type !== 'spawn' || v.id !== e.id);
+}
+function newRound(g) {
+  const b = g.bomb, half = Math.max(1, g.rules.rounds - 1);
+  g.shots = [];
+  g.nades = [];
+  for (const s of [...g.golds, ...g.picks]) s.wait = 0;
+  for (const e of g.ents) if (!e.off) { if (b.round || e.dead) spawn(g, e); }
+  b.round++;
+  b.attack = Math.floor((b.round - 1) / half) % 2;
+  const crew = alive(g, b.attack), people = crew.filter((e) => !e.bot), able = people.length ? people : crew, e = able[Math.floor(random(g) * able.length)];
+  Object.assign(b, { over: 0, planted: -1, fuse: 0, left: ROUND, who: -1, work: 0, idle: false, aim: +(random(g) < 0.5), by: e.id, x: e.x, y: e.y, z: e.z });
+  bombEvent(g, 'start', e.id, { team: b.attack });
+}
+function endRound(g, team, why) {
+  const b = g.bomb;
+  g.teams[team]++;
+  Object.assign(b, { over: REST, who: -1, work: 0 });
+  bombEvent(g, 'round', -1, { team, why });
+  if (g.teams[team] >= g.rules.rounds) win(g, g.ents.filter((e) => !e.off && e.team === team).sort((p, q) => q.score - p.score)[0]);
+}
+function runBomb(g, dt) {
+  const b = g.bomb;
+  if (!here(g, 0) || !here(g, 1)) { b.idle = true; b.left = ROUND; return; } // nobody to play against yet
+  if (b.idle) return newRound(g);
+  if (b.over > 0) { if ((b.over -= dt) <= 0) newRound(g); return; }
+  const crew = alive(g, b.attack), guards = alive(g, 1 - b.attack), holder = g.ents[b.by];
+  const close = (e, x, z, r) => Math.hypot(e.x - x, e.z - z) < r && Math.abs(e.y - groundAt(g.map, x, z)) < 2.5;
+  /** Somebody keeps at it, for as long as they stay. */
+  const toil = (e, seconds) => { if (!e) { b.who = -1; b.work = 0; return false; } if (b.who !== e.id) { b.who = e.id; b.work = 0; } e.shield = 0; return (b.work += dt / seconds) >= 1; };
+  if (b.planted < 0) {
+    b.left -= dt;
+    if (holder && (holder.dead || holder.off)) { bombEvent(g, 'drop', b.by); Object.assign(b, { by: -1, y: groundAt(g.map, b.x, b.z) }); }
+    if (b.by >= 0) {
+      Object.assign(b, { x: holder.x, y: holder.y, z: holder.z });
+      const at = sitesOf(g.map, 1 - b.attack).findIndex(([x, z]) => close(holder, x, z, SITE));
+      if (toil(at >= 0 && holder, PLANT)) {
+        bombEvent(g, 'plant', b.by, { site: at });
+        Object.assign(b, { by: -1, planted: at, fuse: BOMB, y: groundAt(g.map, b.x, b.z), who: -1, work: 0 });
+      }
+    } else {
+      toil(null);
+      const e = crew.find((q) => close(q, b.x, b.z, 1.5));
+      if (e) { b.by = e.id; bombEvent(g, 'take', e.id); }
+    }
+  } else {
+    b.y = groundAt(g.map, b.x, b.z);
+    const near = guards.filter((e) => close(e, b.x, b.z, 1.9));
+    if (toil(near.find((e) => e.id === b.who) ?? near[0], DEFUSE)) { bombEvent(g, 'defuse', b.who); return endRound(g, 1 - b.attack, 'defuse'); }
+    if ((b.fuse -= dt) <= 0) {
+      const by = (crew[0] ?? g.ents.find((e) => !e.off && e.team === b.attack)).id;
+      bombEvent(g, 'boom', -1, { site: b.planted });
+      endRound(g, b.attack, 'boom');
+      for (const [i, j] of [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]]) explode(g, { id: ++g.shotId, by, x: b.x + i, y: groundAt(g.map, b.x + i, b.z + j) + 0.2, z: b.z + j, rocket: true });
+      return;
+    }
+  }
+  if (!guards.length) endRound(g, b.attack, 'cods');
+  else if (!crew.length && b.planted < 0) endRound(g, 1 - b.attack, 'cods');
+  else if (b.planted < 0 && b.left <= 0) endRound(g, 1 - b.attack, 'time');
+}
+/** Where a bot should be. */
+function bombOrders(g, e) {
+  const b = g.bomb, spots = sitesOf(g.map, 1 - b.attack), a = e.id * 2.4, beside = ([x, z], r) => { const p = [x + Math.cos(a) * r, z + Math.sin(a) * r], c = cell(g.map, p[1]) * g.map.size * 2 + cell(g.map, p[0]); return openWater(g.map)[c] ? [x, z] : p; };
+  if (b.over || b.idle) return null;
+  if (b.planted >= 0) return e.team === b.attack ? beside([b.x, b.z], 4) : [b.x, b.z];
+  if (e.team !== b.attack) { // half to each site, until one is under attack
+    const crew = alive(g, b.attack), threat = spots.map(([x, z]) => crew.filter((q) => Math.hypot(q.x - x, q.z - z) < g.map.size * 0.65).length);
+    return beside(spots[threat[0] === threat[1] ? (e.id >> 1) % 2 : +(threat[1] > threat[0])], 4);
+  }
+  if (b.by === e.id) return spots[b.aim];
+  if (b.by < 0) return [b.x, b.z];
+  return g.ents[b.by].bot ? beside(spots[b.aim], 4.5) : beside([b.x, b.z], 5); // go with whoever has it
 }
 
 // ---------- capture the cod ----------
@@ -470,6 +579,7 @@ function runFlags(g, dt) {
 }
 /** Where a bot should go for its team, or null to do as it likes. Two in three attack. */
 function orders(g, e) {
+  if (g.bomb) return bombOrders(g, e);
   if (!g.flags.length) return null;
   const mine = g.flags[e.team], theirs = g.flags[1 - e.team];
   if (theirs.by === e.id) return mine.home;
@@ -706,8 +816,8 @@ function runBot(g, e, dt) {
     const gold = e.hp <= 2 && g.golds.filter((s) => !s.wait).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
     const find = g.picks.filter((s) => !s.wait && wants(e, s.kind)).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
     const order = orders(g, e);
-    e.busy = !!order && Math.hypot(order[0] - e.x, order[1] - e.z) > 3;
-    if (order && !(gold && !carrying(g, e) && Math.hypot(gold.x - e.x, gold.z - e.z) < 10)) e.goal = [...order];
+    e.busy = !!order && (Math.hypot(order[0] - e.x, order[1] - e.z) > 3 || g.bomb?.who === e.id);
+    if (order && !(gold && !carrying(g, e) && ![g.bomb?.by, g.bomb?.who].includes(e.id) && Math.hypot(gold.x - e.x, gold.z - e.z) < 10)) e.goal = [...order];
     else if (gold) e.goal = [gold.x, gold.z];
     else if (find && (Math.hypot(find.x - e.x, find.z - e.z) < 12 || (!e.goal && random(g) < 0.5))) e.goal = [find.x, find.z];
     else if (!e.goal || Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 2 || random(g) < 0.04) {
@@ -798,6 +908,7 @@ export function step(g, input, dt) {
     if (e.off) continue;
     tick(e, dt);
     if (e.dead) {
+      if (g.bomb) { e.dead = Math.max(0.01, e.dead - dt); continue; } // one life a round
       e.dead -= dt;
       if (e.dead <= 0) spawn(g, e);
       continue;
@@ -828,11 +939,12 @@ export function step(g, input, dt) {
     if (d > 0.001 && d < 1.1) { const k = (1.1 - d) / d / 2; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
   }
   if (!g.winner) runFlags(g, dt);
+  if (g.bomb && !g.winner) runBomb(g, dt);
   for (const s of [...g.golds, ...g.picks]) s.wait = Math.max(0, s.wait - dt);
   remember(g);
   flyShots(g, dt, (e, s) => (s.rocket ? explode(g, { id: s.id, by: s.by, x: s.x, y: s.y, z: s.z, rocket: true }) : hit(g, e, s)));
   flyNades(g, dt, (n) => explode(g, n));
-  if (g.rules.time && !g.winner && g.t >= g.rules.time * 60) { // out of time: the leader wins, or the next to lead
+  if (g.rules.time && !g.bomb && !g.winner && g.t >= g.rules.time * 60) { // out of time: the leader wins, or the next to lead
     const best = g.ents.filter((e) => !e.off).sort((p, q) => q.score - p.score);
     if (!g.teams) { if (!best[1] || best[0].score > best[1].score) win(g, best[0]); } else if (g.teams[0] !== g.teams[1]) win(g, best.find((e) => e.team === +(g.teams[1] > g.teams[0])) ?? best[0]);
   }

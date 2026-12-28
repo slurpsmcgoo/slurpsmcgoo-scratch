@@ -1,8 +1,9 @@
 // Everything about a match that the menu can change. The first choice in each list isn't
 // always the normal one: `normal` is. Values are plain, so they travel to guests as they are.
 export const OPTIONS = [
-  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Teams'], ['flag', 'Capture the cod']] },
+  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Teams'], ['flag', 'Capture the cod'], ['bomb', 'Search and destroy']] },
   { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },
+  { id: 'rounds', name: 'Rounds to win', normal: 4, choices: [[2, '2'], [4, '4'], [6, '6'], [8, '8']] },
   { id: 'friendly', name: 'Friendly fire', normal: 0, choices: [[0, 'Off'], [1, 'On']] },
   { id: 'goal', name: 'Win at', normal: 15, choices: [[5, '5'], [10, '10'], [15, '15'], [25, '25'], [50, '50']] },
   { id: 'time', name: 'Time limit', normal: 0, choices: [[0, 'None'], [3, '3 minutes'], [5, '5 minutes'], [10, '10 minutes']] },

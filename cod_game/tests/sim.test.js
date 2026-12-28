@@ -4,7 +4,7 @@ import { VOICE } from '../voice.js';
 import { DEEPEST } from '../dig.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from '../rules.js';
 import { MAPS, groundAt } from '../maps.js';
-import { ARMOR, CHARGE, DEEP, FUSE, MAG, MAX_HP, RADIUS, SHELLS, SPECIALS, STREAKS, blow, createGame, fire, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
+import { ARMOR, CHARGE, DEEP, FUSE, MAG, MAX_HP, RADIUS, ROUND, SHELLS, SPECIALS, STREAKS, blow, createGame, fire, flood, heading, openWater, rail, rayWorld, sees, sitesOf, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
 const ALL = { guns: 'all' };
@@ -481,4 +481,67 @@ test('three kills in two seconds is a coddayum', () => {
   };
   assert.equal(spree(0.9), 1);
   assert.equal(spree(1.1), 0);
+});
+
+const bombMatch = (more = {}) => {
+  const g = createGame({ bots: 3, seed: 2, rules: { mode: 'bomb', rounds: 2, dig: 0, ...more } });
+  for (const e of g.ents) Object.assign(e, { bot: false, remote: true });
+  const run = (s) => { const got = []; for (let i = 0; i < s * 60; i++) { step(g, idle, DT); got.push(...g.events.splice(0).filter((e) => e.type === 'bomb')); } return got; };
+  const side = (t) => g.ents.filter((e) => e.team === t);
+  const put = (e, [x, z]) => Object.assign(e, { x, z, y: groundAt(g.map, x, z), nx: undefined });
+  g.events.length = 0;
+  return { g, b: g.bomb, run, side, put };
+};
+test('search and destroy: plant, defuse, and one life a round', () => {
+  const { g, b, run, side, put } = bombMatch();
+  assert.equal(run(0.1)[0].what, 'start');
+  assert.equal(b.attack, 0);
+  const holder = g.ents[b.by], [a, z] = sitesOf(g.map, 1);
+  assert.equal(holder.team, 0);
+  put(holder, a);
+  assert.equal(run(2.5).length, 0, 'not planted yet');
+  put(holder, [0, 0]); run(0.1); put(holder, a);
+  assert.equal(run(2.5).length, 0, 'walking away starts it over');
+  assert.deepEqual(run(1).map((e) => [e.what, e.site]), [['plant', 0]]);
+  side(0).forEach((e) => put(e, z));
+  put(side(1)[0], a);
+  assert.deepEqual(run(5.2).map((e) => e.what), ['defuse', 'round']);
+  assert.deepEqual(g.teams, [0, 1]);
+  // the next round: sides have changed, everyone is back, and the bomb goes off
+  side(0)[0].hp = 0; side(0)[0].dead = 1;
+  run(4.6);
+  assert.equal(b.attack, 1);
+  assert.ok(g.ents.every((e) => !e.dead), 'all back');
+  const second = g.ents[b.by];
+  put(second, sitesOf(g.map, 0)[1]);
+  run(3.2);
+  assert.equal(b.planted, 1);
+  side(0).forEach((e, i) => put(e, [i, -20])); side(1).forEach((e, i) => put(e, [i + 4, 20]));
+  Object.assign(side(1)[0], { hp: 0, dead: 1 }); Object.assign(side(1)[1], { hp: 0, dead: 1 });
+  assert.equal(run(20).length, 0, 'still ticking with the attackers all out, and nobody respawns');
+  assert.ok(side(1).every((e) => e.dead));
+  assert.deepEqual(run(16).map((e) => e.what), ['boom', 'round']);
+  assert.equal(g.won, 1);
+});
+test('search and destroy: time runs out, the bomb is dropped, and the last one standing', () => {
+  let { g, b, run, side, put } = bombMatch();
+  run(0.1);
+  assert.deepEqual(run(ROUND + 0.1).map((e) => [e.what, e.team, e.why]), [['round', 1, 'time']]);
+  ({ g, b, run, side, put } = bombMatch());
+  run(0.1);
+  const holder = g.ents[b.by], other = side(0).find((e) => e !== holder);
+  put(holder, [-5, -12]); run(0.1);
+  Object.assign(holder, { hp: 0, dead: 1 });
+  assert.deepEqual(run(0.1).map((e) => e.what), ['drop']);
+  put(other, [-5, -12]);
+  assert.equal(run(0.1)[0].what, 'take');
+  Object.assign(other, { hp: 0, dead: 1 });
+  assert.deepEqual(run(0.1).filter((e) => e.what === 'round').map((e) => [e.team, e.why]), [[1, 'cods']]);
+});
+test('every arena has two sites that can be reached', () => {
+  for (const m of MAPS) for (const team of [0, 1]) {
+    const spots = sitesOf(m, team), from = flood(m, ...m.spawns[0]);
+    assert.ok(Math.hypot(spots[0][0] - spots[1][0], spots[0][1] - spots[1][1]) > 12, m.id);
+    for (const [x, z] of spots) assert.ok(from[Math.floor(z + m.size) * m.size * 2 + Math.floor(x + m.size)] >= 0, `${m.id} ${x} ${z}`);
+  }
 });

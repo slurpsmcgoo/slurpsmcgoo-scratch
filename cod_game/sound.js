@@ -1,5 +1,5 @@
 // Wet, silly noises, made on the spot, and a recorded announcer.
-import { DAYUM, SLAP, VOICE } from './voice.js';
+import { DAYUM, SHOTGUN, SLAP, VOICE } from './voice.js';
 
 let ctx, out, hiss;
 let muted = false;
@@ -29,7 +29,7 @@ export function unlock() {
     if (ctx.state !== 'running') { tries++; ctx.resume().catch(() => {}); }
     if (!clips) {
       clips = {};
-      for (const [n, b] of Object.entries({ ...VOICE, slap: SLAP, dayum: DAYUM })) ctx.decodeAudioData(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, (a) => { clips[n] = a; }, () => {});
+      for (const [n, b] of Object.entries({ ...VOICE, ...SHOTGUN, slap: SLAP, dayum: DAYUM })) ctx.decodeAudioData(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, (a) => { clips[n] = a; }, () => {});
     }
   } catch { ctx = null; }
 }
@@ -141,10 +141,22 @@ export const rail = (near, deep) => { if (deep) { wet(180, 1.1, 1.8 * near); ton
 /** A body arriving at a wall. */
 export const spike = (near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); tone(160, 60, 0.18, 0.7 * near, 'square'); }, 110); };
 export const rocket = (near) => { wet(620, 0.5, 1.2 * near); tone(180, 60, 0.35, 0.5 * near, 'sawtooth'); };
-/** A shotgun: a crack, a boom and a rumble. */
-export const scatter = (near, both) => { const k = near * (both ? 1.35 : 1); wet(2600, 0.05, 1.5 * k); wet(420, both ? 0.5 : 0.32, 2 * k); tone(130, 34, both ? 0.45 : 0.3, 1 * k); };
+/** The bomb, counting down. */
+export const beep = (near, high) => tone(high ? 1320 : 990, high ? 1320 : 990, 0.07, 0.3 * near, 'square');
+/** Play one of the recorded noises. */
+function clip(n, vol, rate = 1) {
+  if (!ctx || ctx.state !== 'running' || vol < 0.004 || !clips?.[n]) return;
+  const s = ctx.createBufferSource(), v = ctx.createGain();
+  s.buffer = clips[n];
+  s.playbackRate.value = rate;
+  v.gain.value = vol;
+  s.connect(v).connect(out);
+  s.start();
+}
+/** A shotgun: one barrel, or both. */
+export const scatter = (near, both) => clip(both ? 'two' : 'one', (both ? 1.28 : 1.22) * near, 0.95 + Math.random() * 0.1);
 /** Broken open, two in, and shut. */
-export const reopen = () => { setTimeout(() => { wet(1500, 0.04, 0.7); tone(420, 260, 0.05, 0.2, 'square'); }, 220); for (const t of [560, 760]) setTimeout(() => wet(900, 0.05, 0.5), t); setTimeout(() => { wet(2200, 0.05, 1); tone(260, 480, 0.06, 0.3, 'square'); }, 1050); };
+export const reopen = () => clip('reload', 0.8);
 export function slap(near) {
   if (!ctx || ctx.state !== 'running' || near < 0.004) return;
   if (!clips?.slap) { wet(2100, 0.07, 1.6 * near); wet(500, 0.16, 1.1 * near); return; } // not decoded yet

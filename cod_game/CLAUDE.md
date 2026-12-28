@@ -21,7 +21,7 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `main.js`: loop, controls, menus, and where each cod goes on screen.
 - `sound.js`: synthesised noises. iPhones stop web sound for many reasons, so every tap checks it (`wake`) and it is rebuilt after the page was hidden. Don't use `speechSynthesis`: on iPhones it silences the rest.
 - `menu.mp3`: the owner's own recording, looped on the menu and in the lobby (`music` in `sound.js`).
-- `voice.js`: the announcer's recorded lines, one per streak in `sim.js`, and the slap and the "coddayum", which are the owner's own recordings.
+- `voice.js`: the announcer's recorded lines, one per streak in `sim.js`, and the slap and the "coddayum", which are the owner's own recordings, and the shotgun, which was made from noise with a script.
 
 Rules:
 
@@ -29,6 +29,7 @@ Rules:
 - Collision boxes live in `maps.js`; `world.js` draws cod around them. Steps of 1.1 m can be climbed.
 - Run `npm test` after changing `sim.js` or `online.js`.
 - Arenas differ in size: use `map.size`, never a fixed number. New arenas must look the same turned half way round, so teams are even, and heights are read from a grid (`onGrid`). Always use `groundAt` rather than assuming the floor is at 0, and `eyes`/`middle` rather than fixed heights, since sliding cod are lower.
+- Search and destroy (`runBomb` in `sim.js`): the sites are worked out from the unbroken arena (`sitesOf`), so a new arena gets them by itself. Anyone who arrives mid-round waits (`sitOut`).
 - A guest's own copy of the match never hurts anyone (`g.guest`); only the host decides hits.
 - Accounts: never store or log passwords, recovery codes, sign-in tokens or network addresses. Only friends are told what someone is doing, and both must have said yes. Which match someone is in is never stored.
 - Raise `VERSION` in `online.js` whenever the messages change.

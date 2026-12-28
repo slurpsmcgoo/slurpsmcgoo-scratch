@@ -7,9 +7,9 @@ import { groundAt, mapById } from './maps.js';
 import { cleanBoard, isId, mergeBoards, settle } from './rank.js';
 import { cleanRules } from './rules.js';
 import { cleanSkin } from './skin.js';
-import { NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, empty, fire, flyNades, flyShots, give, heading, isPick, kit, rail, restock, shove, slap, spawn, step, tick, toss, usable } from './sim.js';
+import { NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, empty, fire, flyNades, flyShots, give, heading, isPick, kit, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable } from './sim.js';
 
-export const VERSION = 10; // raise when the messages change
+export const VERSION = 11; // raise when the messages change
 export const SEATS = 12;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -45,6 +45,7 @@ export class Host {
     if (!this.bots || seat >= this.g.rules.cods) return empty(e);
     Object.assign(e, { remote: false, bot: true, name: seat ? NAMES[seat - 1] : 'Codbert', score: 0, lost: 0 });
     spawn(this.g, e);
+    sitOut(this.g, e);
   }
   sit(seat, p) {
     const e = this.g.ents[seat];
@@ -55,6 +56,7 @@ export class Host {
     dropFlag(this.g, e);
     Object.assign(e, { bot: false, remote: true, name: p.name, skin: p.skin, score: 0, lost: 0, team: this.sides[seat] });
     spawn(this.g, e);
+    sitOut(this.g, e);
   }
   roster() { return this.g.ents.map((e) => [e.name, e.off ? 0 : e.bot ? 1 : 2, e.team, e.skin ?? 0]); }
   /** Someone changes sides. Only between matches. */
@@ -101,7 +103,7 @@ export class Host {
           this.ranked(this.board, null);
           this.tell({ k: 'ranks', board: this.board });
         }
-        if (this.playing) link.send(this.placing(seat));
+        if (this.playing && !this.g.ents[seat].dead) link.send(this.placing(seat));
         this.tell(news, false, seat);
         this.changed(`${p.name} joined`);
       } else if (seat >= 0 && this.guests.get(seat)?.link === link) this.hear(seat, m);
@@ -175,7 +177,7 @@ export class Host {
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait += g.winner && this.headless ? 1 : SEND_EVERY; // nothing much to say once it is over
-      this.tell({ k: 'now', n: ++this.tick, t: g.t, e: g.ents.map((e) => (e.off ? 0 : [r2(e.x), r2(e.y), r2(e.z), r2(e.yaw), r2(e.pitch), e.hp, e.dead ? Math.max(0.01, r2(e.dead)) : 0, r2(e.shield), e.score, e.lost, e.life, pose(e), e.armor])), gold: g.golds.map((s) => +(s.wait > 0)), picks: g.picks.map((s) => +(s.wait > 0)), teams: g.teams, flags: g.flags.map((f) => [f.by, +f.out, r2(f.x), r2(f.y), r2(f.z)]) }, true);
+      this.tell({ k: 'now', n: ++this.tick, t: g.t, e: g.ents.map((e) => (e.off ? 0 : [r2(e.x), r2(e.y), r2(e.z), r2(e.yaw), r2(e.pitch), e.hp, e.dead ? Math.max(0.01, r2(e.dead)) : 0, r2(e.shield), e.score, e.lost, e.life, pose(e), e.armor])), gold: g.golds.map((s) => +(s.wait > 0)), picks: g.picks.map((s) => +(s.wait > 0)), teams: g.teams, flags: g.flags.map((f) => [f.by, +f.out, r2(f.x), r2(f.y), r2(f.z)]), bomb: g.bomb ? [g.bomb.round, g.bomb.attack, r2(g.bomb.over), g.bomb.by, r2(g.bomb.x), r2(g.bomb.y), r2(g.bomb.z), g.bomb.planted, r2(g.bomb.fuse), r2(g.bomb.left), g.bomb.who, r2(g.bomb.work), +g.bomb.idle] : 0 }, true);
     }
     return ev;
   }
@@ -277,6 +279,7 @@ export class Guest {
     if (e.type === 'toss') return seat(e.id) && e.nade && seat(e.nade.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'fuse', 'id'].every((k) => Number.isFinite(e.nade[k]));
     if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y);
     if (e.type === 'flag') return ['take', 'drop', 'home', 'score'].includes(e.what) && (e.team === 0 || e.team === 1) && (e.id === -1 || seat(e.id));
+    if (e.type === 'bomb') return ['start', 'round', 'take', 'drop', 'plant', 'defuse', 'boom'].includes(e.what) && (e.id === -1 || seat(e.id)) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.site === undefined || e.site === 0 || e.site === 1);
     if (e.type === 'pick') return seat(e.id) && isPick(e.kind);
     return ['guard', 'gold', 'reload', 'win', 'charge', 'slap', 'break', 'rush'].includes(e.type) && seat(e.id);
   }
@@ -344,6 +347,10 @@ export class Guest {
     g.golds.forEach((s, i) => { s.wait = a.gold?.[i] ? 1 : 0; });
     g.picks.forEach((s, i) => { s.wait = a.picks?.[i] ? 1 : 0; });
     if (g.teams && Array.isArray(a.teams) && a.teams.slice(0, 2).every(Number.isInteger)) g.teams = a.teams.slice(0, 2);
+    if (g.bomb && Array.isArray(a.bomb) && a.bomb.length === 13 && a.bomb.every(Number.isFinite)) {
+      const [round, attack, over, by, x, y, z, planted, fuse, left, who, work, idle] = a.bomb;
+      Object.assign(g.bomb, { round, attack: +!!attack, over, by: g.ents[by] ? by : -1, x, y, z, planted: [0, 1].includes(planted) ? planted : -1, fuse, left, who: g.ents[who] ? who : -1, work, idle: !!idle });
+    }
     g.flags.forEach((s, i) => {
       const q = a.flags?.[i];
       if (!Array.isArray(q) || q.length !== 5 || !q.every(Number.isFinite)) return;

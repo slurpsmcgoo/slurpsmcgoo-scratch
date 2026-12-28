@@ -124,6 +124,18 @@ const LETTERS = {
   O: Array.from({ length: 11 }, (_, i) => { const a = (i / 11) * Math.PI * 2; return [Math.cos(a), Math.sin(a), a + HALF]; }),
   D: [...Array.from({ length: 4 }, (_, i) => [-0.75, -0.75 + i * 0.5, HALF]), ...Array.from({ length: 7 }, (_, i) => { const a = -HALF * 0.92 + (i / 6) * Math.PI * 0.92; return [-0.5 + Math.cos(a) * 1.35, Math.sin(a), a + HALF]; })],
 };
+const bowl = (y, r, h) => Array.from({ length: 4 }, (_, i) => { const a = -1.25 + (i / 3) * 2.5; return [-0.45 + Math.cos(a) * r, y + Math.sin(a) * h, a + HALF]; });
+Object.assign(LETTERS, {
+  A: [...[0.14, 0.5, 0.86].flatMap((t) => [[-0.85 + 0.85 * t, -1 + 2 * t, 1.17], [0.85 - 0.85 * t, -1 + 2 * t, Math.PI - 1.17]]), [0, -0.3, 0]],
+  B: [...Array.from({ length: 4 }, (_, i) => [-0.6, -0.75 + i * 0.5, HALF]), ...bowl(0.52, 1, 0.45), ...bowl(-0.5, 1.15, 0.5)],
+});
+/** One letter, k metres to a unit, turned to face a camera looking along yaw. */
+export function writeLetter(list, c, [x, y, z], yaw, k, colour, flash = 0) {
+  for (const [u, v, a] of LETTERS[c]) {
+    const back = Math.cos(a) < 0;
+    put(list, [x + Math.cos(yaw) * u * k, y + v * k, z - Math.sin(yaw) * u * k], [yaw + (back ? HALF : -HALF), Math.asin(Math.max(-1, Math.min(1, Math.sin(a)))), 0], [0.3 * k, 0.42 * k, k], colour, { flash });
+  }
+}
 /** The title, written by a school of cod. Centred on the origin, facing +z. */
 export function writeTitle(list, time) {
   [...'COD'].forEach((c, k) => {

@@ -10,10 +10,10 @@ import { SERVER, ask, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from './rules.js';
-import { ARMOR, BREAK, FUSE, MAG, MAX_HP, STREAKS, WEAPONS, carrying, chargeOf, costOf, createGame, endless, eyes, heading, middle, step, target, usable } from './sim.js';
+import { ARMOR, BOMB, BREAK, FUSE, MAG, MAX_HP, STREAKS, WEAPONS, carrying, chargeOf, costOf, createGame, endless, eyes, heading, middle, SITE, sitesOf, step, target, usable } from './sim.js';
 import { BUILDS, COLOURS, GEAR, PATTERNS, THEMES, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
 import * as sound from './sound.js';
-import { buildArena, lie, writeTitle } from './world.js';
+import { buildArena, lie, writeLetter, writeTitle } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -52,6 +52,8 @@ let auto = touch;
 let clock = 0; // seconds since load
 let left = 0; // unsimulated time
 let kick = 0; // gun recoil
+let punch = 0; // how far a shotgun has knocked our aim up; it settles by itself
+let flare = 0; // its muzzle flash, 1 to 0
 let bob = 0;
 let fallen = 0; // how far the view has tipped after being codded
 let swing = 0; // how far through a slap we are, 1 to 0
@@ -765,7 +767,8 @@ const clockFace = (s) => (s <= 0 ? 'next lead wins' : `${Math.floor(Math.ceil(s)
 function hud(me) {
   const rest = g.ents.filter((e) => e !== me && !e.off).reduce((a, b) => (b.score > (a?.score ?? -1) ? b : a), null);
   const say = g.winner ? '' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? 'You codded yourself' : `${me.killer} ${VERBS[me.how] ?? 'codded'} you`) : '') : me.reload && !me.w ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
-  const now = [me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, me.w, me.rails, me.rockets, me.shells, me.barrels, me.w === 3 && me.cool > 0.35, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
+  const b = g.bomb, eyesOf = watched();
+  const now = [b && [b.round, b.by, b.planted, b.who, Math.ceil(b.work * 20), Math.ceil(b.left), b.idle, b.over > 0], eyesOf?.id, me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, me.w, me.rails, me.rockets, me.shells, me.barrels, me.w === 3 && me.cool > 0.35, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
   if (now === shown) return;
   shown = now;
   [...$('hp').children].forEach((c, i) => c.classList.toggle('gone', i >= me.hp || !!me.dead));
@@ -774,6 +777,7 @@ function hud(me) {
   if ($('bag').children.length !== g.rules.nades) $('bag').innerHTML = `<i>${FAT}</i>`.repeat(g.rules.nades);
   $('toss').hidden = !g.rules.nades;
   [...$('bag').children].forEach((c, i) => c.classList.toggle('gone', i >= me.nades));
+  $('cross').classList.toggle('wide', me.w === 3);
   $('mag').classList.toggle('off', me.w > 0 || g.rules.guns === 'slaps');
   $('guns').hidden = !['pickups', 'all'].includes(g.rules.guns);
   $('slide').hidden = !g.rules.slide;
@@ -792,11 +796,45 @@ function hud(me) {
   $('hp').setAttribute('aria-label', `Health ${me.hp} of ${MAX_HP}`);
   $('mag').setAttribute('aria-label', `${me.mag} cod loaded`);
   const flags = g.flags.length > 0;
-  const limit = `<small>${g.rules.time ? `${clockFace(g.rules.time * 60 - g.t)} · ` : ''}first to ${flags ? g.rules.caps : g.rules.goal}</small>`;
+  const limit = b ? `<small>${b.planted >= 0 || b.over || b.idle ? '' : `${clockFace(Math.max(0.01, b.left))} · `}first to ${g.rules.rounds}</small>` : `<small>${g.rules.time ? `${clockFace(g.rules.time * 60 - g.t)} · ` : ''}first to ${flags ? g.rules.caps : g.rules.goal}</small>`;
   $('score').innerHTML = (g.teams ? [me.team, 1 - me.team].map((t) => `<span class="team${t}">${t ? 'Blue' : 'Red'} ${g.teams[t]}</span>`).join('') : `<span>You ${me.score}</span>${rest ? `<span>${safe(rest.name)} ${rest.score}</span>` : ''}`) + limit;
   const mine = flags && g.flags[me.team], theirs = flags && g.flags[1 - me.team];
   $('flags').textContent = !flags || g.winner ? '' : theirs.by === me.id ? 'You have their cod. Take it home!' : [theirs.by >= 0 ? 'We have their cod' : theirs.out ? 'Their cod is loose' : '', mine.by >= 0 ? 'Ours is stolen!' : mine.out ? 'Ours is loose' : ''].filter(Boolean).join(' · ');
-  $('say').textContent = say;
+  if (b && !g.winner) $('flags').textContent = bombSays(b, me);
+  $('say').textContent = eyesOf ? `Out until the next round. Watching ${eyesOf.name}` : b && me.dead && !say ? 'You’re in from the next round' : say;
+}
+/** What to do now, in a few words. */
+function bombSays(b, me) {
+  if (b.idle) return 'Waiting for someone on the other side';
+  if (b.over) return '';
+  const attacking = me.team === b.attack, share = `${Math.min(99, Math.floor(b.work * 100))}%`, mate = g.ents[b.by];
+  if (b.who === me.id) return b.planted >= 0 ? `Defusing: ${share}. Stay on it` : `Planting: ${share}. Stay in the ring`;
+  if (b.planted >= 0) return attacking ? 'Guard the bomb cod until it goes off' : b.who >= 0 ? `${g.ents[b.who].name} is defusing: ${share}` : `Defuse the bomb cod at ${'AB'[b.planted]}`;
+  if (!attacking) return 'Defend A and B';
+  return b.by === me.id ? 'You have the bomb cod. Take it to A or B' : b.by >= 0 ? `Cover ${mate.name}` : 'The bomb cod is loose. Pick it up';
+}
+/** Labels over the sites and the bomb, at the edge of the screen when they are out of view. */
+function mark(vp, eye) {
+  const b = g.bomb, on = [];
+  if (b && !b.over && !b.idle && mode === 'play') {
+    const attacking = self().team === b.attack;
+    sitesOf(g.map, 1 - b.attack).forEach(([x, z], i) => { if (b.planted < 0) on.push([x, groundAt(g.map, x, z) + 1.6, z, 'AB'[i], '']); });
+    if (b.planted >= 0) on.push([b.x, b.y + 1.4, b.z, `${'AB'[b.planted]} · ${Math.ceil(b.fuse)}s`, 'hot']);
+    else if (attacking && b.by < 0) on.push([b.x, b.y + 1.2, b.z, 'Bomb', 'hot']);
+  }
+  const box = $('marks');
+  while (box.children.length > on.length) box.lastChild.remove();
+  while (box.children.length < on.length) box.append(document.createElement('b'));
+  on.forEach(([x, y, z, text, kind], i) => {
+    const at = (k) => vp[k] * x + vp[4 + k] * y + vp[8 + k] * z + vp[12 + k], w = at(3);
+    let u = at(0) / Math.abs(w), v = at(1) / Math.abs(w);
+    if (w < 0) { u = u < 0 ? -1 : 1; v = -0.2; } // behind us
+    const el = box.children[i], far = Math.round(Math.hypot(x - eye[0], z - eye[2])), px = Math.max(34, Math.min(innerWidth - 34, (u / 2 + 0.5) * innerWidth)), py = Math.max(110, Math.min(innerHeight * 0.62, (0.5 - v / 2) * innerHeight));
+    el.className = kind;
+    const words = `${text} ${far}m`;
+    if (el.textContent !== words) el.textContent = words;
+    el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-50%)`;
+  });
 }
 const VERBS = { shot: 'codded', rail: 'spiked', deep: 'split', rocket: 'blew up', shell: 'blasted', both: 'double-barrelled', nade: 'blew up', slap: 'slapped' };
 function feed(by, who, how) {
@@ -849,6 +887,30 @@ function flagNews({ what, team }, who) {
     sound.announce('score');
   }
 }
+const SIDES = ['Site A', 'Site B'];
+/** Search and destroy: what has just happened to the bomb. */
+function bombNews(e, who) {
+  const b = g.bomb, ours = self().team === (e.team ?? b.attack), name = who && label(who);
+  if (e.what === 'start') {
+    gore.clear();
+    pinned.length = 0;
+    banner(ours ? 'Attack' : 'Defend', ours ? (e.id === seat ? 'You have the bomb cod. Take it to A or B' : `${name} has the bomb cod. Get it to A or B`) : 'Keep the bomb cod away from A and B');
+  }
+  if (e.what === 'take' && ours) tell(`${name} picked up the bomb cod`);
+  if (e.what === 'drop' && ours) tell(`${name} dropped the bomb cod`);
+  if (e.what === 'plant') { sound.announce('plant'); banner('Bomb planted', `${SIDES[e.site]}. ${ours ? 'Don’t let them defuse it' : 'Stand on it to defuse it'}`); }
+  if (e.what === 'defuse') tell(`${name} defused the bomb cod`);
+  if (e.what === 'boom') sound.blast(playingNow() ? 1 : 0);
+  if (e.what === 'round') {
+    const why = { cods: 'Everyone on the other side is out', time: 'The attackers ran out of time', boom: 'The bomb cod went off', defuse: 'The bomb cod was defused' }[e.why] ?? '';
+    banner(ours ? 'Round won' : 'Round lost', why);
+    sound.announce(ours ? 'round' : 'lost');
+  }
+}
+const playingNow = () => mode === 'play' || mode === 'paused';
+/** Once you are out for the round, whose eyes you see through. */
+let diedAt = 0;
+const watched = () => { const me = self(); return g.bomb && me.dead && !demo() && clock - diedAt > 1.8 && !g.winner ? g.ents.find((e) => !e.off && !e.dead && e.team === me.team) ?? null : null; };
 let hush = 0;
 /** A killstreak, shouted to everyone. */
 function shout(e, n) {
@@ -890,11 +952,24 @@ function react(events, playing) {
     } else if (e.type === 'scatter') {
       const from = [who.x, who.y + 0.9, who.z];
       for (let i = 0; i < e.to.length; i += 3) pellets.push({ by: e.id, from, to: e.to.slice(i, i + 3), t: clock });
-      if (e.id === seat) kick = e.both ? 3.6 : 2.2;
+      if (e.id === seat) {
+        kick = e.both ? 5 : 3.4;
+        flare = 1;
+        if (!calm) { punch = e.both ? 0.17 : 0.1; canvas.classList.remove('shake', 'jolt'); void canvas.offsetWidth; canvas.classList.add(e.both ? 'shake' : 'jolt'); }
+        if (playing) navigator.vibrate?.(e.both ? 70 : 40); // phones that can
+      }
       const [fx, fy, fz] = heading(who.yaw, who.pitch);
-      for (const c of [[1, 0.85, 0.4], [1, 0.55, 0.2]]) burst(from[0] + fx * 1.5, from[1] + fy * 1.5, from[2] + fz * 1.5, e.both ? 5 : 3, 2.6, c);
+      const at = [from[0] + fx * 1.6, from[1] + fy * 1.6, from[2] + fz * 1.6];
+      if (e.id !== seat) for (const c of [[1, 0.9, 0.5], [1, 0.55, 0.2]]) burst(...at, e.both ? 9 : 6, 4, c);
+      for (let i = 0; i < (e.both ? 12 : 7); i++) { const u = 1 + Math.random() * 5; bits.push({ x: at[0], y: at[1], z: at[2], vx: fx * u + Math.random() - 0.5, vy: fy * u + 1 + Math.random(), vz: fz * u + Math.random() - 0.5, spin: Math.random() * TAU, life: 0.5 + Math.random() * 0.5, tint: [0.8, 0.8, 0.78], size: 0.34 }); } // smoke
+      // And whatever is behind them feels it: dust off the walls.
+      for (let i = 0; i < e.to.length; i += 6) burst(...e.to.slice(i, i + 3), 2, 3, FLAKE);
       sound.scatter(e.id === seat ? +playing : near(who.x, who.z), e.both);
-    } else if (e.type === 'break') { if (e.id === seat && playing) sound.reopen(); } else if (e.type === 'charge') sound.charge(e.id === seat ? +playing : near(who.x, who.z), e.deep);
+    } else if (e.type === 'break') { // two spent ones over the shoulder
+      if (e.id === seat && playing) sound.reopen();
+      const [fx, , fz] = heading(who.yaw);
+      setTimeout(() => { for (const s of [0, 1]) bits.push({ x: who.x + fx * 0.75 - fz * 0.45, y: who.y + 0.62, z: who.z + fz * 0.75 + fx * 0.45, vx: -fx - fz * (2.2 + s), vy: 2.2 + s * 0.6, vz: -fz + fx * (2.2 + s), spin: s * 3, life: 5, tint: [0.9, 0.16, 0.14], size: 0.17, shape: [0.42, 0.5], lasting: true }); }, 280);
+    } else if (e.type === 'charge') sound.charge(e.id === seat ? +playing : near(who.x, who.z), e.deep);
     else if (e.type === 'empty') { if (e.id === seat) input.w = 0; } else if (e.type === 'rail') {
       beams.push({ ...e, t: clock });
       if (e.id === seat) kick = 2;
@@ -942,6 +1017,8 @@ function react(events, playing) {
       if (e.id === seat && !demo()) Object.assign(input, { yaw: who.yaw, pitch: 0, w: who.w });
     } else if (e.type === 'pick') {
       if (e.id === seat && playing) { sound.pick(); const w = { rail: 1, rocket: 2, shell: 3 }[e.kind]; if (w && w !== input.w) take(w); }
+    } else if (e.type === 'bomb') {
+      if (playing) bombNews(e, who);
     } else if (e.type === 'flag') {
       if (playing) flagNews(e, who);
     } else if (e.type === 'guard') {
@@ -963,6 +1040,7 @@ function react(events, playing) {
   if (lines.length && lines[0].until < clock) { lines = lines.filter((l) => l.until >= clock); drawFeed(); }
 }
 
+let beeped = 0;
 let slid = false;
 function update(dt) {
   clock += dt;
@@ -982,6 +1060,8 @@ function update(dt) {
   while (pinned.length && clock - pinned[0].t > 12) pinned.shift();
   swing = Math.max(0, swing - dt * 2.6);
   kick = Math.max(0, kick - dt * 8);
+  punch *= Math.exp(-dt * 9);
+  flare = Math.max(0, flare - dt * 11);
   sound.music(tuneful && demo());
   const live = !!net?.playing && mode !== 'menu' && mode !== 'lobby'; // an online match never stops
   if (mode === 'paused' && !live) return;
@@ -1021,7 +1101,13 @@ function update(dt) {
     asked = { ...asked, toss: false, slap: false, w: input.w, yaw: input.yaw, pitch: input.pitch };
   }
   if (demo() && g.winner) watch();
-  fallen += ((me.dead && !demo() ? 1 : 0) - fallen) * Math.min(1, dt * 7);
+  if (!me.dead) diedAt = clock;
+  if (g.bomb?.planted >= 0 && !g.bomb.over && playing && clock > beeped) {
+    const left = g.bomb.fuse / BOMB, at = watched() ?? self();
+    beeped = clock + Math.max(0.09, left);
+    sound.beep(0.25 + 0.75 * Math.max(0, 1 - Math.hypot(at.x - g.bomb.x, at.z - g.bomb.z) / 30), left < 0.25);
+  }
+  fallen += ((me.dead && !demo() && !watched() ? 1 : 0) - fallen) * Math.min(1, dt * 7);
 }
 
 // ---------- drawing ----------
@@ -1037,7 +1123,7 @@ function draw() {
   const f = left / DT;
   const mix = (a, b) => a + (b - a) * f;
   const me = self();
-  const menu = demo();
+  const menu = demo(), cam = (!menu && watched()) || me;
   const fov = aspect > 1 ? 1.12 : 2 * Math.atan(Math.tan(0.56) / aspect);
   let eye, yaw, pitch, roll = 0;
   if (menu) {
@@ -1047,16 +1133,16 @@ function draw() {
     yaw = a;
     pitch = aspect > 1 ? -0.42 : -0.3;
   } else {
-    eye = [mix(me.px, me.x), mix(me.py, me.y) + eyes(me) - fallen * 0.75 + (calm ? 0 : Math.sin(bob * 1.7) * 0.035), mix(me.pz, me.z)];
-    yaw = input.yaw;
-    pitch = input.pitch;
+    eye = [mix(cam.px, cam.x), mix(cam.py, cam.y) + eyes(cam) - fallen * 0.75 + (calm ? 0 : Math.sin(bob * 1.7) * 0.035), mix(cam.pz, cam.z)];
+    yaw = cam === me ? input.yaw : cam.yaw;
+    pitch = cam === me ? Math.min(1.45, input.pitch + punch) : cam.pitch;
     roll = fallen * 1.2 - (calm ? 0 : me.low * 0.09);
   }
   gfx.begin(w, h, pitch, fov);
 
   const list = [], sky = [], worn = [];
   for (const e of g.ents) {
-    if (e.off || (e.id === seat && !menu)) continue;
+    if (e.off || (e === cam && !menu)) continue;
     const burn = gory ? gore.singed(e.id) * 0.6 : 0, c = tint(e.id).map((v) => v * (1 - burn));
     const x = mix(e.px, e.x), z = mix(e.pz, e.z), y = mix(e.py, e.y) + middle(e) + Math.sin(clock * 3 + e.id) * 0.05;
     if (e.dead) { // belly up, and away
@@ -1099,7 +1185,7 @@ function draw() {
     put(list, [b.x, b.y, b.z], b.still ? [b.spin, 0, 1.5] : [b.spin, b.spin * 0.7, 0], [k * bw, k * bh, k], b.tint);
   }
   const wet = [];
-  if (gory) gore.draw(list, wet, g.ents.filter((e) => !e.dead && !e.off && (e.id !== seat || menu)).map((e) => ({ id: e.id, x: mix(e.px, e.x), y: mix(e.py, e.y) + middle(e), z: mix(e.pz, e.z), yaw: e.yaw })));
+  if (gory) gore.draw(list, wet, g.ents.filter((e) => !e.dead && !e.off && (e !== cam || menu)).map((e) => ({ id: e.id, x: mix(e.px, e.x), y: mix(e.py, e.y) + middle(e), z: mix(e.pz, e.z), yaw: e.yaw })));
   loose.set(wet);
   for (const b of beams) { // a line of glowing cod, nose to tail
     const t = (clock - b.t) / 0.6;
@@ -1112,7 +1198,7 @@ function draw() {
   }
   for (const p of pellets) { // small cod, going very fast
     const d = p.to.map((v, i) => v - p.from[i]), len = Math.hypot(...d) || 1, k = Math.min(1, ((clock - p.t + 0.02) * 95) / len);
-    put(list, p.from.map((v, i) => v + d[i] * k), [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), 0], [0.13, 0.16, 0.42], tint(p.by), { skin: paint(p.by), wiggle: 0.6, speed: 40 });
+    put(list, p.from.map((v, i) => v + d[i] * k), [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), 0], [0.17, 0.21, 0.55], tint(p.by), { skin: paint(p.by), wiggle: 0.6, speed: 40 });
     if (k === 1) { p.done = true; if (Math.random() < 0.5) burst(...p.to, 1, 2, tint(p.by)); }
   }
   for (let i = pellets.length; i--;) if (pellets[i].done) pellets.splice(i, 1);
@@ -1130,6 +1216,22 @@ function draw() {
   for (const n of g.nades) { // blinking faster as the fuse runs down
     const left = Math.max(0, n.fuse), blink = Math.sin((FUSE - left) * (9 + (FUSE - left) * 16)) > 0.3;
     put(list, [n.x, n.y, n.z], [n.id + clock * 7, clock * 5, 0], [0.4, 0.44, 0.5], [0.56, 0.82, 0.42], { flash: blink ? 0.6 : 0 });
+  }
+  if (g.bomb) {
+    const b = g.bomb, [bx, by, bz] = [b.x, b.y, b.z], left = b.planted >= 0 ? b.fuse / BOMB : 1;
+    const blink = Math.sin(clock * (4 + (1 - left) * 34)) > 0;
+    if (!b.over || b.planted < 0) sitesOf(g.map, 1 - b.attack).forEach(([x, z], i) => { // a ring of cod to stand in, and its letter
+      const c = b.planted === i ? [1, 0.35, 0.28] : [1, 0.82, 0.25], y0 = groundAt(g.map, x, z);
+      for (let k = 0; k < 13; k++) { const a = (k / 13) * TAU + clock * 0.25, [px, pz] = [x + Math.cos(a) * SITE, z + Math.sin(a) * SITE]; put(list, [px, groundAt(g.map, px, pz) + 0.09, pz], [Math.PI - a, 0, 1.45], [0.3, 0.46, 1.15], c, { flash: 0.18, wiggle: 0.3, phase: k, speed: 6 }); }
+      writeLetter(list, 'AB'[i], [x, y0 + 4.4 + Math.sin(clock * 1.7 + i) * 0.12, z], yaw, 0.85, c, 0.28);
+    });
+    const held = g.ents[b.by];
+    if (!b.idle && !(held === cam && !menu) && !(b.over && b.planted >= 0) && !(held?.dead)) { // a very round black cod with a lit one on top
+      const at = held ? [mix(held.px, held.x), mix(held.py, held.y) + 1.75, mix(held.pz, held.z)] : [bx, by + 0.42, bz], turn = held ? held.yaw : 0.6;
+      put(list, at, [turn, 0, 0], [0.82, 0.86, 1.15], [0.2, 0.2, 0.25], { flash: blink && b.planted >= 0 ? 0.25 : 0 });
+      put(list, [at[0], at[1] + 0.55, at[2]], [turn, HALF_PI * 0.9, 0], [0.13, 0.17, 0.5], blink ? [1, 0.25, 0.15] : [1, 0.75, 0.2], { flash: blink ? 0.6 : 0.1, wiggle: 1, speed: 20 });
+      if (!held) put(list, [at[0], at[1] + 5, at[2]], [clock, HALF_PI, 0], [0.16, 0.2, 5], [1, 0.3, 0.2], { flash: 0.4 });
+    }
   }
   for (const f of g.flags) { // each team's cod: huge, with a tall thin one to find it by
     const c = TEAMS[f.team].tints[0], [bx, bz] = f.home, by = groundAt(g.map, bx, bz), held = g.ents[f.by];
@@ -1161,6 +1263,7 @@ function draw() {
   mend(g.map);
 
   const vp = viewProjection(eye, yaw, pitch, roll, fov, aspect, 0.08, 260);
+  mark(vp, eye);
   gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0 });
   gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12 });
   gfx.draw(vp, eye, clock, { plain: [floor, rubble, pools, loose], inked: [solid, crowd, outfits] });
@@ -1201,7 +1304,8 @@ function draw() {
       if (me.rockets && !(me.cool > 0.35)) put(gun, [gx - 0.03, gy - 0.005, -1.2], [0.09, 0.05, 0], [0.15, 0.18, 0.36], tint(seat), { skin: paint(seat), wiggle: 0.4, speed: 12 }); // the next one, peering out
     } else if (w === 3) { // two, side by side. It breaks open to take two more
       const t = me.cool > 0.35 ? 1 - me.cool / BREAK : 1, tip = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.75, sx = gx + 0.01;
-      for (const o of [-0.062, 0.062]) put(gun, [sx + o, gy - 0.01 - tip * 0.16, -0.86 + kick * 0.09], [0.06, 0.05 + kick * 0.1 - tip, 0], [0.115, 0.135, 0.92], [0.78, 0.48, 0.26], { wiggle: 0.08 + kick * 0.3, speed: 8, wounds: hurt * 0.5 });
+      for (const o of [-0.062, 0.062]) put(gun, [sx + o, gy - 0.01 - tip * 0.16 + kick * 0.012, -0.86 + kick * 0.085], [0.06, 0.05 + kick * 0.13 - tip, 0], [0.115, 0.135, 0.92], [0.78, 0.48, 0.26], { wiggle: 0.08 + kick * 0.3, speed: 8, wounds: hurt * 0.5 });
+      if (flare > 0) for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 50, r = 0.1 + (i % 3) * 0.05; put(gun, [sx - 0.05 + Math.cos(a) * r, gy + 0.09 + Math.sin(a) * r, -1.42 - (i % 2) * 0.1], [Math.cos(a) * 1.1, -Math.sin(a) * 1.1, a], [0.17 * flare, 0.21 * flare, 0.8 * flare], [[1, 0.93, 0.5], [1, 0.62, 0.12], [1, 0.36, 0.08]][i % 3], { flash: 0.12, plain: 1 }); } // a star of burning cod
       put(gun, [sx + 0.02, gy - 0.12, -0.42 + kick * 0.12], [0.1, 0.3 + kick * 0.1, 0], [0.13, 0.17, 0.5], [0.42, 0.25, 0.15], { wiggle: 0.05, speed: 5 }); // the stock
       if (t > 0.3 && t < 0.72) { const u = (t - 0.3) / 0.42; for (const o of [-0.062, 0.062]) put(gun, [sx + o, gy + 0.34 - u * 0.3, -0.62], [0, -1.2, 0], [0.07, 0.08, 0.2], TINTS[1], { wiggle: 1, speed: 26 }); }
     } else put(gun, [gx, gy, -0.72 + kick * 0.11], [0.09, 0.05 + kick * 0.16 + dip * 0.5, -0.12], [0.2, 0.265, 0.84], g.rules.guns === 'slaps' ? SLAPPER : [0.96, 0.78, 0.38], { wiggle: 0.12 + kick * 0.9, speed: kick ? 40 : 5, wounds: hurt });
