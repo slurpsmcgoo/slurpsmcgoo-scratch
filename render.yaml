@@ -26,6 +26,6 @@ services:
       - key: DATA_DIR
         value: /var/data
       - key: ORIGINS
-        value: https://slurpsmcgoo.github.io
+        value: https://getcodded.com,https://www.getcodded.com,https://slurpsmcgoo.github.io
       - key: MONTHLY_GB
         value: "75"

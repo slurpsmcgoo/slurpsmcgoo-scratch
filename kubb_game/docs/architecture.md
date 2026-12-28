@@ -136,6 +136,6 @@ tests/             vitest: rules, physics, determinism, throw model, bot, full b
 
 ## Hosting
 
-`.github/workflows/kubb-pages.yml` builds the game and publishes it to GitHub Pages on pushes to `main`. Vite builds with relative paths, so it works under `https://<user>.github.io/<repo>/`. Enabling Pages in the repo settings (source: GitHub Actions) is a one-time manual step.
+`.github/workflows/kubb-pages.yml` builds the game and publishes it to GitHub Pages on pushes to `main`. Vite builds with relative paths, so it works at https://getcodded.com/kubb/ or under any other path. Enabling Pages in the repo settings (source: GitHub Actions) is a one-time manual step.
 
 PeerJS's public server only introduces peers; game traffic goes directly between browsers. Networks that block direct connections (some corporate or university Wi-Fi) would need a TURN relay, which this doesn't include.

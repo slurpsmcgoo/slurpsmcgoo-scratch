@@ -2,7 +2,7 @@
 
 A one-button rhythm platformer for phones. Tap as your traveller reaches each light, in time with the tune, to hop the spikes. No light means stay down: something is overhead. In the Mountain King level, jump the archer's low arrows, stay under the high ones, then land on his head. Hold to keep hopping. On a keyboard, use Space.
 
-Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/carol_hop/
+Play: https://getcodded.com/carol_hop/
 
 If your taps read as early or late when they feel right, use **Match my phone's sound delay** in the menu. Redo it when you switch to or from Bluetooth.
 

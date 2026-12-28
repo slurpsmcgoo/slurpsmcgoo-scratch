@@ -2,7 +2,7 @@
 
 A cartoon first-person shooter where everything is a cod: you, the bots, the gun, what it fires, the floor, the walls, the clouds and the sun. First to 15.
 
-Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
+Play: https://getcodded.com
 
 - **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in Settings to use the fire button only.
 - **Computer:** WASD, mouse to aim and fire, 1 to 7 or the wheel to change weapon, F to slap, G to throw, right-click to fire the other way (see Weapons), Shift to slide, Space to jump, Escape to pause.
