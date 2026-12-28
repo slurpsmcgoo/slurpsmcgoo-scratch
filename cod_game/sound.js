@@ -136,8 +136,8 @@ export function announce(n) {
 }
 /** Hot ground: the hiss of fish in a pan. */
 export const sizzle = (near) => { wet(4200, 0.9, 0.5 * near); wet(2600, 0.5, 0.3 * near); };
-export const charge = (near) => { tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); };
-export const rail = (near) => { wet(3200, 0.16, 1.5 * near); tone(2600, 90, 0.28, 0.6 * near, 'sawtooth'); tone(90, 30, 0.5, 0.8 * near); };
+export const charge = (near, deep) => { if (deep) { tone(55, 900, 2.2, 0.32 * near, 'sawtooth'); tone(82, 1350, 2.2, 0.2 * near, 'square'); tone(40, 120, 2.2, 0.4 * near); return; } tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); };
+export const rail = (near, deep) => { if (deep) { wet(180, 1.1, 1.8 * near); tone(1400, 30, 0.7, 0.6 * near, 'sawtooth'); tone(60, 22, 1.1, 1 * near); return; } wet(3200, 0.16, 1.5 * near); tone(2600, 90, 0.28, 0.6 * near, 'sawtooth'); tone(90, 30, 0.5, 0.8 * near); };
 /** A body arriving at a wall. */
 export const spike = (near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); tone(160, 60, 0.18, 0.7 * near, 'square'); }, 110); };
 export const rocket = (near) => { wet(620, 0.5, 1.2 * near); tone(180, 60, 0.35, 0.5 * near, 'sawtooth'); };

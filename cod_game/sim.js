@@ -24,6 +24,9 @@ const BLAST = 4.2; // metres
 export const WEAPONS = [{ name: 'Cod gun' }, { name: 'Railcod', special: 'rails' }, { name: 'Rocket cod', special: 'rockets' }];
 export const SPECIALS = 3;
 export const CHARGE = 0.75; // seconds a railcod hums before it goes off
+export const DEEP = 2.2; // and for its other way of firing, which goes through everything
+/** How long e's railcod needs, as it is set. */
+export const chargeOf = (e) => (e.deep ? DEEP : CHARGE);
 const ROCKET_SPEED = 20;
 const SLAP_REACH = 2.4;
 const SLIDE = 0.75;
@@ -81,6 +84,14 @@ function rayWalls(map, ox, oy, oz, dx, dy, dz) {
   if (Math.abs(dx) > 1e-6) far = Math.min(far, (Math.sign(dx) * map.size - ox) / dx);
   if (Math.abs(dz) > 1e-6) far = Math.min(far, (Math.sign(dz) * map.size - oz) / dz);
   return rayWorld(map, ox, oy, oz, dx, dy, dz, far);
+}
+/** How far to the edge of the arena, whatever is in the way. */
+function rayEdge(map, ox, oy, oz, dx, dy, dz) {
+  let far = 130;
+  if (Math.abs(dx) > 1e-6) far = Math.min(far, (Math.sign(dx) * map.size - ox) / dx);
+  if (Math.abs(dz) > 1e-6) far = Math.min(far, (Math.sign(dz) * map.size - oz) / dz);
+  if (dy < -1e-6) far = Math.min(far, -(oy + 8) / dy); // no need to follow it to the middle of the earth
+  return Math.max(0, far);
 }
 /** Height of a cod's middle and eyes above its feet: lower while sliding. */
 export const middle = (e) => 0.8 - 0.36 * (e.low || 0);
@@ -152,7 +163,7 @@ export const usable = (g, e, w) => (w ? e[WEAPONS[w].special] > 0 : !(g.rules.gu
 /** Do the big weapons never run out? */
 export const endless = (g) => g.rules.ammo === 'endless' || g.rules.guns in ONLY;
 /** What a cod starts a life with. */
-export const kit = (g) => ({ mag: MAG, nades: g.rules.nades, rails: ['all', 'rails'].includes(g.rules.guns) ? SPECIALS : 0, rockets: ['all', 'rockets'].includes(g.rules.guns) ? SPECIALS : 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: ONLY[g.rules.guns] ?? 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true });
+export const kit = (g) => ({ mag: MAG, nades: g.rules.nades, rails: ['all', 'rails'].includes(g.rules.guns) ? SPECIALS : 0, rockets: ['all', 'rockets'].includes(g.rules.guns) ? SPECIALS : 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: ONLY[g.rules.guns] ?? 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false });
 /** A killstreak tops up grenades and any big weapon you hold. */
 export function restock(g, e) {
   e.nades = Math.max(e.nades, g.rules.nades);
@@ -188,8 +199,8 @@ export function spawn(g, e) {
   g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, yaw: e.yaw, life: e.life });
 }
 
-/** What the player's crosshair is near, within `cone` radians: for aim help. */
-export function target(g, e, cone) {
+/** What the player's crosshair is near, within `cone` radians: for aim help. through: walls don't matter. */
+export function target(g, e, cone, through = false) {
   let best = null;
   for (const o of g.ents) {
     if (o === e || o.dead || o.shield > 0 || allies(g, o, e)) continue;
@@ -198,7 +209,7 @@ export function target(g, e, cone) {
     const yaw = turnTo(e.yaw, Math.atan2(-dx, -dz));
     const pitch = Math.asin(dy / dist) - e.pitch;
     const off = Math.hypot(yaw, pitch);
-    if (off < cone + 0.5 / dist && (!best || off < best.off) && sees(g.map, e, o)) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
+    if (off < cone + 0.5 / dist && (!best || off < best.off) && (through || sees(g.map, e, o))) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
   }
   return best;
 }
@@ -236,8 +247,8 @@ export function fire(g, e, dir, ago = 0) {
   if (!special && e.reload > 0) return null;
   e.shield = 0;
   if (e.w === 1) {
-    e.charge = CHARGE;
-    g.events.push({ type: 'charge', id: e.id });
+    e.charge = chargeOf(e);
+    g.events.push({ type: 'charge', id: e.id, deep: !!e.deep });
     return 'charge';
   }
   if (e.w === 2) {
@@ -262,9 +273,10 @@ export function rail(g, e, dir, ago = 0) {
   e.cool = 1.1;
   e.charge = 0;
   const from = [e.x, e.y + eyes(e), e.z];
-  const far = rayWalls(g.map, ...from, ...dir);
+  const deep = !!e.deep; // through walls, hills and the ground itself
+  const far = (deep ? rayEdge : rayWalls)(g.map, ...from, ...dir);
   const at = from.map((v, i) => v + dir[i] * far);
-  g.events.push({ type: 'rail', id: e.id, x: from[0], y: from[1], z: from[2], tx: at[0], ty: at[1], tz: at[2] });
+  g.events.push({ type: 'rail', id: e.id, x: from[0], y: from[1], z: from[2], tx: at[0], ty: at[1], tz: at[2], deep });
   for (const o of g.ents) {
     if (o === e || o.dead || o.off || spared(g, o, e.id)) continue;
     const q = seenAs(g, o, ago);
@@ -272,6 +284,7 @@ export function rail(g, e, dir, ago = 0) {
     const p = from.map((v, i) => v + dir[i] * along);
     if (bodyDistance(q, ...p) > 0.4) continue;
     g.events.push({ type: 'splat', x: p[0], y: p[1], z: p[2], id: o.id, by: e.id, shot: -1, hurt: hurts(g, o, e.id) });
+    if (deep) { wound(g, o, e.id, MAX_HP, Math.atan2(dir[0], dir[2]), 'deep'); continue; } // split where they are: nothing behind stops it
     // Whoever it catches is carried along and spiked to whatever is behind.
     // Level, or slightly up, so a shot aimed at the feet still ends at a wall.
     const flat = Math.hypot(dir[0], dir[2]);
@@ -316,7 +329,7 @@ function hit(g, e, s) {
 function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   if (e.shield > 0 || e.dead || g.guest || spared(g, e, by)) return;
   if (amount < MAX_HP && by !== e.id) amount *= g.rules.damage;
-  if (e.armor > 0 && how !== 'rail') { // the shield goes first, but a railcod goes through it
+  if (e.armor > 0 && how !== 'rail' && how !== 'deep') { // the shield goes first, but a railcod goes through it
     const saved = Math.min(e.armor, amount);
     e.armor -= saved;
     amount -= saved;
@@ -700,6 +713,7 @@ export function act(g, e, input, dt, told = () => {}) {
   e.yaw = input.yaw;
   e.pitch = input.pitch;
   if (!(e.charge > 0) && WEAPONS[input.w] && usable(g, e, input.w)) e.w = input.w;
+  if (!(e.charge > 0)) e.deep = !!input.deep;
   const [fx, , fz] = heading(e.yaw);
   move(g, e, fx * input.z - fz * input.x, fz * input.z + fx * input.x, input.jump, dt, input.slide);
   const dir = heading(e.yaw, e.pitch);
@@ -713,7 +727,7 @@ export function act(g, e, input, dt, told = () => {}) {
   if (input.slap && slap(g, e)) told('slap');
 }
 
-/** Advance the match. Remote cod are moved by online.js instead. input: { x: right, z: forward, yaw, pitch, w: weapon, fire, toss, slap, slide, jump } */
+/** Advance the match. Remote cod are moved by online.js instead. input: { x: right, z: forward, yaw, pitch, w: weapon, deep: railcod through walls, fire, toss, slap, slide, jump } */
 export function step(g, input, dt) {
   g.t += dt;
   for (const e of g.ents) {

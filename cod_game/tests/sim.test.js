@@ -4,7 +4,7 @@ import { VOICE } from '../voice.js';
 import { DEEPEST } from '../dig.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from '../rules.js';
 import { MAPS, groundAt } from '../maps.js';
-import { ARMOR, CHARGE, FUSE, MAG, MAX_HP, RADIUS, SPECIALS, STREAKS, blow, createGame, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
+import { ARMOR, CHARGE, DEEP, FUSE, MAG, MAX_HP, RADIUS, SPECIALS, STREAKS, blow, createGame, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
 const ALL = { guns: 'all' };
@@ -392,4 +392,33 @@ for (const mode of ['teams', 'flag']) test(`bots can finish a match: ${mode}, on
 test('every arena treats both teams alike', () => {
   for (const m of MAPS) for (const b of m.boxes) assert.ok(m.boxes.some((c) => c.x === -b.x && c.z === -b.z && c.w === b.w && c.d === b.d) || ['trawler', 'reef', 'cannery'].includes(m.id), `${m.name} ${b.x},${b.z}`);
   for (const m of MAPS.filter((q) => q.height && q.id !== 'dunes')) for (let i = 0; i < 200; i++) { const x = ((i * 7.3) % (m.size * 2)) - m.size, z = ((i * 11.9) % (m.size * 2)) - m.size; assert.ok(Math.abs(groundAt(m, x, z) - groundAt(m, -x, -z)) < 0.02, `${m.name} at ${x},${z}`); }
+});
+
+// ---------- the railcod's other shot ----------
+test('a deep shot takes its time, then goes through boxes, hills and shields', () => {
+  const g = createGame({ bots: 1, rules: ALL });
+  const [a, b] = g.ents;
+  const aim = Object.assign(a, { x: 0, y: 0, z: 8, yaw: 0, cool: 0, shield: 0 });
+  Object.assign(b, { x: 0, y: 0, z: -8, shield: 0, armor: ARMOR, hp: MAX_HP });
+  assert.equal(sees(g.map, a, b), false);
+  assert.equal(target(g, a, 0.1), null);
+  assert.equal(target(g, a, 0.1, true)?.id, 1);
+  let t = 0;
+  while (!aim.score && t < 4) { still(g, { ...idle, w: 1, deep: true, fire: t < 0.1, pitch: -0.02 }); t += DT; }
+  assert.ok(Math.abs(t - DEEP) < 0.06, `took ${t}`);
+  assert.equal(say(g, 'cod')[0].how, 'deep');
+  assert.ok(say(g, 'rail')[0].tz < -21.9, 'all the way to the edge');
+  const h = createGame({ bots: 1, map: 'seamount', rules: ALL });
+  const at = (e, x) => Object.assign(e, { x, z: 0, y: groundAt(h.map, x, 0), shield: 0 });
+  at(h.ents[0], -9); at(h.ents[1], 9);
+  h.ents[0].deep = true;
+  const drop = h.ents[1].y + 0.8 - h.ents[0].y - 1.15;
+  rail(h, h.ents[0], heading(-Math.PI / 2, Math.atan2(drop, 18)));
+  assert.equal(h.ents[0].score, 1, 'through the hill');
+});
+test('the way of firing can’t be switched half way through a charge', () => {
+  const g = duel(8);
+  still(g, { ...idle, w: 1, fire: true });
+  for (let i = 0; i < 50; i++) still(g, { ...idle, w: 1, deep: true });
+  assert.equal(say(g, 'rail')[0].deep, false);
 });

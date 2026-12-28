@@ -9,7 +9,7 @@ import { SERVER, ask, dial } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from './rules.js';
-import { ARMOR, CHARGE, FUSE, MAG, MAX_HP, STREAKS, WEAPONS, carrying, createGame, endless, eyes, heading, middle, step, target, usable } from './sim.js';
+import { ARMOR, FUSE, MAG, MAX_HP, STREAKS, WEAPONS, carrying, chargeOf, createGame, endless, eyes, heading, middle, sees, step, target, usable } from './sim.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeTitle } from './world.js';
 
@@ -39,7 +39,7 @@ let g = null; // the match on screen; bots play one behind the menu
 const self = () => g.ents[seat];
 const label = (e) => (e.id === seat && mode !== 'menu' ? 'You' : e.name);
 const safe = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); // names come from other players
-const input = { x: 0, z: 0, yaw: 0, pitch: 0, w: 0, fire: false, toss: false, slap: false, slide: false, jump: false };
+const input = { x: 0, z: 0, yaw: 0, pitch: 0, w: 0, deep: false, fire: false, toss: false, slap: false, slide: false, jump: false };
 let auto = touch;
 let clock = 0; // seconds since load
 let left = 0; // unsimulated time
@@ -54,7 +54,7 @@ const FLAKE = [0.98, 0.95, 0.87];
 let lines = [];
 let quality = Math.min(1.75, devicePixelRatio || 1);
 
-const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), war = gfx?.fine(true), rubble = gfx?.rough(false);
+const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), war = gfx?.fine(true), ghosts = gfx?.fine(true), rubble = gfx?.rough(false);
 const battle = createBattle();
 let arena = null, mended = 0; // its cod, and how many blasts have been drawn
 let built = null; // the arena the graphics chip currently holds
@@ -142,7 +142,7 @@ const begin = (l) => enter(createGame({ level: l, seed: (Date.now() % 1e9) | 0, 
 /** Who won, in words. */
 const verdict = () => (g.won !== null ? `${TEAMS[g.won].name} win${self().team === g.won ? '. That’s you!' : ''}` : g.winner.id === seat ? 'You are the top cod!' : `${g.winner.name} is the top cod`);
 const triumph = () => (g.won !== null ? self().team === g.won : g.winner.id === seat);
-const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, 1 2 3 or wheel to switch guns, F to slap, G to throw, Shift to slide, Space to jump.';
+const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, 1 2 3 or wheel to switch guns, 2 again to fire through walls, F to slap, G to throw, Shift to slide, Space to jump.';
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (b) begin(b.dataset.l); });
 $('resume').addEventListener('click', play);
@@ -489,7 +489,14 @@ addEventListener('keydown', (e) => {
 /** Hold another weapon, if there is anything left in it. */
 function take(w) {
   const me = self();
-  if (w === input.w || me.charge > 0 || !usable(g, me, w)) return;
+  if (me.charge > 0 || !usable(g, me, w)) return;
+  if (w === input.w) { // the railcod again: its other way of firing
+    if (w !== 1) return;
+    input.deep = !input.deep;
+    tell(input.deep ? 'Railcod: slow charge, goes through walls' : 'Railcod: quick charge');
+    shown = '';
+    return sound.change();
+  }
   input.w = w;
   sound.change();
 }
@@ -574,7 +581,7 @@ const clockFace = (s) => (s <= 0 ? 'next lead wins' : `${Math.floor(Math.ceil(s)
 function hud(me) {
   const rest = g.ents.filter((e) => e !== me && !e.off).reduce((a, b) => (b.score > (a?.score ?? -1) ? b : a), null);
   const say = g.winner ? '' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? 'You codded yourself' : `${me.killer} ${VERBS[me.how] ?? 'codded'} you`) : '') : me.reload && !me.w ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
-  const now = [me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, me.w, me.rails, me.rockets, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
+  const now = [me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, me.w, me.rails, me.rockets, me.armor, input.deep, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
   if (now === shown) return;
   shown = now;
   [...$('hp').children].forEach((c, i) => c.classList.toggle('gone', i >= me.hp || !!me.dead));
@@ -590,6 +597,7 @@ function hud(me) {
     const n = me[WEAPONS[i].special];
     b.setAttribute('aria-checked', i === me.w);
     b.classList.toggle('none', n === 0);
+    if (i === 1) { b.classList.toggle('deep', input.deep); b.setAttribute('aria-label', input.deep ? 'Railcod, through walls. Press again for a quick charge' : 'Railcod. Press again to fire through walls'); }
     b.lastChild.textContent = n === undefined ? '' : n && endless(g) ? '∞' : n;
   });
   $('toss').classList.toggle('none', !me.nades);
@@ -603,7 +611,7 @@ function hud(me) {
   $('flags').textContent = !flags || g.winner ? '' : theirs.by === me.id ? 'You have their cod. Take it home!' : [theirs.by >= 0 ? 'We have their cod' : theirs.out ? 'Their cod is loose' : '', mine.by >= 0 ? 'Ours is stolen!' : mine.out ? 'Ours is loose' : ''].filter(Boolean).join(' · ');
   $('say').textContent = say;
 }
-const VERBS = { shot: 'codded', rail: 'spiked', rocket: 'blew up', nade: 'blew up', slap: 'slapped' };
+const VERBS = { shot: 'codded', rail: 'spiked', deep: 'split', rocket: 'blew up', nade: 'blew up', slap: 'slapped' };
 function feed(by, who, how) {
   lines.push({ html: `${safe(label(by))}${codIcon(css(tint(by.id)))}${VERBS[how] ?? 'codded'} ${safe(by === who ? (by.id === seat ? 'yourself' : 'themselves') : label(who).replace('You', 'you'))}`, until: clock + 4 });
   lines = lines.slice(-4);
@@ -687,11 +695,11 @@ function react(events, playing) {
     if (e.type === 'shot') {
       if (e.id === seat) kick = e.shot.rocket ? 1.8 : 1;
       (e.shot.rocket ? sound.rocket : sound.shot)(e.id === seat ? 0.8 * +playing : near(who.x, who.z) * 0.5);
-    } else if (e.type === 'charge') sound.charge(e.id === seat ? +playing : near(who.x, who.z));
+    } else if (e.type === 'charge') sound.charge(e.id === seat ? +playing : near(who.x, who.z), e.deep);
     else if (e.type === 'empty') { if (e.id === seat) input.w = 0; } else if (e.type === 'rail') {
       beams.push({ ...e, t: clock });
       if (e.id === seat) kick = 2;
-      sound.rail(e.id === seat ? +playing : Math.max(near(who.x, who.z), near(e.tx, e.tz)));
+      sound.rail(e.id === seat ? +playing : Math.max(near(who.x, who.z), near(e.tx, e.tz)), e.deep);
       burst(e.tx, e.ty, e.tz, 7, 4, [0.6, 0.95, 1]);
     } else if (e.type === 'slap') {
       slaps.set(e.id, clock);
@@ -712,7 +720,7 @@ function react(events, playing) {
     } else if (e.type === 'splat') {
       if (gory && who && e.hurt) {
         const by = g.ents[e.by], d = Math.hypot(who.x - by.x, who.z - by.z) || 1;
-        gore.hit(e.x, e.y, e.z, (who.x - by.x) / d, (who.z - by.z) / d, tint(e.id), e.blast ? 3 : 1);
+        gore.hit(who, e.blast ? 'blast' : e.shot === -1 ? 'slap' : 'shot', e.x, e.y, e.z, (who.x - by.x) / d, (who.z - by.z) / d, tint(e.id), tint(e.by));
         if (playing && e.id !== seat && Math.hypot(who.x - me.x, who.z - me.z) < 3) splashScreen(2);
       } else burst(e.x, e.y, e.z, who ? 5 : 3, 2.4, tint(e.by));
       sound.splat(near(e.x, e.z) * 0.7);
@@ -731,9 +739,11 @@ function react(events, playing) {
         else if (playing && Math.hypot(who.x - me.x, who.z - me.z) < 6) splashScreen(9);
       } else burst(who.x, who.y + 0.8, who.z, 16, 4.6, tint(e.id));
       if (playing) { feed(by, who, e.how); if (e.by === seat) sound.codded(); }
-    } else if (e.type === 'spawn' && e.id === seat && !demo()) Object.assign(input, { yaw: who.yaw, pitch: 0, w: who.w });
-    else if (e.type === 'pick') {
-      if (e.id === seat && playing) { sound.pick(); if (e.kind !== 'armor') take(e.kind === 'rail' ? 1 : 2); }
+    } else if (e.type === 'spawn') {
+      gore.heal(e.id);
+      if (e.id === seat && !demo()) Object.assign(input, { yaw: who.yaw, pitch: 0, w: who.w });
+    } else if (e.type === 'pick') {
+      if (e.id === seat && playing) { sound.pick(); const w = { rail: 1, rocket: 2 }[e.kind]; if (w && w !== input.w) take(w); }
     } else if (e.type === 'flag') {
       if (playing) flagNews(e, who);
     } else if (e.type === 'guard') {
@@ -791,7 +801,7 @@ function update(dt) {
       input.jump = !!k('Space');
       input.slide = !!k('ShiftLeft', 'ShiftRight', 'KeyC');
     }
-    const t = me.dead ? null : target(g, me, 0.16);
+    const t = me.dead ? null : target(g, me, 0.16, input.deep && me.w === 1 && me.charge > 0);
     const on = !!t && t.off < t.size * 1.15;
     $('cross').classList.toggle('hot', on);
     if (t && touch) { // a gentle current towards whatever you are nearly aiming at
@@ -799,7 +809,7 @@ function update(dt) {
       input.yaw += t.yaw * pull;
       input.pitch += t.pitch * pull;
     }
-    asked = { ...input, fire: input.fire || (auto && on && !(input.w === 2 && t.dist < 4.5) && !(g.rules.guns === 'slaps' && t.dist > 2.2)) }; // no rockets at your own feet
+    asked = { ...input, fire: input.fire || (auto && on && !(input.deep && me.w === 1) && !(input.w === 2 && t.dist < 4.5) && !(g.rules.guns === 'slaps' && t.dist > 2.2)) }; // no rockets at your own feet
     if (me.slide > 0 && !slid) sound.slide();
     slid = me.slide > 0;
     if (!slid) bob += Math.hypot(me.vx, me.vz) * dt;
@@ -822,6 +832,7 @@ const HELD = [[[0.18, 0.24, 0.8], [0.96, 0.8, 0.42]], [[0.13, 0.17, 1.5], [0.4, 
 const SLAPPER = [0.78, 0.9, 0.94];
 const PICKED = { rail: [0.4, 0.86, 1], rocket: [1, 0.42, 0.32], armor: [0.8, 0.93, 0.98] };
 const HALF_PI = Math.PI / 2;
+const DEEPLY = [0.78, 0.42, 1];
 function draw() {
   const w = Math.round(innerWidth * quality), h = Math.round(innerHeight * quality);
   const aspect = w / h;
@@ -848,7 +859,7 @@ function draw() {
   const list = [], sky = [];
   for (const e of g.ents) {
     if (e.off || (e.id === seat && !menu)) continue;
-    const c = tint(e.id);
+    const burn = gory ? gore.singed(e.id) * 0.6 : 0, c = tint(e.id).map((v) => v * (1 - burn));
     const x = mix(e.px, e.x), z = mix(e.pz, e.z), y = mix(e.py, e.y) + middle(e) + Math.sin(clock * 3 + e.id) * 0.05;
     if (e.dead) { // belly up, and away
       if (gory || e.how === 'rail') continue; // gore.js or pin() has dealt with it
@@ -859,7 +870,7 @@ function draw() {
     const pop = 1 - Math.max(0, e.shield - 1.05) * 3;
     put(list, [x, y, z], [e.yaw, e.pitch * 0.5 + e.low * 0.3, e.shield > 0 ? Math.sin(clock * 9) * 0.25 : e.low * 0.5], [0.72 * pop, 0.95 * pop, 2.1 * pop], c, { wiggle: 0.35, phase: e.id * 2, speed: 9, flash: e.hurt > 0 ? 0.5 : 0, wounds: gory ? (MAX_HP - e.hp) / MAX_HP : 0 });
     const [fx, , fz] = heading(e.yaw);
-    put(list, [x + fx * 0.75 - fz * 0.42, y - 0.12, z + fz * 0.75 + fx * 0.42], [e.yaw, e.pitch, 0], ...HELD[e.w ?? 0], { flash: e.charge > 0 ? 0.5 + 0.4 * Math.sin(clock * 40) : 0 });
+    put(list, [x + fx * 0.75 - fz * 0.42, y - 0.12, z + fz * 0.75 + fx * 0.42], [e.yaw, e.pitch, 0], HELD[e.w ?? 0][0], e.w === 1 && e.deep && e.charge > 0 ? DEEPLY : HELD[e.w ?? 0][1], { flash: e.charge > 0 ? 0.5 + 0.4 * Math.sin(clock * 40) : 0 });
     const s = (clock - (slaps.get(e.id) ?? -9)) / 0.35;
     if (s < 1) { const a = e.yaw + 1.1 - s * 2.2, [ax, , az] = heading(a); put(list, [x + ax * 1.35, y + 0.15, z + az * 1.35], [a, 0.2, 1.2], [0.26, 0.4, 1.3], SLAPPER, { wiggle: 1, speed: 30 }); }
   }
@@ -886,16 +897,16 @@ function draw() {
     put(list, [b.x, b.y, b.z], b.still ? [b.spin, 0, 1.5] : [b.spin, b.spin * 0.7, 0], [k * bw, k * bh, k], b.tint);
   }
   const wet = [];
-  if (gory) gore.draw(list, wet);
+  if (gory) gore.draw(list, wet, g.ents.filter((e) => !e.dead && !e.off && (e.id !== seat || menu)).map((e) => ({ id: e.id, x: mix(e.px, e.x), y: mix(e.py, e.y) + middle(e), z: mix(e.pz, e.z), yaw: e.yaw })));
   loose.set(wet);
   for (const b of beams) { // a line of glowing cod, nose to tail
     const t = (clock - b.t) / 0.6;
     if (t >= 1) continue;
-    const d = [b.tx - b.x, b.ty - b.y, b.tz - b.z], len = Math.hypot(...d), n = Math.min(44, Math.ceil(len / 1.1));
-    const turn = [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), clock * 9], thin = 1 - t;
+    const d = [b.tx - b.x, b.ty - b.y, b.tz - b.z], len = Math.hypot(...d), n = Math.min(80, Math.ceil(len / 1.1));
+    const turn = [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), clock * 9], thin = 1 - t, fat = b.deep ? 2.3 : 1;
     // Starts beside the gun, not in the shooter's eye.
     const ox = Math.cos(turn[0]) * 0.28, oz = -Math.sin(turn[0]) * 0.28;
-    for (let i = 0; i < n; i++) { const k = (i + 0.7) / n, o = 1 - k; put(list, [b.x + d[0] * k + ox * o, b.y + d[1] * k - 0.24 * o, b.z + d[2] * k + oz * o], turn, [0.13 * thin, 0.17 * thin, 1.25], [0.45, 0.95, 1], { flash: 1.1 * thin, wiggle: 0.5, phase: i, speed: 30 }); }
+    for (let i = 0; i < n; i++) { const k = (i + 0.7) / n, o = 1 - k; put(list, [b.x + d[0] * k + ox * o, b.y + d[1] * k - 0.24 * o, b.z + d[2] * k + oz * o], turn, [0.13 * thin * fat, 0.17 * thin * fat, 1.25], b.deep ? DEEPLY : [0.45, 0.95, 1], { flash: (b.deep ? 0.45 : 1.1) * thin, wiggle: 0.5, phase: i, speed: 30 }); }
   }
   while (beams.length && clock - beams[0].t > 0.6) beams.shift();
   for (const p of pinned) {
@@ -944,6 +955,16 @@ function draw() {
   gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12 });
   gfx.draw(vp, eye, clock, { plain: [floor, rubble, pools, loose], inked: [solid, crowd] });
 
+  if (!menu && !me.dead && me.w === 1 && input.deep && me.charge > 0) { // a deep shot shows you who is behind the walls
+    const seen = [], pulse = 0.35 + 0.25 * Math.sin(clock * 16);
+    for (const e of g.ents) {
+      if (e.off || e.dead || e.id === seat || (g.teams && e.team === me.team) || sees(g.map, me, e)) continue;
+      put(seen, [mix(e.px, e.x), mix(e.py, e.y) + middle(e), mix(e.pz, e.z)], [e.yaw, e.pitch * 0.5, 0], [0.72, 0.95, 2.1], DEEPLY, { wiggle: 0.35, phase: e.id * 2, speed: 9, plain: 1, flash: pulse });
+    }
+    ghosts.set(seen);
+    gfx.draw(vp, eye, clock, { inked: [ghosts], onTop: true, fog: 0 });
+  }
+
   if (menu) {
     const t = [];
     writeTitle(t, clock);
@@ -962,11 +983,11 @@ function draw() {
     const load = !w && me.reload > 0 ? 1 - me.reload / 1.1 : 1;
     const dip = load < 1 ? Math.sin(load * Math.PI) : 0;
     const sway = calm ? 0 : Math.sin(bob * 0.85) * 0.012;
-    const hum = me.charge > 0 ? 1 - me.charge / CHARGE : 0; // the railcod shakes and glows as it charges
+    const hum = me.charge > 0 ? 1 - me.charge / chargeOf(me) : 0; // the railcod shakes and glows as it charges
     const jolt = () => (calm ? 0 : (Math.random() - 0.5) * 0.014 * hum);
     const gx = (aspect > 1 ? 0.3 : 0.17) + sway + jolt(), gy = -0.25 - dip * 0.05 + Math.abs(sway) * 0.6 + jolt() - swing * 0.12;
     const hurt = gory ? (MAX_HP - me.hp) * 0.17 : 0;
-    if (w === 1) put(gun, [gx, gy, -0.95 + kick * 0.12], [0.07, 0.04 + kick * 0.12, -0.12], [0.13, 0.17, 1.35], [0.4, 0.86, 1], { wiggle: 0.08 + hum * 0.5, speed: 6 + hum * 50, flash: hum * 1.1 });
+    if (w === 1) put(gun, [gx, gy, -0.95 + kick * 0.12], [0.07, 0.04 + kick * 0.12, -0.12], [0.13, 0.17, 1.35], input.deep ? DEEPLY : [0.4, 0.86, 1], { wiggle: 0.08 + hum * 0.5, speed: 6 + hum * 50, flash: hum * 1.1 });
     else if (w === 2) {
       put(gun, [gx + 0.02, gy - 0.02, -0.74 + kick * 0.14], [0.09, 0.05 + kick * 0.14, -0.1], [0.32, 0.36, 0.95], [1, 0.42, 0.32], { wiggle: 0.1 + kick * 0.6, speed: 5, wounds: hurt });
       if (me.rockets && !(me.cool > 0.35)) put(gun, [gx - 0.03, gy - 0.005, -1.2], [0.09, 0.05, 0], [0.15, 0.18, 0.36], tint(seat), { wiggle: 0.4, speed: 12 }); // the next one, peering out

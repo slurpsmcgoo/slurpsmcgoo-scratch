@@ -10,13 +10,16 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const BLOOD = [0.72, 0.02, 0.03], DARK = [0.5, 0.01, 0.02], MEAT = [0.86, 0.24, 0.24], GUT = [0.93, 0.5, 0.52], BONE = [0.98, 0.94, 0.83], WHITE = [1, 1, 0.97];
 const MOST = { drops: 520, chunks: 110, stains: 800, ropes: 9 };
 // Parts of the body: the kind gl.js knows, and where along the cod its middle is.
-const HEAD = [4, -0.35], CHEST = [5, -0.13], BELLY = [6, 0.06], TAIL = [7, 0.32], HEADLESS = [8, 0.1], LUMP = [9, 0];
+const HEAD = [4, -0.35], CHEST = [5, -0.13], BELLY = [6, 0.06], TAIL = [7, 0.32], HEADLESS = [8, 0.1], LUMP = [9, 0], LEFT = [14, 0], RIGHT = [15, 0], BACKLESS = [17, 0];
+const COOKED = [0.98, 0.95, 0.87], CHAR = [0.14, 0.1, 0.09];
 
 const FRONT = [11, -0.23], WAIST = [12, -0.03], BACK = [13, 0.15];
 const ENDS = { 4: [FRONT], 5: [FRONT, WAIST], 6: [WAIST, BACK], 7: [BACK], 8: [FRONT] };
 
 export function createGore() {
-  let drops = [], chunks = [], ropes = [], stains = [];
+  let drops = [], chunks = [], ropes = [], stains = [], puffs = [];
+  const stuck = new Map(); // small cod lodged in people: id → [{ along, side, up, yaw, tint }]
+  const burnt = new Map(); // how singed each one is, 0 to 1
   let changed = true, now = 0;
   const later = []; // pools to start, once we know the arena
   const trim = (list, n) => { if (list.length > n) list.splice(0, list.length - n); };
@@ -74,16 +77,34 @@ export function createGore() {
   }
 
   return {
-    clear() { drops = []; chunks = []; ropes = []; stains = []; changed = true; },
+    clear() { drops = []; chunks = []; ropes = []; stains = []; puffs = []; stuck.clear(); burnt.clear(); changed = true; },
+    /** A new life: nothing sticking out, nothing singed. */
+    heal(id) { stuck.delete(id); burnt.delete(id); },
+    singed: (id) => burnt.get(id) ?? 0,
     /** Ground that has just been blown away takes its stains with it. */
     clean(x, z, r) { const n = stains.length; stains = stains.filter((s) => Math.hypot(s.x - x, s.z - z) > r); changed ||= stains.length !== n; },
 
-    /** A wound: blood goes on the way the shot was going, with a few scraps of fish. */
-    hit(x, y, z, dx, dz, tint, amount = 1) {
-      const n = Math.min(4, Math.ceil(amount));
-      drip(14 + n * 7, x, y, z, 2.6, [dx * 6, 1, dz * 6]);
-      drip(5, x, y, z, 1.6, [-dx * 3, 0.8, -dz * 3], 0.08); // and a little back towards the shooter
-      scraps(1 + n, [x, y, z], 2.6, [dx * 4, 0.5, dz * 4], meat(tint, 0.1, 0.24));
+    /** A wound, by what made it: 'shot', 'slap' or 'blast'. dx, dz: the way it was going. ammo: the shooter's colour. */
+    hit(e, how, x, y, z, dx, dz, tint, ammo) {
+      const at = [x, y, z];
+      if (how === 'shot') { // it goes in, and stays in, with its tail out
+        const [fx, fz] = [-Math.sin(e.yaw), -Math.cos(e.yaw)], list = stuck.get(e.id) ?? stuck.set(e.id, []).get(e.id);
+        const side = dx * -fz + dz * fx > 0 ? -1 : 1;
+        list.push({ along: rnd(-0.55, 0.6), side: side * rnd(0.42, 0.5), up: rnd(-0.16, 0.24), yaw: Math.atan2(-dx, -dz) - e.yaw + (Math.random() < 0.5 ? 1 : -1) * rnd(0.35, 0.95), pitch: rnd(-0.55, 0.3), tint: ammo });
+        trim(list, 7);
+        drip(10, ...at, 1.4, [-dx * 3.5, 1, -dz * 3.5], 0.08);
+        drip(14, ...at, 1.6, [dx * 8, 0.8, dz * 8], 0.1); // straight out of the back
+        scraps(1, at, 1.5, [dx * 6, 0.6, dz * 6], meat(tint, 0.08, 0.16));
+      } else if (how === 'slap') { // blunt: spit, teeth and scales
+        drip(9, ...at, 2.4, [dx * 7, 2, dz * 7], 0.09);
+        scraps(5, at, 2.6, [dx * 6, 1.4, dz * 6], (p, v) => chunk([0, 0], BONE, rnd(0.06, 0.1), p, v, { shape: [0.5, 0.6], plain: 1 })); // teeth
+        scraps(9, at, 3, [dx * 4, 1, dz * 4], (p, v) => chunk([0, 0], tint, rnd(0.07, 0.13), p, v, { shape: [0.9, 0.08], plain: 1 })); // scales
+      } else { // a blast: ragged, and singed
+        burnt.set(e.id, Math.min(1, (burnt.get(e.id) ?? 0) + 0.45));
+        drip(20, ...at, 4, [dx * 3, 2, dz * 3], 0.11);
+        scraps(4, at, 4, [dx * 4, 2, dz * 4], meat(tint.map((v) => v * 0.4), 0.12, 0.26));
+        for (let k = 0; k < 4; k++) puffs.push({ x: x + rnd(-0.4, 0.4), y: y + rnd(-0.2, 0.4), z: z + rnd(-0.4, 0.4), t: rnd(0, 0.3) });
+      }
     },
     /** The end. how: what did it. dx, dz: which way it threw them. */
     kill(e, how, dx, dz, tint) {
@@ -92,36 +113,66 @@ export function createGore() {
       const go = (along, out, up, k = 1) => [fx * along + dx * out * k + drift[0] + rnd(-1.2, 1.2), up + rnd(0, 1.6), fz * along + dz * out * k + drift[2] + rnd(-1.2, 1.2)];
       const spot = (along) => [at[0] + fx * along, at[1], at[2] + fz * along];
       const facing = { rot: [e.yaw, 0, 0] };
-      if (how === 'rocket' || how === 'nade') { // nothing much left in one piece
-        drip(150, ...at, 9, [dx * 4, 2.5, dz * 4], 0.15);
-        const head = chunk(HEAD, tint, 2.1, spot(0.6), go(2, 6, 8), { spurt: 1.2 });
-        chunk(TAIL, tint, 2.1, spot(-0.6), go(-3, 6, 7), { spurt: 0.8 });
-        chunk(BELLY, tint, 1.7, at, go(0, 7, 6), { spurt: 0.6 });
-        scraps(20, at, 9, [dx * 6, 2, dz * 6], meat(tint, 0.24, 0.62));
-        scraps(11, at, 8, [dx * 4, 1, dz * 4], bone);
+      const lodged = stuck.get(e.id) ?? [];
+      stuck.delete(e.id);
+      if (how === 'rocket') { // a direct hit: cooked on the outside, gone in the middle
+        const seared = tint.map((v, i) => v * 0.3 + CHAR[i] * 0.5);
+        drip(120, ...at, 9, [dx * 4, 2.5, dz * 4], 0.14);
+        const head = chunk(HEAD, seared, 2.1, spot(0.6), go(2, 6, 8), { spurt: 0.9, smoke: 2.5 });
+        chunk(TAIL, seared, 2.1, spot(-0.6), go(-3, 6, 7), { smoke: 2.5 });
+        scraps(14, at, 9, [dx * 6, 2, dz * 6], (p, v) => meat(Math.random() < 0.5 ? seared : CHAR, 0.22, 0.56)(p, v).smoke = rnd(0, 2));
+        scraps(16, at, 9, [dx * 5, 3, dz * 5], (p, v) => chunk([0, 0], Math.random() < 0.3 ? [0.8, 0.55, 0.28] : COOKED, rnd(0.2, 0.46), p, v, { shape: [rnd(0.3, 0.5), rnd(0.2, 0.4)], plain: 1 })); // done to a turn
+        scraps(9, at, 8, [dx * 4, 1, dz * 4], bone);
         scraps(2, spot(0.7), 6, [dx * 3, 2, dz * 3], eye);
         chunk([0, 0], BONE, 0.9, at, go(0, 5, 7), { ribs: true });
-        rope(at, go(0, 5, 5), 11, head);
-        rope(at, go(0, 3, 6), 8);
-        stain2(e, 2.6);
-      } else if (how === 'slap') { // the head comes clean off
+        rope(at, go(0, 5, 5), 8, head);
+        for (let k = 0; k < 12; k++) puffs.push({ x: at[0] + rnd(-0.8, 0.8), y: at[1] + rnd(-0.3, 0.8), z: at[2] + rnd(-0.8, 0.8), t: rnd(0, 0.4) });
+        stain2(e, 2.4);
+      } else if (how === 'nade') { // from underneath: the back goes up like a lid, and everything else falls out
+        drip(130, at[0], e.y + 0.4, at[2], 5, [dx * 2, 7, dz * 2], 0.14);
+        const hull = chunk(BACKLESS, tint, 2.1, at, go(0, 2, 8.5), { ...facing, turn: [rnd(-1.5, 1.5), rnd(5, 9) * (Math.random() < 0.5 ? 1 : -1), rnd(-3, 3)], spurt: 1.8 });
+        rope(at, go(0, 2, 6), 14, hull);
+        rope(at, go(1, 3, 5), 11, hull);
+        rope(at, go(-1, 3, 4), 9);
+        rope(at, go(0, 4, 3), 7);
+        scraps(5, at, 4.5, [dx * 2, 3, dz * 2], (p, v) => chunk([0, 0], Math.random() < 0.5 ? [0.45, 0.14, 0.1] : [0.66, 0.05, 0.12], rnd(0.3, 0.5), p, v, { shape: [0.45, 0.4], plain: 1 })); // organs
+        scraps(9, at, 7, [dx * 3, 2, dz * 3], meat(tint, 0.14, 0.34));
+        scraps(12, at, 7.5, [dx * 3, 2, dz * 3], bone);
+        stain2(e, 2.8);
+      } else if (how === 'slap' && dx * fx + dz * fz < 0.4) { // in the face: flat as a flounder, with its eyes out
+        const flat = chunk([0, 0], tint, 2.1, [at[0], e.y + 0.9, at[2]], go(0, 5, 2.6), { ...facing, shape: [0.78, 0.13], wounds: 0.45, flat: true, turn: [rnd(5, 9), 0, 0], spurt: 0.7 });
+        for (const s of [1, -1]) { // still attached
+          const ball = eye([...spot(0.7)], [fx * 6 + fz * s * 2.5 + dx * 2, rnd(3, 4.5), fz * 6 - fx * s * 2.5 + dz * 2]);
+          rope(spot(0.6), [fx * 3, 2, fz * 3], 5, ball, flat);
+        }
+        drip(46, ...spot(0.6), 3.4, [fx * 5 + dx * 3, 1.5, fz * 5 + dz * 3], 0.11);
+        scraps(11, spot(0.7), 3.5, [fx * 4, 2, fz * 4], (p, v) => chunk([0, 0], BONE, rnd(0.07, 0.12), p, v, { shape: [0.5, 0.6], plain: 1 }));
+        stain2(e, 1.6);
+      } else if (how === 'slap') { // from behind: the head comes clean off
         chunk(HEAD, tint, 2.1, spot(0.7), go(1, 10, 6), { ...facing, spurt: 1 });
         const body = chunk(HEADLESS, tint, 2.1, at, go(0, 1.5, 2.4), { ...facing, turn: [rnd(-1, 1), rnd(2, 4), rnd(-1, 1)], spurt: 3.2, jet: true });
         drip(70, ...spot(0.5), 4, [dx * 4, 4, dz * 4], 0.13);
         scraps(5, spot(0.5), 4, [dx * 4, 1, dz * 4], meat(tint, 0.12, 0.28));
-        scraps(1, spot(0.8), 5, [dx * 4, 2, dz * 4], eye);
         rope(spot(0.45), go(0, 5, 4), 6, body);
         stain2(e, 2.4);
+      } else if (how === 'deep') { // split from nose to tail, and it takes a moment to notice
+        const [rx, rz] = [-fz, fx];
+        for (const [part, s] of [[LEFT, -1], [RIGHT, 1]]) chunk(part, tint, 2.1, [at[0] + rx * s * 0.03, at[1], at[2] + rz * s * 0.03], [rx * s * 1.7 + drift[0], 2.4, rz * s * 1.7 + drift[2]], { ...facing, turn: [s * -0.5, 0, s * -2.1], spurt: 1.4, glow: 0.3, open: s });
+        drip(60, ...at, 1.6, [dx * 13, 1.5, dz * 13], 0.12);
+        for (let k = 0; k < 34; k++) drip(1, at[0] + fx * rnd(-0.9, 0.9), at[1] + rnd(-0.2, 0.3), at[2] + fz * rnd(-0.9, 0.9), 1, [rx * rnd(-3, 3), rnd(1, 4.5), rz * rnd(-3, 3)], 0.12);
+        rope(at, [0, 2, 0], 9);
+        scraps(3, at, 2.5, [dx * 3, 1, dz * 3], bone);
+        stain2(e, 2.2);
       } else if (how === 'rail') { // a hole right through; the rest is on the wall
         drip(90, ...at, 2.4, [dx * 17, 1.5, dz * 17], 0.14);
         scraps(9, at, 3, [dx * 14, 1, dz * 14], meat(tint, 0.14, 0.36));
         scraps(4, at, 3, [dx * 12, 1, dz * 12], bone);
         stain2(e, 1.2);
-      } else { // shot to pieces: four slabs, and what was holding them together
+      } else { // shot to pieces: four slabs, with the ammo still in them
         drip(95, ...at, 6, [dx * 4, 1.6, dz * 4], 0.14);
         const head = chunk(HEAD, tint, 2.1, spot(0.7), go(3.2, 3, 4.6), { ...facing, spurt: 1.6 });
-        const chest = chunk(CHEST, tint, 2.1, spot(0.25), go(1.2, 3.4, 5.4), { ...facing, spurt: 0.8 });
-        const belly = chunk(BELLY, tint, 2.1, spot(-0.15), go(-1.2, 3.4, 4.2), { ...facing, spurt: 0.8 });
+        const chest = chunk(CHEST, tint, 2.1, spot(0.25), go(1.2, 3.4, 5.4), { ...facing, spurt: 0.8, lodged: lodged.filter((_, i) => i % 2) });
+        const belly = chunk(BELLY, tint, 2.1, spot(-0.15), go(-1.2, 3.4, 4.2), { ...facing, spurt: 0.8, lodged: lodged.filter((_, i) => !(i % 2)) });
         const tail = chunk(TAIL, tint, 2.1, spot(-0.7), go(-3.4, 3, 4.6), { ...facing, spurt: 1.2 });
         rope(at, go(0, 2, 3), 10, chest, belly);
         rope(at, go(0, 2, 3), 7, Math.random() < 0.5 ? head : tail);
@@ -158,9 +209,14 @@ export function createGore() {
         if (d.y < groundAt(map, d.x, d.z) + 0.05) { stain(map, d.x, d.z, 0.15 + d.size * rnd(1.4, 4.4), { long: Math.min(2.4, 1 + Math.hypot(d.vx, d.vz) * 0.14), a: Math.atan2(-d.vx, -d.vz) }); d.life = 0; }
       }
       drops = drops.filter((d) => d.life > 0);
+      for (const p of puffs) { p.t += dt; p.y += dt * 1.3; }
+      puffs = puffs.filter((p) => p.t < 1.1);
+      trim(puffs, 70);
 
       for (const c of chunks) {
         c.life -= dt;
+        if (c.glow > 0) c.glow -= dt;
+        if (c.smoke > 0) { c.smoke -= dt; if (Math.random() < dt * 14) puffs.push({ x: c.x, y: c.y, z: c.z, t: 0.2, small: true }); }
         if (c.spurt > 0) { // the cut end pumps
           c.spurt -= dt;
           c.wet -= dt;
@@ -188,7 +244,7 @@ export function createGore() {
         c.hits++;
         c.vy *= -0.32; c.vx *= 0.62; c.vz *= 0.62;
         c.turn = c.turn.map((t) => t * 0.5);
-        if (c.hits > 5 || (Math.abs(c.vy) < 0.7 && fast < 0.8)) { c.still = true; c.rot = [c.rot[0], 0, (Math.random() < 0.5 ? 1 : -1) * rnd(1.25, 1.65)]; if (!c.plain && c.size > 1) stain(map, c.x, c.z, c.size * 0.65, { grow: 2.5 }); }
+        if (c.hits > 5 || (Math.abs(c.vy) < 0.7 && fast < 0.8)) { c.still = true; c.rot = [c.rot[0], 0, c.flat ? 0 : c.open ? -c.open * 1.5 : c.kind === 17 ? Math.PI : (Math.random() < 0.5 ? 1 : -1) * rnd(1.25, 1.65)]; if (!c.plain && c.size > 1) stain(map, c.x, c.z, c.size * 0.65, { grow: 2.5 }); }
       }
       chunks = chunks.filter((c) => c.life > 0);
 
@@ -219,8 +275,15 @@ export function createGore() {
       if (stains.some((s) => (s.grow && now - s.t < s.grow) || (s.run && now - s.t < 3))) changed = true;
     },
 
-    /** Append the pieces: solid gets an ink outline, loose doesn't. */
-    draw(solid, loose) {
+    /** Append the pieces: solid gets an ink outline, loose doesn't. alive: [{ id, x, y, z, yaw }], where the
+     *  living are, for what is sticking out of them. */
+    draw(solid, loose, alive) {
+      const spine = (list, x, y, z, yaw, scale = 1) => { // small cod, nose deep in someone
+        const [fx, fz] = [-Math.sin(yaw), -Math.cos(yaw)];
+        for (const s of list) put(solid, [x + (fx * s.along - fz * s.side) * scale, y + s.up * scale, z + (fz * s.along + fx * s.side) * scale], [yaw + s.yaw, s.pitch, 0], [0.2, 0.26, 0.68], s.tint);
+      };
+      for (const e of alive) if (stuck.has(e.id)) spine(stuck.get(e.id), e.x, e.y, e.z, e.yaw);
+      for (const p of puffs) { const k = (p.small ? 0.16 : 0.3) * (1 + p.t * 2.4) * Math.min(1, (1.1 - p.t) * 2.5); put(loose, [p.x, p.y, p.z], [p.x * 9, p.t, p.z * 7], [k, k, k * 1.2], [0.3, 0.27, 0.27], { plain: 1 }); }
       for (const d of drops) { const v = Math.hypot(d.vx, d.vy, d.vz); put(loose, [d.x, d.y, d.z], [Math.atan2(-d.vx, -d.vz), Math.asin(Math.max(-1, Math.min(1, d.vy / (v || 1)))), 0], [d.size * 0.55, d.size * 0.6, d.size * (1 + Math.min(1.8, v * 0.16))], BLOOD, { plain: 1 }); }
       for (const c of chunks) {
         const k = c.size * Math.min(1, c.life * 2), [w, h] = c.shape ?? [0.343, 0.452], at = [c.x, c.y, c.z];
@@ -234,7 +297,10 @@ export function createGore() {
           const [yaw, pitch] = c.rot, along = k * (z - c.mid);
           put(loose, [c.x + Math.sin(yaw) * Math.cos(pitch) * along, c.y - Math.sin(pitch) * along, c.z + Math.cos(yaw) * Math.cos(pitch) * along], c.rot, [k * w * 1.25, k * h * 1.25, 0.004], c.tint, { cut: kind, phase: c.phase });
         }
-        put(solid, at, c.rot, [k * w, k * h, k], c.tint, { cut: c.kind, mid: c.mid, phase: c.phase, wounds: c.kind && c.kind < 9 ? 0.55 : 0, plain: c.plain ?? 0 });
+        const flash = c.glow > 0 ? c.glow * 1.2 : 0;
+        if (c.open) put(solid, at, c.rot, [0.012, k * h, k], c.tint, { cut: 16, phase: c.phase, flash }); // the inside, on show
+        put(solid, at, c.rot, [k * w, k * h, k], c.tint, { cut: c.kind, mid: c.mid, phase: c.phase, wounds: c.wounds ?? (c.kind && c.kind < 9 ? 0.55 : c.kind === 17 ? 0.5 : 0), plain: c.plain ?? 0, flash });
+        if (c.lodged) spine(c.lodged.map((q) => ({ ...q, along: q.along * 0.3, side: q.side * 0.75 })), c.x, c.y, c.z, c.rot[0]);
       }
       for (const r of ropes) for (let i = 1; i < r.nodes.length; i++) {
         const a = r.nodes[i - 1], b = r.nodes[i], dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz) || 0.01, t = 0.105 * r.thick * Math.min(1, r.life) * (1 + 0.25 * Math.sin(i * 2.1));
