@@ -76,7 +76,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .go{display:flex;align-items:center;gap:14px;text-align:left;padding:9px 18px;border-radius:18px;font-size:21px;font-weight:800;color:#23180a;text-shadow:none;background:#ffd76a;box-shadow:0 5px 0 #b9822a}
 .go:nth-child(2){background:#ff9d5c;box-shadow:0 5px 0 #b85a20}.go:nth-child(3){background:#ff7a70;box-shadow:0 5px 0 #a83530}
 .go:active{translate:0 3px}.go svg{width:52px;flex:none}.go small{display:block;font-size:14px;font-weight:700;line-height:1.1}
-#levels{display:grid;gap:12px}
+#levels{display:grid;gap:12px}#levels [aria-current=true]{outline:4px solid #fff;outline-offset:2px}
 #spy{order:1;display:grid;grid-template-columns:1fr 1fr;gap:10px}#spy button{padding:11px 8px;border-radius:16px;background:#04121cc0;font-size:18px;line-height:1.15}#spy small{display:block;font-size:13px;opacity:.85;margin-top:3px}
 #perch{display:none;position:absolute;left:50%;translate:-50% 0;bottom:max(14px,var(--b));gap:6px;pointer-events:auto}#perch button{min-width:48px;height:48px;padding:0 12px;border-radius:14px;background:#04121cb0;border:3px solid #fff4;font-size:17px;text-shadow:inherit;touch-action:none}#whom{min-width:150px;white-space:nowrap}@media(orientation:portrait){.touch #perch{bottom:calc(200px + var(--b))}.touch.watching #say{bottom:calc(256px + var(--b))}}
 .watching #perch{display:flex}.watching :is(#hp,#mag,#bag,#guns,#armor,#cross,#fire,#toss,#slap,#deep){display:none!important}

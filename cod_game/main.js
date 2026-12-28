@@ -14,7 +14,7 @@ import { SERVER, ask, askPatiently, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules, keptRules, settled, toKeep } from './rules.js';
-import { ARMOR, BIG, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allows, carrying, chargeOf, costOf, createGame, cue, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
+import { LEVELS as SKILL, ARMOR, BIG, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allows, carrying, chargeOf, costOf, createGame, cue, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, COLOURS, GEAR, PATTERNS, THEMES, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -119,6 +119,8 @@ function debris(map, [x, y, z]) {
 const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
+  viewing = false;
+  for (const b of $('levels').children) b.removeAttribute('aria-current');
   $('head').textContent = head;
   $('help').textContent = help;
   for (const p of PARTS) $(p).hidden = !parts.includes(p);
@@ -234,11 +236,32 @@ function enter(game, mine, watching = false) {
 let fly = null;
 let level = 'medium'; // the last one picked
 const begin = (l) => { level = l; store('cod-level', l); const game = createGame({ level: l, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules }); game.ents[0].skin = skin; enter(game, 0); };
+let viewing = false; // is a difficulty being picked for watching, not for playing?
 $('watch').addEventListener('click', () => {
+  backTo = openSolo;
+  mode = 'menu';
+  if (g.winner) { seat = 0; watch(); }
+  showMenu('Watch the bots', 'How good should they be? You can change it while you watch: pause.', 'levels', 'back');
+  viewing = true;
+  markLevel();
+});
+const markLevel = () => { for (const b of $('levels').children) b.setAttribute('aria-current', b.dataset.l === level); };
+/** A match between bots, with us as the camera. */
+function startWatching(l) {
+  level = l;
+  store('cod-level', l);
   enter(createGame({ level, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules, bots: Math.min(NAMES.length, rules.mode === 'party' ? 12 : 32, rules.cods), ghost: true }), 0, true);
   tell(touch ? 'Left thumb flies where you look. Tap the arrows to follow a cod' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click to follow a cod, right-click to see through its eyes');
   lines.at(-1).until = clock + 9;
-});
+}
+/** Better or worse bots, from now on. */
+function regrade(l) {
+  level = l;
+  store('cod-level', l);
+  g.level = SKILL[l];
+  play();
+  tell(LEVELS.find(([id]) => id === l)[2]);
+}
 const toRange = () => { const game = createRange((Date.now() % 1e9) | 0); game.ents[0].skin = skin; enter(game, 0); tell('Shoot anything. Pause to put it all back'); };
 $('range').addEventListener('click', toRange);
 $('reset').addEventListener('click', toRange);
@@ -275,12 +298,13 @@ const triumph = () => !!fly || (g.won !== null ? self().team === g.won : g.winne
 const FLYING = touch ? 'Left thumb flies where you look, right thumb looks. The arrows follow a cod, and its name switches between behind it and its eyes.' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click or E for the next cod, Q for the last, right-click or R for its eyes.';
 const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, 1 to 7 or wheel to switch guns, F to slap, G to throw. Right-click fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
-$('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (b) begin(b.dataset.l); });
+$('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (!b) return; const l = b.dataset.l; if (mode === 'paused' && fly) regrade(l); else if (viewing) startWatching(l); else begin(l); });
 $('resume').addEventListener('click', play);
 function pause() {
   if (mode !== 'play') return;
   mode = 'paused';
-  showMenu(net ? 'The match goes on' : 'Paused', matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(g.range ? ['reset'] : []), 'leave', 'row');
+  showMenu(net ? 'The match goes on' : 'Paused', matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(g.range ? ['reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row');
+  if (fly) markLevel();
 }
 $('pause').addEventListener('click', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.hidden(); } });
