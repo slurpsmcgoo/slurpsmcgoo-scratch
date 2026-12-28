@@ -256,6 +256,8 @@ flip('auto', 'Auto-fire', () => auto, (v) => { auto = v; });
 let loud = true;
 flip('mute', 'Sound', () => loud, (v) => { loud = v; sound.mute(!v); });
 let tuneful = true; // the menu music
+let named = true; // team mates' names over their heads
+flip('mates', 'Team mates’ names', () => named, (v) => { named = v; store('cod-mates', v ? '' : 'off'); });
 flip('music', 'Menu music', () => tuneful, (v) => { tuneful = v; store('cod-music', v ? '' : 'off'); sound.music(v && demo()); });
 $('auto').textContent = `Auto-fire: ${auto ? 'on' : 'off'}`;
 $('auto').setAttribute('aria-checked', auto);
@@ -925,7 +927,7 @@ function bombSays(b, me) {
   return b.by === me.id ? 'You have the bomb cod. Take it to A or B' : b.by >= 0 ? `Cover ${mate.name}` : 'The bomb cod is loose. Pick it up';
 }
 /** Labels over the sites and the bomb, at the edge of the screen when they are out of view. */
-function mark(vp, eye) {
+function mark(vp, eye, mix, from) {
   const b = g.bomb, on = [];
   if (b && !b.over && !b.idle && mode === 'play') {
     const attacking = fly || self().team === b.attack;
@@ -934,6 +936,8 @@ function mark(vp, eye) {
     else if (attacking && b.by < 0) on.push([b.x, b.y + 1.2, b.z, 'Bomb', 'hot']);
   }
   if (fly && mode === 'play') for (const e of g.ents) if (!e.off && !e.dead && !(e.id === fly.on && fly.eyes)) on.push([e.x, e.y + 2, e.z, e.name, `name team${g.teams ? e.team : ''}`]);
+  const me = self();
+  if (named && !fly && g.teams && mode === 'play') for (const e of g.ents) if (!e.off && !e.dead && e !== me && e !== from && e.team === me.team) on.push([mix(e.px, e.x), mix(e.py, e.y) + 1.75, mix(e.pz, e.z), e.name, `name mate team${e.team}`]);
   const box = $('marks');
   while (box.children.length > on.length) box.lastChild.remove();
   while (box.children.length < on.length) box.append(document.createElement('b'));
@@ -944,7 +948,9 @@ function mark(vp, eye) {
     const el = box.children[i], far = Math.round(Math.hypot(x - eye[0], z - eye[2])), px = Math.max(34, Math.min(innerWidth - 34, (u / 2 + 0.5) * innerWidth)), py = Math.max(110, Math.min(innerHeight * 0.62, (0.5 - v / 2) * innerHeight));
     el.className = kind;
     const plain = kind.startsWith('name'), words = plain ? text : `${text} ${far}m`;
-    el.hidden = plain && (w < 0 || Math.abs(u) > 1 || Math.abs(v) > 1 || far > 45);
+    el.hidden = plain && (w < 0 || Math.abs(u) > 1 || Math.abs(v) > 1 || far > (kind.includes('mate') ? 80 : 45));
+    // Team mates: fainter further off, and more so when they are where we aim.
+    el.style.opacity = kind.includes('mate') ? Math.max(0.6, 1 - far / 120) * (Math.hypot(u * innerWidth, v * innerHeight) < 80 ? 0.5 : 1) : '';
     if (el.textContent !== words) el.textContent = words;
     el.style.transform = `translate(${px.toFixed(1)}px,${(plain ? (0.5 - v / 2) * innerHeight : py).toFixed(1)}px) translate(-50%,-50%)`;
   });
@@ -1088,6 +1094,17 @@ function sticks(e) {
   for (let i = 0; i < 12; i++) bits.push({ x: e.x, y: e.y + 0.8, z: e.z, vx: Math.random() * 2 - 1, vy: 2 + Math.random() * 3, vz: Math.random() * 2 - 1, spin: Math.random() * TAU, life: 0.9, tint: [0.95, 0.95, 0.93], size: 0.4 }); // steam
 }
 let nagged = 0;
+let kills = 0, killedAt = -9;
+$('killed').innerHTML = `${codIcon('#ff5a4d').replace(/<circle.*(?=<\/g>)/, '<path fill="none" stroke-width="4" d="M16 15l12 12M28 15l-12 12"/>')}<b></b>`;
+/** Got one: a belly-up cod just above the crosshair, with a count when they come quickly. */
+function confirmed() {
+  kills = clock - killedAt < 1.5 ? kills + 1 : 1;
+  killedAt = clock;
+  $('killed').lastElementChild.textContent = kills > 1 ? `×${kills}` : '';
+  $('killed').classList.remove('on');
+  void $('killed').offsetWidth;
+  $('killed').classList.add('on');
+}
 let refilled = -9;
 let turned = 0, whirred = 0; // the minigun's barrels, and when they last made a noise
 let dented = ''; // on the test range: what the last hit did
@@ -1162,7 +1179,7 @@ function react(events, playing) {
       if (playing && e.by === seat && who) { sound.land(); $('cross').classList.add('bump'); setTimeout(() => $('cross').classList.remove('bump'), 90); }
       if (playing && e.id === seat && e.hurt) { sound.hurt(); if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
     } else if (e.type === 'cod') {
-      const feedCod = () => { if (playing) { feed(by, who, e.how); if (e.by === seat) sound.codded(); } };
+      const feedCod = () => { if (playing) { feed(by, who, e.how); if (e.by === seat) { sound.codded(); if (e.id !== seat && !(g.teams && who.team === me.team)) confirmed(); } } };
       if (e.how === 'deep') e.how = 'rail'; // spiked to the wall like any other
       who.how = e.how;
       who.edge = !!e.edge;
@@ -1492,7 +1509,7 @@ function draw() {
   mend(g.map);
 
   const vp = viewProjection(eye, yaw, pitch, roll, fov, aspect, 0.08, 260);
-  mark(vp, eye);
+  mark(vp, eye, mix, cam);
   gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0 });
   gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12 });
   gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, rubble, pools, loose] : [floor, rubble, pools, loose, roof], inked: [solid, crowd, outfits], fog: vast(g.map) ? 0.5 : 1 });
@@ -1601,6 +1618,7 @@ if (gfx) {
   showTune();
   showMap();
   if (store('cod-music') === 'off') $('music').click();
+  if (store('cod-mates') === 'off') $('mates').click();
   setGore((store('cod-gore') ?? store('cod-gritty')) === '1');
   document.body.classList.toggle('touch', touch);
   showAccount();
