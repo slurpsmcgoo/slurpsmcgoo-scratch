@@ -1123,7 +1123,7 @@ function hud(me) {
     const n = me[WEAPONS[i].special];
     b.setAttribute('aria-checked', i === me.w);
     b.hidden = n === 0 || (!i && !allows(g, 0));
-    b.lastChild.textContent = partying() ? BAND[i].short : n === undefined ? '' : n && endless(g) ? '∞' : i === 5 ? Math.ceil(n / 10) : n;
+    b.lastChild.textContent = partying() ? BAND[i]?.short ?? '' : n === undefined ? '' : n && endless(g) ? '∞' : i === 5 ? Math.ceil(n / 10) : n;
   });
   $('toss').classList.toggle('none', !me.nades);
   $('bag').setAttribute('aria-label', `${me.nades} grenades`);
@@ -1901,6 +1901,7 @@ function gauge(now) {
   if (!$('version').classList.contains('old')) $('version').textContent = net?.playing && net instanceof Guest && mode === 'play' ? `${name0} · ${Math.round(net.ping * 1000)} ms · ${rate} fps` : name0;
 }
 function frame(now) {
+  requestAnimationFrame(frame); // first, so that one bad frame can't stop the game
   gauge(now);
   const dt = Math.min(0.1, (now - last) / 1000 || 0);
   last = now;
@@ -1910,7 +1911,6 @@ function frame(now) {
   // Drop resolution a notch if the phone can't keep up.
   slow = dt > 0.024 && dt < 0.09 ? slow + 1 : Math.max(0, slow - 0.5);
   if (slow > 45 && quality > 0.8) { quality *= 0.82; slow = 0; }
-  requestAnimationFrame(frame);
 }
 if (gfx) {
   mapId = (MAPS.find((m) => m.id === store('cod-map')) ?? MAPS[0]).id;
