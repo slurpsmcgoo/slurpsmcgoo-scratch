@@ -1,7 +1,7 @@
 // The rules of Cod: arena, movement, shots and bots. Pure: no DOM, drawing or audio.
 // Metres and seconds. Yaw 0 looks along -z, and yaw grows to the left.
 
-import { DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
+import { dug, DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
 import { RANGE as YARD, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
@@ -144,6 +144,8 @@ function seenAs(g, e, ago) {
   return p ? p.at[e.id] : e;
 }
 
+/** Is it in a bed of weed, and keeping quiet? Bots don't notice it unless they are close. */
+export const hidden = (g, e) => !(e.cool > 0) && !(e.charge > 0) && g.map.beds.some(([x, z, r]) => Math.abs(e.x - x) < r && Math.abs(e.z - z) < r && Math.hypot(e.x - x, e.z - z) < r) && e.y - groundAt(g.map, e.x, e.z) < 0.8 && !dug(g.map, e.x, e.z);
 /** Are these two cod on the same side? */
 export const allies = (g, a, b) => !!g.teams && a.team === b.team;
 /** Is e safe from by, a teammate? Their shots pass straight through. */
@@ -276,7 +278,7 @@ export function target(g, e, cone) {
     const yaw = turnTo(e.yaw, Math.atan2(-dx, -dz));
     const pitch = Math.asin(dy / dist) - e.pitch;
     const off = Math.hypot(yaw, pitch);
-    if (off < cone + 0.5 / dist && (!best || off < best.off) && sees(g.map, e, o)) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
+    if (off < cone + 0.5 / dist && (!best || off < best.off) && !(dist > 6 && hidden(g, o)) && sees(g.map, e, o)) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
   }
   return best;
 }
@@ -1054,7 +1056,7 @@ function runBot(g, e, dt) {
     for (const o of g.ents) {
       if (o === e || o.dead || allies(g, o, e) || (!o.bot && crowd(o.id) >= L.onPlayer)) continue;
       const d = Math.hypot(o.x - e.x, o.z - e.z) - (e.aim?.id === o.id ? 4 : 0);
-      if (d < near && sees(g.map, e, o)) [near, best] = [d, o];
+      if (d < near && !(d > 6 && hidden(g, o)) && sees(g.map, e, o)) [near, best] = [d, o];
     }
     if (best && e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction * (0.7 + random(g) * 0.6) };
     if (!best) e.aim = null;
