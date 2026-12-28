@@ -45,6 +45,7 @@ export async function ask(path, body, token) {
     res = await fetch(`${SERVER}/api/${path}`, { method: body ? 'POST' : 'GET', headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(12000) });
     value = await res.json();
   } catch { throw new Error('Couldn’t reach the server. Try again in a moment.'); }
+  if (res.status === 404 && value.error === 'Nothing here.') throw new Error('The server hasn’t updated to this version yet, so this doesn’t work for now. Try again in a few minutes.');
   if (!res.ok) throw new Error(value.error ?? 'Something went wrong.');
   return value;
 }

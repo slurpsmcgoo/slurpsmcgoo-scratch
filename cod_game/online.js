@@ -9,7 +9,7 @@ import { cleanRules } from './rules.js';
 import { cleanSkin } from './skin.js';
 import { NAMES, WEAPONS, act, blastOn, blow, chargeOf, createGame, dropFlag, empty, fire, flyNades, flyShots, give, heading, isPick, kit, rail, restock, shove, slap, spawn, step, tick, toss, usable } from './sim.js';
 
-export const VERSION = 8; // raise when the messages change
+export const VERSION = 9; // raise when the messages change
 export const SEATS = 12;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past

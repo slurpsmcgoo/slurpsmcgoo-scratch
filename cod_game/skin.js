@@ -4,10 +4,13 @@
 export const PATTERNS = ['Cod speckles', 'Plain', 'Tiger', 'Bands', 'Zebra', 'Big spots', 'Koi', 'Scales', 'Checks', 'Flames', 'Lightning', 'Galaxy'];
 /** Builds: how much wider, taller and longer. Only looks: everyone is as easy to hit. */
 export const BUILDS = [['Regular', 1, 1, 1], ['Slim', 0.78, 0.88, 1.08], ['Chonky', 1.28, 1.16, 0.94], ['Long', 0.9, 0.84, 1.2], ['Flat', 0.62, 1.22, 1]];
+/** What it wears, drawn by gear.js. */
+export const GEAR = ['Nothing', 'Santa suit'];
 export const COLOURS = [['body', 'Body'], ['belly', 'Belly'], ['marks', 'Markings'], ['fins', 'Fins'], ['eyes', 'Eyes']];
-const make = (body, belly, marks, fins, eyes, pattern, build = 0) => ({ body, belly, marks, fins, eyes, pattern, build });
+const make = (body, belly, marks, fins, eyes, pattern, build = 0, gear = 0) => ({ body, belly, marks, fins, eyes, pattern, build, gear });
 export const THEMES = [
   ['Classic cod', make('#c98f3c', '#fff5de', '#8f6526', '#a87630', '#ffffff', 0)],
+  ['Santa cod', make('#d9a04c', '#fff5de', '#96692a', '#b98232', '#ffffff', 0, 0, 1)],
   ['Tiger', make('#ff8a1f', '#fff0d0', '#24160c', '#e06a10', '#fff27a', 2)],
   ['Clown', make('#ff6a1a', '#ff8a3c', '#ffffff', '#24160c', '#ffffff', 3)],
   ['Koi', make('#fff4ec', '#ffffff', '#e8412c', '#ffd9cc', '#ffffff', 6)],
@@ -26,7 +29,7 @@ const within = (v, list) => (Number.isInteger(v) && v >= 0 && v < list.length ? 
 export function cleanSkin(from) {
   if (!from || typeof from !== 'object' || !isColour(from.body)) return null;
   const base = THEMES[0][1];
-  return { ...Object.fromEntries(COLOURS.map(([k]) => [k, isColour(from[k]) ? from[k].toLowerCase() : base[k]])), pattern: within(from.pattern, PATTERNS), build: within(from.build, BUILDS) };
+  return { ...Object.fromEntries(COLOURS.map(([k]) => [k, isColour(from[k]) ? from[k].toLowerCase() : base[k]])), pattern: within(from.pattern, PATTERNS), build: within(from.build, BUILDS), gear: within(from.gear, GEAR) };
 }
 export const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const whole = (hex) => parseInt(hex.slice(1), 16) || 1; // a 24-bit number, which a float holds exactly; never 0
@@ -46,5 +49,5 @@ export function packSkin(skin, fins) {
 export function randomSkin(random = Math.random) {
   const hue = (h, s, l) => { const f = (n) => { const k = (n + h * 12) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return `#${f(0)}${f(8)}${f(4)}`; };
   const h = random(), away = [0.08, 0.33, 0.5, 0.6][Math.floor(random() * 4)], dark = random() < 0.35;
-  return { body: hue(h, 0.6 + random() * 0.4, dark ? 0.24 : 0.5 + random() * 0.18), belly: hue((h + away / 2) % 1, 0.7, 0.85), marks: hue((h + away) % 1, 0.8, dark ? 0.62 : 0.2 + random() * 0.6), fins: hue((h + away * 0.7) % 1, 0.8, 0.45), eyes: random() < 0.6 ? '#ffffff' : hue(random(), 0.9, 0.75), pattern: Math.floor(random() * PATTERNS.length), build: Math.floor(random() * BUILDS.length) };
+  return { body: hue(h, 0.6 + random() * 0.4, dark ? 0.24 : 0.5 + random() * 0.18), belly: hue((h + away / 2) % 1, 0.7, 0.85), marks: hue((h + away) % 1, 0.8, dark ? 0.62 : 0.2 + random() * 0.6), fins: hue((h + away * 0.7) % 1, 0.8, 0.45), eyes: random() < 0.6 ? '#ffffff' : hue(random(), 0.9, 0.75), pattern: Math.floor(random() * PATTERNS.length), build: Math.floor(random() * BUILDS.length), gear: 0 };
 }

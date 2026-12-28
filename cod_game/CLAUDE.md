@@ -12,7 +12,8 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `sim.js`: rules, weapons, sliding, streaks and bots. `act` is one player's controls for one step, shared by the match and by online guests. Pure: no DOM, drawing or audio.
 - `online.js`: online matches. `Host` runs the real match, `Guest` moves itself at once and shows others 0.1 s late. Pure: no DOM or networking, tested with pretend lag and loss.
 - `net.js`: WebRTC links, found through PeerJS's public server by code. The live server only relays messages with every field the PeerJS library sends (`envelope`); it silently drops others, and local PeerServer doesn't, so test with a strict stand-in. PeerJS's own relays are gone; don't bring them back.
-- `skin.js`: what a cod looks like: colours, patterns, builds and ready-made skins. Pure. Lists only grow at the end, since skins are saved and sent by position. A pattern also needs painting in `gl.js` (`painted`). Skins never change how easy anyone is to hit, and in team matches body and fins stay the team's colour. Gear should go here too, as one more field in `cleanSkin`.
+- `skin.js`: what a cod looks like: colours, patterns, builds and ready-made skins. Pure. Lists only grow at the end, since skins are saved and sent by position. A pattern also needs painting in `gl.js` (`painted`). Skins never change how easy anyone is to hit, and in team matches body and fins stay the team's colour. `GEAR` lists what they can wear.
+- `gear.js`: outfits, built from small cod placed on the model's own measurements. They bend with the body as it swims, and take the team's colour in team matches.
 - `gore.js`: everything gore draws: slabs of body (`cut` in `gl.js`, which paints the cut face), guts, bones, blood, and stains on floors and walls. Each death depends on the weapon, where the last hit landed (`struck`), and for blasts how close it was. The cod gun leaves the body whole. Drawing only, with limits on how many of each.
 - `cod.js`: the only 3D model in the game, and the same fish as an SVG icon.
 - `gl.js`: draws many copies of that model at once.
@@ -20,7 +21,7 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `main.js`: loop, controls, menus, and where each cod goes on screen.
 - `sound.js`: synthesised noises. iPhones stop web sound for many reasons, so every tap checks it (`wake`) and it is rebuilt after the page was hidden. Don't use `speechSynthesis`: on iPhones it silences the rest.
 - `menu.mp3`: the owner's own recording, looped on the menu and in the lobby (`music` in `sound.js`).
-- `voice.js`: the announcer's recorded lines, one per streak in `sim.js`.
+- `voice.js`: the announcer's recorded lines, one per streak in `sim.js`, and the slap, which is the owner's own recording.
 
 Rules:
 
