@@ -1,0 +1,100 @@
+// Cod's server: accounts and rankings over HTTPS, matches over WebSocket. See server/README.md.
+import { createServer } from 'node:http';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { VERSION } from '../online.js';
+import { Refusal, openAccounts } from './accounts.js';
+import { openRooms } from './rooms.js';
+import { upgrade } from './ws.js';
+
+export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB = 75, most = 30 } = {}) {
+  const accounts = openAccounts(data);
+  const rooms = openRooms(accounts, { most });
+  let sent = 0; // bytes not yet written down
+  const count = (n) => { sent += n; };
+  const note = () => { const n = sent; sent = 0; return accounts.traffic(n); };
+  const ledger = setInterval(note, 30e3);
+  // The host charges for traffic. Past this much in a month, no new matches: it keeps the bill down.
+  const spent = () => accounts.traffic() + sent > monthlyGB * 1e9;
+
+  const allowed = (origin) => origins.includes(origin);
+  /** The visitor's address, only for slowing down floods; it is never stored. Render sits behind
+   *  Cloudflare, which sets the first of these. The others could be made up, so wrong
+   *  passwords are limited by name too. */
+  const from = (req) => String(req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
+  const recent = new Map(); // requests in the last minute, by address
+  const often = (key, limit) => { const n = (recent.get(key) ?? 0) + 1; recent.set(key, n); return n > limit; };
+  const clear = setInterval(() => recent.clear(), 60e3);
+
+  const body = (req) => new Promise((resolve, reject) => {
+    let text = '';
+    req.setEncoding('utf8');
+    req.on('data', (d) => { text += d; if (text.length > 4000) { reject(new Refusal(413, 'Too much.')); req.destroy(); } });
+    req.on('end', () => { try { const v = JSON.parse(text || '{}'); if (!v || typeof v !== 'object') throw 0; resolve(v); } catch { reject(new Refusal(400, 'That didn’t make sense.')); } });
+    req.on('error', reject);
+  });
+  const token = (req) => /^Bearer (.{20,100})$/.exec(req.headers.authorization ?? '')?.[1];
+  const API = {
+    'POST /api/signup': async (req) => { const b = await body(req); return accounts.signUp(b.name, b.password); },
+    'POST /api/signin': async (req) => { const b = await body(req); return accounts.signIn(b.name, b.password, from(req)); },
+    'POST /api/recover': async (req) => { const b = await body(req); return accounts.recover(b.name, b.code, b.password, from(req)); },
+    'POST /api/signout': async (req) => { accounts.signOut(token(req)); return {}; },
+    'POST /api/delete': async (req) => { const b = await body(req); return accounts.leave(token(req), b.password, from(req)); },
+    'GET /api/me': async (req) => ({ me: accounts.whose(token(req)) }),
+    'GET /api/ranks': async () => ({ ranks: accounts.ranks() }),
+    'GET /health': async () => ({ ok: true, version: VERSION, rooms: rooms.size, people: rooms.people }),
+  };
+
+  const server = createServer(async (req, res) => {
+    const { origin } = req.headers;
+    const head = { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', vary: 'origin' };
+    if (allowed(origin)) Object.assign(head, { 'access-control-allow-origin': origin, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST', 'access-control-max-age': '86400' });
+    const reply = (status, value) => { const text = JSON.stringify(value); count(text.length + 300); res.writeHead(status, head).end(text); };
+    if (req.method === 'OPTIONS') return void res.writeHead(204, head).end();
+    const path = req.url.split('?')[0], todo = API[`${req.method} ${path}`];
+    if (!todo) return reply(404, { error: 'Nothing here.' });
+    if (path !== '/health' && often(from(req), 120)) return reply(429, { error: 'Slow down a little, then try again.' });
+    if (path === '/api/signup' && often(`new ${from(req)}`, 5)) return reply(429, { error: 'Too many new accounts at once. Wait a minute.' });
+    try { reply(200, await todo(req)); } catch (err) {
+      if (err instanceof Refusal) return reply(err.status, { error: err.message });
+      console.error(path, err);
+      reply(500, { error: 'Something went wrong on the server.' });
+    }
+  });
+  server.headersTimeout = 10e3;
+  server.requestTimeout = 15e3;
+
+  let links = 0;
+  server.on('upgrade', (req, socket, first) => {
+    socket.on('error', () => {});
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname !== '/play' || !allowed(req.headers.origin) || links >= 250 || often(`play ${from(req)}`, 40)) return void socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    const link = upgrade(req, socket, first, count);
+    if (!link) return;
+    links++;
+    let tokens = 200; // at most about 150 messages a second, with some to spare
+    const refill = setInterval(() => { tokens = Math.min(300, tokens + 75); }, 500);
+    link.onMessage(() => { if (--tokens < 0) link.close(1008); });
+    link.onClose(() => { links--; clearInterval(refill); });
+    const no = (why) => { link.send({ k: 'no', why }); setTimeout(() => link.close(), 300); };
+    const code = url.searchParams.get('code');
+    if (!code && spent()) return no('spent');
+    const room = code ? rooms.get(code.toUpperCase()) : rooms.create();
+    if (!room) return no(code ? 'nobody' : 'busy');
+    link.send({ k: 'room', code: room.code });
+    room.accept(link);
+  });
+  return new Promise((resolve) => server.listen(port, () => resolve({
+    port: server.address().port, accounts, rooms,
+    close() { clearInterval(ledger); clearInterval(clear); rooms.close(); note(); server.close(); setTimeout(() => { server.closeAllConnections(); accounts.close(); }, 500); },
+  })));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const dir = process.env.DATA_DIR ?? '.data';
+  mkdirSync(dir, { recursive: true });
+  const app = await serve({ port: Number(process.env.PORT ?? 10000), data: join(dir, 'cod.sqlite'), origins: (process.env.ORIGINS ?? 'http://localhost:5176').split(','), monthlyGB: Number(process.env.MONTHLY_GB ?? 75) });
+  console.log(`Cod server on port ${app.port}`);
+  for (const s of ['SIGTERM', 'SIGINT']) process.once(s, () => { app.close(); setTimeout(() => process.exit(0), 1200); });
+}

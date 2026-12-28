@@ -4,6 +4,7 @@ import { codIcon } from './cod.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { MAPS, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
+import { SERVER, ask, dial } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from './rules.js';
@@ -83,7 +84,7 @@ function mend(map) {
 }
 
 // ---------- menus ----------
-const PARTS = ['rules', 'ladder', 'tune', 'map', 'look', 'board', 'resume', 'levels', 'online', 'meet', 'lobby', 'leave', 'row'];
+const PARTS = ['rules', 'account', 'ladder', 'tune', 'map', 'look', 'board', 'resume', 'levels', 'online', 'meet', 'lobby', 'leave', 'row'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   $('head').textContent = head;
@@ -152,7 +153,7 @@ $('resume').addEventListener('click', play);
 function pause() {
   if (mode !== 'play') return;
   mode = 'paused';
-  showMenu(net ? 'The match goes on' : 'Paused', room ? `Match code ${room.code}` : HELP, 'resume', 'leave', 'look', 'row');
+  showMenu(net ? 'The match goes on' : 'Paused', matchCode() ? `Match code ${matchCode()}` : HELP, 'resume', 'leave', 'look', 'row');
 }
 $('pause').addEventListener('click', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.hidden(); } });
@@ -176,12 +177,21 @@ const installed = matchMedia('(display-mode: standalone)').matches || navigator.
 const showFull = () => { $('full').textContent = `Full screen${fill ? `: ${filled() ? 'on' : 'off'}` : ''}`; $('full').setAttribute('aria-pressed', filled()); };
 $('full').hidden = installed; // opened from the Home Screen, it is already
 $('full').addEventListener('click', async () => {
-  if (!fill) { $('note').textContent = 'iPhones don’t let web pages fill the screen. Instead, tap Share, then Add to Home Screen, and open Cod from there.'; $('note').scrollIntoView({ block: 'nearest' }); return; }
+  if (!fill) return explainFull();
   try {
-    if (filled()) await (document.exitFullscreen ?? document.webkitExitFullscreen).call(document);
-    else await fill.call(page);
-  } catch { $('note').textContent = 'This browser didn’t allow full screen.'; }
+    if (filled()) return void await (document.exitFullscreen ?? document.webkitExitFullscreen).call(document);
+    await Promise.race([fill.call(page), new Promise((r) => setTimeout(r, 600))]);
+  } catch { /* checked next */ }
+  if (!filled()) explainFull(); // some browsers have the button's function, but it does nothing
 });
+/** iPhones only let a page fill the screen when it is opened from the Home Screen. */
+function explainFull() {
+  const from = mode;
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  showMenu('Full screen', '', 'account');
+  $('account').innerHTML = `<p>${apple ? 'iPhones only allow this from the Home Screen:' : 'This browser won’t fill the screen by itself. Try the Home Screen:'}</p><ol class="steps">${(apple ? ['Tap the <b>Share</b> button, the square with an arrow. It may be inside a <b>•••</b> menu.', 'Tap <b>Add to Home Screen</b>, then <b>Add</b>.', 'Open <b>Cod</b> from your Home Screen. The bars are gone.'] : ['Open your browser’s menu.', 'Choose <b>Add to Home screen</b> or <b>Install app</b>.', 'Open <b>Cod</b> from there.']).map((t) => `<li>${t}</li>`).join('')}</ol><button type="button" class="big" id="full-ok">OK</button>`;
+  $('full-ok').onclick = () => { if (from === 'paused') { mode = 'play'; pause(); } else if (net) lobby(from === 'over'); else goHome(); };
+}
 for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, showFull);
 showFull();
 
@@ -189,7 +199,7 @@ showFull();
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private mode */ } return null; };
 $('name').value = store('cod-name') || ['Codbert', 'Codabel', 'Codwick', 'Codson', 'Codalina'][Math.floor(Math.random() * 5)];
 const myName = () => { const n = cleanName($('name').value); store('cod-name', n); return n; };
-const WHY = { offline: 'Couldn’t reach the matchmaking service. Check your connection and try again.', nobody: 'No answer from that match. Check the code, and ask the host to have Cod open on screen, then try again.', blocked: 'The host answered, but your two networks wouldn’t connect. Try switching one phone between Wi-Fi and mobile data, or turning off any VPN.', full: 'That match is full.', version: 'You and the host have different versions. Both refresh the page.', closed: 'The host ended the match.', lost: 'Lost the connection to the host.' };
+const WHY = { offline: 'Couldn’t reach the matchmaking service. Check your connection and try again.', nobody: 'No answer from that match. Check the code, and ask the host to have Cod open on screen, then try again.', blocked: 'The host answered, but your two networks wouldn’t connect. Try switching one phone between Wi-Fi and mobile data, or turning off any VPN.', full: 'That match is full.', version: 'You and the host have different versions. Both refresh the page.', busy: 'The server is full of matches just now. Try again in a few minutes.', spent: 'The server has reached this month’s limit.', closed: 'The host ended the match.', lost: 'Lost the connection to the host.' };
 // ---------- rankings ----------
 const saved = (k) => { try { return JSON.parse(store(k)); } catch { return null; } };
 let ranks = cleanBoard(saved('cod-ranks'), cleanName);
@@ -204,12 +214,15 @@ function ranked(board, change) {
   rankNews = `Your ranking: ${ranks[myId].rating} (${n < 0 ? '−' : '+'}${Math.abs(n)}), ${titleOf(ranks[myId].rating)}.`;
   if (!$('lobby').hidden) $('note').textContent = rankNews;
 }
-$('rankings').addEventListener('click', () => {
+const ladder = (list, mine, foot) => { $('ladder').innerHTML = `${list.length ? `<ol>${list.map((r) => `<li class="${r.id === mine ? 'me' : ''}"><span><b>${safe(r.name)}</b><small>${titleOf(r.rating)} · ${r.wins} of ${r.games} won</small></span><b>${r.rating}</b></li>`).join('')}</ol>` : '<p>Nobody yet. Play a match online with a friend and you will both appear here.</p>'}<small>${foot} Beating someone ranked above you counts for more.</small>`; };
+$('rankings').addEventListener('click', async () => {
   mode = 'menu';
-  const list = standings(ranks);
   showMenu('Rankings', '', 'ladder', 'leave');
-  $('ladder').innerHTML = `${list.length ? `<ol>${list.map((r) => `<li class="${r.id === myId ? 'me' : ''}"><span><b>${safe(r.name)}</b><small>${titleOf(r.rating)} · ${r.wins} of ${r.games} won</small></span><b>${r.rating}</b></li>`).join('')}</ol>` : '<p>Nobody yet. Play a match online with a friend and you will both appear here.</p>'}<small>Kept on this device and swapped with everyone you play. Beating someone ranked above you counts for more.</small>`;
   $('menu').scrollTop = 0;
+  const here = () => ladder(standings(ranks), myId, 'Kept on this device and swapped with everyone you play.');
+  if (!SERVER) return here();
+  $('ladder').innerHTML = '<p>Fetching the rankings…</p>';
+  try { ladder((await ask('ranks')).ranks, account?.id, 'Everyone with an account. Matches between two or more of them count.'); } catch { here(); $('note').textContent = 'The server didn’t answer, so these are the ones saved on this device.'; }
 });
 let botLevel = 'medium';
 let attempt = 0; // so an abandoned connection can't come back to life
@@ -217,7 +230,8 @@ let attempt = 0; // so an abandoned connection can't come back to life
 function meet(code = '') {
   mode = 'menu';
   $('code').value = code;
-  showMenu(code ? 'Join the match' : 'Play with friends', 'Up to eight people. Everyone needs the same code.', 'meet', 'leave', 'look');
+  showMenu(code ? 'Join the match' : 'Play with friends', `Up to ${SERVER ? 'twelve' : 'eight'} people. Everyone needs the same code.`, 'meet', 'leave', 'look');
+  showAccount();
 }
 function leave(note = '') {
   attempt++;
@@ -230,12 +244,12 @@ function leave(note = '') {
 }
 function lobby(board = false) {
   mode = board ? 'over' : 'lobby';
-  const hosting = net instanceof Host;
+  const hosting = leading();
   const { winner } = g;
-  showMenu(board && winner ? verdict() : hosting ? 'Your match' : 'You’re in', hosting ? 'Keep Cod open on screen while friends join.' : planned && !hosting ? `Host picked: ${planned}` : 'Waiting for the host to start.', ...(board ? ['board'] : []), 'lobby', 'leave', 'look', 'row');
+  showMenu(board && winner ? verdict() : hosting ? 'Your match' : 'You’re in', hosting ? net instanceof Host ? 'Keep Cod open on screen while friends join.' : 'Share the code. You can start whenever you like.' : planned && !hosting ? `Host picked: ${planned}` : 'Waiting for the host to start.', ...(board ? ['board'] : []), 'lobby', 'leave', 'look', 'row');
   $('ticket').hidden = $('set').hidden = !hosting;
   $('map').hidden = $('tune').hidden = !hosting;
-  $('mycode').textContent = room?.code ?? '';
+  $('mycode').textContent = matchCode();
   $('start').textContent = board ? 'Play again' : 'Start';
   $('bots').innerHTML = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['', 'No bots']].map(([v, n]) => `<button role="radio" data-b="${v}" aria-checked="${v === botLevel}">${n}</button>`).join('');
   people();
@@ -245,13 +259,18 @@ let planned = ''; // what the host is setting up, for guests to read
 let sided = false; // is it a team match?
 function people() {
   if (!net?.g) return;
-  if (net instanceof Host) sided = rules.mode !== 'solo';
-  const hosting = net instanceof Host;
+  const hosting = leading();
+  if (hosting) sided = rules.mode !== 'solo';
   $('who').innerHTML = net.g.ents.filter((e) => !e.off && !e.bot).map((e) => {
     const inside = `${codIcon(css(sided ? TEAMS[e.team].tints[0] : TINTS[e.id]))}${safe(e.name)}${e.id === net.seat ? ' (you)' : ''}`;
     return sided && (hosting || e.id === net.seat) ? `<button type="button" data-s="${e.id}" aria-label="${safe(e.name)}, ${TEAMS[e.team].name}. Change sides">${inside} ⇄</button>` : `<span>${inside}</span>`;
   }).join('') + (sided ? '<small>Tap a name to change sides. Bots even up the teams.</small>' : '');
 }
+/** Are we in charge of this match? */
+const leading = () => net instanceof Host || (!!net && net.boss >= 0 && net.boss === net.seat);
+const matchCode = () => room?.code || net?.code || '';
+/** Tell the match what we are setting up. */
+const plan = () => { if (net instanceof Host) net.plan(rules, mapId); else if (leading()) net.link.send({ k: 'plan', rules, map: mapId }); };
 const busy = (on, note = '') => { for (const b of [$('host'), $('join').querySelector('button')]) b.disabled = on; $('note').textContent = note; };
 
 $('test').addEventListener('click', async () => {
@@ -266,10 +285,34 @@ $('test').addEventListener('click', async () => {
 });
 $('online').addEventListener('click', () => meet());
 $('leave').addEventListener('click', () => leave());
+/** Take a seat in a match, through whichever kind of link. me: who we are, for the rankings. */
+function sitDown(link, mine, me) {
+  const guest = new Guest(link, me.name, {
+    joined: (playing) => { net = guest; busy(false); if (playing) enter(guest.g, guest.seat); else { lobby(); plan(); } },
+    go: () => enter(guest.g, guest.seat),
+    who: () => {
+      people();
+      shown = '';
+      if (net === guest && ['lobby', 'over'].includes(mode) && !$('menu').hidden && !$('lobby').hidden && $('set').hidden === leading()) lobby(mode === 'over'); // the one in charge has left, and it is us now
+    },
+    ranked: (board, change) => (SERVER && guest.code ? rated(board, change) : ranked(board, change)),
+    plan: (r, m) => { planned = `${OPTIONS[0].choices.find(([v]) => v === r.mode)[1]}, ${mapById(m).name}`; sided = r.mode !== 'solo'; people(); if (mode === 'lobby' && !leading()) $('help').textContent = `Host picked: ${planned}`; },
+    gone: (why) => { if (mine === attempt) { busy(false); leave(WHY[why]); } },
+  }, me);
+}
+const forServer = () => ({ name: account?.name ?? myName(), token: account?.token });
 $('host').addEventListener('click', async () => {
   sound.unlock();
   const mine = ++attempt;
   busy(true, 'Getting a code…');
+  if (SERVER) try { // a match on the server: nobody's phone has to run it
+    const link = await dial();
+    if (mine !== attempt) return link.close();
+    return sitDown(link, mine, forServer());
+  } catch (err) {
+    if (mine !== attempt) return;
+    if (err.message === 'busy') return busy(false, WHY.busy);
+  }
   try {
     const host = new Host({ id: myId, board: ranks, ranked, name: myName(), changed: (text) => { people(); if (mode === 'play') tell(text); else $('note').textContent = text; shown = ''; } });
     const opened = await openRoom((link) => host.accept(link));
@@ -288,26 +331,86 @@ $('join').addEventListener('submit', async (e) => {
   sound.unlock();
   const mine = ++attempt;
   busy(true, 'Looking for the match…');
+  if (SERVER) try {
+    const link = await dial(code);
+    if (mine !== attempt) return link.close();
+    return sitDown(link, mine, forServer());
+  } catch { if (mine !== attempt) return; } // not there: it may be on someone's device
   try {
     const link = await joinRoom(code, () => mine === attempt && busy(true, 'Found it. Connecting…'));
     if (mine !== attempt) return link.close();
-    const guest = new Guest(link, myName(), {
-      joined: (playing) => { net = guest; busy(false); if (playing) enter(guest.g, guest.seat); else lobby(); },
-      go: () => enter(guest.g, guest.seat),
-      who: () => { people(); shown = ''; },
-      ranked,
-      plan: (r, m) => { planned = `${OPTIONS[0].choices.find(([v]) => v === r.mode)[1]}, ${mapById(m).name}`; sided = r.mode !== 'solo'; people(); if (mode === 'lobby') $('help').textContent = `Host picked: ${planned}`; },
-      gone: (why) => { if (mine === attempt) { busy(false); leave(WHY[why]); } },
-    }, { id: myId, board: ranks });
+    sitDown(link, mine, { name: myName(), id: myId, board: ranks });
   } catch (err) { if (mine === attempt) busy(false, WHY[err.message] ?? WHY.blocked); }
 });
-$('who').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; if (net instanceof Host) net.swap(+b.dataset.s); else net.link.send({ k: 'swap' }); });
-$('bots').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { botLevel = b.dataset.b; for (const o of $('bots').children) o.setAttribute('aria-checked', o === b); } });
-$('start').addEventListener('click', () => { net.start(botLevel || 'medium', !!botLevel, mapId, rules); enter(net.g, 0); });
-$('share').addEventListener('click', async () => {
-  const url = `${location.origin}${location.pathname}#${room.code}`;
+
+// ---------- accounts ----------
+let account = SERVER ? saved('cod-account') : null; // { id, name, token }
+const keep = (a) => { account = a; store('cod-account', JSON.stringify(a)); showAccount(); };
+function showAccount() {
+  $('account-open').hidden = !SERVER;
+  $('account-open').textContent = account ? `Signed in as ${account.name}` : 'Sign in or create an account';
+  $('name').closest('label').hidden = !!account;
+}
+/** The server's word on the last match. */
+function rated(board, change) {
+  const n = change?.[account?.id], r = board[account?.id];
+  if (n === undefined || !r) return;
+  rankNews = `Your ranking: ${r.rating} (${n < 0 ? '−' : '+'}${Math.abs(n)}), ${titleOf(r.rating)}.`;
+  if (!$('lobby').hidden) $('note').textContent = rankNews;
+}
+const FORMS = {
+  in: ['Sign in', 'signin', 'current-password', [['new', 'Create an account'], ['lost', 'Forgot your password?']]],
+  new: ['Create an account', 'signup', 'new-password', [['in', 'I have an account']]],
+  lost: ['Get back in', 'recover', 'new-password', [['in', 'Back to sign in']]],
+  gone: ['Delete account', 'delete', 'current-password', [['me', 'Keep it']]],
+};
+function accountForm(kind) {
+  const f = FORMS[kind];
+  showMenu(f?.[0] ?? 'Your account', '', 'account', 'leave');
+  $('account').innerHTML = f ? `<form data-f="${kind}">
+    ${kind === 'gone' ? `<p>This removes ${safe(account.name)} and its ranking for good.</p><input hidden autocomplete="username" value="${safe(account.name)}">` : '<label>Name <input name="name" maxlength="12" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>'}
+    ${kind === 'lost' ? '<label>Recovery code <input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>' : ''}
+    <label>${kind === 'lost' ? 'New password' : 'Password'} <input name="password" type="password" maxlength="100" ${kind === 'in' || kind === 'gone' ? '' : 'minlength="8"'} autocomplete="${f[2]}" required></label>
+    <button class="big">${f[0]}</button>
+    <small>${kind === 'new' ? 'We don’t ask for an email. You’ll get a recovery code instead. Use a password you don’t use elsewhere.' : ''}</small>
+    ${f[3].map(([k, t]) => `<button type="button" class="alt" data-go="${k}">${t}</button>`).join('')}</form>` : `<p>Signed in as <b>${safe(account.name)}</b>. Matches on the server count towards your ranking.</p>
+    <button type="button" class="alt" data-go="out">Sign out</button><button type="button" class="alt" data-go="gone">Delete account</button>`;
+}
+$('account-open').addEventListener('click', () => { attempt++; busy(false); mode = 'menu'; accountForm(account ? 'me' : 'in'); });
+$('account').addEventListener('click', (e) => {
+  const go = e.target.dataset.go;
+  if (!go) return;
+  if (go === 'meet') return meet();
+  if (go !== 'out') return accountForm(go);
+  ask('signout', {}, account.token).catch(() => {});
+  keep(null);
+  accountForm('in');
+});
+$('account').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const kind = e.target.dataset.f, button = e.target.querySelector('.big');
+  button.disabled = true;
+  $('note').textContent = '';
   try {
-    if (navigator.share && touch) await navigator.share({ title: 'Cod', text: `Play Cod with me. Code: ${room.code}`, url });
+    const got = await ask(FORMS[kind][1], Object.fromEntries(new FormData(e.target)), account?.token);
+    if (kind === 'gone') { keep(null); accountForm('in'); $('note').textContent = 'Your account is gone.'; return; }
+    keep({ id: got.me.id, name: got.me.name, token: got.token });
+    if (!got.recovery) return meet();
+    showMenu('Save your recovery code', '', 'account');
+    $('account').innerHTML = `<p>It’s the only way back in if you forget your password, and it won’t be shown again.</p><b id="recovery">${safe(got.recovery)}</b><button type="button" class="big" data-go="meet">I’ve saved it</button>`;
+  } catch (err) { $('note').textContent = err.message; button.disabled = false; }
+});
+if (account) ask('me', null, account.token).then(({ me }) => { if (!me) keep(null); }).catch(() => {}); // signed out elsewhere?
+
+$('who').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; if (net instanceof Host) net.swap(+b.dataset.s); else net.link.send({ k: 'swap', seat: +b.dataset.s }); });
+$('bots').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { botLevel = b.dataset.b; for (const o of $('bots').children) o.setAttribute('aria-checked', o === b); } });
+$('start').addEventListener('click', () => {
+  if (net instanceof Host) { net.start(botLevel || 'medium', !!botLevel, mapId, rules); enter(net.g, 0); } else net.link.send({ k: 'start', level: botLevel || 'medium', bots: !!botLevel, map: mapId, rules });
+});
+$('share').addEventListener('click', async () => {
+  const url = `${location.origin}${location.pathname}#${matchCode()}`;
+  try {
+    if (navigator.share && touch) await navigator.share({ title: 'Cod', text: `Play Cod with me. Code: ${matchCode()}`, url });
     else { await navigator.clipboard.writeText(url); $('note').textContent = 'Link copied.'; }
   } catch (err) { if (err.name !== 'AbortError') $('note').textContent = url; }
 });
@@ -323,7 +426,7 @@ function setRules(r) {
   store('cod-rules', JSON.stringify(rules));
   showTune();
   showMap();
-  if (net instanceof Host) { net.plan(rules, mapId); people(); }
+  if (leading()) { plan(); people(); }
 }
 let backTo = null; // where Done goes: the lobby, or the front page
 $('tune').addEventListener('click', () => {
@@ -356,7 +459,7 @@ const showMap = () => {
 $('arena').addEventListener('change', () => {
   mapId = $('arena').value;
   store('cod-map', mapId);
-  if (net instanceof Host) net.plan(rules, mapId);
+  if (leading()) plan();
   else if (demo()) watch(); // show it off behind the menu
 });
 $('mode').addEventListener('change', () => setRules({ ...rules, mode: $('mode').value }));

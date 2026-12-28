@@ -16,7 +16,7 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 - **Match settings:** goal, time limit, number of cod, weapons, ammo (including a bottomless clip), grenades, pickups, speed, gravity, sliding, damage, respawn and streaks, with four presets. Saved on the device; online, the host's apply.
 - **Modes:** every cod for itself, teams, or Capture the cod: grab the other team's giant cod and bring it to your base.
 - **Destruction:** rockets and grenades knock holes in walls and blast bowls in the ground, which cook to white fish. Can be turned off.
-- **Rankings:** Elo ratings from online matches. Each device keeps them under a random number of its own and swaps them with everyone you play; there is no server.
+- **Rankings:** Elo ratings from online matches. With the server they belong to your account. Without it, each device keeps them under a random number of its own and swaps them with everyone you play.
 - **Thirteen arenas:** The Flats, The Trawler (long lanes and climbable cargo), The Reef (a forest of pillars) The Cannery (a tower with steps), and two with hills: The Dunes and The Seamount. Four more with terrain: The Trenches, The Terraces, The Highlands and The Caldera. Three are big: The Harbour, The Trench (a canyon) and Atlantis (a temple to climb). Pick one in the menu; online, the host picks.
 - **Grenades:** a very round cod, two per life. The green button, or G or right-click on a computer. They hurt you too.
 - Anti-aircraft guns fight bombers overhead. It's only scenery.
@@ -25,6 +25,8 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 ## Play with friends
 
 One player taps **Play with friends**, then **Host a new match**, and shares the code or link. Up to eight people can play, bots can fill the empty places, and friends can join after the start.
+
+With the server in `server/` set up, matches run there: up to twelve people, nobody has to keep the page open for the others, and any network works. See [server/README.md](server/README.md). The rest of this section is about playing without it, which is also what happens if it doesn't answer.
 
 - The host's device runs the match, so the host must keep the page open. If the host leaves, the match ends.
 - Devices connect directly with WebRTC. PeerJS's free public server introduces them. No accounts.

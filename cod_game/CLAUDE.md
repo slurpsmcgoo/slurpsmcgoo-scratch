@@ -3,6 +3,8 @@
 Plain ES modules and WebGL2, no build step and no dependencies.
 
 - `maps.js`: the arenas: boxes, golden cod, colours, and an optional `height(x, z)` for hills (0 or more, level by the walls). Box heights on hilly maps are measured from the ground. Tests check every spot is reachable.
+- `server/`: the optional server: `ws.js` (WebSocket), `accounts.js` (SQLite: accounts, sign-ins, rankings, traffic), `rooms.js` (a `Host` with nobody playing on it), `main.js`. No dependencies. It imports the game's own rules, so a change to the rules needs both the site and the server to update.
+- `live.js`: the game's side of it. `SERVER` must only ever be an address the owner controls, since passwords go there.
 - `dig.js`: destruction. Everything depends only on the list of blasts in order, so all players agree; a match plays on its own copy of the arena (`ownMap`).
 - `rank.js`: ratings and merging of boards. Pure.
 - `rules.js`: the match settings and presets. To add one, add it to `OPTIONS` and read `g.rules.<id>` in `sim.js`; the menu and online play pick it up.
@@ -24,6 +26,7 @@ Rules:
 - Run `npm test` after changing `sim.js` or `online.js`.
 - Arenas differ in size: use `map.size`, never a fixed number. New arenas must look the same turned half way round, so teams are even, and heights are read from a grid (`onGrid`). Always use `groundAt` rather than assuming the floor is at 0, and `eyes`/`middle` rather than fixed heights, since sliding cod are lower.
 - A guest's own copy of the match never hurts anyone (`g.guest`); only the host decides hits.
+- Accounts: never store or log passwords, recovery codes, sign-in tokens or network addresses.
 - Raise `VERSION` in `online.js` whenever the messages change.
 - Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`.
 - Two looks, chosen in the menu and saved on the device. Cartoon (the default) has no blood: codded fish go belly up and burst into smaller cod. Gritty has gore, and every bit of it is a cod too: blood, guts, bones, and bodies cut in half (`cut` in `gl.js`).

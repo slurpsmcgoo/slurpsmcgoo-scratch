@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "dev": "python3 -m http.server 5176"
+    "dev": "python3 -m http.server 5176",
+    "server": "node server/main.js"
   }
 }

@@ -57,6 +57,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #map{display:grid;grid-template-columns:1fr 1fr;gap:10px}#map label{display:grid;text-align:left;font-size:14px;line-height:1.2;gap:2px}#map select{font:inherit;font-size:16px;width:100%;padding:9px 10px;border:0;border-radius:12px;background:#fff;color:#23180a}.grit #map select{border-radius:4px;background:#d9d0bd}
 #flags{position:absolute;left:0;right:0;top:calc(max(10px,var(--t)) + 30px);text-align:center;font-size:15px;color:#ffe28a;padding:0 60px}.team0{color:#ff9a8f}.team1{color:#9cc4ff}
 #ladder{text-align:left;background:#04121ce0}#ladder ol{list-style:none;padding:0;display:grid;gap:8px;counter-reset:n}#ladder li{display:grid;grid-template-columns:30px 1fr auto;align-items:center;font-size:18px;counter-increment:n}#ladder li::before{content:counter(n)}#ladder small{display:block;font-size:13px;opacity:.85;line-height:1.3}#ladder .me{color:#ffe28a}
+#account{background:#04121ce0}#account form{display:grid;gap:10px}#account .alt{background:#fff2}#account small:empty{display:none}#account small{font-size:14px;line-height:1.3}.steps{text-align:left;padding-left:24px;display:grid;gap:8px}#recovery{font-size:19px;letter-spacing:.03em;color:#ffe28a;-webkit-user-select:all;user-select:all;overflow-wrap:anywhere}.panel label[hidden]{display:none}
 #who button{display:flex;gap:6px;align-items:center;background:#fff2;border-radius:10px;padding:5px 10px}#who small{flex-basis:100%;font-size:13px;opacity:.85}
 #view.shake{animation:shake .32s linear}@keyframes shake{20%{translate:-7px 5px}40%{translate:6px -6px}60%{translate:-5px -3px}80%{translate:3px 4px}}
 #menu{position:absolute;inset:0;overflow-y:auto;touch-action:pan-y;display:flex;padding:max(16px,var(--t)) max(16px,var(--r)) max(18px,var(--b)) max(16px,var(--l))}
@@ -122,7 +123,9 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
   <button class="alt" id="resume" hidden>Resume</button>
   <div id="levels"></div>
   <button class="go wide" id="online"><span>Play with friends<small>Online, with a code</small></span></button>
+  <div id="account" class="panel" hidden></div>
   <div id="meet" class="panel" hidden>
+    <button class="alt" id="account-open" hidden></button>
     <label>Your name <input id="name" maxlength="12" autocomplete="nickname" spellcheck="false"></label>
     <form id="join"><input id="code" maxlength="8" placeholder="CODE" aria-label="Match code" autocapitalize="characters" autocomplete="off" spellcheck="false"><button class="big">Join</button></form>
     <button class="big" id="host">Host a new match</button>

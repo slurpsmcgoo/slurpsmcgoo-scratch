@@ -1,0 +1,31 @@
+# Hosting for Cod's server (cod_game/server). See cod_game/server/README.md.
+services:
+  - type: web
+    name: slurps-cod
+    runtime: node
+    region: ohio
+    plan: 0.5c-512mb
+    rootDir: cod_game
+    buildCommand: node --version
+    startCommand: node server/main.js
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - cod_game/**/*.js
+        - render.yaml
+      ignoredPaths:
+        - cod_game/tests/**
+    disk:
+      name: cod-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATA_DIR
+        value: /var/data
+      - key: ORIGINS
+        value: https://slurpsmcgoo.github.io
+      - key: MONTHLY_GB
+        value: "75"
