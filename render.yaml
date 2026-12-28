@@ -9,10 +9,10 @@ services:
     buildCommand: node --version
     startCommand: node server/main.js
     healthCheckPath: /health
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: commit # pull requests have been checked before they are merged
     buildFilter:
       paths:
-        - cod_game/**/*.js
+        - cod_game/**
         - render.yaml
       ignoredPaths:
         - cod_game/tests/**

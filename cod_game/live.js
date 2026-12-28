@@ -32,6 +32,12 @@ export function dial(code = '') {
   });
 }
 
+/** Which version of the messages the server speaks, or null if it doesn't answer. After a release
+ *  it is a few minutes behind the page. */
+export async function serverVersion() {
+  try { return (await (await fetch(`${SERVER}/health`, { signal: AbortSignal.timeout(6000) })).json()).version ?? null; } catch { return null; }
+}
+
 /** Ask the server something. Throws an Error whose message can be shown. */
 export async function ask(path, body, token) {
   let res, value;

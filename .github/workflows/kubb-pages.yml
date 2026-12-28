@@ -53,7 +53,8 @@ jobs:
           npm test
           mkdir -p ../kubb_game/dist/cod
           cp index.html *.js icon.png menu.mp3 ../kubb_game/dist/cod/
-          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_SHA::7}\1#g" ../kubb_game/dist/cod/*
+          # The game shows this run's number in the corner of the screen as its version.
+          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}\1#g" ../kubb_game/dist/cod/*
       - uses: actions/upload-pages-artifact@v3
         with:
           path: kubb_game/dist

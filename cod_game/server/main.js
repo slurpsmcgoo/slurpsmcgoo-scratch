@@ -43,7 +43,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/delete': async (req) => { const b = await body(req); return accounts.leave(token(req), b.password, from(req)); },
     'GET /api/me': async (req) => ({ me: accounts.whose(token(req)) }),
     'GET /api/ranks': async () => ({ ranks: accounts.ranks() }),
-    'GET /health': async () => ({ ok: true, version: VERSION, rooms: rooms.size, people: rooms.people }),
+    'GET /health': async () => ({ ok: true, version: VERSION, commit: (process.env.RENDER_GIT_COMMIT ?? '').slice(0, 7), rooms: rooms.size, people: rooms.people }),
   };
 
   const server = createServer(async (req, res) => {

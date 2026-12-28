@@ -5,9 +5,9 @@ import { createRenderer, put, viewProjection } from './gl.js';
 import { createGore } from './gore.js';
 import { MAPS, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
-import { SERVER, ask, dial } from './live.js';
+import { SERVER, ask, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
-import { Guest, Host, cleanName } from './online.js';
+import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from './rules.js';
 import { ARMOR, FUSE, MAG, MAX_HP, STREAKS, WEAPONS, carrying, chargeOf, createGame, endless, eyes, heading, middle, sees, step, target, usable } from './sim.js';
 import * as sound from './sound.js';
@@ -107,6 +107,7 @@ const goHome = (note = '') => {
   watch();
   showMenu('Everything is a cod', HELP, 'levels', 'map', 'tune', 'online', 'row');
   $('note').textContent = note;
+  checkVersion();
 };
 function play() {
   mode = 'play';
@@ -142,7 +143,7 @@ const begin = (l) => enter(createGame({ level: l, seed: (Date.now() % 1e9) | 0, 
 /** Who won, in words. */
 const verdict = () => (g.won !== null ? `${TEAMS[g.won].name} win${self().team === g.won ? '. That’s you!' : ''}` : g.winner.id === seat ? 'You are the top cod!' : `${g.winner.name} is the top cod`);
 const triumph = () => (g.won !== null ? self().team === g.won : g.winner.id === seat);
-const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, 1 2 3 or wheel to switch guns, 2 again to fire through walls, F to slap, G to throw, Shift to slide, Space to jump.';
+const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, 1 2 3 or wheel to switch guns, F to slap, G or right-click to throw. With the Railcod, right-click fires through walls. Shift to slide, Space to jump.';
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (b) begin(b.dataset.l); });
 $('resume').addEventListener('click', play);
@@ -164,6 +165,27 @@ let loud = true;
 flip('mute', 'Sound', () => loud, (v) => { loud = v; sound.mute(!v); });
 $('auto').textContent = `Auto-fire: ${auto ? 'on' : 'off'}`;
 $('auto').setAttribute('aria-checked', auto);
+
+// ---------- version ----------
+// The deploy adds ?v=NUMBER-COMMIT to every script's address, so this is what really loaded.
+const releaseOf = (address) => /[?&]v=(\d+)-/.exec(address)?.[1];
+const running = releaseOf(import.meta.url);
+$('version').textContent = running ? `v${running}` : 'dev';
+let checked = -1e9;
+/** Is there a newer one? If so the corner says so, and a tap loads it. */
+async function checkVersion() {
+  if (!running || Date.now() - checked < 60e3) return;
+  checked = Date.now();
+  try {
+    const page = await (await fetch(location.pathname, { cache: 'no-store' })).text();
+    const latest = releaseOf(page.match(/main\.js\?v=[\w-]+/)?.[0] ?? '');
+    if (!latest || +latest <= +running) return;
+    $('version').textContent = `v${running}. Tap for v${latest}`;
+    $('version').classList.add('old');
+  } catch { /* offline: look again later */ }
+}
+$('version').addEventListener('click', () => { if ($('version').classList.contains('old')) location.reload(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && demo()) checkVersion(); });
 
 // ---------- full screen ----------
 const page = document.documentElement;
@@ -195,7 +217,7 @@ showFull();
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private mode */ } return null; };
 $('name').value = store('cod-name') || ['Codbert', 'Codabel', 'Codwick', 'Codson', 'Codalina'][Math.floor(Math.random() * 5)];
 const myName = () => { const n = cleanName($('name').value); store('cod-name', n); return n; };
-const WHY = { offline: 'Couldn’t reach the matchmaking service. Check your connection and try again.', nobody: 'No answer from that match. Check the code, and ask the host to have Cod open on screen, then try again.', blocked: 'The host answered, but your two networks wouldn’t connect. Try switching one phone between Wi-Fi and mobile data, or turning off any VPN.', full: 'That match is full.', version: 'You and the host have different versions. Both refresh the page.', busy: 'The server is full of matches just now. Try again in a few minutes.', spent: 'The server has reached this month’s limit.', closed: 'The host ended the match.', lost: 'Lost the connection to the host.' };
+const WHY = { offline: 'Couldn’t reach the matchmaking service. Check your connection and try again.', nobody: 'No answer from that match. Check the code, and ask the host to have Cod open on screen, then try again.', blocked: 'The host answered, but your two networks wouldn’t connect. Try switching one phone between Wi-Fi and mobile data, or turning off any VPN.', full: 'That match is full.', version: 'You and the host have different versions. Compare the numbers in the corner of the screen: whoever has the lower one needs to refresh.', busy: 'The server is full of matches just now. Try again in a few minutes.', spent: 'The server has reached this month’s limit.', closed: 'The host ended the match.', lost: 'Lost the connection to the host.' };
 // ---------- rankings ----------
 const saved = (k) => { try { return JSON.parse(store(k)); } catch { return null; } };
 let ranks = cleanBoard(saved('cod-ranks'), cleanName);
@@ -296,12 +318,22 @@ function sitDown(link, mine, me) {
     gone: (why) => { if (mine === attempt) { busy(false); leave(WHY[why]); } },
   }, me);
 }
+/** Can we use the server? 'yes'; 'behind', while it is still updating; 'ahead', when this page is the old one; or 'no'. */
+async function serverState() {
+  if (!SERVER) return 'no';
+  const theirs = await serverVersion();
+  return theirs === null ? 'no' : theirs === VERSION ? 'yes' : theirs < VERSION ? 'behind' : 'ahead';
+}
+const OLD_PAGE = 'There’s a newer version of Cod. Refresh the page to get it.';
 const forServer = () => ({ name: account?.name ?? myName(), token: account?.token });
 $('host').addEventListener('click', async () => {
   sound.unlock();
   const mine = ++attempt;
   busy(true, 'Getting a code…');
-  if (SERVER) try { // a match on the server: nobody's phone has to run it
+  const server = await serverState();
+  if (mine !== attempt) return;
+  if (server === 'ahead') { checked = -1e9; checkVersion(); return busy(false, OLD_PAGE); }
+  if (server === 'yes') try { // a match on the server: nobody's phone has to run it
     const link = await dial();
     if (mine !== attempt) return link.close();
     return sitDown(link, mine, forServer());
@@ -316,8 +348,9 @@ $('host').addEventListener('click', async () => {
     [net, room] = [host, opened];
     host.plan(rules, mapId);
     lobby();
+    if (server === 'behind') rankNews = 'The server is still updating, so this match runs on your phone and isn’t ranked.';
   } catch { if (mine === attempt) busy(false, WHY.offline); return; }
-  busy(false);
+  busy(false, rankNews);
 });
 $('join').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -327,7 +360,10 @@ $('join').addEventListener('submit', async (e) => {
   sound.unlock();
   const mine = ++attempt;
   busy(true, 'Looking for the match…');
-  if (SERVER) try {
+  const server = await serverState();
+  if (mine !== attempt) return;
+  if (server === 'ahead') { checked = -1e9; checkVersion(); return busy(false, OLD_PAGE); }
+  if (server === 'yes') try {
     const link = await dial(code);
     if (mine !== attempt) return link.close();
     return sitDown(link, mine, forServer());
@@ -489,14 +525,7 @@ addEventListener('keydown', (e) => {
 /** Hold another weapon, if there is anything left in it. */
 function take(w) {
   const me = self();
-  if (me.charge > 0 || !usable(g, me, w)) return;
-  if (w === input.w) { // the railcod again: its other way of firing
-    if (w !== 1) return;
-    input.deep = !input.deep;
-    tell(input.deep ? 'Railcod: slow charge, goes through walls' : 'Railcod: quick charge');
-    shown = '';
-    return sound.change();
-  }
+  if (w === input.w || me.charge > 0 || !usable(g, me, w)) return;
   input.w = w;
   sound.change();
 }
@@ -520,11 +549,13 @@ const home = () => { $('stick').style.cssText = ''; $('knob').style.transform = 
 function press(e, role) {
   if (mode !== 'play') return;
   e.preventDefault();
-  if (e.pointerType === 'mouse' && e.button === 2) { input.toss = true; return; }
+  if (e.pointerType === 'mouse' && e.button === 2 && self().w !== 1) { input.toss = true; return; }
+  if (e.pointerType === 'mouse') input.deep = e.button === 2; // the railcod's other shot, through walls
   if (e.pointerType === 'mouse') { input.fire = true; if (!document.pointerLockElement) { fingers.set(e.pointerId, { role: 'look', x: e.clientX, y: e.clientY }); try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* keep dragging */ } } return; }
   fingers.set(e.pointerId, { role, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY });
   if (role === 'move') $('stick').style.cssText = `left:${e.clientX}px;top:${e.clientY}px;bottom:auto`;
-  if (role === 'fire') input.fire = true;
+  if (role === 'fire') Object.assign(input, { fire: true, deep: false });
+  if (role === 'deep') Object.assign(input, { fire: true, deep: true });
   if (role === 'jump') input.jump = true;
   if (role === 'toss') input.toss = true;
   if (role === 'slap') input.slap = true;
@@ -533,7 +564,7 @@ function press(e, role) {
 canvas.addEventListener('pointerdown', (e) => press(e, e.clientX < innerWidth * 0.45 && ![...fingers.values()].some((f) => f.role === 'move') ? 'move' : 'look'));
 $('fire').addEventListener('pointerdown', (e) => press(e, 'fire'));
 $('toss').addEventListener('pointerdown', (e) => press(e, 'toss'));
-for (const k of ['jump', 'slap', 'slide']) $(k).addEventListener('pointerdown', (e) => press(e, k));
+for (const k of ['jump', 'slap', 'slide', 'deep']) $(k).addEventListener('pointerdown', (e) => press(e, k));
 $('guns').addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b && mode === 'play') { e.preventDefault(); take(+b.dataset.w); } });
 addEventListener('pointermove', (e) => {
   if (mode !== 'play') return;
@@ -551,11 +582,11 @@ addEventListener('pointermove', (e) => {
   f.y = e.clientY;
 });
 const release = (e) => {
-  if (e.pointerType === 'mouse') input.fire = false;
+  if (e.pointerType === 'mouse') input.fire = input.deep = false;
   const f = fingers.get(e.pointerId);
   fingers.delete(e.pointerId);
   if (f?.role === 'move') { input.x = input.z = 0; home(); }
-  if (f?.role === 'fire') input.fire = false;
+  if (['fire', 'deep'].includes(f?.role)) input.fire = input.deep = false;
   if (f?.role === 'jump') input.jump = false;
   if (f?.role === 'slide') input.slide = false;
 };
@@ -573,6 +604,7 @@ const FAT = codIcon('#8fd06a', 'preserveAspectRatio="none" class="fat"'); // a v
 $('toss').innerHTML = FAT;
 $('slap').innerHTML = codIcon('#d5e6ea');
 $('slide').innerHTML = codIcon('#b7a6ff');
+$('deep').innerHTML = `${codIcon('#c77bff')}<small>thru walls</small>`;
 const THIN = 'preserveAspectRatio="none"';
 $('guns').innerHTML = WEAPONS.map((w, i) => `<button role="radio" data-w="${i}" aria-label="${w.name}">${codIcon(['#f4c761', '#66e0ff', '#ff6a52'][i], [`style="height:22px" ${THIN}`, `style="height:13px" ${THIN}`, `style="height:32px" ${THIN}`][i])}<b></b></button>`).join('');
 $('armor').innerHTML = `<i>${codIcon('#dfeef2')}</i>`.repeat(ARMOR);
@@ -581,7 +613,7 @@ const clockFace = (s) => (s <= 0 ? 'next lead wins' : `${Math.floor(Math.ceil(s)
 function hud(me) {
   const rest = g.ents.filter((e) => e !== me && !e.off).reduce((a, b) => (b.score > (a?.score ?? -1) ? b : a), null);
   const say = g.winner ? '' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? 'You codded yourself' : `${me.killer} ${VERBS[me.how] ?? 'codded'} you`) : '') : me.reload && !me.w ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
-  const now = [me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, me.w, me.rails, me.rockets, me.armor, input.deep, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
+  const now = [me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, me.w, me.rails, me.rockets, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
   if (now === shown) return;
   shown = now;
   [...$('hp').children].forEach((c, i) => c.classList.toggle('gone', i >= me.hp || !!me.dead));
@@ -593,11 +625,12 @@ function hud(me) {
   $('mag').classList.toggle('off', me.w > 0 || g.rules.guns === 'slaps');
   $('guns').hidden = !['pickups', 'all'].includes(g.rules.guns);
   $('slide').hidden = !g.rules.slide;
+  $('deep').hidden = me.w !== 1;
   [...$('guns').children].forEach((b, i) => {
     const n = me[WEAPONS[i].special];
     b.setAttribute('aria-checked', i === me.w);
     b.classList.toggle('none', n === 0);
-    if (i === 1) { b.classList.toggle('deep', input.deep); b.setAttribute('aria-label', input.deep ? 'Railcod, through walls. Press again for a quick charge' : 'Railcod. Press again to fire through walls'); }
+
     b.lastChild.textContent = n === undefined ? '' : n && endless(g) ? '∞' : n;
   });
   $('toss').classList.toggle('none', !me.nades);
@@ -801,7 +834,7 @@ function update(dt) {
       input.jump = !!k('Space');
       input.slide = !!k('ShiftLeft', 'ShiftRight', 'KeyC');
     }
-    const t = me.dead ? null : target(g, me, 0.16, input.deep && me.w === 1 && me.charge > 0);
+    const t = me.dead ? null : target(g, me, 0.16, me.deep && me.charge > 0);
     const on = !!t && t.off < t.size * 1.15;
     $('cross').classList.toggle('hot', on);
     if (t && touch) { // a gentle current towards whatever you are nearly aiming at
@@ -809,7 +842,7 @@ function update(dt) {
       input.yaw += t.yaw * pull;
       input.pitch += t.pitch * pull;
     }
-    asked = { ...input, fire: input.fire || (auto && on && !(input.deep && me.w === 1) && !(input.w === 2 && t.dist < 4.5) && !(g.rules.guns === 'slaps' && t.dist > 2.2)) }; // no rockets at your own feet
+    asked = { ...input, fire: input.fire || (auto && on && !(input.w === 2 && t.dist < 4.5) && !(g.rules.guns === 'slaps' && t.dist > 2.2)) }; // no rockets at your own feet
     if (me.slide > 0 && !slid) sound.slide();
     slid = me.slide > 0;
     if (!slid) bob += Math.hypot(me.vx, me.vz) * dt;
@@ -955,7 +988,7 @@ function draw() {
   gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12 });
   gfx.draw(vp, eye, clock, { plain: [floor, rubble, pools, loose], inked: [solid, crowd] });
 
-  if (!menu && !me.dead && me.w === 1 && input.deep && me.charge > 0) { // a deep shot shows you who is behind the walls
+  if (!menu && !me.dead && me.w === 1 && me.deep && me.charge > 0) { // a deep shot shows you who is behind the walls
     const seen = [], pulse = 0.35 + 0.25 * Math.sin(clock * 16);
     for (const e of g.ents) {
       if (e.off || e.dead || e.id === seat || (g.teams && e.team === me.team) || sees(g.map, me, e)) continue;
@@ -987,7 +1020,7 @@ function draw() {
     const jolt = () => (calm ? 0 : (Math.random() - 0.5) * 0.014 * hum);
     const gx = (aspect > 1 ? 0.3 : 0.17) + sway + jolt(), gy = -0.25 - dip * 0.05 + Math.abs(sway) * 0.6 + jolt() - swing * 0.12;
     const hurt = gory ? (MAX_HP - me.hp) * 0.17 : 0;
-    if (w === 1) put(gun, [gx, gy, -0.95 + kick * 0.12], [0.07, 0.04 + kick * 0.12, -0.12], [0.13, 0.17, 1.35], input.deep ? DEEPLY : [0.4, 0.86, 1], { wiggle: 0.08 + hum * 0.5, speed: 6 + hum * 50, flash: hum * 1.1 });
+    if (w === 1) put(gun, [gx, gy, -0.95 + kick * 0.12], [0.07, 0.04 + kick * 0.12, -0.12], [0.13, 0.17, 1.35], me.deep && me.charge > 0 ? DEEPLY : [0.4, 0.86, 1], { wiggle: 0.08 + hum * 0.5, speed: 6 + hum * 50, flash: hum * 1.1 });
     else if (w === 2) {
       put(gun, [gx + 0.02, gy - 0.02, -0.74 + kick * 0.14], [0.09, 0.05 + kick * 0.14, -0.1], [0.32, 0.36, 0.95], [1, 0.42, 0.32], { wiggle: 0.1 + kick * 0.6, speed: 5, wounds: hurt });
       if (me.rockets && !(me.cool > 0.35)) put(gun, [gx - 0.03, gy - 0.005, -1.2], [0.09, 0.05, 0], [0.15, 0.18, 0.36], tint(seat), { wiggle: 0.4, speed: 12 }); // the next one, peering out
