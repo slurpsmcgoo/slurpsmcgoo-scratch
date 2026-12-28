@@ -14,6 +14,15 @@ function frame(op, body) {
   return Buffer.concat([head, body]);
 }
 
+/** The same message to everyone in a match is written out once. */
+let said = null, framed = null;
+function written(m) {
+  if (m !== said) {
+    if (!said) queueMicrotask(() => { said = framed = null; });
+    [said, framed] = [m, frame(1, Buffer.from(JSON.stringify(m)))];
+  }
+  return framed;
+}
 /** Finish the handshake. Returns a link like the ones net.js makes, or null if the request
  *  was nonsense. count(bytes) hears how much is sent. */
 export function upgrade(req, socket, first, count = () => {}) {
@@ -28,7 +37,8 @@ export function upgrade(req, socket, first, count = () => {}) {
   const hears = [], ends = [];
   let shut = false, alive = true, parts = [], size = 0, op = 0;
   let waiting = first?.length ? first : Buffer.alloc(0);
-  const push = (kind, body) => { if (shut || socket.destroyed) return; const f = frame(kind, body); count(f.length); socket.write(f); };
+  const write = (f) => { if (shut || socket.destroyed) return; count(f.length); socket.write(f); };
+  const push = (kind, body) => write(frame(kind, body));
   const end = () => { if (shut) return; shut = true; clearInterval(beat); for (const f of ends) f(); };
   const close = (code = 1000) => { if (!shut) { const b = Buffer.alloc(2); b.writeUInt16BE(code); push(8, b); } end(); socket.end(); setTimeout(() => socket.destroy(), 2000).unref(); };
   const beat = setInterval(() => { if (!alive) { socket.destroy(); end(); return; } alive = false; push(9, Buffer.alloc(0)); }, 20000);
@@ -70,7 +80,7 @@ export function upgrade(req, socket, first, count = () => {}) {
     send(m, fast) {
       if (shut || (fast && socket.writableLength > QUEUE)) return;
       if (socket.writableLength > CLOGGED) { socket.destroy(); end(); return; }
-      push(1, Buffer.from(JSON.stringify(m)));
+      write(written(m));
     },
     onMessage: (f) => hears.push(f),
     onClose: (f) => ends.push(f),

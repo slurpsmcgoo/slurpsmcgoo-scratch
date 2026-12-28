@@ -27,7 +27,7 @@ For changes pushed to `main` to go live by themselves, Render's GitHub app must 
 | 1 GB disk for accounts | $0.25 |
 | Traffic past the first 5 GB | $0.15 a GB |
 
-One person playing for an hour uses about 50 MB. When the month's traffic reaches `MONTHLY_GB` (75, which makes the total about $17.75), no new matches start on the server until the next month, and the game goes back to connecting phones directly. That limit is the server's own; Render doesn't have a spending cap, so check the bill now and then. Prices were checked in December 2026.
+One person playing for an hour uses about 35 MB in a match of seven, and 100 MB in a match of 32, so an hour with 32 people is about 3 GB, or $0.50. In tests a full match took about a tenth of one processor core. When the month's traffic reaches `MONTHLY_GB` (75, which makes the total about $17.75), no new matches start on the server until the next month, and the game goes back to connecting phones directly. That limit is the server's own; Render doesn't have a spending cap, so check the bill now and then. Prices were checked in December 2026.
 
 ## Settings
 

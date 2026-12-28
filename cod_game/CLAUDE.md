@@ -6,6 +6,8 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `server/`: the optional server: `ws.js` (WebSocket), `accounts.js` (SQLite: accounts, sign-ins, rankings, traffic), `rooms.js` (a `Host` with nobody playing on it), `main.js`. No dependencies. It imports the game's own rules, so a change to the rules needs both the site and the server to update.
 - `live.js`: the game's side of it. `SERVER` must only ever be an address the owner controls, since passwords go there.
 - `dig.js`: destruction. A box becomes a grid of bricks the first time a blast reaches it (`bricksOf`); `settle` drops bricks nothing holds up, `sag` does the same for whole floors, and `boxesOf` turns what is left back into as few boxes as possible, which everything else then treats like any other box. Everything depends only on the list of blasts in order, so all players agree; a match plays on its own copy of the arena (`ownMap`). Look boxes up with `around` and `along`, not by looping over `map.boxes`: a wrecked arena has hundreds.
+- Barrels (`kegs`) belong to `map`: places in `maps.js`, state on the match's own copy. Only the host hurts them (`hurtKeg`); guests get their state in each update. A new way of firing must check `kegs` or `rayKeg` too.
+- `RANGE` in `maps.js` is the test range. It isn't in `MAPS`, so it is never offered as an arena. Its targets are `dummy` cod.
 - `rank.js`: ratings and merging of boards. Pure.
 - `rules.js`: the match settings and presets. To add one, add it to `OPTIONS` and read `g.rules.<id>` in `sim.js`; the menu and online play pick it up.
 - `battle.js`: the air battle in the sky. Scenery only, and different on every device.
@@ -34,6 +36,8 @@ Rules:
 - A weapon's other way of firing is `deep` in the code (`other` says which weapons have one). At most eight weapons fit in `pose`. The cod gun's spread (`stray`) must depend only on the count of shots, so that the shooter and the host agree. Each weapon has its own crosshair in `SIGHTS` in `main.js`, made of cod icons.
 - A guest's own copy of the match never hurts anyone (`g.guest`); only the host decides hits.
 - Accounts: never store or log passwords, recovery codes, sign-in tokens or network addresses. Only friends are told what someone is doing, and both must have said yes. Which match someone is in is never stored.
+- Up to 32 cod (`SEATS`). Updates go to everyone twenty times a second, so they are packed (`packAll`, 20 bytes a cod); keep them small, since traffic is what the server's owner pays for. With more than 12 in a match, cod also appear in `clearings`, not only at the arena's eight spawns.
+- Watching bots (`fly` in `main.js`): seat 0 is an empty seat (`ghost`) whose place is the camera's, so sounds come from the right side.
 - Raise `VERSION` in `online.js` whenever the messages change.
 - Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`.
 - The Railcod's shot through walls must not show who is behind them: no outlines, aim help or red crosshair through walls.

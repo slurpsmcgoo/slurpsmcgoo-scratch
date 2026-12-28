@@ -221,12 +221,13 @@ export function createGore() {
         for (const [part, s] of [[LEFT, -1], [RIGHT, 1]]) chunk(part, tint, 2.1, [at[0] + rx * s * 0.03, at[1], at[2] + rz * s * 0.03], [rx * s * 2.2 + dx * 1.5, 1.6, rz * s * 2.2 + dz * 1.5], { ...facing, turn: [s * -0.4, 0, s * -2.4], spurt: 1.2, open: s });
         drip(60, ...at, 1.2, [dx * 10, 3, dz * 10], 0.11);
         stain2(e, 2);
-      } else if (how === 'zap') { // cooked through. main.js throws the sticks
-        drip(46, ...at, 6, [0, 3, 0], 0.13);
-        scraps(8, at, 6, [0, 2, 0], (p, v) => chunk([0, 0], COOKED, rnd(0.2, 0.4), p, v, { shape: [0.4, 0.3], plain: 1 }));
-        scraps(2, spot(0.7), 6, [0, 3, 0], eye);
-        for (let k = 0; k < 14; k++) puffs.push({ x: at[0] + rnd(-0.8, 0.8), y: at[1] + rnd(-0.3, 0.9), z: at[2] + rnd(-0.8, 0.8), t: rnd(0, 0.4) });
-        stain2(e, 1.6);
+      } else if (how === 'zap') { // cooked right through, so there is no blood: white flesh, falling apart in flakes. main.js throws the sticks
+        const dry = { dry: true, plain: 1, skin: null };
+        for (const s of [1, -1]) chunk([0, 0], COOKED, 1.7, at, go(0, s * 2.5, 4), { ...facing, ...dry, shape: [0.42, 0.13], turn: [s * 1.5, 0, s * 3] }); // a fillet off each side
+        scraps(30, at, 5.5, [0, 2.4, 0], (p, v) => chunk([0, 0], Math.random() < 0.3 ? [0.93, 0.87, 0.74] : COOKED, rnd(0.22, 0.55), p, v, { ...dry, shape: [rnd(0.45, 0.7), rnd(0.14, 0.24)] }));
+        chunk([0, 0], BONE, 1, at, go(0, 1, 5), { ribs: true, ...dry });
+        scraps(2, spot(0.7), 5, [0, 3, 0], (p, v) => chunk([0, 0], WHITE, 0.2, p, v, { ...dry, shape: [0.9, 0.95] })); // eyes go white
+        for (let k = 0; k < 22; k++) puffs.push({ steam: true, x: at[0] + rnd(-0.8, 0.8), y: at[1] + rnd(-0.3, 0.9), z: at[2] + rnd(-0.8, 0.8), t: rnd(0, 0.4) });
       } else if (how === 'both' && far < 6) { // both barrels, close: nothing left between the head and the tail
         drip(190, ...at, 6, [dx * 17, 3, dz * 17], 0.16);
         const head = chunk(HEAD, tint, 2.1, spot(0.7), go(3.5, 11, 6.5), { ...facing, spurt: 1.6 });
@@ -330,7 +331,7 @@ export function createGore() {
         for (let i = 0; i < 3; i++) c.rot[i] += c.turn[i] * dt;
         const w = wall(map, c, dt);
         if (w && w[0] !== 'y') { // slaps against the wall, and slides down it
-          if (Math.hypot(c.vx, c.vz) > 3) for (let i = 0; i < 3; i++) paint(map, { x: c.x + rnd(-0.3, 0.3), y: c.y + rnd(-0.3, 0.3), z: c.z + rnd(-0.3, 0.3) }, w, Math.max(0.35, c.size * rnd(0.3, 0.7)));
+          if (!c.dry && Math.hypot(c.vx, c.vz) > 3) for (let i = 0; i < 3; i++) paint(map, { x: c.x + rnd(-0.3, 0.3), y: c.y + rnd(-0.3, 0.3), z: c.z + rnd(-0.3, 0.3) }, w, Math.max(0.35, c.size * rnd(0.3, 0.7)));
           if (w[0] === 'x') { c.x = w[2] + w[1] * 0.08; c.vx *= -0.18; c.vz *= 0.5; } else { c.z = w[2] + w[1] * 0.08; c.vz *= -0.18; c.vx *= 0.5; }
           c.turn = c.turn.map((t) => t * 0.4);
         }
@@ -381,14 +382,14 @@ export function createGore() {
         for (const s of list) put(solid, [x + (fx * s.along - fz * s.side) * scale, y + s.up * scale, z + (fz * s.along + fx * s.side) * scale], [yaw + s.yaw, s.pitch, 0], [0.2, 0.26, 0.68].map((v) => v * (s.size ?? 1)), s.tint);
       };
       for (const e of alive) if (stuck.has(e.id)) spine(stuck.get(e.id), e.x, e.y, e.z, e.yaw);
-      for (const p of puffs) { const k = (p.small ? 0.16 : 0.3) * (1 + p.t * 2.4) * Math.min(1, (1.1 - p.t) * 2.5); put(loose, [p.x, p.y, p.z], [p.x * 9, p.t, p.z * 7], [k, k, k * 1.2], [0.3, 0.27, 0.27], { plain: 1 }); }
+      for (const p of puffs) { const k = (p.small ? 0.16 : 0.3) * (1 + p.t * 2.4) * Math.min(1, (1.1 - p.t) * 2.5); put(loose, [p.x, p.y, p.z], [p.x * 9, p.t, p.z * 7], [k, k, k * 1.2], p.steam ? [0.95, 0.95, 0.93] : [0.3, 0.27, 0.27], { plain: 1 }); }
       for (const d of drops) { const v = Math.hypot(d.vx, d.vy, d.vz); put(loose, [d.x, d.y, d.z], [Math.atan2(-d.vx, -d.vz), Math.asin(Math.max(-1, Math.min(1, d.vy / (v || 1)))), 0], [d.size * 0.55, d.size * 0.6, d.size * (1 + Math.min(1.8, v * 0.16))], BLOOD, { plain: 1 }); }
       for (const c of chunks) {
         const k = c.size * Math.min(1, c.life * 2), [w, h] = c.shape ?? [0.343, 0.452], at = [c.x, c.y, c.z];
         if (c.ribs) { // a backbone with ribs down both sides
           put(solid, at, c.rot, [k * 0.13, k * 0.13, k], BONE, { plain: 1 });
           const [cy, sy, cp, sp] = [Math.cos(c.rot[0]), Math.sin(c.rot[0]), Math.cos(c.rot[1]), Math.sin(c.rot[1])];
-          for (let i = 0; i < 6; i++) { const t = (i / 5 - 0.5) * 0.7 * k; for (const s of [1, -1]) put(solid, [c.x + sy * cp * t + cy * s * 0.13 * k, c.y - sp * t - 0.05 * k, c.z + cy * cp * t - sy * s * 0.13 * k], [c.rot[0] + s * 1.35, c.rot[1] * 0.3 - 0.5, 0], [k * 0.05, k * 0.07, k * (0.42 - Math.abs(i - 2) * 0.05)], i % 3 ? BONE : MEAT, { plain: 1 }); }
+          for (let i = 0; i < 6; i++) { const t = (i / 5 - 0.5) * 0.7 * k; for (const s of [1, -1]) put(solid, [c.x + sy * cp * t + cy * s * 0.13 * k, c.y - sp * t - 0.05 * k, c.z + cy * cp * t - sy * s * 0.13 * k], [c.rot[0] + s * 1.35, c.rot[1] * 0.3 - 0.5, 0], [k * 0.05, k * 0.07, k * (0.42 - Math.abs(i - 2) * 0.05)], c.dry ? BONE : i % 3 ? BONE : MEAT, { plain: 1 }); }
           continue;
         }
         for (const [kind, z] of ENDS[c.kind] ?? []) { // solid meat across each cut
