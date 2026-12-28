@@ -314,6 +314,147 @@ const INDOORS = [
 ];
 MAPS.push(...INDOORS);
 
+// ---------- huge arenas ----------
+/** An outline that isn't square: rock everywhere that inside(x, z) isn't, in 2 m steps, and the lines to draw its edge along. */
+function outline(size, inside) {
+  const G = 2, n = size, rock = [], border = [], out = (i, j) => i < 0 || j < 0 || i >= n || j >= n || !inside((i + 0.5) * G - size, (j + 0.5) * G - size), at = (i) => i * G - size;
+  let rows = [];
+  for (let j = 0; j <= n; j++) { // strips of rock, joined to the same strip in the row before
+    const now = [];
+    if (j < n) for (let i = 0; i < n; i++) if (out(i, j)) { let k = i; while (k < n && out(k, j)) k++; now.push([i, k, j]); i = k; }
+    for (const r of rows) { const same = now.find((s) => s[0] === r[0] && s[1] === r[1]); if (same) same[2] = r[2]; else rock.push({ x: (at(r[0]) + at(r[1])) / 2, z: (at(r[2]) + at(j)) / 2, w: ((r[1] - r[0]) * G) / 2, d: ((j - r[2]) * G) / 2, h: 40, rock: true }); }
+    rows = now;
+  }
+  // Every run of edge, along x and then along z, a little inside the rock.
+  for (let a = 0; a <= n; a++) for (const flat of [true, false]) for (let b = 0; b < n; b++) {
+    const side = (c) => (flat ? out(c, a) - out(c, a - 1) : out(a, c) - out(a - 1, c)), s = side(b);
+    if (!s) continue;
+    let c = b;
+    while (c < n && side(c) === s) c++;
+    border.push(flat ? [at(b), at(a) + 0.35 * s, at(c), at(a) + 0.35 * s] : [at(a) + 0.35 * s, at(b), at(a) + 0.35 * s, at(c)]);
+    b = c - 1;
+  }
+  return { rock, border, within: (x, z, room) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => Math.abs(x + a * room) < size && Math.abs(z + b * room) < size && inside(x + a * room, z + b * room)) };
+}
+/** Ground with flat places in it for buildings: pads are [x0, z0, x1, z1, height], and it eases into them over `ease` metres. */
+const flattened = (land, pads, soft = 5) => {
+  const all = pads.flatMap(([a, b, c, d, y]) => [[a, b, c, d, y], [-c, -d, -a, -b, y]]);
+  return (x, z) => {
+    let h = land(x, z);
+    for (const [a, b, c, d, y] of all) { const off = Math.hypot(Math.max(0, a - x, x - c), Math.max(0, b - z, z - d)); if (off < soft) h += (y - h) * ease(1 - off / soft); }
+    return h;
+  };
+};
+/** The side of a building with doors and windows in it: like wall, with windows from 1.1 to 2.3 m up. */
+function front(x0, z0, x1, z1, low, doors = [], windows = [], look = 0) {
+  const flat = z0 === z1, out = wall(x0, z0, x1, z1, low + 2.9, doors, low, look);
+  return out.flatMap((b) => {
+    const mid = flat ? b.x : b.z, half = flat ? b.w : b.d, holes = windows.filter((v) => Math.abs(v - mid) < half - 0.9 && b.under !== low + HEAD).sort((p, q) => p - q);
+    if (!holes.length) return [b];
+    const part = (a, c, foot, top) => ({ ...b, ...(flat ? { x: (a + c) / 2, w: (c - a) / 2 } : { z: (a + c) / 2, d: (c - a) / 2 }), h: low + top, ...(low + foot > 0 ? { under: low + foot } : {}) });
+    const parts = [];
+    let from = mid - half;
+    for (const v of holes) { parts.push(part(from, v - 0.8, 0, 2.9), part(v - 0.8, v + 0.8, 0, 1.1), part(v - 0.8, v + 0.8, 2.3, 2.9)); from = v + 0.8; }
+    parts.push(part(from, mid + half, 0, 2.9));
+    return parts.map((p) => { if (b.under === undefined && p.under === low) delete p.under; return p; });
+  });
+}
+/** A floor with one hole in it, for stairs. */
+const holed = (x0, z0, x1, z1, top, [a, b, c, d]) => [[x0, z0, x1, b], [x0, d, x1, z1], [x0, b, a, d], [c, b, x1, d]].filter(([p, q, r, s]) => r - p > 0.1 && s - q > 0.1).flatMap((r) => deck(...r, top, { size: 3.4 }));
+/** A building you can go all over: a to each side along x (6 or more), b along z. Doors on three sides,
+ *  windows, a wall inside, stairs up along the south wall, and from there along the north one to the roof. */
+function house(x, z, a, b, floors = 2, look = 0) {
+  const out = [], [w, e, s, n] = [x - a, x + a, z - b, z + b];
+  for (let f = 0; f < floors; f++) {
+    const y = f * 3.3, up = f % 2 === 0;
+    out.push(
+      ...front(w, s, e, s, y, [], [x - 2.5, x + 2.5], look), ...front(w, n, e, n, y, f ? [] : [x], f ? [x - 2.5, x + 2.5] : [x - a + 2, x + a - 2], look),
+      ...front(w, s + 0.2, w, n - 0.2, y, f ? [] : [z + 1], f ? [z] : [], look), ...front(e, s + 0.2, e, n - 0.2, y, f ? [] : [z + 1], f ? [z] : [], look),
+      ...wall(x + 0.5, s + 3.2, x + 0.5, n - 3.2, y + 2.9, [z], y, look),
+      ...stairs(up ? w + 1 : e - 1, up ? s + 1.5 : n - 1.5, up ? 1 : -1, 0, y + 3.3, y),
+      ...holed(w - 0.2, s - 0.2, e + 0.2, n + 0.2, y + 3.3, up ? [w + 2, s + 0.2, w + 7, s + 2.8] : [e - 7, n - 2.8, e - 2, n - 0.2]),
+      crate(x + a - 1.6, up ? s + 1.4 : s + 1.4, 0.9, 0.7, 1.1, y),
+    );
+  }
+  const top = floors * 3.3; // a low wall round the roof
+  out.push(...[[w, s, e, s], [w, n, e, n], [w, s + 0.2, w, n - 0.2], [e, s + 0.2, e, n - 0.2]].flatMap((r) => wall(...r, top + 0.9, [], top, look)), crate(x, z, 1.4, 0.7, 1.1, top));
+  return out;
+}
+/** One tall room with wide doors, a gallery along its north side, and stacks of crates. */
+function hall(x, z, a, b, look = 0) {
+  const [w, e, s, n] = [x - a, x + a, z - b, z + b];
+  return [
+    ...wall(w, s, e, s, 6.2, [x - 3, x, x + 3], 0, look), ...wall(w, n, e, n, 6.2, [x - 3], 0, look), ...wall(w, s + 0.2, w, n - 0.2, 6.2, [z - 1.3, z + 1.3], 0, look), ...wall(e, s + 0.2, e, n - 0.2, 6.2, [z - 1.3, z + 1.3], 0, look),
+    ...deck(w - 0.2, s - 0.2, e + 0.2, n + 0.2, 6.6, { size: 5, roof: true, look }),
+    ...deck(w + 0.2, n - 3.2, e - 0.2, n - 0.2, 3.3, { size: 3.4 }), ...[-0.6, 0, 0.6].map((t) => post(x + a * t, n - 2.8, 2.9)),
+    ...stairs(e - 1.5, n - 9, 0, 1, 3.3),
+    crate(x - 3, z - 2, 1.4, 1.4, 2.2), crate(x - 5.4, z - 2, 1, 1.4, 1.1), crate(x + 3, z + 1, 0.8, 1.8, 1.7), crate(x - a + 2, n - 1.6, 1, 0.6, 1.1, 3.3),
+  ];
+}
+/** A lookout on four legs. */
+const lookout = (x, z) => [...grid([-2, 2]).map(([i, j]) => post(x + i, z + j, 2.9)), ...deck(x - 3, z - 3, x + 3, z + 3, 3.3, { size: 3 }), ...stairs(x - 9, z + 0.5, 1, 0, 3.3), ...wall(x - 3, z - 3, x + 3, z - 3, 4.2, [], 3.3), ...wall(x + 3, z - 2.8, x + 3, z + 2.8, 4.2, [], 3.3)];
+const canal = (x) => 5 * Math.sin(x * 0.055), gorge = (x) => 9 * Math.sin(x * 0.045);
+
+const HUGE = [
+  {
+    id: 'codchester', name: 'Codchester', levels: true, size: 56, rim: 2.6, tile: 1.7, grain: 1.35, // a town on both banks of a canal, inside eight sides
+    ...outline(56, (x, z) => Math.abs(x) + Math.abs(z) < 84),
+    height: flattened((x, z) => 2.4 * ease((Math.abs(z - canal(x)) - 4) / 3.5) + twinHills(x, z, -29, -44, 3.6, 7) + twinHills(x, z, 45, -20, 3, 6), [[-28, -31, -10, -15, 2.4], [9, -33, 23, -17, 2.4], [-50, -24, -28, -9, 2.4], [27, -40, 41, -26, 2.4], [-9, -50, 9, -36, 2.4]]),
+    boxes: both([
+      ...house(-19, -23, 7, 6, 2), ...house(16, -25, 6, 6, 2, 4), ...hall(-40, -16, 9, 6, 1), ...house(34, -33, 6, 5, 1, 5),
+      ...lookout(4, -43),
+      ...deck(-32, -11, -28, 4, 2.4, { size: 3 }).map((b) => ({ ...b, fixed: true })), // one bridge each, and half of the middle one
+      ...deck(-3, -8, 3, 0, 2.4, { size: 3 }).map((b) => ({ ...b, fixed: true })),
+      crate(-6, -12, 1.8, 0.7, 1.6), crate(5, -16, 0.7, 2, 1.7), crate(-9, -34, 2, 0.8, 1.7), crate(26, -16, 1.2, 1.2, 1.2), crate(25, -46, 1.6, 0.8, 1.7), crate(-22, -36, 0.8, 1.8, 1.7), crate(47, -12, 0.8, 2, 1.8), crate(38, -14, 2, 0.8, 1.6), crate(-14, -48, 0.8, 1.6, 1.7), crate(14, 0, 1.4, 0.8, 1.6), crate(-41, -31, 1.4, 1.4, 1.2),
+    ]),
+    spawns: [[-14, -52], [14, 52], [14, -52], [-14, 52], [52, -8], [-52, 8], [-51, -5], [51, 5]], bases: [[0, -52], [0, 52]],
+    golds: [[35.5, 11.5, 5.7], [-35.5, -11.5, 5.7], [33.5, 20.5], [-33.5, -20.5], [16.5, 3.5], [-16.5, -3.5], [-46.5, 33.5], [46.5, -33.5], [13, 41], [-13, -41]],
+    kegs: [[-20.5, 27.5], [20.5, -27.5], [-30, 34], [30, -34], [-3, 18], [3, -18], [-41.5, 14.5], [41.5, -14.5], [52.5, 28.5], [-52.5, -28.5], [23.5, 30.5], [-23.5, -30.5], [27, 9], [-27, -9], [-23.5, 15.5], [23.5, -15.5], [-8.5, 29.5], [8.5, -29.5], [32.5, 48.5], [-32.5, -48.5]],
+    picks: [...twins('rail', 23.5, 19.5, 9), ...twins('rocket', -33.5, 29.5, 5.7), ...twins('armor', -1.5, 2.5, 2.4), ...twins('shell', -6.5, 42.5), ...twins('zap', 48, 16), ...twins('plate', 23.5, 55.5), ...twins('rail', -56, 16), ...twins('rocket', -30.5, 5.5), ...twins('armor', 38, 37), ...twins('shell', -28.5, 51.5), ...twins('zap', -14.5, 20.5, 9), ...twins('plate', 14, 19), ...twins('shell', 14, 27, 9), ...twins('armor', -49, 0)],
+    floor: [0.62, 0.66, 0.5], wall: [0.55, 0.42, 0.34], crates: PAINT,
+  },
+  {
+    id: 'canyon', name: 'Cod Canyon', levels: true, size: 60, rim: 7.5, tile: 2.1, grain: 1.35, // a mining town on a Z of high ground, split by a gorge with a mine in it
+    ...outline(60, (x, z) => !(x > 24 && z > 22 && x + z > 56) && !(x < -24 && z < -22 && x + z < -56)),
+    height: flattened((x, z) => 6.6 * ease((Math.abs(z - gorge(x)) - 7) / 6) + twinHills(x, z, 47, -47, 3.4, 7) + twinHills(x, z, -12, -47, 2.6, 6) + 0.25 * (1 + Math.cos(x * 0.35) * Math.cos(z * 0.3)), [[20, -39, 38, -23, 6.6], [-9, -37, 11, -21, 6.6], [43, -28, 58, -12, 6.6], [-13, -7, 13, 7, 0]], 6),
+    boxes: both([
+      ...house(29, -31, 7, 6, 2), ...hall(1, -29, 8, 6, 1), ...lookout(53, -20),
+      ...grid([-9, -3]).map(([x, z]) => post(x, z, 6.2, 0, 0.5)), ...[-9, -3].map((x) => post(x, 3, 6.2, 0, 0.5)),
+      ...deck(-13, -13, 0, 13, 6.6, { size: 3.6, look: 1 }).map((b) => ({ ...b, fixed: true })), // the roof of the mine is the way across
+      ...[[-6.5, 11.55, 6.5, 1.45], [-6.5, -11.55, 6.5, 1.45], [38, -2.6, 2, 1.4], [38, 20.4, 2, 1.4]].map(([x, z, w, d]) => ({ x, z, w, d, h: 6.2, look: 3, fixed: true })), // solid under each end, where the slope meets it
+      ...deck(-11, -2.4, 0, 2.4, 3.3, { size: 2.6 }), ...stairs(-17, -0.5, 1, 0, 3.3).map((b) => ({ ...b })),
+      ...deck(36, -4, 40, 22, 6.6, { size: 3.4 }).map((b) => ({ ...b, fixed: true })), post(38, 5, 6.2, 0, 0.5), post(38, 12, 6.2, 0, 0.5), // and a bridge near each end
+      crate(-6, -5.5, 1.6, 0.8, 1.1), crate(5, -5.4, 0.8, 1.2, 1.7), crate(22, 8, 1.8, 0.8, 1.7), crate(30, 13, 0.8, 1.8, 1.7), crate(50, 6, 1.6, 0.8, 1.7), crate(16, -18, 2, 0.8, 1.7), crate(-15, -26, 0.8, 2, 1.7), crate(14, -46, 1.8, 0.8, 1.7), crate(36, -48, 0.8, 1.8, 1.7), crate(-6, -10.5, 1.6, 0.7, 1.1, 0),
+    ]),
+    spawns: [[4, -56], [-4, 56], [30, -56], [-30, 56], [56, -40], [-56, 40], [56, 2], [-56, -2]], bases: [[18, -55], [-18, 55]],
+    golds: [[-11, 10, 6.6], [11, -10, 6.6], [-1, 7], [1, -7], [18, 28], [-18, -28], [24.5, 15.5], [-24.5, -15.5], [-46.5, 39.5], [46.5, -39.5]],
+    kegs: [[-13, 2], [13, -2], [5.5, 24.5], [-5.5, -24.5], [56.5, 20.5], [-56.5, -20.5], [-11, 46], [11, -46], [-29.5, 38.5], [29.5, -38.5], [-10.5, 23.5], [10.5, -23.5], [-38, 49], [38, -49], [22.5, 40.5], [-22.5, -40.5], [-27.5, 23.5], [27.5, -23.5], [-42.5, 20.5], [42.5, -20.5]],
+    picks: [...twins('rail', -3, 0, 3.3), ...twins('rocket', -34.5, 30.5, 9.9), ...twins('armor', 38, 19, 6.6), ...twins('shell', -2, 33), ...twins('zap', -54, 20), ...twins('plate', -56.5, 55.5), ...twins('rail', 22, 53), ...twins('rocket', -24, 55), ...twins('armor', 59, 7), ...twins('shell', -26.5, 5.5), ...twins('zap', 11.5, 7.5, 6.6), ...twins('plate', 39.5, 3.5), ...twins('shell', -23.5, 30.5, 13.2), ...twins('armor', 0, 57)],
+    floor: [0.78, 0.5, 0.34], wall: [0.6, 0.34, 0.24], crates: [[0.86, 0.72, 0.5], [0.56, 0.4, 0.28], [0.5, 0.36, 0.26], [0.42, 0.4, 0.4], [0.82, 0.52, 0.28], [0.44, 0.56, 0.54]],
+  },
+  {
+    id: 'fort', name: 'Fort Cod', levels: true, size: 64, rim: 3, tile: 1.45, grain: 1.4, // a base in the shape of a cross: hangars, barracks, trenches, and a hill in the middle
+    ...outline(64, (x, z) => !(Math.abs(x) > 38 && Math.abs(z) > 30)),
+    height: flattened((x, z) => {
+      const r = Math.hypot(x, z), ring = Math.abs(r - 24), cut = Math.min(ring, Math.abs(z - 0.9 * x) + (r < 24 ? 0 : 99)); // a trench round the hill, and one over it
+      return 2 * ease((cut - 1.3) / 1.6) + 4.6 * Math.exp(-((r / 11) ** 2)) + twinHills(x, z, 32, -52, 2.6, 7);
+    }, [[-27, -56, -5, -36, 2], [3, -54, 22, -36, 2], [-63, -18, -37, 18, 2], [-5, -5, 5, 5, 6.6]], 5),
+    boxes: both([
+      ...house(-16, -46, 7, 6, 2), ...house(13, -45, 6, 6, 1, 5), ...hall(-51, 0, 9, 13, 3),
+      ...lookout(31, -24), crate(-23, -27, 1.4, 1.4, 1.1), crate(-23, -28.4, 1.4, 0.8, 2.2), crate(-55, -21, 1.6, 0.8, 1.2), crate(24, -8, 0.8, 1.6, 1.6), crate(35, 4, 0.8, 2.2, 1.8), crate(-1, -20, 1.8, 0.7, 1.5),
+      ...[-3, 3].map((x) => post(x, -3, 2.9)), ...deck(-4, -4, 4, 0, 3.3, { size: 2.6 }), ...stairs(-10, -1.5, 1, 0, 3.3).map((b) => ({ ...b })), ...wall(-4, -4, 4, -4, 4.2, [], 3.3),
+      crate(-32, -8, 0.8, 2, 1.7), crate(-33, -22, 1.8, 0.8, 1.7), crate(32, -14, 0.8, 1.8, 1.7), crate(0, -31, 2, 0.8, 1.6), crate(-10, -32, 0.8, 1.4, 1.2), crate(28, -36, 1.6, 0.8, 1.7), crate(-32, -40, 0.8, 1.8, 1.7), crate(12, -30, 1.4, 1.4, 1.2), crate(46, -22, 1.8, 0.8, 1.7), crate(57, -22, 0.8, 1.2, 1.2), crate(-46, -23, 1.8, 0.8, 1.7), crate(9, -13, 1.6, 0.7, 1.4), crate(-14, -9, 0.7, 1.6, 1.4),
+    ]),
+    spawns: [[-30, -60], [30, 60], [30, -60], [-30, 60], [60, -25], [-60, 25], [-60, -25], [60, 25]], bases: [[0, -59], [0, 59]],
+    golds: [[-8.5, 46.5, 5.3], [8.5, -46.5, 5.3], [43.5, 10.5], [-43.5, -10.5], [0, 29], [0, -29], [2, 63], [-2, -63], [-33, 42], [33, -42]],
+    kegs: [[-58, 10], [58, -10], [16, 40], [-16, -40], [36.5, 40.5], [-36.5, -40.5], [-46, 24], [46, -24], [14, 6], [-14, -6], [-6.5, 13.5], [6.5, -13.5], [-14.5, 29.5], [14.5, -29.5], [-18.5, 52.5], [18.5, -52.5], [30, 6], [-30, -6], [-24, 5], [24, -5]],
+    picks: [...twins('rail', 17.5, 47.5, 5.3), ...twins('rocket', -15.5, 41.5, 5.3), ...twins('armor', 12, 47, 8.6), ...twins('shell', -46, 2), ...twins('zap', 2, 1), ...twins('plate', -36.5, 62.5), ...twins('rail', 22.5, 20.5), ...twins('rocket', 52.5, 28.5), ...twins('armor', -22.5, 17.5), ...twins('shell', -63.5, 28.5), ...twins('zap', 21, 45, 8.6), ...twins('plate', 57, 9), ...twins('shell', -29.5, 24.5, 5.3), ...twins('armor', 36, 63)],
+    floor: [0.56, 0.6, 0.44], wall: [0.42, 0.46, 0.38], crates: [[0.5, 0.56, 0.4], [0.5, 0.48, 0.42], [0.42, 0.4, 0.36], [0.62, 0.66, 0.68], [0.78, 0.6, 0.32], [0.4, 0.5, 0.42]],
+  },
+];
+for (const m of HUGE) m.boxes.push(...m.rock);
+MAPS.push(...HUGE);
+
 /** The test range: not one of the arenas to pick. targets: cod that stay put. sway: how far one goes to and fro. */
 export const RANGE = {
   id: 'range', name: 'The Test Range', levels: true, size: 30,
@@ -337,12 +478,14 @@ for (const m of [...MAPS, RANGE]) {
   m.rim ??= 0;
   if (m.height) m.height = onGrid(m.height, m.size);
   const s = m.size - 3;
-  m.spawns = [[-s, -s], [s, s], [-s, s], [s, -s], [0, -s], [0, s], [-s, 0], [s, 0]];
-  m.bases = [[0, -s], [0, s]]; // where each team's cod lives
+  m.spawns ??= [[-s, -s], [s, s], [-s, s], [s, -s], [0, -s], [0, s], [-s, 0], [s, 0]];
+  m.bases ??= [[0, -s], [0, s]]; // where each team's cod lives
   // On hilly maps a box's height is measured from the ground under it.
   if (m.height) for (const b of m.boxes) {
+    if (b.rock || b.fixed) continue; // measured from 0
     const feet = [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => m.height(b.x + i * b.w, b.z + j * b.d));
     b.h += Math.max(...feet);
+    if (b.under !== undefined) { b.under += Math.max(...feet); continue; }
     b.base = Math.max(0, Math.min(...feet) - 0.3);
   }
 }

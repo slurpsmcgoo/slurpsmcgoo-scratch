@@ -120,8 +120,9 @@ function rebuild(map) {
   return true;
 }
 /** Floors and whatever stands on them, once something has gone from under them. */
-function sag(map) {
-  const raised = map.boxes.filter((b) => b.under !== undefined && !b.part).concat(map.walls.filter((w) => w?.left && w.box.under !== undefined).map((w) => w.box));
+function sag(map, x, z) {
+  const near = (b, r) => map.size <= 50 || (Math.abs(b.x - x) < r && Math.abs(b.z - z) < r); // huge arenas: only what is close enough to be affected
+  const raised = map.boxes.filter((b) => b.under !== undefined && !b.part && near(b, 26)).concat(map.walls.filter((w) => w?.left && w.box.under !== undefined && near(w.box, 26)).map((w) => w.box));
   if (!raised.length) return;
   const whole = (b) => map.walls[b.of] ?? bricksOf(b), hops = new Map();
   let edge = raised.filter((b) => { // resting on something themselves
@@ -140,7 +141,7 @@ function sag(map) {
     for (const b of edge) hops.set(b, n);
   }
   for (const b of raised) {
-    if (hops.has(b)) { if (map.walls[b.of]) settle(map, map.walls[b.of]); continue; }
+    if (hops.has(b) || !near(b, 17)) { if (map.walls[b.of]) settle(map, map.walls[b.of]); continue; }
     const w = (map.walls[b.of] ??= bricksOf(b));
     each(w, (n, i, j, k) => lose(map, w, n, i, j, k, true));
   }
@@ -163,6 +164,7 @@ export function dig(map, x, y, z, power = 1) {
   // It takes a ragged ball out of every wall in reach, wherever on the wall it went off.
   const bite = 1.75 * power, hit = new Set();
   for (const b of map.boxes) {
+    if (b.rock) continue; // the edge of the world
     const dx = Math.max(0, Math.abs(x - b.x) - b.w), dz = Math.max(0, Math.abs(z - b.z) - b.d), dy = Math.max(0, y - b.h, (b.under ?? -9) - y);
     if (dx * dx + dy * dy + dz * dz < bite * bite) hit.add(b.of);
   }
@@ -177,7 +179,7 @@ export function dig(map, x, y, z, power = 1) {
     settle(map, w);
   }
   broke = rebuild(map) || broke;
-  if (broke) for (let n = 0; n < 5; n++) { sag(map); if (!rebuild(map)) break; } // and what that brings down
+  if (broke) for (let n = 0; n < 5; n++) { sag(map, x, z); if (!rebuild(map)) break; } // and what that brings down
   const ground = (map.height ? map.height(x, z) : 0);
   if (y - ground < 1.4) {
     const n = (map.size * 2) / GRID + 1, r = 2.2 * power;

@@ -185,25 +185,6 @@ export function createGore() {
         scraps(5, spot(0.5), 4, [dx * 4, 1, dz * 4], meat(tint, 0.12, 0.28));
         rope(spot(0.45), go(0, 5, 4), 6, body);
         stain2(e, 2.4);
-      } else if (how === 'deep' && Math.abs(dx * fx + dz * fz) < 0.55) { // from the side: cut clean across
-        const front = chunk(FRONT_HALF, tint, 2.1, spot(0.5), [fx * 2.2 + dx * 1.5, 2.6, fz * 2.2 + dz * 1.5], { ...facing, turn: [0.6, -1.4, rnd(-1, 1)], spurt: 2, glow: 0.3 });
-        const back = chunk(BACK_HALF, tint, 2.1, spot(-0.35), [-fx * 2.2 + dx * 1.5, 2.6, -fz * 2.2 + dz * 1.5], { ...facing, turn: [-0.6, 1.4, rnd(-1, 1)], spurt: 2, glow: 0.3 });
-        rope(at, [0, 1, 0], 13, front, back);
-        drip(80, ...at, 2.2, [dx * 12, 1.5, dz * 12], 0.13);
-        stain2(e, 2.2);
-      } else if (how === 'deep') { // split from nose to tail, and it takes a moment to notice
-        const [rx, rz] = [-fz, fx];
-        for (const [part, s] of [[LEFT, -1], [RIGHT, 1]]) chunk(part, tint, 2.1, [at[0] + rx * s * 0.03, at[1], at[2] + rz * s * 0.03], [rx * s * 1.7 + drift[0], 2.4, rz * s * 1.7 + drift[2]], { ...facing, turn: [s * -0.5, 0, s * -2.1], spurt: 1.4, glow: 0.3, open: s });
-        drip(60, ...at, 1.6, [dx * 13, 1.5, dz * 13], 0.12);
-        for (let k = 0; k < 34; k++) drip(1, at[0] + fx * rnd(-0.9, 0.9), at[1] + rnd(-0.2, 0.3), at[2] + fz * rnd(-0.9, 0.9), 1, [rx * rnd(-3, 3), rnd(1, 4.5), rz * rnd(-3, 3)], 0.12);
-        rope(at, [0, 2, 0], 9);
-        scraps(3, at, 2.5, [dx * 3, 1, dz * 3], bone);
-        stain2(e, 2.2);
-      } else if (how === 'rail') { // a hole right through; the rest is on the wall
-        drip(90, ...at, 2.4, [dx * 17, 1.5, dz * 17], 0.14);
-        scraps(9, at, 3, [dx * 14, 1, dz * 14], meat(tint, 0.14, 0.36));
-        scraps(4, at, 3, [dx * 12, 1, dz * 12], bone);
-        stain2(e, 1.2);
       } else if (how === 'plate' && !far) { // level: the top slides off, and nobody is more surprised than the bottom
         const [rx, rz] = [-fz, fx], side = dx * rx + dz * rz > 0 ? 1 : -1;
         const top = chunk(TOP, tint, 2.1, at, [dx * 5 + drift[0], 3.6, dz * 5 + drift[2]], { ...facing, slab: true, turn: [rnd(-0.6, 0.6), rnd(-0.6, 0.6), side * 2.6], spurt: 0.6 });

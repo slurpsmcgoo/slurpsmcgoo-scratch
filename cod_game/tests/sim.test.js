@@ -328,8 +328,8 @@ test('rules: ammo, damage, speed, gravity, sliding, goal and time all do what th
 });
 test('rules from elsewhere are cleaned, and presets are valid', () => {
   assert.deepEqual(cleanRules({ goal: 1e9, guns: '<b>', speed: '1.3', extra: 1 }), cleanRules());
-  for (const o of OPTIONS) assert.ok(o.choices.some(([v]) => v === o.normal), o.id);
-  for (const [name, r] of PRESETS) assert.equal(describeRules(cleanRules(r)).length, Object.keys(r).length, name);
+  for (const o of OPTIONS) assert.ok(o.flags ? o.normal === 2 ** o.flags.length - 1 : o.choices.some(([v]) => v === o.normal), o.id);
+  for (const [name, r] of PRESETS) assert.equal(describeRules(cleanRules(r)).length, Object.keys(cleanRules(r)).filter((k) => cleanRules(r)[k] !== cleanRules()[k]).length, name);
 });
 for (const [name, rules] of [...PRESETS.slice(1), ['twelve cod, one hit', { cods: 12, damage: 5, speed: 1.65 }]]) test(`bots can finish a match: ${name}`, () => {
   for (const map of ['cannery', 'harbour', 'trench', 'atlantis']) {
@@ -412,6 +412,7 @@ test('a deep shot takes its time, then goes through boxes, hills and shields', (
   while (!aim.score && t < 4) { still(g, { ...idle, w: 1, deep: true, fire: t < 0.1, pitch: -0.02 }); t += DT; }
   assert.ok(Math.abs(t - DEEP) < 0.06, `took ${t}`);
   assert.equal(say(g, 'cod')[0].how, 'deep');
+  assert.ok(say(g, 'cod')[0].at.every(Number.isFinite), 'spiked to something');
   assert.ok(say(g, 'rail')[0].tz < -21.9, 'all the way to the edge');
   const h = createGame({ bots: 1, map: 'seamount', rules: ALL });
   const at = (e, x) => Object.assign(e, { x, z: 0, y: groundAt(h.map, x, 0), shield: 0 });
@@ -714,5 +715,56 @@ test('bots play a whole match with nobody in our seat', () => {
     for (let t = 0; t < 900 && !g.winner; t += DT) touched.push(...step(g, idle, DT).events.splice(0).filter((e) => e.id === 0 || e.by === 0));
     assert.ok(g.winner && g.winner.id !== 0, mode);
     assert.equal(touched.length, 0, `${mode}: ${JSON.stringify(touched[0])}`);
+  }
+});
+
+// ---------- choosing the weapons ----------
+test('only the ticked weapons are in the match', () => {
+  const g = createGame({ map: 'harbour', rules: { arms: 1 | 8 } }); // cod gun and shotgun
+  assert.deepEqual([...new Set(g.picks.map((p) => p.kind))].sort(), ['armor', 'shell']);
+  const all = createGame({ rules: { guns: 'all', arms: 1 | 4 | 32 } }).ents[0];
+  assert.deepEqual([all.rails, all.rockets > 0, all.shells, all.plates, all.watts > 0, all.w], [0, true, 0, 0, true, 0]);
+  assert.match(describeRules(g.rules).join(), /cod gun, shotgun/);
+});
+test('without the cod gun you slap until you find something, and fall back on what is left', () => {
+  const g = createGame({ bots: 1, rules: { arms: 4 } }), [a, b] = g.ents;
+  assert.equal(a.w, 0);
+  Object.assign(a, { x: -12, z: 18, y: 0, yaw: 0, shield: 0, cool: 0 });
+  Object.assign(b, { x: -12, z: 16.4, y: 0, shield: 0, bot: false });
+  const seen = step(g, { ...idle, fire: true }, DT).events.splice(0).map((e) => e.type);
+  assert.ok(seen.includes('slap') && !seen.includes('shot'));
+  const h = createGame({ bots: 1, rules: { arms: 2 | 4, guns: 'all' } }), e = h.ents[0];
+  assert.equal(e.w, 1);
+  Object.assign(e, { rails: 0, cool: 0 });
+  step(h, { ...idle, w: 1, fire: true }, DT);
+  assert.equal(e.w, 2);
+});
+test('settings saved before there were checkboxes still work', () => {
+  for (const [guns, arms] of [['gun', 1], ['rails', 2], ['slaps', 0]]) assert.equal(cleanRules({ guns }).arms, arms);
+  for (const arms of [64, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 63);
+  assert.equal(cleanRules({ arms: 0 }).arms, 0);
+});
+test('bots finish a match with any choice of weapons', () => {
+  for (const arms of [0, 1, 2, 4, 8, 16, 32, 2 | 32, 4 | 8 | 16]) for (const guns of ['pickups', 'all']) {
+    const g = createGame({ level: 'hard', map: 'cannery', seed: 2, rules: { arms, guns, goal: 5 } });
+    g.ents[0].bot = true;
+    while (!g.winner && g.t < 900) { step(g, idle, DT); g.events.length = 0; }
+    assert.ok(g.winner, `weapons ${arms}, ${guns}: ${g.ents.map((e) => e.score)}`);
+  }
+});
+test('huge arenas aren’t square, nobody gets out, and their edge can’t be broken', () => {
+  const huge = MAPS.filter((m) => m.rock);
+  assert.equal(huge.length, 3);
+  for (const m of huge) {
+    const g = createGame({ map: m.id, bots: 0 }), e = g.ents[0], [x, z] = [m.rock[0].x, m.rock[0].z];
+    assert.ok(!m.within(x, z, 0));
+    const way = Math.atan2(-x, -z); // from the middle, straight at it
+    const far = rayWorld(g.map, 0, 12, 0, -Math.sin(way), 0, -Math.cos(way), 200);
+    assert.ok(far < Math.hypot(x, z), 'shots stop at it');
+    for (let i = 0; i < 20; i++) blow(g, -Math.sin(way) * far, 3, -Math.cos(way) * far);
+    assert.equal(g.map.boxes.filter((b) => b.rock).length, m.rock.length);
+    Object.assign(e, { x: -Math.sin(way) * (far - 1), z: -Math.cos(way) * (far - 1), y: 12 });
+    for (let t = 0; t < 4; t += DT) step(g, { ...idle, yaw: way, z: 1, jump: true }, DT);
+    assert.ok(m.within(e.x, e.z, 1.5), `${m.name} ${e.x},${e.z}`);
   }
 });

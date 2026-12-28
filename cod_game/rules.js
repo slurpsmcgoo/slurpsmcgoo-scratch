@@ -8,7 +8,8 @@ export const OPTIONS = [
   { id: 'goal', name: 'Win at', normal: 15, choices: [[5, '5'], [10, '10'], [15, '15'], [25, '25'], [50, '50']] },
   { id: 'time', name: 'Time limit', normal: 0, choices: [[0, 'None'], [3, '3 minutes'], [5, '5 minutes'], [10, '10 minutes']] },
   { id: 'cods', name: 'Cod in the match', normal: 7, choices: [[2, '2'], [4, '4'], [7, '7'], [10, '10'], [12, '12'], [16, '16'], [24, '24'], [32, '32']] },
-  { id: 'guns', name: 'Weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['all', 'Start with all'], ['gun', 'Cod gun only'], ['rails', 'Railcods only'], ['rockets', 'Rockets only'], ['shells', 'Shotguns only'], ['plates', 'Plates only'], ['watts', 'Microwaves only'], ['slaps', 'Slaps only']] },
+  { id: 'arms', name: 'Weapons in the match', normal: 63, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave'] }, // one bit each, in the order of WEAPONS. None: slaps only
+  { id: 'guns', name: 'Getting weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['all', 'Start with all']] },
   { id: 'ammo', name: 'Ammo', normal: 'normal', choices: [['normal', 'Normal'], ['bottomless', 'Bottomless clip'], ['endless', 'Endless everything']] },
   { id: 'nades', name: 'Grenades', normal: 2, choices: [[0, 'None'], [2, '2'], [5, '5']] },
   { id: 'back', name: 'Pickups return in', normal: 20, choices: [[8, '8 seconds'], [20, '20 seconds'], [45, '45 seconds']] },
@@ -25,13 +26,19 @@ export const OPTIONS = [
 ];
 export const PRESETS = [
   ['Normal', {}],
-  ['Insta-cod', { guns: 'rails', nades: 0, armor: 0, respawn: 1, speed: 1.3 }],
-  ['Moon rockets', { guns: 'rockets', gravity: 0.3 }],
-  ['Shotgun party', { guns: 'shells', nades: 0, respawn: 1 }],
-  ['Dinner time', { guns: 'plates', nades: 0, respawn: 1 }],
-  ['Slapfest', { guns: 'slaps', nades: 0, speed: 1.3 }],
+  ['Insta-cod', { arms: 2, guns: 'all', nades: 0, armor: 0, respawn: 1, speed: 1.3 }],
+  ['Moon rockets', { arms: 4, guns: 'all', gravity: 0.3 }],
+  ['Shotgun party', { arms: 8, guns: 'all', nades: 0, respawn: 1 }],
+  ['Dinner time', { arms: 16, guns: 'all', nades: 0, respawn: 1 }],
+  ['Slapfest', { arms: 0, nades: 0, speed: 1.3 }],
 ];
+const OLD = { gun: 1, rails: 2, rockets: 4, shells: 8, plates: 16, watts: 32, slaps: 0 }; // how these were once saved
+const fits = (o, v) => (o.flags ? Number.isInteger(v) && v >= 0 && v < 1 << o.flags.length : o.choices.some(([c]) => c === v));
 /** A full set of rules from a partial, old or untrusted one. */
-export const cleanRules = (from) => Object.fromEntries(OPTIONS.map((o) => [o.id, o.choices.some(([v]) => v === from?.[o.id]) ? from[o.id] : o.normal]));
+export function cleanRules(from) {
+  if (from && Object.hasOwn(OLD, from.guns)) from = { ...from, arms: OLD[from.guns], guns: 'all' };
+  return Object.fromEntries(OPTIONS.map((o) => [o.id, fits(o, from?.[o.id]) ? from[o.id] : o.normal]));
+}
+const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)[1]).toLowerCase();
 /** What differs from normal, in words. */
-export const describeRules = (rules) => OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => `${o.name}: ${o.choices.find(([v]) => v === rules[o.id])[1].toLowerCase()}`);
+export const describeRules = (rules) => OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => `${o.name}: ${said(o, rules[o.id])}`);
