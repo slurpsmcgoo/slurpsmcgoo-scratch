@@ -154,7 +154,7 @@ function clip(n, vol, rate = 1) {
   s.start();
 }
 /** A shotgun: one barrel, or both. */
-export const scatter = (near, both) => clip(both ? 'two' : 'one', (both ? 1.65 : 1.4) * near, 0.95 + Math.random() * 0.1);
+export const scatter = (near, both) => clip(both ? 'two' : 'one', (both ? 1.28 : 1.22) * near, 0.95 + Math.random() * 0.1);
 /** Broken open, two in, and shut. */
 export const reopen = () => clip('reload', 0.8);
 export function slap(near) {
