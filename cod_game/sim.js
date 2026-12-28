@@ -4,7 +4,7 @@
 import { DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
 import { RANGE as YARD, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanRules, played } from './rules.js';
-import { INTRO, LEAD, LENGTH, STEP as SIXTEENTH, hopAt, noteAt, playing, stepAt } from './party.js';
+import { songOf } from './party.js';
 
 export const RADIUS = 0.55;
 export const EYE = 1.15;
@@ -121,7 +121,7 @@ function rayEdge(map, ox, oy, oz, dx, dy, dz) {
 export const middle = (e) => 0.8 - 0.36 * (e.low || 0) + (e.lift || 0);
 /** In a party everybody hops to the beat, unless sliding. It comes from the clock alone, so all agree on it, and
  *  hits follow it. Whoever is aiming keeps a steady eye: only what others see and hit goes up and down. */
-export const hop = (g) => { if (g.rules.mode === 'party') for (const e of g.ents) e.lift = e.dead ? 0 : hopAt(g.t) * (1 - (e.low || 0)); };
+export const hop = (g) => { if (g.song) for (const e of g.ents) e.lift = e.dead ? 0 : g.song.hopAt(g.t) * (1 - (e.low || 0)); };
 export const eyes = (e) => EYE - 0.52 * (e.low || 0);
 /** Can a see b? */
 export function sees(map, a, b) {
@@ -166,7 +166,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   rules = played(cleanRules(rules));
   const place = ownMap(mapById(rules.mode === 'party' ? 'club' : map));
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, teams: ['solo', 'party'].includes(rules.mode) ? null : [0, 0], won: null, bomb: null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party'].includes(rules.mode) ? null : [0, 0], won: null, bomb: null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
@@ -1059,7 +1059,7 @@ function runBot(g, e, dt) {
     if (best && e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction * (0.7 + random(g) * 0.6) };
     if (!best) e.aim = null;
     if (random(g) < 0.35) e.side = -e.side;
-    if (party(g)) { const now = playing(stepAt(g.t)); if (!(e.charge > 0) && (e.tune !== e.life || !now.includes(e.w) || random(g) < 0.06)) [e.tune, e.w] = [e.life, now[Math.floor(random(g) * now.length)]]; } else if (!(e.charge > 0)) { // now and then, reach for something bigger
+    if (party(g)) { const now = g.song.playing(g.song.stepAt(g.t)); if (!(e.charge > 0) && (e.tune !== e.life || !now.includes(e.w) || random(g) < 0.06)) [e.tune, e.w] = [e.life, now[Math.floor(random(g) * now.length)]]; } else if (!(e.charge > 0)) { // now and then, reach for something bigger
       const big = best && random(g) < L.fancy;
       e.w = (big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : e.watts && near < 7 && (big || e.w === 5) ? 5 : big && near > 3 && near < 16 && e.plates ? 4 : e.belt && near > 3 && near < 22 && (big || e.w === 6) ? 6 : 0);
       if (!e.w && !allows(g, 0)) e.w = [near < 7 && e.shells && 3, near < 7 && e.watts && 5, near > 5 && e.rockets && 2, near < 22 && e.belt && 6, e.plates && 4, e.rails && 1, loaded(e)].find((w) => w > 0) ?? 0; // no cod gun to fall back on
@@ -1153,27 +1153,25 @@ export function tick(e, dt) {
 /** The minigun's barrels, up to speed or slowing down. */
 function wind(e, on, dt) { e.spin = Math.max(0, Math.min(1.01, (e.spin || 0) + (on && e.w === 6 ? dt / SPIN : -dt / 0.5))); }
 // ---------- cod party ----------
-export const party = (g) => g.rules.mode === 'party';
+export const party = (g) => !!g.song;
 /** Fire now, whatever the weapon was doing, because its instrument has a note. */
 export function strike(g, e, dir, ago = 0) {
   const { shield } = e;
   Object.assign(e, { cool: 0, reload: 0, barrels: 2, burst: 0, spin: 1, deep: false });
   const did = fire(g, e, dir, ago);
   e.shield = shield; // it fires by itself, so that mustn't cost the safety after a respawn
-  if (did === 'charge') e.charge = LEAD * SIXTEENTH; // goes off exactly on the note
+  if (did === 'charge') e.charge = Math.max(0.05, g.song.INTRO + (g.song.stepAt(g.t) + g.song.lead) * g.song.STEP - g.t); // goes off exactly on the note
   return did;
 }
-/** Is there a note for weapon w at this step? A railcod has to start humming before its own. */
-export const cue = (w, step) => !!noteAt(w, w === 1 ? step + LEAD : step) && step >= 0;
 /** On each new sixteenth, fire what e is holding if its instrument plays. */
 function perform(g, e, dir) {
-  const step = stepAt(g.t);
+  const step = g.song.stepAt(g.t);
   if (step <= (e.beat ?? -1)) return null;
   e.beat = step;
-  return cue(e.w, step) ? strike(g, e, dir) : null;
+  return g.song.cue(e.w, step) ? strike(g, e, dir) : null;
 }
 export function act(g, e, input, dt, told = () => {}) {
-  if (party(g)) input = { ...input, fire: false, deep: false, toss: false, slap: false, ...(g.t < INTRO ? { x: 0, z: 0, jump: false, slide: false } : {}) };
+  if (party(g)) input = { ...input, fire: false, deep: false, toss: false, slap: false, ...(g.t < g.song.INTRO ? { x: 0, z: 0, jump: false, slide: false } : {}) };
   e.yaw = input.yaw;
   e.pitch = input.pitch;
   const held = e.charge > 0 || e.burst > 0; // in the middle of something
@@ -1212,7 +1210,7 @@ function hold(g, e) {
 }
 
 /** When the match ends by the clock, or 0. A party ends with the song. */
-export const timeOf = (g) => (party(g) ? INTRO + LENGTH : g.rules.time * 60);
+export const timeOf = (g) => (party(g) ? g.song.INTRO + g.song.LENGTH : g.rules.time * 60);
 export function step(g, input, dt) {
   g.t += dt;
   for (const e of g.ents) {
@@ -1226,7 +1224,7 @@ export function step(g, input, dt) {
     }
     if (g.winner) continue;
     if (e.dummy) { hold(g, e); continue; }
-    if (e.bot) { if (!party(g) || g.t >= INTRO) runBot(g, e, dt); }
+    if (e.bot) { if (!party(g) || g.t >= g.song.INTRO) runBot(g, e, dt); }
     else if (!e.remote) act(g, e, input, dt);
     else e.charge = Math.max(0, e.charge - dt); // online.js fires for them
     const topped = e.hp >= MAX_HP && e.nades >= g.rules.nades;

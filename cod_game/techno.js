@@ -1,15 +1,15 @@
-// The band for Cod party: every sound made on the spot from the score in party.js.
+// The band for Cod party: every sound made on the spot from a score in party.js, on one of two kits.
 // Works on any audio context, so a test can record it to a file.
-import { BAND, BAR, STEP, chordAt, noteAt } from './party.js';
+import { BAND } from './party.js';
 
-const A = 55; // the bass's low A
-const pitch = (n) => A * 2 ** (n / 12);
-const LEVEL = [0.62, 0.36, 0.5, 0.9, 0.85, 0.3, 0.52];
+const LEVELS = { techno: [0.62, 0.36, 0.5, 0.9, 0.85, 0.3, 0.52], breaks: [0.5, 0.32, 0.42, 0.95, 0.95, 0.32, 0.6] };
 
-export function makeBand(ctx, out) {
+export function makeBand(ctx, out, song) {
+  const { BAR, STEP, chordAt, noteAt } = song, LEVEL = LEVELS[song.kit], fast = song.kit === 'breaks';
+  const pitch = (n) => song.root * 2 ** (n / 12);
   const now = () => ctx.currentTime;
   const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
-  const all = gain(1.15, out), press = ctx.createDynamicsCompressor();
+  const all = gain(fast ? 1 : 1.15, out), press = ctx.createDynamicsCompressor();
   Object.assign(press.threshold, { value: -14 }); Object.assign(press.ratio, { value: 4 }); Object.assign(press.attack, { value: 0.004 }); Object.assign(press.release, { value: 0.14 });
   press.connect(all);
   const pump = gain(1, press); // everything but the drums makes room for the kick
@@ -29,16 +29,31 @@ export function makeBand(ctx, out) {
   const hiss = (t, len, to) => { const s = ctx.createBufferSource(); s.buffer = noise; s.connect(to); s.start(t, Math.random() * 0.4); s.stop(t + len); };
 
   function kick(t, k = 1) {
-    const o = osc('sine', 165, t, 0.4, pluck(t, k, 0.34, own[3]));
-    o.frequency.exponentialRampToValueAtTime(48, t + 0.09);
+    const o = osc('sine', fast ? 210 : 165, t, 0.4, pluck(t, k, fast ? 0.2 : 0.34, own[3]));
+    o.frequency.exponentialRampToValueAtTime(fast ? 52 : 48, t + (fast ? 0.06 : 0.09));
     hiss(t, 0.02, filter('highpass', 2500, 0.7, pluck(t, 0.35 * k, 0.012, own[3])));
     pump.gain.cancelScheduledValues(t);
     pump.gain.setValueAtTime(1 - 0.68 * k, t);
-    pump.gain.linearRampToValueAtTime(1, t + 0.26);
+    pump.gain.linearRampToValueAtTime(1, t + (fast ? 0.15 : 0.26));
   }
-  function hat(t, loud) { const len = loud > 0.9 ? 0.11 : 0.035; hiss(t, len + 0.02, filter('highpass', loud > 0.9 ? 7200 : 9000, 0.8, pluck(t, loud, len, own[0]))); }
+  function hat(t, loud) { const len = loud > 0.9 ? (fast ? 0.07 : 0.11) : 0.035; hiss(t, len + 0.02, filter('highpass', loud > 0.9 ? 7200 : 9000, 0.8, pluck(t, loud, len, own[0]))); }
   function clap(t) {
     for (const [after, v, len] of [[0, 0.6, 0.012], [0.011, 0.6, 0.012], [0.023, 1, 0.16]]) hiss(t + after, len + 0.03, filter('bandpass', 1500, 1.1, pluck(t + after, v, len, own[4], 0.001)));
+  }
+  /** A snare: a crack, a rattle and a drum under it. */
+  function snare(t, k = 1) {
+    hiss(t, 0.2, filter('highpass', 1300, 0.6, pluck(t, 0.75 * k, k > 0.8 ? 0.15 : 0.06, own[4], 0.001)));
+    osc('triangle', 330, t, 0.16, pluck(t, 0.8 * k, 0.11, own[4], 0.001)).frequency.exponentialRampToValueAtTime(175, t + 0.05);
+    if (k > 0.8) hiss(t, 0.02, filter('bandpass', 3800, 0.8, pluck(t, 0.7, 0.012, own[4], 0.001)));
+  }
+  /** Two saws a little apart, growling through a filter that opens and shuts, with a clean low note below. */
+  function reese(t, { note, loud }) {
+    const len = STEP * 2.6, f = filter('lowpass', 260, 5, pluck(t, loud, len, own[6], 0.008)), open = 520 + 620 * loud * (0.5 + 0.5 * Math.sin(t * 0.9));
+    f.frequency.setValueAtTime(240, t);
+    f.frequency.linearRampToValueAtTime(open, t + len * 0.45);
+    f.frequency.linearRampToValueAtTime(220, t + len);
+    for (const c of [-17, 15]) osc('sawtooth', pitch(note + 12), t, len + 0.04, f, c);
+    osc('sine', pitch(note < 6 ? note : note - 12), t, len + 0.04, pluck(t, 0.75 * loud, len, own[6], 0.008));
   }
   function bass(t, { note, loud }) {
     const f = filter('lowpass', 300, 11, pluck(t, loud, 0.13, own[6])), top = 420 + 1500 * loud * (0.55 + 0.45 * Math.sin(t * 0.42));
@@ -82,23 +97,25 @@ export function makeBand(ctx, out) {
     const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(f); s.start(t); s.stop(t + len);
   }
   return {
-    ctx,
+    ctx, song,
     /** Play one sixteenth of the song at time t. Below 0 is the intro. */
     play(step, t) {
       if (step < 0) {
-        const s = step + 96, at = s % 16, bar = Math.floor(s / 16);
+        const s = step + song.open * 16, at = s % 16, bar = Math.floor(s / 16), left = song.open - bar; // more joins in as the first beat comes nearer
         if (at === 0 && bar % 2 === 0) pad(t, bar * 16, BAR * 2 - 0.05, 0.9);
-        if (bar >= 2 && at % 4 === 2) hat(t, bar >= 4 ? 1 : 0.6);
-        if (bar >= 4 && at % 4 === 0 && !(bar === 5 && at >= 8)) kick(t, 0.65);
-        if (s === 64) sweep(t, BAR * 2);
+        if (left <= 4 && at % 4 === 2) hat(t, left <= 2 ? 1 : 0.6);
+        if (fast && left <= 2 && (at === 0 || at === 10) && !(left === 1 && at === 10)) kick(t, 0.65);
+        if (fast && left === 1 && at >= 8) snare(t, 0.25 + (at - 8) * 0.07); // a roll
+        if (!fast && left <= 2 && at % 4 === 0 && !(left === 1 && at >= 8)) kick(t, 0.65);
+        if (at === 0 && left === 2) sweep(t, BAR * 2);
         return;
       }
       if (noteAt(3, step)) kick(t);
       const h = noteAt(0, step); if (h) hat(t, h.loud);
-      if (noteAt(4, step)) clap(t);
-      const b = noteAt(6, step); if (b) bass(t, b);
+      if (noteAt(4, step)) (fast ? snare : clap)(t); else if (fast && song.ghostAt(step)) snare(t, song.ghostAt(step));
+      const b = noteAt(6, step); if (b) (fast ? reese : bass)(t, b);
       if (noteAt(2, step)) stab(t, step);
-      if (noteAt(1, step + 7)) rise(t, STEP * 7);
+      if (noteAt(1, step + song.lead)) rise(t, STEP * song.lead);
       if (noteAt(1, step)) siren(t);
       if (noteAt(5, step)?.first) pad(t, step, BAR);
     },
