@@ -17,7 +17,7 @@ It is set up for [Render](https://render.com) by `render.yaml` at the top of the
 2. Add a payment method and approve the plan it shows.
 3. When it is live, copy its address into `SERVER` in `../live.js`. It is https://slurps-cod.onrender.com at present; `/health` shows whether it is up.
 
-After that, changes pushed to `main` go live a few minutes later; `/health` shows the version and commit that are running. If it stays behind, use Manual Deploy on the service's page in Render. An update ends any match in progress.
+For changes pushed to `main` to go live by themselves, Render's GitHub app must be connected to the repo (Render, Account Settings, Git Deployment Credentials; then the service's Settings, where Auto-Deploy should be On Commit). A service made from just a public repo address never updates by itself; `/health` shows the version and commit that are running. If it stays behind, use Manual Deploy on the service's page in Render. An update ends any match in progress.
 
 ## What it costs
 

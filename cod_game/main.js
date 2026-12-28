@@ -2,6 +2,7 @@
 import { createBattle } from './battle.js';
 import { codIcon } from './cod.js';
 import { createRenderer, put, viewProjection } from './gl.js';
+import { dress } from './gear.js';
 import { createGore } from './gore.js';
 import { MAPS, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
@@ -10,7 +11,7 @@ import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from './rules.js';
 import { ARMOR, FUSE, MAG, MAX_HP, STREAKS, WEAPONS, carrying, chargeOf, costOf, createGame, endless, eyes, heading, middle, step, target, usable } from './sim.js';
-import { BUILDS, COLOURS, PATTERNS, THEMES, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
+import { BUILDS, COLOURS, GEAR, PATTERNS, THEMES, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeTitle } from './world.js';
 
@@ -29,6 +30,8 @@ const TEAMS = [{ name: 'Red cod', tints: REDS }, { name: 'Blue cod', tints: BLUE
 const tint = (id) => { const e = g?.ents[id]; return g?.teams ? TEAMS[e.team].tints[(id >> 1) % 6] : e?.skin ? rgb(e.skin.body) : TINTS[id]; };
 /** The rest of its skin, for put. In team matches the body and fins stay the team's colour. */
 const paint = (id) => packSkin(g.ents[id].skin, g.teams ? tint(id) : undefined);
+/** Put on whatever it wears. */
+const outfit = (list, id, at, turn, size, more) => { const { skin: s } = g.ents[id]; if (s?.gear) dress(list, s.gear, at, turn, size, { team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
 /** Its size: some are chonkier than others. */
 const shape = (id, k = 1) => { const [, w, h, l] = BUILDS[g.ents[id].skin?.build ?? 0]; return [0.72 * w * k, 0.95 * h * k, 2.1 * l * k]; };
 const css = ([r, g, b]) => `rgb(${[r, g, b].map((v) => Math.round(v * 255)).join()})`;
@@ -59,7 +62,7 @@ const FLAKE = [0.98, 0.95, 0.87];
 let lines = [];
 let quality = Math.min(1.75, devicePixelRatio || 1);
 
-const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), war = gfx?.fine(true), rubble = gfx?.rough(false);
+const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), war = gfx?.fine(true), rubble = gfx?.rough(false), outfits = gfx?.rough(true, true);
 const battle = createBattle();
 let arena = null, mended = 0; // its cod, and how many blasts have been drawn
 let built = null; // the arena the graphics chip currently holds
@@ -86,19 +89,18 @@ function mend(map) {
 }
 
 // ---------- menus ----------
-const PARTS = ['skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'resume', 'levels', 'online', 'meet', 'lobby', 'leave', 'row'];
+const PARTS = ['skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'resume', 'nav', 'levels', 'meet', 'lobby', 'extras', 'row', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   $('head').textContent = head;
   $('help').textContent = help;
   for (const p of PARTS) $(p).hidden = !parts.includes(p);
   $('note').textContent = '';
-  $('leave').textContent = net ? 'Leave match' : 'Back';
+  $('leave').textContent = net ? 'Leave match' : parts.includes('board') || parts.includes('resume') ? 'Main menu' : 'Back';
   if (parts.includes('board')) $('board').innerHTML = g.ents.filter((e) => !e.off).sort((a, b) => (g.teams ? (a.team === g.won ? 0 : 1) - (b.team === g.won ? 0 : 1) : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}</span><span>${e.score}</span></div>`).join('');
   $('menu').hidden = false;
   dressing = parts.includes('skin');
-  document.body.classList.toggle('front', parts.includes('levels') && !parts.includes('board'));
-  document.body.classList.toggle('dressable', parts.includes('levels') || parts.includes('lobby'));
+  document.body.classList.toggle('front', parts.includes('nav'));
   $('hud').hidden = $('touch').hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -113,11 +115,29 @@ const goHome = (note = '') => {
   mode = 'menu';
   seat = 0;
   watch();
-  showMenu('Everything is a cod', HELP, 'levels', 'map', 'tune', 'online', 'row');
+  showMenu('Everything is a cod', '', 'nav');
   $('note').textContent = note;
   checkVersion();
   seePals();
 };
+/** Everything about a match against bots. */
+function openSolo() {
+  mode = 'menu';
+  showMenu('Play against bots', 'Pick a difficulty to start.', 'map', 'tune', 'levels', 'leave');
+}
+$('solo').addEventListener('click', openSolo);
+$('online').firstElementChild.innerHTML = codIcon('#3f7fe0');
+$('solo').firstElementChild.innerHTML = codIcon('#ff9d5c');
+let backTo = goHome; // where Back and Done go: the lobby, or a page of the menu
+$('back').addEventListener('click', () => backTo());
+/** Sound, gore and so on: for this device, not the match. */
+function openOptions() {
+  const over = mode === 'over';
+  backTo = net ? () => lobby(over) : () => goHome();
+  showMenu('Settings', HELP, 'row', 'back', ...(SERVER && !net ? ['account-too'] : []));
+  $('menu').scrollTop = 0;
+}
+for (const id of ['options', 'options-too']) $(id).addEventListener('click', openOptions);
 function play() {
   mode = 'play';
   sound.unlock();
@@ -219,7 +239,7 @@ function explainFull() {
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   showMenu('Full screen', '', 'account');
   $('account').innerHTML = `<p>${apple ? 'iPhones only allow this from the Home Screen:' : 'This browser won’t fill the screen by itself. Try the Home Screen:'}</p><ol class="steps">${(apple ? ['Tap the <b>Share</b> button, the square with an arrow. It may be inside a <b>•••</b> menu.', 'Tap <b>Add to Home Screen</b>, then <b>Add</b>.', 'Open <b>Cod</b> from your Home Screen. The bars are gone.'] : ['Open your browser’s menu.', 'Choose <b>Add to Home screen</b> or <b>Install app</b>.', 'Open <b>Cod</b> from there.']).map((t) => `<li>${t}</li>`).join('')}</ol><button type="button" class="big" id="full-ok">OK</button>`;
-  $('full-ok').onclick = () => { if (from === 'paused') { mode = 'play'; pause(); } else if (net) lobby(from === 'over'); else goHome(); };
+  $('full-ok').onclick = () => { if (from === 'paused') { mode = 'play'; pause(); } else openOptions(); };
 }
 for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, showFull);
 showFull();
@@ -259,7 +279,7 @@ let attempt = 0; // so an abandoned connection can't come back to life
 function meet(code = '') {
   mode = 'menu';
   $('code').value = code;
-  showMenu(code ? 'Join the match' : 'Play with friends', SERVER && !code ? 'Up to twelve people. Pick an open match, or use a code.' : `Up to ${SERVER ? 'twelve' : 'eight'} people. Everyone needs the same code.`, 'meet', 'leave');
+  showMenu(code ? 'Join the match' : 'Play online', SERVER && !code ? 'Up to twelve people. Pick an open match, or use a code.' : `Up to ${SERVER ? 'twelve' : 'eight'} people. Everyone needs the same code.`, 'meet', 'leave');
   showAccount();
   $('matches').hidden = !SERVER || !!code;
   if (!code) findMatches();
@@ -277,7 +297,7 @@ function lobby(board = false) {
   mode = board ? 'over' : 'lobby';
   const hosting = leading();
   const { winner } = g;
-  showMenu(board && winner ? verdict() : hosting ? 'Your match' : 'You’re in', hosting ? net instanceof Host ? 'Keep Cod open on screen while friends join.' : 'Share the code. You can start whenever you like.' : planned && !hosting ? `Host picked: ${planned}` : 'Waiting for the host to start.', ...(board ? ['board'] : []), 'lobby', 'leave', 'row');
+  showMenu(board && winner ? verdict() : hosting ? 'Your match' : 'You’re in', hosting ? net instanceof Host ? 'Keep Cod open on screen while friends join.' : 'Share the code. You can start whenever you like.' : planned && !hosting ? `Host picked: ${planned}` : 'Waiting for the host to start.', ...(board ? ['board'] : []), 'lobby', 'extras', 'leave');
   $('ticket').hidden = $('set').hidden = !hosting;
   $('map').hidden = $('tune').hidden = !hosting;
   $('mycode').textContent = matchCode();
@@ -430,7 +450,7 @@ async function seePals(force) {
   if (!account) { pals = null; return showPals(); }
   if (!force && Date.now() - palsAt < 20e3) return;
   palsAt = Date.now();
-  try { pals = await ask('friends', null, account.token); showPals(); } catch (err) { if (!$('pals').hidden && !pals) $('note').textContent = err.message; }
+  try { pals = await ask('friends', null, account.token); showPals(); } catch (err) { if (!$('pals').hidden && !pals) { $('note').textContent = err.message; $('pal-list').textContent = ''; } }
 }
 const tellPals = async (path, body) => {
   $('note').textContent = '';
@@ -467,7 +487,7 @@ let account = SERVER ? saved('cod-account') : null; // { id, name, token }
 const keep = (a) => { account = a; pals = null; palsAt = -1e9; store('cod-account', JSON.stringify(a)); showAccount(); };
 function showAccount() {
   $('account-open').hidden = !SERVER;
-  $('account-open').textContent = account ? `Signed in as ${account.name}` : 'Sign in or create an account';
+  $('account-open').textContent = $('account-too').textContent = account ? `Signed in as ${account.name}` : 'Sign in or create an account';
   $('name').closest('label').hidden = !!account;
 }
 /** The server's word on the last match. */
@@ -495,7 +515,7 @@ function accountForm(kind) {
     ${f[3].map(([k, t]) => `<button type="button" class="alt" data-go="${k}">${t}</button>`).join('')}</form>` : `<p>Signed in as <b>${safe(account.name)}</b>. Matches on the server count towards your ranking.</p>
     <button type="button" class="alt" data-go="out">Sign out</button><button type="button" class="alt" data-go="gone">Delete account</button>`;
 }
-$('account-open').addEventListener('click', () => { attempt++; afterSignIn = null; busy(false); mode = 'menu'; accountForm(account ? 'me' : 'in'); });
+for (const [id, after] of [['account-open', null], ['account-too', () => openOptions()]]) $(id).addEventListener('click', () => { attempt++; afterSignIn = after; busy(false); mode = 'menu'; accountForm(account ? 'me' : 'in'); });
 $('account').addEventListener('click', (e) => {
   const go = e.target.dataset.go;
   if (!go) return;
@@ -538,7 +558,7 @@ $('share').addEventListener('click', async () => {
 addEventListener('pagehide', () => { if (net) { net.close(); room?.close(); } });
 
 // ---------- match settings ----------
-const showTune = () => { const n = describeRules({ ...rules, mode: 'solo' }).length; $('tune').textContent = `Settings${n ? `: ${n} changed` : ''}`; };
+const showTune = () => { const n = describeRules({ ...rules, mode: 'solo' }).length; $('tune').textContent = `Match rules${n ? `: ${n} changed` : ''}`; };
 function showRules() {
   $('rules').innerHTML = `<div id="presets">${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).map((o) => `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}<button type="button" class="big" id="done">Done</button>`;
 }
@@ -549,11 +569,10 @@ function setRules(r) {
   showMap();
   if (leading()) { plan(); people(); }
 }
-let backTo = null; // where Done goes: the lobby, or the front page
 $('tune').addEventListener('click', () => {
   const [was, over] = [mode, mode === 'over'];
-  backTo = net ? () => lobby(over) : () => { if (over) mode = 'menu'; goHome(); };
-  showMenu('Match settings', net ? 'These apply from the next start.' : '', 'rules');
+  backTo = net ? () => lobby(over) : openSolo;
+  showMenu('Match rules', net ? 'These apply from the next start.' : '', 'rules');
   mode = net ? was : 'menu';
   if (over && !net) { seat = 0; watch(); }
   showRules();
@@ -568,7 +587,7 @@ $('rules').addEventListener('change', (e) => {
 $('rules').addEventListener('click', (e) => {
   const p = e.target.closest('[data-p]');
   if (p) { setRules({ ...PRESETS[+p.dataset.p][1], mode: rules.mode }); showRules(); }
-  if (e.target.id === 'done') backTo?.();
+  if (e.target.id === 'done') backTo();
 });
 
 // ---------- my cod ----------
@@ -586,13 +605,12 @@ function showSkin() {
   const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
   $('skin').innerHTML = `<div id="themes"><button type="button" data-t="-1" aria-pressed="${!skin}">${codIcon(css(TINTS[0]))}Default</button>${THEMES.map(([n, t], i) => `<button type="button" data-t="${i}" aria-pressed="${!!skin && JSON.stringify(cleanSkin(t)) === JSON.stringify(skin)}">${codIcon(t.body)}${n}</button>`).join('')}</div>
     <div id="dyes">${COLOURS.map(([k, n]) => `<label><input type="color" data-k="${k}" value="${s[k]}">${n}</label>`).join('')}</div>
-    <div id="cuts">${pick('pattern', 'Pattern', PATTERNS, s.pattern)}${pick('build', 'Build', BUILDS.map(([n]) => n), s.build)}</div>
+    <div id="cuts">${pick('pattern', 'Pattern', PATTERNS, s.pattern)}${pick('build', 'Build', BUILDS.map(([n]) => n), s.build)}${pick('gear', 'Wearing', GEAR, s.gear)}</div>
     <div id="skin-end"><button type="button" class="alt" data-t="-2">Surprise me</button><button type="button" class="big" data-t="done">Done</button></div>`;
 }
-let undress = null; // where Done goes
-$('dress').addEventListener('click', () => {
+for (const id of ['dress', 'dress-too']) $(id).addEventListener('click', () => {
   const [was, over] = [mode, mode === 'over'];
-  undress = net ? () => lobby(over) : goHome;
+  backTo = net ? () => lobby(over) : () => goHome();
   showMenu('My cod', net ? 'In team matches your body stays your team’s colour.' : '', 'skin');
   mode = net ? was : 'menu';
   if (over && !net) { seat = 0; watch(); }
@@ -601,7 +619,7 @@ $('dress').addEventListener('click', () => {
 $('skin').addEventListener('click', (e) => {
   const t = e.target.closest('[data-t]')?.dataset.t;
   if (!t) return;
-  if (t === 'done') { saveSkin(); return undress?.(); }
+  if (t === 'done') { saveSkin(); return backTo(); }
   wear(t === '-1' ? null : t === '-2' ? randomSkin() : THEMES[t][1]);
   const { scrollLeft } = $('themes');
   showSkin();
@@ -874,7 +892,7 @@ function react(events, playing) {
     } else if (e.type === 'slap') {
       slaps.set(e.id, clock);
       if (e.id === seat) swing = 1;
-      sound.slap(e.id === seat ? 0.45 * +playing : near(who.x, who.z) * 0.6);
+      sound.slap(e.id === seat ? +playing : near(who.x, who.z));
     } else if (e.type === 'streak') { if (playing) shout(who, e.n); } else if (e.type === 'ended') {
       if (playing) tell(`${label(who)} ended ${e.who === seat ? 'your' : `${g.ents[e.who].name}’s`} streak of ${e.n}`);
     } else if (e.type === 'toss') { if (playing && e.id === seat) sound.throwing(); } else if (e.type === 'boom') {
@@ -898,11 +916,10 @@ function react(events, playing) {
       if (playing && e.id === seat && e.hurt) { sound.hurt(); if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
     } else if (e.type === 'cod') {
       who.how = e.how;
-      if (e.how === 'slap') sound.slap(near(who.x, who.z));
       if (e.how === 'rail') { pin(who, e); sound.spike(e.id === seat ? +playing : near(...[e.at[0], e.at[2]])); }
       if (gory) {
         const b = blasts.at(-1), from = ['rocket', 'nade'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : 0;
-        gore.kill(who, e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), far, who.skin && { paint: paint(e.id), build: who.skin.build });
+        gore.kill(who, e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, team: g.teams ? tint(e.id) : undefined });
         if (e.how === 'rail') gore.smear(g.map, e.at, e.dir);
         sound.gore(e.id === seat ? +playing : near(who.x, who.z));
         if (playing && e.id === seat) splashScreen(20);
@@ -928,7 +945,7 @@ function react(events, playing) {
       setTimeout(() => {
         if (mode !== 'over') return;
         if (net) lobby(true);
-        else showMenu(verdict(), 'Go again?', 'board', 'levels', 'map', 'tune', 'online', 'row');
+        else showMenu(verdict(), 'Go again?', 'board', 'map', 'tune', 'levels', 'leave');
       }, 1200);
     }
   }
@@ -1026,7 +1043,7 @@ function draw() {
   }
   gfx.begin(w, h, pitch, fov);
 
-  const list = [], sky = [];
+  const list = [], sky = [], worn = [];
   for (const e of g.ents) {
     if (e.off || (e.id === seat && !menu)) continue;
     const burn = gory ? gore.singed(e.id) * 0.6 : 0, c = tint(e.id).map((v) => v * (1 - burn));
@@ -1034,11 +1051,13 @@ function draw() {
     if (e.dead) { // belly up, and away
       if (gory || e.how === 'rail') continue; // gore.js or pin() has dealt with it
       const t = Math.min(1, (g.rules.respawn - e.dead) / Math.min(1.1, g.rules.respawn));
-      if (t < 1) put(list, [x, y - 0.2 + t * 2.4, z], [e.yaw + t * 2, 0, Math.PI * Math.min(1, t * 3)], shape(e.id, 1 - t * t), c, { phase: e.id, skin: paint(e.id) });
+      if (t < 1) { const pose = [[x, y - 0.2 + t * 2.4, z], [e.yaw + t * 2, 0, Math.PI * Math.min(1, t * 3)], shape(e.id, 1 - t * t)]; put(list, ...pose, c, { phase: e.id, skin: paint(e.id) }); outfit(list, e.id, ...pose); }
       continue;
     }
     const pop = 1 - Math.max(0, e.shield - 1.05) * 3;
-    put(list, [x, y, z], [e.yaw, e.pitch * 0.5 + e.low * 0.3, e.shield > 0 ? Math.sin(clock * 9) * 0.25 : e.low * 0.5], shape(e.id, pop), c, { skin: paint(e.id), wiggle: 0.35, phase: e.id * 2, speed: 9, flash: e.hurt > 0 ? 0.5 : 0, wounds: gory ? (MAX_HP - e.hp) / MAX_HP : 0 });
+    const pose = [[x, y, z], [e.yaw, e.pitch * 0.5 + e.low * 0.3, e.shield > 0 ? Math.sin(clock * 9) * 0.25 : e.low * 0.5], shape(e.id, pop)];
+    outfit(worn, e.id, ...pose, { bend: [0.35, 9, e.id * 2, clock], flash: e.hurt > 0 ? 0.5 : 0 });
+    put(list, ...pose, c, { skin: paint(e.id), wiggle: 0.35, phase: e.id * 2, speed: 9, flash: e.hurt > 0 ? 0.5 : 0, wounds: gory ? (MAX_HP - e.hp) / MAX_HP : 0 });
     const [fx, , fz] = heading(e.yaw);
     put(list, [x + fx * 0.75 - fz * 0.42, y - 0.12, z + fz * 0.75 + fx * 0.42], [e.yaw, e.pitch, 0], HELD[e.w ?? 0][0], e.w === 1 && e.deep && e.charge > 0 ? DEEPLY : HELD[e.w ?? 0][1], { flash: e.charge > 0 ? 0.5 + 0.4 * Math.sin(clock * 40) : 0 });
     const s = (clock - (slaps.get(e.id) ?? -9)) / 0.35;
@@ -1083,6 +1102,7 @@ function draw() {
     const t = Math.min(1, (clock - p.t) / 0.12), gone = Math.min(1, Math.max(0, (12 - clock + p.t) * 2));
     const at = p.from.map((v, i) => v + (p.at[i] - v) * t);
     const shake = Math.max(0, 1 - (clock - p.t) * 1.6);
+    outfit(list, p.id, at, [p.yaw + 1.57 * p.side, -p.hang * t, 0], shape(p.id, gone), { bare: gory });
     put(list, at, [p.yaw + 1.57 * p.side, -p.hang * t, 0], shape(p.id, gone), tint(p.id), { skin: paint(p.id), wiggle: shake * 1.6, speed: 34, wounds: gory ? 0.75 : 0 });
     // The spike: a long thin cod, right through the middle.
     put(list, at.map((v, i) => v - p.dir[i] * 0.45), [Math.atan2(-p.dir[0], -p.dir[2]), Math.asin(Math.max(-1, Math.min(1, p.dir[1]))), 0], [0.12 * gone, 0.16 * gone, 1.9 * gone], [0.45, 0.95, 1], { flash: 0.25 + shake * 0.6, wiggle: shake, speed: 40 });
@@ -1106,6 +1126,7 @@ function draw() {
     for (let i = 0; i < 12; i++) { const a = i * 2.4, up = 1 - (i + 0.5) / 6, r = Math.sqrt(Math.max(0, 1 - up * up)); put(list, [b.x + Math.cos(a) * r * k * 0.6, b.y + Math.max(-0.2, up * k * 0.6), b.z + Math.sin(a) * r * k * 0.6], [a, up * 1.4, a], [k * 0.5 * thin, k * 0.55 * thin, k * 0.95 * thin], t < 0.45 ? [1, 0.75, 0.25] : [1, 0.5, 0.25], { flash: t < 0.45 ? (0.45) : 0, plain: 1 }); }
   }
   crowd.set(list);
+  outfits.set(worn);
   const spilt = gore.floor(g.map);
   if (spilt) pools.set(spilt);
 
@@ -1123,11 +1144,13 @@ function draw() {
   const vp = viewProjection(eye, yaw, pitch, roll, fov, aspect, 0.08, 260);
   gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0 });
   gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12 });
-  gfx.draw(vp, eye, clock, { plain: [floor, rubble, pools, loose], inked: [solid, crowd] });
+  gfx.draw(vp, eye, clock, { plain: [floor, rubble, pools, loose], inked: [solid, crowd, outfits] });
 
   if (dressing) { // our own cod, turning round above the editor
     const s = skin, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), room = $('head').getBoundingClientRect().top;
-    put(one, [0, 0, 0], [1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl], s ? rgb(s.body) : TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
+    const pose = [[0, 0, 0], [1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
+    if (s?.gear) dress(one, s.gear, ...pose, { bend: [0.5, 6, 0, clock] });
+    put(one, ...pose, s ? rgb(s.body) : TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
     title.set(one);
     const far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * innerHeight) / (2 * half * room) : 2.4) + 0.9, from = [0, -half * far * (room > 50 ? 1 - room / innerHeight : 0), far];
     gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.1, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
@@ -1191,14 +1214,13 @@ if (gfx) {
   if (store('cod-music') === 'off') $('music').click();
   setGore((store('cod-gore') ?? store('cod-gritty')) === '1');
   document.body.classList.toggle('touch', touch);
+  showAccount();
   goHome();
   const invited = tidyCode(location.hash.slice(1));
   if (invited.length === 5) meet(invited);
   requestAnimationFrame(frame);
 } else {
   watch();
-  $('levels').hidden = $('row').hidden = true;
-  $('head').textContent = 'This browser can’t show 3D';
-  $('help').textContent = 'Cod needs WebGL 2. Try a newer browser.';
+  showMenu('This browser can’t show 3D', 'Cod needs WebGL 2. Try a newer browser.');
 }
 window.__cod = { game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality }; // for automated checks

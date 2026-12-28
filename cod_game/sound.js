@@ -1,5 +1,5 @@
 // Wet, silly noises, made on the spot, and a recorded announcer.
-import { VOICE } from './voice.js';
+import { SLAP, VOICE } from './voice.js';
 
 let ctx, out, hiss;
 let muted = false;
@@ -29,12 +29,12 @@ export function unlock() {
     if (ctx.state !== 'running') { tries++; ctx.resume().catch(() => {}); }
     if (!clips) {
       clips = {};
-      for (const [n, b] of Object.entries(VOICE)) ctx.decodeAudioData(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, (a) => { clips[n] = a; }, () => {});
+      for (const [n, b] of Object.entries({ ...VOICE, slap: SLAP })) ctx.decodeAudioData(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, (a) => { clips[n] = a; }, () => {});
     }
   } catch { ctx = null; }
 }
 let tries = 0; // taps spent asking a stopped sound to carry on
-let clips = null; // the announcer's lines, decoded
+let clips = null; // the announcer's lines and the slap, decoded
 /** On every tap: mend the sound if the phone has stopped it. */
 export function wake() { if (ctx && (stale || ctx.state !== 'running')) unlock(); }
 export function hidden() { stale = true; music(false); }
@@ -141,7 +141,16 @@ export const rail = (near, deep) => { if (deep) { wet(180, 1.1, 1.8 * near); ton
 /** A body arriving at a wall. */
 export const spike = (near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); tone(160, 60, 0.18, 0.7 * near, 'square'); }, 110); };
 export const rocket = (near) => { wet(620, 0.5, 1.2 * near); tone(180, 60, 0.35, 0.5 * near, 'sawtooth'); };
-export const slap = (near) => { wet(2100, 0.07, 1.6 * near); wet(500, 0.16, 1.1 * near); };
+export function slap(near) {
+  if (!ctx || ctx.state !== 'running' || near < 0.004) return;
+  if (!clips?.slap) { wet(2100, 0.07, 1.6 * near); wet(500, 0.16, 1.1 * near); return; } // not decoded yet
+  const s = ctx.createBufferSource(), v = ctx.createGain();
+  s.buffer = clips.slap;
+  s.playbackRate.value = 0.94 + Math.random() * 0.12; // no two quite alike
+  v.gain.value = near;
+  s.connect(v).connect(out);
+  s.start();
+}
 export const slide = () => { wet(800, 0.4, 0.55); wet(350, 0.45, 0.4); };
 /** A cod shield taking a hit. */
 export const guard = (near) => { tone(1250, 520, 0.16, 0.35 * near, 'triangle'); wet(1800, 0.08, 0.6 * near); };
