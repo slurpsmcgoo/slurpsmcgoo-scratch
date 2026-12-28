@@ -11,7 +11,7 @@ import { SERVER, ask, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from './rules.js';
-import { ARMOR, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, carrying, chargeOf, costOf, createGame, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, step, target, usable } from './sim.js';
+import { ARMOR, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allows, carrying, chargeOf, costOf, createGame, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, usable } from './sim.js';
 import { BUILDS, COLOURS, GEAR, PATTERNS, THEMES, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -623,7 +623,7 @@ addEventListener('pagehide', () => { if (net) { net.close(); room?.close(); } })
 // ---------- match settings ----------
 const showTune = () => { const n = describeRules({ ...rules, mode: 'solo' }).length; $('tune').textContent = `Match rules${n ? `: ${n} changed` : ''}`; };
 function showRules() {
-  $('rules').innerHTML = `<div id="presets">${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).map((o) => `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}<button type="button" class="big" id="done">Done</button>`;
+  $('rules').innerHTML = `<div id="presets">${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).map((o) => (o.flags ? `<fieldset class="arms"><legend>${o.name}</legend>${o.flags.map((n, i) => `<label><input type="checkbox" data-f="${o.id}" value="${i}"${(rules[o.id] >> i) & 1 ? ' checked' : ''}>${n}</label>`).join('')}<small>Untick them all for slaps only.</small></fieldset>` : `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`)).join('')}<button type="button" class="big" id="done">Done</button>`;
 }
 function setRules(r) {
   rules = cleanRules(r);
@@ -642,6 +642,8 @@ $('tune').addEventListener('click', () => {
   $('menu').scrollTop = 0;
 });
 $('rules').addEventListener('change', (e) => {
+  const { f } = e.target.dataset;
+  if (f) return setRules({ ...rules, [f]: rules[f] ^ (1 << +e.target.value) });
   const o = OPTIONS.find((q) => q.id === e.target.dataset.o);
   if (!o) return;
   setRules({ ...rules, [o.id]: o.choices[+e.target.value][0] });
@@ -697,9 +699,10 @@ $('skin').addEventListener('input', (e) => {
 $('skin').addEventListener('change', () => wear(skin));
 
 // ---------- arena ----------
-const KINDS = [['Close quarters', (m) => m.size <= 26 && !m.height && !m.inside && !m.levels], ['Hills and trenches', (m) => m.height], ['Big and flat', (m) => m.size > 26 && !m.height && !m.levels], ['Indoors', (m) => m.inside], ['Several levels', (m) => m.levels && !m.inside]];
+const vast = (m) => m.size > 50;
+const KINDS = [['Huge: best with 16 or more', vast], ['Close quarters', (m) => m.size <= 26 && !m.height && !m.inside && !m.levels], ['Hills and trenches', (m) => m.height && !vast(m)], ['Big and flat', (m) => m.size > 26 && !m.height && !m.levels], ['Indoors', (m) => m.inside], ['Several levels', (m) => m.levels && !m.inside && !vast(m)]];
 const showMap = () => {
-  $('arena').innerHTML = KINDS.map(([name, fits]) => `<optgroup label="${name}">${MAPS.filter(fits).map((m) => `<option value="${m.id}"${m.id === mapId ? ' selected' : ''}>${m.name.replace('The ', '')}${m.size > 30 ? ' (big)' : ''}</option>`).join('')}</optgroup>`).join('');
+  $('arena').innerHTML = KINDS.map(([name, fits]) => `<optgroup label="${name}">${MAPS.filter(fits).map((m) => `<option value="${m.id}"${m.id === mapId ? ' selected' : ''}>${m.name.replace('The ', '')}${m.size > 30 && !vast(m) ? ' (big)' : ''}</option>`).join('')}</optgroup>`).join('');
   $('mode').innerHTML = OPTIONS[0].choices.map(([v, n]) => `<option value="${v}"${v === rules.mode ? ' selected' : ''}>${n}</option>`).join('');
 };
 $('arena').addEventListener('change', () => {
@@ -827,7 +830,7 @@ const SIGHTS = [
 let sight = -1;
 /** Show the right one, as open as the weapon is wild. height: of the screen, for the angle of view. */
 function aimAt(me, fov) {
-  const w = g.rules.guns === 'slaps' ? 0 : me.w ?? 0;
+  const w = me.w ?? 0;
   if (w !== sight) {
     sight = w;
     $('cross').innerHTML = SIGHTS[w].map(([a, r, s, t, k]) => `<i style="--a:${a}deg;--r:${r}px;--s:${s}px;--t:${t}deg;--k:${k}">${codIcon('#fff')}</i>`).join('');
@@ -871,8 +874,8 @@ function hud(me) {
   if ($('bag').children.length !== g.rules.nades) $('bag').innerHTML = `<i>${FAT}</i>`.repeat(g.rules.nades);
   $('toss').hidden = !g.rules.nades;
   [...$('bag').children].forEach((c, i) => c.classList.toggle('gone', i >= me.nades));
-  $('mag').classList.toggle('off', me.w > 0 || g.rules.guns === 'slaps');
-  $('guns').hidden = !['pickups', 'all'].includes(g.rules.guns);
+  $('mag').classList.toggle('off', me.w > 0 || !allows(g, 0));
+  $('guns').hidden = !(g.rules.arms & (g.rules.arms - 1));
   $('slide').hidden = !g.rules.slide;
   $('deep').hidden = !other(g, me.w);
   $('deep').lastElementChild.textContent = ['burst', 'thru walls', '', 'both', 'on edge'][me.w];
@@ -880,7 +883,7 @@ function hud(me) {
   [...$('guns').children].forEach((b, i) => {
     const n = me[WEAPONS[i].special];
     b.setAttribute('aria-checked', i === me.w);
-    b.hidden = n === 0;
+    b.hidden = n === 0 || (!i && !allows(g, 0));
     b.lastChild.textContent = n === undefined ? '' : n && endless(g) ? '∞' : i === 5 ? Math.ceil(n / 10) : n;
   });
   $('toss').classList.toggle('none', !me.nades);
@@ -932,7 +935,7 @@ function mark(vp, eye) {
     el.style.transform = `translate(${px.toFixed(1)}px,${(plain ? (0.5 - v / 2) * innerHeight : py).toFixed(1)}px) translate(-50%,-50%)`;
   });
 }
-const VERBS = { shot: 'codded', rail: 'spiked', deep: 'split', rocket: 'blew up', shell: 'blasted', both: 'double-barrelled', plate: 'sliced', zap: 'cooked', nade: 'blew up', keg: 'barrelled', slap: 'slapped' };
+const VERBS = { shot: 'codded', rail: 'spiked', deep: 'spiked', rocket: 'blew up', shell: 'blasted', both: 'double-barrelled', plate: 'sliced', zap: 'cooked', nade: 'blew up', keg: 'barrelled', slap: 'slapped' };
 function feed(by, who, how) {
   lines.push({ html: `${safe(label(by))}${codIcon(css(tint(by.id)))}${VERBS[how] ?? 'codded'} ${safe(by === who ? (by.id === seat ? 'yourself' : 'themselves') : label(who).replace('You', 'you'))}`, until: clock + 4 });
   lines = lines.slice(-4);
@@ -1105,7 +1108,7 @@ function react(events, playing) {
       const [fx, , fz] = heading(who.yaw);
       setTimeout(() => { for (const s of [0, 1]) bits.push({ x: who.x + fx * 0.75 - fz * 0.45, y: who.y + 0.62, z: who.z + fz * 0.75 + fx * 0.45, vx: -fx - fz * (2.2 + s), vy: 2.2 + s * 0.6, vz: -fz + fx * (2.2 + s), spin: s * 3, life: 5, tint: [0.9, 0.16, 0.14], size: 0.17, shape: [0.42, 0.5], lasting: true }); }, 280);
     } else if (e.type === 'charge') sound.charge(e.id === seat ? +playing : near(who.x, who.z), e.deep);
-    else if (e.type === 'empty') { if (e.id === seat) input.w = 0; } else if (e.type === 'rail') {
+    else if (e.type === 'empty') { if (e.id === seat) input.w = self().w; } else if (e.type === 'rail') {
       beams.push({ ...e, t: clock });
       if (e.id === seat) recoil(e.deep ? 5 : 3.4, e.deep ? 0.2 : 0.12, 0.9, e.deep ? 'shake' : 'jolt');
       sound.rail(e.id === seat ? +playing : Math.max(near(who.x, who.z), near(e.tx, e.tz)), e.deep);
@@ -1144,6 +1147,7 @@ function react(events, playing) {
       if (playing && e.id === seat && e.hurt) { sound.hurt(); if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
     } else if (e.type === 'cod') {
       const feedCod = () => { if (playing) { feed(by, who, e.how); if (e.by === seat) sound.codded(); } };
+      if (e.how === 'deep') e.how = 'rail'; // spiked to the wall like any other
       who.how = e.how;
       who.edge = !!e.edge;
       if (e.how === 'plate') sound.slice(e.id === seat || e.by === seat ? +playing : near(who.x, who.z));
@@ -1238,7 +1242,7 @@ function update(dt) {
       input.yaw += t.yaw * pull;
       input.pitch += t.pitch * pull;
     }
-    asked = { ...input, fire: input.fire || (auto && on && !(input.w === 2 && t.dist < 4.5) && !(input.w === 3 && t.dist > 9) && !(input.w === 5 && t.dist > OVEN - 0.5) && !(g.rules.guns === 'slaps' && t.dist > 2.2)) }; // no rockets at your own feet
+    asked = { ...input, fire: input.fire || (auto && on && !(input.w === 2 && t.dist < 4.5) && !(input.w === 3 && t.dist > 9) && !(input.w === 5 && t.dist > OVEN - 0.5) && !(slapping(g, me) && t.dist > 2.2)) }; // no rockets at your own feet
     if (me.slide > 0 && !slid) sound.slide();
     slid = me.slide > 0;
     if (!slid) bob += Math.hypot(me.vx, me.vz) * dt;
@@ -1463,7 +1467,7 @@ function draw() {
   mark(vp, eye);
   gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0 });
   gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12 });
-  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, rubble, pools, loose] : [floor, rubble, pools, loose, roof], inked: [solid, crowd, outfits] });
+  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, rubble, pools, loose] : [floor, rubble, pools, loose, roof], inked: [solid, crowd, outfits], fog: vast(g.map) ? 0.5 : 1 });
 
   if (dressing) { // our own cod, turning round above the editor
     const s = skin, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), room = $('head').getBoundingClientRect().top;
@@ -1516,7 +1520,7 @@ function draw() {
       put(gun, [door, gy - 0.01 + shake, -0.76], [0.2, 0, -0.1], [0.03, 0.3, 0.46], on ? [1, 0.72, 0.22] : [0.16, 0.17, 0.2], { plain: 1, flash: on ? 0.25 + 0.1 * Math.sin(clock * 50) : 0 });
       put(gun, [door - 0.03, gy - 0.01 + shake, -0.77], [clock * (on ? 6 : 0.7), 0, 0], [0.05, 0.075, 0.2], on ? [0.9, 0.45, 0.15] : [0.62, 0.55, 0.45], { wiggle: 0.4 });
       for (let i = 0; i < 6; i++) put(gun, [gx + 0.2, gy + 0.09 - i * 0.022, -0.74], [HALF_PI + 0.4, 0, 0], [0.012, 0.018, 0.07], i < Math.ceil(me.watts / 10) ? [0.45, 1, 0.4] : [0.2, 0.25, 0.22], { flash: i < me.watts / 10 ? 0.25 : 0, plain: 1 }); // what is left in it
-    } else put(gun, [gx, gy + kick * 0.012, -0.72 + kick * 0.09], [0.09, 0.05 + kick * 0.11 + dip * 0.5, -0.12], [0.225, 0.3, 0.92], g.rules.guns === 'slaps' ? SLAPPER : [0.96, 0.78, 0.38], { wiggle: 0.12 + kick * 0.9, speed: kick ? 40 : 5, wounds: hurt });
+    } else put(gun, [gx, gy + kick * 0.012, -0.72 + kick * 0.09], [0.09, 0.05 + kick * 0.11 + dip * 0.5, -0.12], [0.225, 0.3, 0.92], slapping(g, me) ? SLAPPER : [0.96, 0.78, 0.38], { wiggle: 0.12 + kick * 0.9, speed: kick ? 40 : 5, wounds: hurt });
     if (flare > 0 && w !== 4 && w !== 5) { // a star of burning cod
       const [mx, my, mz, size] = [[-0.09, 0.07, -1.24, 0.7], [-0.13, 0.08, -1.7, 1], [-0.05, 0.06, -1.3, 0.95], [-0.04, 0.09, -1.42, 1]][w], hues = w === 1 ? [[0.8, 1, 1], [0.45, 0.9, 1], me.deep ? DEEPLY : [0.3, 0.7, 1]] : [[1, 0.93, 0.5], [1, 0.62, 0.12], [1, 0.36, 0.08]];
       for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 50, r = (0.1 + (i % 3) * 0.05) * size, k = flare * size; put(gun, [gx + mx + Math.cos(a) * r, gy + my + Math.sin(a) * r, mz - (i % 2) * 0.1], [Math.cos(a) * 1.1, -Math.sin(a) * 1.1, a], [0.17 * k, 0.21 * k, 0.8 * k], hues[i % 3], { flash: 0.12, plain: 1 }); }
@@ -1576,4 +1580,4 @@ if (gfx) {
   watch();
   showMenu('This browser can’t show 3D', 'Cod needs WebGL 2. Try a newer browser.');
 }
-window.__cod = { game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality }; // for automated checks
+window.__cod = { get fly() { return fly; }, game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality }; // for automated checks

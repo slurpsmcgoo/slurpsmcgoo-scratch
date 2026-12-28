@@ -31,7 +31,7 @@ export const WATTS = 60; // tenths of a second in a full microwave
 export const COOK = 1.15; // seconds in the beam until a cod is done
 export const OVEN = 8; // metres it reaches
 /** Which weapons have another way of firing. */
-export const other = (g, w) => g.rules.guns !== 'slaps' && [0, 1, 3, 4].includes(w);
+export const other = (g, w) => (w ? [1, 3, 4].includes(w) : allows(g, 0));
 export const SHELLS = 8;
 const RUSH = 2; // seconds to get three kills in, for a "coddayum"
 export const BREAK = 1.25; // seconds to put two more in
@@ -156,7 +156,7 @@ export function createGame({ level = 'medium', rules, bots = cleanRules(rules).c
   const place = ownMap(mapById(map));
   rules = cleanRules(rules);
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, teams: rules.mode === 'solo' ? null : [0, 0], won: null, bomb: null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups')).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[level], ents: [], shots: [], events: [], winner: null, rules, teams: rules.mode === 'solo' ? null : [0, 0], won: null, bomb: null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
@@ -176,14 +176,19 @@ export function empty(e) {
   Object.assign(e, { off: true, bot: false, remote: false, hp: 0, dead: 1, shield: 0, hurt: 0, cool: 0, reload: 0, mag: MAG, x: 0, y: -50, z: 0, px: 0, py: -50, pz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, aim: null, score: 0, lost: 0, streak: 0, w: 0, charge: 0, slide: 0, low: 0, armor: 0 });
 }
 
-const ONLY = { rails: 1, rockets: 2, shells: 3, plates: 4, watts: 5 }; // weapon rules that leave a single gun
+/** Is this weapon in the match? Without the cod gun, holding weapon 0 means a slap. */
+export const allows = (g, w) => !!((g.rules.arms >> w) & 1);
+const single = (g) => (g.rules.guns === 'all' && [2, 4, 8, 16, 32].includes(g.rules.arms) ? Math.log2(g.rules.arms) : 0); // the only weapon there is
+const loaded = (e) => WEAPONS.findIndex((w) => w.special && e[w.special] > 0);
+export const slapping = (g, e) => !e.w && !allows(g, 0);
 const LOADS = { rails: SPECIALS, rockets: SPECIALS, shells: SHELLS, plates: PLATES, watts: WATTS };
 /** Can this cod use weapon w now? */
-export const usable = (g, e, w) => (w ? e[WEAPONS[w].special] > 0 : !(g.rules.guns in ONLY));
+export const usable = (g, e, w) => (w ? e[WEAPONS[w].special] > 0 : allows(g, 0) || loaded(e) < 0);
 /** Do the big weapons never run out? */
-export const endless = (g) => g.rules.ammo === 'endless' || g.rules.guns in ONLY;
+const KINDS = { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5 };
+export const endless = (g) => g.rules.ammo === 'endless' || single(g) > 0;
 /** What a cod starts a life with. */
-export const kit = (g) => ({ mag: MAG, nades: g.rules.nades, rails: ['all', 'rails'].includes(g.rules.guns) ? SPECIALS : 0, rockets: ['all', 'rockets'].includes(g.rules.guns) ? SPECIALS : 0, shells: ['all', 'shells'].includes(g.rules.guns) ? SHELLS : 0, barrels: 2, plates: ['all', 'plates'].includes(g.rules.guns) ? PLATES : 0, watts: ['all', 'watts'].includes(g.rules.guns) ? WATTS : 0, heat: 0, warm: 0, bloom: 0, burst: 0, fired: 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: ONLY[g.rules.guns] ?? 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false });
+export const kit = (g) => ({ mag: MAG, nades: g.rules.nades, rails: g.rules.guns === 'all' && allows(g, 1) ? SPECIALS : 0, rockets: g.rules.guns === 'all' && allows(g, 2) ? SPECIALS : 0, shells: g.rules.guns === 'all' && allows(g, 3) ? SHELLS : 0, barrels: 2, plates: g.rules.guns === 'all' && allows(g, 4) ? PLATES : 0, watts: g.rules.guns === 'all' && allows(g, 5) ? WATTS : 0, heat: 0, warm: 0, bloom: 0, burst: 0, fired: 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: g.rules.guns === 'all' && !allows(g, 0) && g.rules.arms ? Math.log2(g.rules.arms & -g.rules.arms) : 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false });
 /** A killstreak tops up grenades and any big weapon you hold. */
 export function restock(g, e) {
   e.nades = Math.max(e.nades, g.rules.nades);
@@ -277,11 +282,11 @@ function launch(g, e, dir, ago, speed, more) {
 /** Pull the trigger of whatever is held. Returns what happened: 'fire', 'charge' or null.
  *  ago: how far in the past the shooter saw everyone else. */
 export function fire(g, e, dir, ago = 0) {
-  if (g.rules.guns === 'slaps') return slap(g, e, ago);
+  if (slapping(g, e)) return slap(g, e, ago);
   if (e.cool > 0 || e.charge > 0) return null;
   const { special } = WEAPONS[e.w];
   if (!usable(g, e, e.w)) { // nothing left: back to the cod gun
-    e.w = 0;
+    e.w = allows(g, 0) ? 0 : Math.max(0, loaded(e));
     g.events.push({ type: 'empty', id: e.id });
     return null;
   }
@@ -427,14 +432,13 @@ export function rail(g, e, dir, ago = 0) {
     const p = from.map((v, i) => v + dir[i] * along);
     if (bodyDistance(q, ...p) > 0.4) continue;
     g.events.push({ type: 'splat', x: p[0], y: p[1], z: p[2], id: o.id, by: e.id, shot: -1, hurt: hurts(g, o, e.id) });
-    if (deep) { wound(g, o, e.id, MAX_HP, Math.atan2(dir[0], dir[2]), 'deep'); continue; } // split where they are: nothing behind stops it
     // Whoever it catches is carried along and spiked to whatever is behind.
     // Level, or slightly up, so a shot aimed at the feet still ends at a wall.
     const flat = Math.hypot(dir[0], dir[2]);
     const way = flat > 0.2 ? [dir[0] / flat, 0.04, dir[2] / flat] : [...dir];
     const y = q.y + 0.95;
     const back = rayWalls(g.map, q.x, y, q.z, ...way);
-    wound(g, o, e.id, MAX_HP, Math.atan2(dir[0], dir[2]), 'rail', { at: [q.x + way[0] * back, y + way[1] * back, q.z + way[2] * back], dir: way });
+    wound(g, o, e.id, MAX_HP, Math.atan2(dir[0], dir[2]), deep ? 'deep' : 'rail', { at: [q.x + way[0] * back, y + way[1] * back, q.z + way[2] * back], dir: way });
   }
 }
 /** A slap with a wet fish. From behind it is fatal. */
@@ -570,13 +574,13 @@ const sites = new Map();
 /** Where A and B are when `team` defends. Found from the unbroken arena, so everyone agrees. */
 export function sitesOf(map, team) {
   if (!sites.has(map.id)) {
-    const whole = mapById(map.id), solid = openWater(whole), N = whole.size * 2, s = whole.size, from = flood(whole, ...whole.spawns[1]);
+    const whole = mapById(map.id), solid = openWater(whole), N = whole.size * 2, s = whole.size, { L } = levels(whole), from = flood(whole, ...whole.spawns[1]);
     sites.set(map.id, [-1, 1].map((side) => {
       let best = null, least = Infinity;
       for (let x = 4 - s; x <= s - 4; x++) for (let z = 3; z <= s - 4; z++) {
         if (x * side < s * 0.25) continue;
         let free = true;
-        for (let i = -3; i < 3 && free; i++) for (let j = -3; j < 3; j++) { const k = (z + j + s) * N + x + i + s; if (solid[k] || from[k] < 0) { free = false; break; } }
+        for (let i = -3; i < 3 && free; i++) for (let j = -3; j < 3; j++) { const k = (z + j + s) * N + x + i + s; if (solid[k] || from[k * L] < 0) { free = false; break; } }
         const [a, b] = free ? slopeAt(whole, x, z) : [9, 9], off = Math.hypot(x - side * s * 0.55, z - s * 0.38) + Math.hypot(a, b) * 8;
         if (free && off < least) [least, best] = [off, [x, z]];
       }
@@ -903,7 +907,7 @@ function survey(map, c, h, L) {
   const N = map.size * 2, x = (c % N) + 0.5 - map.size, z = ((c / N) | 0) + 0.5 - map.size, low = groundAt(map, x, z);
   h[c * L] = roomAt(map, x, low, z) ? low : NaN;
   if (L < 2) return;
-  const tops = [...new Set(around(map, x, z).filter((b) => !b.roof && b.h > low + 0.2 && Math.abs(x - b.x) <= b.w && Math.abs(z - b.z) <= b.d && roomAt(map, x, b.h, z)).map((b) => b.h))].sort((a, b) => a - b);
+  const tops = [...new Set(around(map, x, z).filter((b) => !b.roof && !b.rock && b.h > low + 0.2 && Math.abs(x - b.x) <= b.w && Math.abs(z - b.z) <= b.d && roomAt(map, x, b.h, z)).map((b) => b.h))].sort((a, b) => a - b);
   for (let l = 1; l < L; l++) h[c * L + l] = tops[l - 1] ?? NaN;
 }
 export function levels(map) {
@@ -945,6 +949,16 @@ export function flood(map, x, z, y) {
 }
 /** Is there room at height y over the middle of a square, to swim off a ledge? */
 const drop = (map, i, j, y) => roomAt(map, i + 0.5 - map.size, y, j + 0.5 - map.size);
+/** The same, remembered: bots often want the same places, and keep wanting them. */
+function route(g, goal) {
+  if (g.routes?.digs !== g.map.digs.length) g.routes = { digs: g.map.digs.length, to: new Map() };
+  const { to } = g.routes, at = placeAt(g.map, ...goal);
+  if (!to.has(at)) {
+    if (to.size > 60) to.delete(to.keys().next().value);
+    to.set(at, flood(g.map, ...goal));
+  }
+  return to.get(at);
+}
 function downhill(map, field, e) {
   const N = map.size * 2, { L, h, shut } = levels(map), i = cell(map, e.x), j = cell(map, e.z), at = placeAt(map, e.x, e.z, e.y);
   let best = field[at] < 0 ? 9999 : field[at], to = null;
@@ -964,7 +978,7 @@ function downhill(map, field, e) {
 
 function runBot(g, e, dt) {
   const L = g.level, N = g.map.size * 2;
-  const slapping = g.rules.guns === 'slaps';
+  const slaps = slapping(g, e);
   // Getting nowhere for two seconds: forget that goal, and wander until we are free.
   if (!e.rest || e.aim || g.bomb || Math.hypot(e.x - e.rest[0], e.z - e.rest[1]) > 0.6) e.rest = [e.x, e.z, g.t];
   else if (g.t - e.rest[2] > 2) { e.rest[2] = g.t; e.roam = g.t + 5; e.goal = null; e.think = 0; }
@@ -986,7 +1000,8 @@ function runBot(g, e, dt) {
     if (random(g) < 0.35) e.side = -e.side;
     if (!(e.charge > 0)) { // now and then, reach for something bigger
       const big = best && random(g) < L.fancy;
-      e.w = ONLY[g.rules.guns] ?? (big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : e.watts && near < 7 && (big || e.w === 5) ? 5 : big && near > 3 && near < 16 && e.plates ? 4 : 0);
+      e.w = (big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : e.watts && near < 7 && (big || e.w === 5) ? 5 : big && near > 3 && near < 16 && e.plates ? 4 : 0);
+      if (!e.w && !allows(g, 0)) e.w = [near < 7 && e.shells && 3, near < 7 && e.watts && 5, near > 5 && e.rockets && 2, e.plates && 4, e.rails && 1, loaded(e)].find((w) => w > 0) ?? 0; // no cod gun to fall back on
       e.deep = false;
     }
     const gold = e.hp <= 2 && g.golds.filter((s) => !s.wait).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
@@ -1003,19 +1018,19 @@ function runBot(g, e, dt) {
       c = (i / L) | 0;
       e.goal = [(c % N) + 0.5 - g.map.size, ((c / N) | 0) + 0.5 - g.map.size, h[i]];
     }
-    e.field = flood(g.map, ...e.goal);
+    e.field = route(g, e.goal);
     if (e.field[placeAt(g.map, e.x, e.z, e.y)] < 0) e.goal = null; // no way there: think of somewhere else
   }
   const foe = e.aim && g.ents[e.aim.id];
   let mx = 0;
   let mz = 0;
   let want = e.yaw;
-  const passing = e.busy && !slapping; // on an errand: shoot, but keep swimming
+  const passing = e.busy && !slaps; // on an errand: shoot, but keep swimming
   if (foe && !foe.dead && !passing && !(e.hp <= 2 && g.golds.some((s) => !s.wait))) {
     const dx = foe.x - e.x, dz = foe.z - e.z;
     const d = Math.hypot(dx, dz) || 1;
-    const push = slapping ? 1 : d > ([3, 5].includes(e.w) ? 4 : 12) ? 0.8 : d < 6 && ![3, 5].includes(e.w) ? -0.8 : 0;
-    mx = (dx / d) * push - (dz / d) * e.side * (slapping ? 0.3 : 0.75);
+    const push = slaps ? 1 : d > ([3, 5].includes(e.w) ? 4 : 12) ? 0.8 : d < 6 && ![3, 5].includes(e.w) ? -0.8 : 0;
+    mx = (dx / d) * push - (dz / d) * e.side * (slaps ? 0.3 : 0.75);
     mz = (dz / d) * push + (dx / d) * e.side * 0.75;
   } else if (e.field) {
     const to = downhill(g.map, e.field, e);
@@ -1038,7 +1053,7 @@ function runBot(g, e, dt) {
     want = Math.atan2(-tx, -tz);
     e.pitch = Math.atan2(aim.y + (e.w === 2 ? 0.15 : middle(foe)) - e.y - eyes(e), keg ? Math.hypot(tx, tz) : d);
     const off = turnTo(e.yaw, want);
-    if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slapping && sees(g.map, e, foe)) {
+    if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slaps && sees(g.map, e, foe)) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt) toss(g, e, heading(want, 0.1), d * 0.95);
       const wobble = () => (random(g) + random(g) - 1) * L.error;
       if (e.w === 3) e.deep = d < 4;

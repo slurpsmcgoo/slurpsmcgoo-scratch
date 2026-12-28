@@ -8,14 +8,14 @@ const rand = (() => { let s = 5; return () => (s = (s * 16807) % 2147483647) / 2
 const shade = ([r, g, b], by) => { const k = 1 + (rand() - 0.5) * by; return [r * k, g * k, b * k]; };
 
 /** A wall of cod lying nose to tail in rows, from a to b. */
-function stack(list, ax, az, bx, bz, height, color, base = 0) {
+function stack(list, ax, az, bx, bz, height, color, base = 0, grain = 1) {
   const len = Math.hypot(bx - ax, bz - az);
-  const n = Math.max(1, Math.round(len / 2.1));
-  const rows = Math.max(1, Math.round(height / 0.55));
+  const n = Math.max(1, Math.round(len / 2.1 / grain));
+  const rows = Math.max(1, Math.round(height / 0.55 / grain));
   const yaw = Math.atan2(-(bx - ax), -(bz - az));
   for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
-    put(list, [ax + (bx - ax) * t, base + (r + 0.5) * (height / rows), az + (bz - az) * t], [yaw + (r % 2 ? Math.PI : 0), 0, 0], [0.5, (height / rows) * 1.5, (len / n) * 1.22], shade(color, 0.22));
+    put(list, [ax + (bx - ax) * t, base + (r + 0.5) * (height / rows), az + (bz - az) * t], [yaw + (r % 2 ? Math.PI : 0), 0, 0], [0.5 * grain, (height / rows) * 1.5, (len / n) * 1.22], shade(color, 0.22));
   }
 }
 
@@ -39,6 +39,7 @@ export function buildArena(map) {
   const m = Math.ceil(map.size / gapZ / k) + 2, n = Math.ceil(map.size / gapX / k) + 2;
   for (let j = -m; j <= m; j++) for (let i = -n; i <= n; i++) {
     const x = (i * gapX + (j % 2 ? gapX / 2 : 0)) * k, z = j * gapZ * k;
+    if (map.within && !map.within(x, z, 2)) continue;
     const y = hills ? map.land(x, z) : 0;
     const [sx, sz] = hills ? slopeAt({ height: map.land }, x, z) : [0, 0], steep = Math.hypot(sx, sz);
     const color = shade(map.floor.map((v) => v * (0.86 + Math.min(0.42, y * 0.075)) * (hills ? 1 - Math.min(0.3, steep * 0.25) : 1.16)), 0.12); // higher is paler and slopes are darker, so the shape reads
@@ -62,24 +63,27 @@ export function buildArena(map) {
     }
   };
   const e = map.size + 0.35;
-  for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3 + map.rim, map.wall);
+  const grain = map.grain ?? 1; // bigger cod in bigger arenas
+  if (map.border) for (const s of map.border) stack(solid, ...s, 3.3 + map.rim, map.wall, 0, 1.6);
+  else for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3 + map.rim, map.wall);
   const originals = mapById(map.id).boxes; // those already broken are drawn too, then hidden by mend
   const colorOf = (of) => map.crates[(originals[of].look ?? of) % map.crates.length];
   /** Draw one box, whole: a thin wall, a floor, or four walls and a lid. */
   const whole = (b) => {
+    if (b.rock) return;
     const color = colorOf(b.of);
     const w = b.w - 0.2, d = b.d - 0.2, low = b.under ?? b.base ?? 0, tall = b.h - 0.12 - low;
     if (b.under !== undefined && b.h - low < 0.5) { // one layer of flat cod, seen from above and below
-      const [gx, gz] = b.roof ? [2.4, 3] : [1, 2.05], nx = Math.max(1, Math.round((b.w * 2) / gx)), nz = Math.max(1, Math.round((b.d * 2) / gz));
+      const [gx, gz] = (b.roof ? [2.4, 3] : [1, 2.05]).map((v) => v * grain), nx = Math.max(1, Math.round((b.w * 2) / gx)), nz = Math.max(1, Math.round((b.d * 2) / gz));
       for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) put(b.roof ? roof : solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, low + 0.19 + (i % 2) * 0.02, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.55, 0.42, (b.d * 2 / nz) * 1.3], shade(color, 0.14), { plain: 0.85 });
       return;
     }
-    if (Math.min(b.w, b.d) < 0.3) { if (b.w > b.d) stack(solid, b.x - b.w, b.z, b.x + b.w, b.z, b.h - low, color, low); else stack(solid, b.x, b.z - b.d, b.x, b.z + b.d, b.h - low, color, low); return; }
-    stack(solid, b.x - w, b.z - d, b.x + w, b.z - d, tall, color, low);
-    stack(solid, b.x + w, b.z + d, b.x - w, b.z + d, tall, color, low);
-    stack(solid, b.x + w, b.z - d, b.x + w, b.z + d, tall, color, low);
-    stack(solid, b.x - w, b.z + d, b.x - w, b.z - d, tall, color, low);
-    const nx = Math.max(1, Math.round(b.w * 2 / 0.75)), nz = Math.max(1, Math.round(b.d * 2 / 1.7));
+    if (Math.min(b.w, b.d) < 0.3) { if (b.w > b.d) stack(solid, b.x - b.w, b.z, b.x + b.w, b.z, b.h - low, color, low, grain); else stack(solid, b.x, b.z - b.d, b.x, b.z + b.d, b.h - low, color, low, grain); return; }
+    stack(solid, b.x - w, b.z - d, b.x + w, b.z - d, tall, color, low, grain);
+    stack(solid, b.x + w, b.z + d, b.x - w, b.z + d, tall, color, low, grain);
+    stack(solid, b.x + w, b.z - d, b.x + w, b.z + d, tall, color, low, grain);
+    stack(solid, b.x - w, b.z + d, b.x - w, b.z - d, tall, color, low, grain);
+    const nx = Math.max(1, Math.round(b.w * 2 / 0.75 / grain)), nz = Math.max(1, Math.round(b.d * 2 / 1.7 / grain));
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) // the lid
       put(solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, b.h - 0.14, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.45, 0.3, (b.d * 2 / nz) * 1.2], shade(color, 0.2));
   };
