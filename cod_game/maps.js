@@ -7,6 +7,14 @@ const pair = (x, z, w, d, h) => [box(x, z, w, d, h), box(-x, -z, w, d, h)];
 const twins = (kind, x, z) => [[kind, x, z], [kind, -x, -z]];
 /** 1 out in the arena, easing to 0 at the walls over `width` metres. */
 const shore = (x, z, size = 22, width = 6) => { const t = Math.max(0, Math.min(1, (size - 1.5 - Math.max(Math.abs(x), Math.abs(z))) / width)); return t * t * (3 - 2 * t); };
+const ease = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+/** A hill and its twin on the opposite side: height h, r across. */
+const twinHills = (x, z, a, b, h, r) => h * (Math.exp(-((x - a) ** 2 + (z - b) ** 2) / r ** 2) + Math.exp(-((x + a) ** 2 + (z + b) ** 2) / r ** 2));
+/** Distance from a line between two points. */
+const fromLine = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
+// The Trenches: one side's lines; the other side's are the same, turned round.
+const DUG = [[-23, 8, -14, 6], [-14, 6, -7, 9], [-7, 9, 0, 6.5], [0, 6.5, 8, 9], [8, 9, 15, 6], [15, 6, 23, 8], [-7, 9, -9, 20], [-9, 20, -16, 21], [15, 6, 14, 18], [14, 18, 8, 21.5], [0, 6.5, 0, 0]];
+const CRATERS = [[-4, 2.4, 3], [5, -1.8, 4], [-13, 1.2, 4.5], [13, 2, 3], [20, -2.5, 4], [-20, 12.5, 3], [20, 12.5, 3.5]];
 
 export const MAPS = [
   {
@@ -89,7 +97,7 @@ export const MAPS = [
     id: 'trench', name: 'The Trench', size: 38, // a winding canyon between two plateaus
     height: (x, z) => {
       const d = z + 7 * Math.sin(x * 0.11);
-      return shore(x, z, 38, 11) * (5.6 * (1 - Math.exp(-d * d / 95)) + 0.45 * (1 + Math.sin(x * 0.3) * Math.cos(z * 0.27)));
+      return shore(x, z, 38, 11) * (5.6 * (1 - Math.exp(-d * d / 95)) + 0.45 * (1 + Math.cos(x * 0.3) * Math.cos(z * 0.27)));
     },
     boxes: [
       box(0, 0, 1.6, 1.6, 2), ...pair(-13, 5.5, 1.8, 0.8, 1.8), ...pair(-24, 2, 0.8, 2, 1.7), ...pair(8, -11, 2.4, 0.8, 1.8),
@@ -114,17 +122,79 @@ export const MAPS = [
     picks: [...twins('rail', 0, 25), ...twins('rail', -34, 20), ...twins('rocket', -26, -3), ...twins('rocket', 20, 9), ...twins('armor', -11, 0), ...twins('armor', 9, 34)],
     floor: [0.72, 0.82, 0.74], wall: [0.5, 0.66, 0.66], crates: [[0.92, 0.9, 0.82], [0.84, 0.88, 0.84], [0.9, 0.84, 0.7], [0.78, 0.86, 0.88]],
   },
+  {
+    id: 'trenches', name: 'The Trenches', size: 26, rim: 2.3, tile: 0.85, // two dug-in lines, with craters between
+    height: (x, z) => {
+      const d = Math.min(...DUG.map((s) => fromLine(x, z, ...s)), ...DUG.map((s) => fromLine(-x, -z, ...s)));
+      const bank = 0.5 * Math.exp(-(((d - 3) / 0.7) ** 2)) * shore(x, z, 26, 4);
+      const holes = CRATERS.reduce((sum, [a, b, r]) => sum + Math.exp(-((x - a) ** 2 + (z - b) ** 2) / r) + Math.exp(-((x + a) ** 2 + (z + b) ** 2) / r), 0);
+      return Math.max(0, (2.3 + bank - 1.7 * Math.min(1, holes)) * ease((d - 1.2) / 1.7));
+    },
+    boxes: [...pair(-8, 1.5, 1.8, 0.35, 0.9), ...pair(8, 2.6, 1.8, 0.35, 0.9), ...pair(18, 1, 1.6, 0.35, 0.9), ...pair(-15, 15.5, 1.6, 1.2, 1.8), ...pair(4, 16, 1.6, 1.2, 1.8), ...pair(20, 17, 1.2, 1.2, 1.2), ...pair(-4, 21, 0.7, 1.1, 1.6)],
+    golds: [[-20, 8], [20, -8], [12, 20], [-12, -20]],
+    picks: [['rail', 0, 0], ...twins('rail', -22, 20), ...twins('rocket', 12, 14), ...twins('armor', -8, 13)],
+    floor: [0.6, 0.48, 0.36], wall: [0.42, 0.4, 0.34], crates: [[0.72, 0.62, 0.42], [0.5, 0.54, 0.4], [0.62, 0.5, 0.36]],
+  },
+  {
+    id: 'terraces', name: 'The Terraces', size: 32, rim: 5.2, // steps up from a river to a high bank on each side
+    height: (x, z) => {
+      const up = Math.max(0, Math.min(3.999, (Math.abs(z + 5 * Math.sin(x * 0.16)) - 4) / 5.2));
+      return 1.3 * (Math.floor(up) + ease((up % 1) / 0.3));
+    },
+    boxes: [box(0, 0, 1.4, 1.4, 1.9), ...pair(-12, 0, 1.8, 0.7, 1.6), ...pair(23, 4, 0.7, 1.8, 1.6), ...pair(-22, 9, 1.8, 0.7, 1.6), ...pair(3, 11, 2.2, 0.7, 1.7), ...pair(14, 14, 0.7, 2, 1.7), ...pair(-9, 17, 1.8, 0.7, 1.7), ...pair(-24, 23, 1.2, 1.2, 1.2), ...pair(9, 24, 2, 0.7, 1.8), ...pair(24, 21, 0.7, 2, 1.7)],
+    golds: [[-20, 1], [20, -1], [0, 7], [0, -7], [-16, 26], [16, -26]],
+    picks: [...twins('rail', 7, 0), ...twins('rail', -29, 28), ...twins('rocket', 18, 9), ...twins('armor', -4, 23), ...twins('armor', 28, 14)],
+    floor: [0.5, 0.68, 0.42], wall: [0.44, 0.5, 0.36], crates: [[0.86, 0.68, 0.42], [0.72, 0.44, 0.34], [0.92, 0.86, 0.66]],
+  },
+  {
+    id: 'highlands', name: 'The Highlands', size: 36, // the tallest hills, and passes between them
+    height: (x, z) => shore(x, z, 36, 10) * (0.45 * (1 + Math.cos(x * 0.27) * Math.cos(z * 0.23)) + twinHills(x, z, 14, 9, 7.4, 7.5) + twinHills(x, z, -8, 17, 5.2, 6) + twinHills(x, z, 25, -10, 6, 6) + twinHills(x, z, 7, -26, 3.6, 5)),
+    boxes: [box(0, 0, 1.8, 1.8, 2.2), ...pair(-4, 7, 1.8, 0.7, 1.7), ...pair(5, 15, 0.7, 1.8, 1.7), ...pair(-20, 8, 0.7, 2, 1.8), ...pair(20, 1, 1.8, 0.7, 1.7), ...pair(16, 24, 2, 0.7, 1.8), ...pair(-20, 25, 1.4, 1.4, 1.2), ...pair(28, 14, 0.7, 2, 1.8), ...pair(1, 26, 2, 0.7, 1.7)],
+    golds: [[-12, 0], [12, 0], [7, 21], [-7, -21], [30, 24], [-30, -24]],
+    picks: [...twins('rail', 14, 9), ...twins('rail', -30, 14), ...twins('rocket', 3, 5), ...twins('rocket', -26, 19), ...twins('armor', -1, 20), ...twins('armor', 25, 30)],
+    floor: [0.52, 0.62, 0.5], wall: [0.36, 0.42, 0.46], crates: [[0.7, 0.7, 0.68], [0.56, 0.44, 0.6], [0.8, 0.56, 0.4]],
+  },
+  {
+    id: 'caldera', name: 'The Caldera', size: 36, // a ring of mountain with two gaps, and a peak inside
+    height: (x, z) => {
+      const r = Math.hypot(x, z), gap = Math.exp(-((1 - Math.abs(x) / (r + 0.01)) / 0.07));
+      return shore(x, z, 36, 8) * (6.6 * Math.exp(-(((r - 18) / 4.6) ** 2)) * (1 - 0.92 * gap) + 4.2 * Math.exp(-((r / 5) ** 2)) + 0.3 * (1 + Math.cos(x * 0.3) * Math.cos(z * 0.3)));
+    },
+    boxes: [...pair(9, 3, 0.7, 1.8, 1.7), ...pair(3, -9.5, 1.8, 0.7, 1.7), ...pair(-7, 8, 1.2, 1.2, 1.2), ...pair(18, 0, 0.8, 1.6, 1.6), ...pair(29, 6, 0.8, 2.4, 1.9), ...pair(27, -20, 2, 0.8, 1.8), ...pair(10, 28, 2.2, 0.8, 1.8), ...pair(-13, 27, 0.8, 2, 1.8), ...pair(24, 27, 1.3, 1.3, 1.2)],
+    golds: [[11, -3], [-11, 3], [30, 0], [-30, 0], [18, 30], [-18, -30]],
+    picks: [['rail', 0, 0], ...twins('rail', 0, 18), ...twins('rocket', 23, 0), ...twins('rocket', 6, 26), ...twins('armor', 10, 9), ...twins('armor', -28, 26)],
+    floor: [0.5, 0.36, 0.34], wall: [0.3, 0.22, 0.26], crates: [[0.9, 0.42, 0.22], [0.36, 0.34, 0.4], [0.94, 0.66, 0.3]],
+  },
 ];
 
-/** Height of the sea bed. Always 0 or more, and level by the walls. */
+/** Hills are worked out once, on a grid, then read between its points. */
+const STEP = 0.25;
+function onGrid(height, size) {
+  const n = (size * 2) / STEP + 1;
+  let grid = null;
+  return (x, z) => {
+    if (!grid) {
+      grid = new Float32Array(n * n);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) grid[j * n + i] = Math.max(0, height(i * STEP - size, j * STEP - size));
+    }
+    const u = Math.max(0, Math.min(n - 1.001, (x + size) / STEP)), v = Math.max(0, Math.min(n - 1.001, (z + size) / STEP));
+    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i;
+    return (grid[k] * (1 - a) + grid[k + 1] * a) * (1 - b) + (grid[k + n] * (1 - a) + grid[k + n + 1] * a) * b;
+  };
+}
+
+/** Height of the sea bed. Always 0 or more, and about `rim` high by the walls. */
 export const groundAt = (map, x, z) => (map.height ? map.height(x, z) : 0);
 /** How steeply it rises along x and z. */
 export const slopeAt = (map, x, z) => (map.height ? [(map.height(x + 0.2, z) - map.height(x - 0.2, z)) / 0.4, (map.height(x, z + 0.2) - map.height(x, z - 0.2)) / 0.4] : [0, 0]);
 
 for (const m of MAPS) {
   m.size ??= 22;
+  m.rim ??= 0;
+  if (m.height) m.height = onGrid(m.height, m.size);
   const s = m.size - 3;
   m.spawns = [[-s, -s], [s, s], [-s, s], [s, -s], [0, -s], [0, s], [-s, 0], [s, 0]];
+  m.bases = [[0, -s], [0, s]]; // where each team's cod lives
   // On hilly maps a box's height is measured from the ground under it.
   if (m.height) for (const b of m.boxes) {
     const feet = [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => m.height(b.x + i * b.w, b.z + j * b.d));

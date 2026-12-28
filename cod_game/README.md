@@ -6,6 +6,7 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 
 - **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in the menu to use the fire button only.
 - **Computer:** WASD, mouse to aim and fire, 1 2 3 or the wheel to change weapon, F to slap, G or right-click to throw, Shift to slide, Space to jump, Escape to pause.
+- **Full screen:** a button in the menu. iPhones don't allow it for web pages, so there use Share, Add to Home Screen.
 - **Two looks:** Cartoon, or Gritty, which is dark and gory. Switch in the menu. Everyone in an online match can pick their own.
 - **Weapons:** you start with the cod gun. Find the others on the map, marked by tall glowing cod; they come back after 20 seconds. The Railcod, which hums for 0.75 s, then kills instantly through everyone in line and spikes them to the wall behind; the rocket cod can also launch you upwards. Three shots per pickup.
 - **Cod shield:** a pickup. Three small cod circle you and take a hit each. A Railcod goes straight through.
@@ -13,7 +14,10 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 - **Slide:** faster and lower than swimming. It keeps going downhill, and jumping out of one keeps your speed.
 - **Killstreaks:** from three in one life, an announcer tells everyone, and your weapons are topped up.
 - **Match settings:** goal, time limit, number of cod, weapons, ammo (including a bottomless clip), grenades, pickups, speed, gravity, sliding, damage, respawn and streaks, with four presets. Saved on the device; online, the host's apply.
-- **Nine arenas:** The Flats, The Trawler (long lanes and climbable cargo), The Reef (a forest of pillars) The Cannery (a tower with steps), and two with hills: The Dunes and The Seamount. Three are big: The Harbour, The Trench (a canyon) and Atlantis (a temple to climb). Pick one in the menu; online, the host picks.
+- **Modes:** every cod for itself, teams, or Capture the cod: grab the other team's giant cod and bring it to your base.
+- **Destruction:** rockets and grenades knock holes in walls and blast bowls in the ground, which cook to white fish. Can be turned off.
+- **Rankings:** Elo ratings from online matches. Each device keeps them under a random number of its own and swaps them with everyone you play; there is no server.
+- **Thirteen arenas:** The Flats, The Trawler (long lanes and climbable cargo), The Reef (a forest of pillars) The Cannery (a tower with steps), and two with hills: The Dunes and The Seamount. Four more with terrain: The Trenches, The Terraces, The Highlands and The Caldera. Three are big: The Harbour, The Trench (a canyon) and Atlantis (a temple to climb). Pick one in the menu; online, the host picks.
 - **Grenades:** a very round cod, two per life. The green button, or G or right-click on a computer. They hurt you too.
 - Anti-aircraft guns fight bombers overhead. It's only scenery.
 - Golden cod restore your health and grenades. The gun reloads itself after 12 cod.

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VOICE } from '../voice.js';
+import { DEEPEST } from '../dig.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from '../rules.js';
 import { MAPS, groundAt } from '../maps.js';
-import { ARMOR, CHARGE, FUSE, MAG, MAX_HP, RADIUS, SPECIALS, STREAKS, createGame, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
+import { ARMOR, CHARGE, FUSE, MAG, MAX_HP, RADIUS, SPECIALS, STREAKS, blow, createGame, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
 const ALL = { guns: 'all' };
@@ -114,6 +115,31 @@ test('codding yourself with a grenade earns nothing', () => {
   assert.ok(g.ents[0].dead && g.ents[0].score === 0 && g.ents[0].lost === 1);
 });
 
+test('blasts dig bowls and knock holes through boxes, and bots learn the new way', () => {
+  const g = createGame({ bots: 1 }), m = g.map;
+  const box = m.boxes[1]; // a long low wall
+  const a = { x: box.x, y: 0, z: box.z + 3 }, b = { x: box.x, y: 0, z: box.z - 3 };
+  assert.equal(sees(m, a, b), false);
+  const c = Math.floor(box.z + m.size) * m.size * 2 + Math.floor(box.x + m.size);
+  assert.equal(openWater(m)[c], 1);
+  blow(g, box.x, 1.9, box.z + box.d);
+  assert.ok(m.boxes.some((q) => q.part));
+  for (let i = 0; i < 3; i++) blow(g, box.x, 0.6, box.z + box.d);
+  assert.equal(sees(m, a, b), true);
+  assert.equal(openWater(m)[c], 0);
+  assert.ok(groundAt(m, box.x, box.z + 1) < -0.5);
+  for (let i = 0; i < 20; i++) blow(g, 10, 0, 10);
+  assert.ok(groundAt(m, 10, 10) >= -DEEPEST - 1e-6);
+  Object.assign(g.ents[0], { x: 10, y: 0, z: 10 });
+  still(g, idle); for (let i = 0; i < 40; i++) still(g, idle);
+  assert.ok(Math.abs(g.ents[0].y + DEEPEST) < 0.05, 'you stand in the bowl');
+  assert.equal(MAPS[0].boxes[1].part, undefined, 'the arena itself is untouched');
+  assert.equal(createGame().map.boxes.length, MAPS[0].boxes.length);
+  const off = createGame({ rules: { dig: 0 } });
+  blow(off, 0, 0, 10);
+  assert.equal(off.map.digs.length, 0);
+});
+
 /** A whole match with nobody at the controls. */
 function match(level, seed, map, rules) {
   const g = createGame({ level, seed, map, rules });
@@ -129,7 +155,7 @@ function match(level, seed, map, rules) {
       if (e.type === 'toss') tosses++;
     }
     for (const e of g.ents) {
-      assert.ok(Math.abs(e.x) <= g.map.size && Math.abs(e.z) <= g.map.size && e.y >= 0 && Number.isFinite(e.yaw), `${e.name} escaped`);
+      assert.ok(Math.abs(e.x) <= g.map.size && Math.abs(e.z) <= g.map.size && e.y >= -DEEPEST - 0.01 && Number.isFinite(e.yaw), `${e.name} escaped`);
       for (const b of g.map.boxes) if (e.y < b.h - 0.2 && Math.abs(e.x - b.x) < b.w && Math.abs(e.z - b.z) < b.d) stuck++;
     }
   }
@@ -249,7 +275,7 @@ test('streaks are announced from three, restock you, and end when you do', () =>
   rail(g, b, heading(Math.PI, -0.05));
   assert.deepEqual([say(g, 'ended')[0].n, a.streak], [5, 0]);
 });
-test('the announcer has a recording for every streak', () => assert.deepEqual(Object.keys(VOICE), Object.keys(STREAKS)));
+test('the announcer has a recording for every streak', () => assert.deepEqual(Object.keys(VOICE), [...Object.keys(STREAKS), 'stolen', 'taken', 'home', 'score']));
 
 // ---------- pickups, shields and match settings ----------
 const onSpot = (g, kind) => { const p = g.picks.find((q) => q.kind === kind); Object.assign(g.ents[0], { x: p.x, z: p.z, y: groundAt(g.map, p.x, p.z) }); return p; };
@@ -307,4 +333,63 @@ for (const [name, rules] of [...PRESETS.slice(1), ['twelve cod, one hit', { cods
     assert.ok(r.winner, `${map} never ended: ${r.scores}`);
     assert.equal(r.stuck, 0);
   }
+});
+
+// ---------- teams and flags ----------
+test('teams are even, start on their own sides, and can’t hurt each other unless asked', () => {
+  const g = createGame({ rules: { mode: 'teams', cods: 10 } });
+  assert.deepEqual([0, 1].map((t) => g.ents.filter((e) => e.team === t).length), [5, 5]);
+  for (const e of g.ents) assert.equal(e.z > 0, e.team === 1);
+  for (const friendly of [0, 1]) {
+    const h = createGame({ bots: 2, sides: { 0: 0, 1: 0, 2: 1 }, rules: { mode: 'teams', guns: 'all', friendly } });
+    const [a, b, c] = h.ents;
+    Object.assign(a, { x: -12, y: 0, z: 18, yaw: 0 });
+    Object.assign(b, { x: -12, y: 0, z: 14, shield: 0 });
+    Object.assign(c, { x: -12, y: 0, z: 10, shield: 0 });
+    rail(h, a, heading(0, -0.03));
+    assert.deepEqual([b.dead > 0, c.dead > 0, a.score, h.teams[0]], [!!friendly, true, 1, 1]);
+    assert.equal(target(h, a, 0.3), null, 'no aim help towards friends');
+  }
+});
+test('capture the cod: take, drop, return, score and win', () => {
+  const g = createGame({ bots: 1, sides: { 0: 0, 1: 1 }, rules: { mode: 'flag', caps: 1 } });
+  const [a, b] = g.ents, [home, away] = g.flags;
+  const what = () => { const w = g.events.filter((e) => e.type === 'flag').map((e) => e.what); g.events.length = 0; return w; };
+  const at = (e, [x, z]) => Object.assign(e, { x, z, y: groundAt(g.map, x, z), hp: 5 });
+  const far = () => { at(b, [15, 8]); still(g, idle); };
+  far();
+  assert.equal(home.out, false, 'your own is left alone');
+  at(a, away.home); far();
+  assert.equal(away.by, 0);
+  at(a, [3, 3]); a.shield = 0; far();
+  assert.ok(Math.hypot(away.x - a.x, away.z - a.z) < 0.5, 'it comes along');
+  g.nades.push({ id: 9, by: 1, x: a.x, y: 0.2, z: a.z, vx: 0, vy: 0, vz: 0, fuse: 0.001 }); far();
+  assert.ok(a.dead && away.by === -1 && away.out);
+  assert.deepEqual(what(), ['take', 'drop']);
+  at(b, [away.x, away.z]); still(g, idle);
+  assert.deepEqual([away.out, what()], [false, ['home']]);
+  Object.assign(a, { dead: 0, shield: 0 }); at(a, away.home); far();
+  Object.assign(home, { out: true, x: 9, z: 9, wait: 99 }); // yours may be missing
+  at(a, home.home); far();
+  assert.deepEqual([g.winner, g.won, g.teams[0]], [a, 0, 1]);
+});
+test('a dropped cod goes home by itself', () => {
+  const g = createGame({ bots: 1, rules: { mode: 'flag' } });
+  Object.assign(g.flags[1], { out: true, x: 5, z: 7, wait: 0.5 });
+  Object.assign(g.ents[1], { x: 15, z: 8 });
+  for (let i = 0; i < 40; i++) still(g, idle);
+  assert.equal(g.flags[1].out, false);
+});
+for (const mode of ['teams', 'flag']) test(`bots can finish a match: ${mode}, on every arena`, () => {
+  for (const map of MAPS) {
+    const g = createGame({ level: 'medium', seed: 4, map: map.id, rules: { mode, cods: 10, caps: 1 } });
+    g.ents[0].bot = true;
+    while (!g.winner && g.t < 1500) { step(g, idle, DT); g.events.length = 0; }
+    assert.ok(g.winner, `${map.name}: ${g.teams} after ${g.t | 0} s`);
+    assert.equal(g.won, g.winner.team);
+  }
+});
+test('every arena treats both teams alike', () => {
+  for (const m of MAPS) for (const b of m.boxes) assert.ok(m.boxes.some((c) => c.x === -b.x && c.z === -b.z && c.w === b.w && c.d === b.d) || ['trawler', 'reef', 'cannery'].includes(m.id), `${m.name} ${b.x},${b.z}`);
+  for (const m of MAPS.filter((q) => q.height && q.id !== 'dunes')) for (let i = 0; i < 200; i++) { const x = ((i * 7.3) % (m.size * 2)) - m.size, z = ((i * 11.9) % (m.size * 2)) - m.size; assert.ok(Math.abs(groundAt(m, x, z) - groundAt(m, -x, -z)) < 0.02, `${m.name} at ${x},${z}`); }
 });

@@ -51,6 +51,7 @@ vec3 gritty() {
     float grey = dot(colour, vec3(0.3, 0.55, 0.15));
     bool blood = colour.r > colour.g * 6.0;
     c = blood ? colour * 1.25 : mix(vec3(grey), colour, 0.62) * mix(0.82, 0.56, plain);
+    if (min(colour.r, colour.b) > 0.8) c = colour * 1.15; // cooked: the one clean, pale thing here
     if (blood) wet = 0.8;
     if (vpart > 0.5) c *= 0.6 + 0.35 * abs(sin(local.z * 160.0 + local.y * 90.0)); // fin rays
     else {

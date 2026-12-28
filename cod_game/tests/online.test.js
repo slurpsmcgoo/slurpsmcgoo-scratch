@@ -250,3 +250,71 @@ test('rules, pickups and shields reach guests, and late joiners', () => {
   assert.equal(host.g.ents.filter((e) => !e.off).length, 4);
   assert.equal(a.g.ents.filter((e) => !e.off).length, 4);
 });
+test('teams, flags and sides reach guests, and sides can be swapped between matches', () => {
+  const { host, all: [a, b], pass } = room({ guests: 2 });
+  const plans = [];
+  a.on.plan = (r, m) => plans.push([r.mode, m]);
+  host.plan({ mode: 'flag' }, 'caldera');
+  assert.deepEqual(Object.values(host.sides).sort(), [0, 0, 1]);
+  a.link.send({ k: 'swap' });
+  pass(0.3);
+  const side = host.sides[1];
+  assert.deepEqual(plans, [['flag', 'caldera']]);
+  host.start('easy', false, 'caldera', { mode: 'flag', caps: 1 });
+  a.link.send({ k: 'swap' });
+  const heard = [];
+  const go = (s, each = () => {}) => pass(s, (i) => { each(i); host.step(idle, DT); heard.push(...a.step(idle, DT)); b.step(idle, DT); });
+  go(1.5);
+  assert.equal(host.sides[1], side, 'not during a match');
+  assert.equal(a.g.ents[1].team, side);
+  const me = a.g.ents[1], goal = a.g.flags[1 - side], own = a.g.flags[side];
+  const at = ([x, z]) => Object.assign(me, { x, z, y: 0 });
+  at(goal.home);
+  go(0.8);
+  assert.deepEqual([host.g.flags[1 - side].by, a.g.flags[1 - side].by, b.g.flags[1 - side].by], [1, 1, 1]);
+  at(own.home);
+  go(0.8);
+  assert.equal(host.g.won, side);
+  assert.deepEqual([a.g.won, a.g.teams[side]], [side, 1]);
+  assert.deepEqual(heard.filter((e) => e.type === 'flag').map((e) => e.what), ['take', 'score']);
+});
+test('a finished match is ranked once, and everyone agrees on the board', () => {
+  const ids = ['hhhhhhhhhhhh', 'gggggggggggg'];
+  const net = network();
+  let ranked = [];
+  const host = new Host({ id: ids[0], name: 'Host', bots: false, seed: 3, ranked: (board, change) => { if (change) ranked.push(change); } });
+  const [x, y] = net.pair();
+  host.accept(x);
+  let last;
+  const a = new Guest(y, 'Gill', { ...quiet, ranked: (board, change) => { last = [board, change]; } }, { id: ids[1], board: { [ids[1]]: { name: 'Gill', rating: 1200, games: 9, wins: 5, kills: 50, deaths: 40 } } });
+  const pass = (s) => { for (let i = 0; i < s * 60; i++) { net.run(DT); if (host.playing) host.step(idle, DT); if (a.playing) a.step(idle, DT); } };
+  pass(0.5);
+  assert.equal(host.board[ids[1]].rating, 1200, 'the guest brought its own standing');
+  host.start('easy', false);
+  pass(1);
+  host.g.ents[0].score = 15;
+  host.g.winner = null;
+  host.g.rules.time = 0.001;
+  pass(1);
+  assert.equal(ranked.length, 1);
+  assert.ok(ranked[0][ids[0]] > 16 && ranked[0][ids[1]] < -16);
+  assert.deepEqual(last, [host.board, ranked[0]]);
+  assert.equal(host.board[ids[1]].games, 10);
+});
+test('everyone has the same holes, and so do late joiners', () => {
+  const { net, host, all: [a], pass } = room({ lag: 0.09 });
+  host.start('hard', true, 'highlands', { guns: 'rockets', cods: 12, goal: 50 });
+  pass(25, () => { host.step(idle, DT); a.step(idle, DT); });
+  assert.ok(host.g.map.digs.length > 20, `${host.g.map.digs.length} blasts`);
+  const [x, y] = net.pair();
+  host.accept(x);
+  const late = new Guest(y, 'Late', { ...quiet });
+  host.g.shots.length = host.g.nades.length = 0;
+  for (const e of host.g.ents) if (e.bot) { e.dead = 1e6; e.hp = 0; }
+  pass(1, () => { host.step(idle, DT); a.step(idle, DT); if (late.playing) late.step(idle, DT); });
+  for (const g of [a.g, late.g]) {
+    assert.equal(g.map.digs.length, host.g.map.digs.length);
+    assert.deepEqual(g.map.boxes, host.g.map.boxes);
+    assert.deepEqual(g.map.dents, host.g.map.dents);
+  }
+});
