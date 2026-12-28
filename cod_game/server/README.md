@@ -27,6 +27,10 @@ Points go in `ledger`, a row for each match with when and why. What someone has 
 
 Bot matches on someone's own device, and matches hosted on a phone, don't count: a page can be made to say anything. Deleting an account deletes its stats and points.
 
+## How much it is played
+
+`usage` holds a number under a day and a name, and nothing about who (`usage.js`). `OWNER` names the account that may see it, at `usage.html`. The first account found under that name is kept as the owner for good, so nobody can become it by taking the name after it is deleted.
+
 ## What it costs
 
 | | A month |
@@ -39,6 +43,6 @@ One person playing for an hour uses about 35 MB in a match of seven, and 100 MB 
 
 ## Settings
 
-`PORT`, `DATA_DIR` (where `cod.sqlite` lives), `ORIGINS` (pages allowed to use it, separated by commas) and `MONTHLY_GB`.
+`PORT`, `DATA_DIR` (where `cod.sqlite` lives), `ORIGINS` (pages allowed to use it besides getcodded.com, separated by commas), `OWNER` and `MONTHLY_GB`.
 
 To try it here: `npm run server`, then set `globalThis.__codServer = 'http://localhost:10000'` before the game loads.

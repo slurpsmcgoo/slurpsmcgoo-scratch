@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>How much Cod is played</title>
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{color-scheme:light;--page:#f4f5f6;--card:#fff;--ink:#191919;--ink2:#666;--line:#e4e5e7;--s1:#257de0;--s2:#f47230}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#101112;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#303234;--s1:#338ced;--s2:#e76624}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 14px 40px;display:grid;gap:14px}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}h1{font-size:22px;margin:0}h2{font-size:16px;margin:0}
+a{color:inherit}small,.sub{color:var(--ink2);font-size:13px}.card{background:var(--card);border-radius:14px;padding:14px;display:grid;gap:10px;min-width:0}
+#range{display:flex;gap:4px}#range button{font:inherit;font-size:14px;color:inherit;background:none;border:1px solid var(--line);border-radius:9px;min-height:40px;padding:0 12px}#range [aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}#tiles .card{gap:2px;align-content:start}#tiles b{font-size:28px;line-height:1.15;font-weight:650}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--ink2)}.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.plot{position:relative}.plot svg{display:block;width:100%;touch-action:pan-y}.plot text{fill:var(--ink2);font-size:12px}.plot .tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--card);border-radius:8px;padding:6px 9px;font-size:13px;white-space:nowrap}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.bars{display:grid;grid-template-columns:auto 1fr auto;gap:7px 10px;align-items:center;font-size:14px}.bars i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--s1);min-width:2px}.bars span:nth-child(3n){font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}table{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;width:100%}th,td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}summary{cursor:pointer;min-height:32px}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>How much Cod is played</h1><a href="./">Back to the game</a></header>
+  <p id="note" class="sub" role="status">Loading…</p>
+  <div id="all" hidden style="display:contents"></div>
+</main>
+<script type="module">
+import { SERVER, ask } from './live.js';
+import { shift, between, weekOf, monthOf } from './usage.js';
+import { MAPS } from './maps.js';
+import { OPTIONS } from './rules.js';
+
+const $ = (id) => document.getElementById(id), whole = (n) => Math.round(n).toLocaleString('en-US');
+const account = (() => { try { return JSON.parse(localStorage.getItem('cod-account')); } catch { return null; } })();
+const nice = (day, long) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC', ...(long ? { weekday: 'short' } : {}) });
+const RANGES = [[7, '7 days'], [30, '30 days'], [90, '90 days'], [365, 'Year']];
+const COUNTS = [['People', 'people', (d) => d.people], ['New', 'new', (d) => d.new], ['Played', 'players', (d) => d.players], ['Matches', 'matches', (d) => d.solo + d.online], ['Online matches', 'online', (d) => d.online], ['Hours', 'hours', (d) => d.hours.toFixed(1)], ['Most at once', 'peak', (d) => d.peak], ['Accounts made', 'accounts', (d) => d.accounts]];
+let days = 30;
+
+/** One row for each day, or for each week over a long stretch, where people are counted once a week. */
+function rowsOf({ today, from, days: by }) {
+  const weekly = days > 60, rows = new Map();
+  for (let day = weekly ? weekOf(from) : from; day <= today; day = shift(day, 1)) {
+    const key = weekly ? weekOf(day) : day, v = by[day] ?? {}, n = (k) => v[k] ?? 0;
+    const r = rows.get(key) ?? rows.set(key, { day: key, people: weekly ? by[key]?.['people.week'] ?? 0 : n('people'), new: 0, players: 0, solo: 0, online: 0, hours: 0, soloH: 0, onlineH: 0, peak: 0, accounts: 0, maps: {}, modes: {}, phone: 0, computer: 0 }).get(key);
+    for (const k of ['new', 'players', 'accounts']) r[k] += n(k);
+    r.solo += n('play.solo'); r.online += n('play.online'); r.phone += n('on.phone'); r.computer += n('on.computer');
+    r.soloH += n('time.solo') / 3600; r.onlineH += n('time.online') / 3600; r.hours += (n('time.solo') + n('time.online') + n('time.watch') + n('time.range')) / 3600;
+    r.peak = Math.max(r.peak, n('peak'));
+    for (const k in v) { if (k.startsWith('map.')) r.maps[k.slice(4)] = (r.maps[k.slice(4)] ?? 0) + v[k]; if (k.startsWith('mode.')) r.modes[k.slice(5)] = (r.modes[k.slice(5)] ?? 0) + v[k]; }
+  }
+  return { weekly, rows: [...rows.values()] };
+}
+/** Of those who first came long enough ago, how many were back within so many days. */
+function kept({ today, days: by }, within) {
+  let came = 0, back = 0;
+  for (const [day, v] of Object.entries(by)) if (between(day, today) > within) { came += v.new ?? 0; back += v[`back${within}`] ?? 0; }
+  return came ? `${Math.round(Math.min(1, back / came) * 100)}%` : '–';
+}
+const step = (max) => { for (const p of [1, 10, 100, 1e3, 1e4, 1e5]) for (const m of [1, 2, 5]) if (max / (p * m) <= 4) return p * m; return max; };
+/** Columns, stacked from parts: [name, colour, value of a row]. */
+function columns(box, rows, weekly, parts, say = whole) {
+  const plot = document.createElement('div');
+  plot.className = 'plot';
+  box.append(plot);
+  const W = Math.max(260, plot.clientWidth), H = 190, L = 34, B = 22, T = 8, tick = step(Math.max(1, ...rows.map((r) => parts.reduce((n, p) => n + p[2](r), 0)))), top = tick * Math.max(1, Math.ceil(Math.max(...rows.map((r) => parts.reduce((n, p) => n + p[2](r), 0))) / tick));
+  const slot = (W - L) / rows.length, wide = Math.max(1.5, Math.min(24, slot - 2)), y = (v) => H - B - (v / top) * (H - B - T), every = Math.ceil(rows.length / Math.max(2, Math.floor((W - L) / 64)));
+  let svg = '';
+  for (let v = 0; v <= top; v += tick) svg += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v.toLocaleString('en-US')}</text>`;
+  rows.forEach((r, i) => {
+    const x = L + slot * i + (slot - wide) / 2;
+    let sum = 0;
+    const drawn = parts.filter((p) => p[2](r) > 0);
+    drawn.forEach((p, j) => {
+      const a = y(sum) - (j ? 2 : 0), b = y(sum += p[2](r)), h = Math.max(1, a - b), c = j === drawn.length - 1 ? Math.min(4, wide / 2, h) : 0;
+      svg += `<path fill="${p[1]}" d="M${x} ${a}V${a - h + c}Q${x} ${a - h} ${x + c} ${a - h}H${x + wide - c}Q${x + wide} ${a - h} ${x + wide} ${a - h + c}V${a}Z"/>`;
+    });
+    if ((rows.length - 1 - i) % every === 0) svg += `<text x="${Math.min(W - 24, x + wide / 2)}" y="${H - 5}" text-anchor="middle">${nice(r.day)}</text>`;
+  });
+  plot.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="The numbers are in the table below"><rect id="band" y="${T}" height="${H - B - T}" width="${slot}" fill="var(--ink)" opacity="0"/>${svg}</svg><div class="tip" hidden></div>`;
+  const tip = plot.querySelector('.tip'), band = plot.querySelector('#band');
+  const show = (e) => {
+    const box = plot.getBoundingClientRect(), i = Math.max(0, Math.min(rows.length - 1, Math.floor(((e.clientX - box.left) * (W / box.width) - L) / slot))), r = rows[i];
+    tip.textContent = `${weekly ? 'Week of ' : ''}${nice(r.day, !weekly)}: ${parts.map((p) => `${say(p[2](r))} ${p[0].toLowerCase()}`).join(', ')}`;
+    tip.hidden = false;
+    band.setAttribute('x', L + slot * i); band.setAttribute('opacity', '.07');
+    tip.style.left = `${Math.max(0, Math.min(box.width - tip.offsetWidth, L + slot * (i + 0.5) - tip.offsetWidth / 2))}px`;
+  };
+  plot.onpointermove = plot.onpointerdown = show;
+  plot.onpointerleave = () => { tip.hidden = true; band.setAttribute('opacity', '0'); };
+}
+const key = (parts) => `<div class="key">${parts.map((p) => `<span><i style="background:${p[1]}"></i>${p[0]}</span>`).join('')}</div>`;
+const add = (into, r, from) => { for (const k in r[from]) into[k] = (into[k] ?? 0) + r[from][k]; return into; };
+const bars = (title, counts, name) => {
+  const list = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8), most = list[0]?.[1] ?? 1;
+  return `<section class="card"><h2>${title}</h2>${list.length ? `<div class="bars">${list.map(([k, v]) => `<span>${name(k)}</span><i style="width:${(v / most) * 100}%"></i><span>${whole(v)}</span>`).join('')}</div>` : '<small>Nothing yet.</small>'}</section>`;
+};
+function show(data) {
+  const { weekly, rows } = rowsOf(data), now = data.days[data.today] ?? {}, sum = (f) => rows.reduce((n, r) => n + f(r), 0), per = weekly ? 'each week' : 'each day';
+  const tiles = [['Today', whole(now.people ?? 0), 'different people'], ['This week', whole(data.days[weekOf(data.today)]?.['people.week'] ?? 0), 'since Monday'], ['This month', whole(data.days[monthOf(data.today)]?.['people.month'] ?? 0), `since ${nice(monthOf(data.today))}`], ['Online now', whole(data.online), 'on the server'], ['Came back', kept(data, 7), 'within 7 days of their first visit'], ['Server traffic', `${(data.bytes / 1e9).toFixed(1)} GB`, `this month, of ${whole(data.limit / 1e9)} GB`]];
+  const people = [['Been before', 'var(--s1)', (r) => Math.max(0, r.people - r.new)], ['New', 'var(--s2)', (r) => Math.min(r.new, r.people)]], matches = [['Against bots', 'var(--s1)', (r) => r.solo], ['Online', 'var(--s2)', (r) => r.online]], hours = [['Against bots', 'var(--s1)', (r) => r.soloH], ['Online', 'var(--s2)', (r) => r.onlineH]];
+  const phone = sum((r) => r.phone), all = phone + sum((r) => r.computer);
+  $('all').innerHTML = `<div id="range" role="group" aria-label="How far back">${RANGES.map(([n, t]) => `<button data-n="${n}" aria-pressed="${n === days}">${t}</button>`).join('')}</div>
+    <div id="tiles">${tiles.map(([a, b, c]) => `<div class="card"><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join('')}</div>
+    <section class="card" id="c1"><h2>People ${per}</h2>${key(people)}</section><section class="card" id="c2"><h2>Matches started ${per}</h2>${key(matches)}</section><section class="card" id="c3"><h2>Hours played ${per}</h2>${key(hours)}</section>
+    <div class="pair">${bars('Arenas', rows.reduce((o, r) => add(o, r, 'maps'), {}), (k) => MAPS.find((m) => m.id === k)?.name ?? 'Removed arena')}${bars('Kinds of match', rows.reduce((o, r) => add(o, r, 'modes'), {}), (k) => OPTIONS.find((o) => o.id === 'mode').choices.find(([c]) => c === k)?.[1] ?? 'Other')}</div>
+    <section class="card"><details><summary>All the numbers</summary><div class="scroll"><table><thead><tr><th>${weekly ? 'Week of' : 'Day'}</th>${COUNTS.map(([t]) => `<th>${t}</th>`).join('')}</tr></thead><tbody>${[...rows].reverse().map((r) => `<tr><td>${nice(r.day)}</td>${COUNTS.map(([, , f]) => `<td>${typeof f(r) === 'number' ? whole(f(r)) : f(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details></section>
+    <p class="sub">${all ? `${Math.round((phone / all) * 100)}% on phones and tablets. ` : ''}Days are Chicago time. People are counted by device, so the same person on a phone and a computer is two, and so is someone who clears their browser. Anyone whose browser asks not to be tracked isn’t counted.</p>`;
+  $('note').hidden = true;
+  const one = (v) => v.toFixed(1);
+  columns($('c1'), rows, weekly, people); columns($('c2'), rows, weekly, matches); columns($('c3'), rows, weekly, hours, one);
+}
+let last = null;
+async function load() {
+  if (!SERVER || !account?.token) { $('note').textContent = 'Sign in to the game first, with the owner’s account, then open this page again.'; return; }
+  try { show(last = await ask(`usage?days=${days}`, null, account.token)); } catch (err) { $('note').hidden = false; $('note').textContent = err.message; }
+}
+$('all').addEventListener('click', (e) => { const n = +e.target.dataset?.n; if (n) { days = n; load(); } });
+let wide = innerWidth;
+addEventListener('resize', () => { if (last && innerWidth !== wide) { wide = innerWidth; show(last); } });
+load();
+</script>
+</body>
+</html>

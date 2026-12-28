@@ -36,6 +36,7 @@ export function openAccounts(file, now = Date.now) {
     CREATE TABLE IF NOT EXISTS friends (person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, friend TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY (person, friend)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS stats (person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, name TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY (person, name)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, at INTEGER NOT NULL, points INTEGER NOT NULL, why TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS owed ON ledger (person);
     CREATE INDEX IF NOT EXISTS asked ON friends (friend);`); // a friendship is a row each way; a single row is somebody asking
   if (!db.prepare('PRAGMA table_info(people)').all().some((c) => c.name === 'skin')) db.exec('ALTER TABLE people ADD COLUMN skin TEXT');
@@ -54,6 +55,7 @@ export function openAccounts(file, now = Date.now) {
   const addStat = q('INSERT INTO stats VALUES (?, ?, ?) ON CONFLICT (person, name) DO UPDATE SET value = value + excluded.value'), bestStat = q('INSERT INTO stats VALUES (?, ?, ?) ON CONFLICT (person, name) DO UPDATE SET value = max(value, excluded.value)');
   const getStats = q('SELECT name, value FROM stats WHERE person = ? ORDER BY name'), addPoints = q('INSERT INTO ledger (person, at, points, why) VALUES (?, ?, ?, ?)');
   const purse = q('SELECT coalesce(sum(points), 0) AS points, coalesce(sum(max(points, 0)), 0) AS earned FROM ledger WHERE person = ?');
+  const getSetting = q('SELECT value FROM settings WHERE name = ?'), setSetting = q('INSERT INTO settings VALUES (?, ?)');
   sweep.run(now() - STAY);
 
   // Wrong passwords, by name and by address, forgotten after a quarter of an hour.
@@ -116,6 +118,15 @@ export function openAccounts(file, now = Date.now) {
       await self.signIn(me.name, password, from);
       remove.run(me.id);
       return {};
+    },
+    db,
+    /** Is this the account of whoever runs the game? The first to be found under that name, for good: if it
+     *  is deleted, nobody becomes the owner by taking the name. */
+    owns(id, name) {
+      if (!name || !id) return false;
+      const kept = getSetting.get('owner')?.value ?? byName.get(name)?.id;
+      if (kept && !getSetting.get('owner')) setSetting.run('owner', kept);
+      return kept === id;
     },
     taken: (name) => !!byName.get(name),
     wear(id, skin) { const s = cleanSkin(skin); setSkin.run(s && JSON.stringify(s), id); return s; },

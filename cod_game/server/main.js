@@ -5,15 +5,17 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { VERSION } from '../online.js';
 import { Refusal, openAccounts } from './accounts.js';
+import { openUsage } from './usage.js';
 import { openRooms } from './rooms.js';
 import { upgrade } from './ws.js';
 
-export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB = 75, most = 30 } = {}) {
+export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB = 75, most = 30, owner = '' } = {}) {
   const accounts = openAccounts(data);
   const rooms = openRooms(accounts, { most });
+  const usage = openUsage(accounts.db);
   let sent = 0; // bytes not yet written down
   const count = (n) => { sent += n; };
-  const note = () => { const n = sent; sent = 0; return accounts.traffic(n); };
+  const note = () => { const n = sent; sent = 0; if (n) usage.add('bytes', n); usage.peak('peak', rooms.people); return accounts.traffic(n); };
   const ledger = setInterval(note, 30e3);
   // The host charges for traffic. Past this much in a month, no new matches: it keeps the bill down.
   const spent = () => accounts.traffic() + sent > monthlyGB * 1e9;
@@ -45,7 +47,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     return { ...list, friends: list.friends.map((p) => ({ ...p, ...(rooms.where(p.id) ?? { doing: Date.now() - (around.get(p.id) ?? 0) < 75e3 ? 'here' : 'away' }) })) };
   };
   const API = {
-    'POST /api/signup': async (req) => { const b = await body(req); return accounts.signUp(b.name, b.password); },
+    'POST /api/signup': async (req) => { const b = await body(req); const made = await accounts.signUp(b.name, b.password); usage.add('accounts'); return made; },
     'POST /api/signin': async (req) => { const b = await body(req); return accounts.signIn(b.name, b.password, from(req)); },
     'POST /api/recover': async (req) => { const b = await body(req); return accounts.recover(b.name, b.code, b.password, from(req)); },
     'POST /api/signout': async (req) => { accounts.signOut(token(req)); return {}; },
@@ -57,7 +59,13 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/befriend': async (req) => { const b = await body(req), { id } = known(req); if (often(`friend ${id}`, 20)) throw new Refusal(429, 'Slow down a little, then try again.'); accounts.befriend(id, b.name); return friends(id); },
     'POST /api/unfriend': async (req) => { const b = await body(req), { id } = known(req); accounts.unfriend(id, b.id); return friends(id); },
     'GET /api/ranks': async () => ({ ranks: accounts.ranks() }),
-    'GET /api/stats': async (req) => accounts.stats(known(req).id),
+    'GET /api/stats': async (req) => { const { id } = known(req); return { ...accounts.stats(id), ...(accounts.owns(id, owner) ? { owner: true } : {}) }; },
+    'POST /api/usage': async (req) => { if (!allowed(req.headers.origin) || often(`use ${from(req)}`, 30) || !usage.hear(await body(req))) throw new Refusal(400, 'Not counted.'); return {}; },
+    'GET /api/usage': async (req) => {
+      if (!accounts.owns(known(req).id, owner)) throw new Refusal(403, 'Only the owner of the game can see this.');
+      const days = Number(new URL(req.url, 'http://x').searchParams.get('days'));
+      return { ...usage.report([7, 30, 90, 365].includes(days) ? days : 30), online: rooms.people, bytes: accounts.traffic() + sent, limit: monthlyGB * 1e9 };
+    },
     'GET /health': async () => ({ ok: true, version: VERSION, commit: (process.env.RENDER_GIT_COMMIT ?? '').slice(0, 7), rooms: rooms.size, people: rooms.people, ...rooms.strain }),
   };
 
@@ -109,7 +117,9 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = process.env.DATA_DIR ?? '.data';
   mkdirSync(dir, { recursive: true });
-  const app = await serve({ port: Number(process.env.PORT ?? 10000), data: join(dir, 'cod.sqlite'), origins: (process.env.ORIGINS ?? 'http://localhost:5176').split(','), monthlyGB: Number(process.env.MONTHLY_GB ?? 75) });
+  // The game's own address and owner are here, not only in Render's settings, which don't always follow render.yaml.
+  const SITE = ['https://getcodded.com', 'https://www.getcodded.com'];
+  const app = await serve({ port: Number(process.env.PORT ?? 10000), data: join(dir, 'cod.sqlite'), origins: [...SITE, ...(process.env.ORIGINS ?? 'http://localhost:5176').split(',').map((o) => o.trim())], monthlyGB: Number(process.env.MONTHLY_GB ?? 75), owner: process.env.OWNER ?? 'codgod' });
   console.log(`Cod server on port ${app.port}`);
   for (const s of ['SIGTERM', 'SIGINT']) process.once(s, () => { app.close(); setTimeout(() => process.exit(0), 1200); });
 }

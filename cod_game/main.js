@@ -1,4 +1,5 @@
 // Loop, controls, menus and what goes where on screen.
+import { dayOf, visit } from './usage.js';
 import { createBattle } from './battle.js';
 import { codIcon } from './cod.js';
 import { createRenderer, put, viewProjection } from './gl.js';
@@ -155,7 +156,7 @@ $('back').addEventListener('click', () => backTo());
 function openOptions() {
   const over = mode === 'over';
   backTo = net ? () => lobby(over) : () => goHome();
-  showMenu('Settings', HELP, 'row', 'back', ...(SERVER && !net ? ['account-too'] : []));
+  showMenu('Settings', `${HELP}${SERVER ? ' Cod counts visits and matches, but never who made them.' : ''}`, 'row', 'back', ...(SERVER && !net ? ['account-too'] : []));
   $('menu').scrollTop = 0;
 }
 for (const id of ['options', 'options-too']) $(id).addEventListener('click', openOptions);
@@ -172,10 +173,38 @@ function play() {
   if (!touch) { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* drag to look instead */ } }
 }
 /** Set up the view for a match that is starting. */
+// ---------- how much it is played (usage.js) ----------
+const quiet = navigator.globalPrivacyControl || navigator.doNotTrack === '1'; // they would rather not be counted
+const report = (say) => { if (SERVER && !quiet) fetch(`${SERVER}/api/usage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(say), keepalive: true }).catch(() => {}); };
+const remembered = () => { try { return JSON.parse(store('cod-visits')) ?? {}; } catch { return {}; } };
+let opened = '';
+/** Here again: also when the page was left open since yesterday. */
+function arrive() {
+  const day = dayOf(Date.now());
+  if (opened === day) return;
+  opened = day;
+  const { say, save } = visit(remembered(), day);
+  store('cod-visits', JSON.stringify(save));
+  report({ ...say, touch });
+}
+const spell = { what: '', seconds: 0 }; // playing not yet reported
+function playedFor(dt) { if ((spell.seconds += dt) >= 300) reportTime(); }
+function reportTime() { if (spell.what && spell.seconds >= 5) report({ k: 'time', what: spell.what, seconds: Math.min(900, Math.round(spell.seconds)) }); spell.seconds = 0; }
+function reportPlay(what) {
+  reportTime();
+  spell.what = what;
+  arrive();
+  const saved = remembered(), first = saved.played !== opened;
+  if (first) store('cod-visits', JSON.stringify({ ...saved, played: opened }));
+  report({ k: 'play', what, first, ...(what === 'range' ? {} : { map: g.map.id, mode: g.rules.mode }) });
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) reportTime(); else arrive(); });
+
 function enter(game, mine, watching = false) {
   g = game;
   seat = mine;
   dented = '';
+  reportPlay(watching ? 'watch' : game.range ? 'range' : net ? 'online' : 'solo');
   fly = watching ? { at: [0, Math.min(16, g.map.size * 0.5), g.map.size * 0.95], v: [0, 0, 0], on: -1, eyes: false, speed: 14, yaw: 0, pitch: 0, gone: 0 } : null;
   Object.assign(input, { yaw: fly ? 0 : self().yaw, pitch: fly ? -0.45 : 0, w: 0 });
   bits = [];
@@ -331,10 +360,10 @@ function ranked(board, change) {
 const ladder = (list, mine, foot) => { $('ladder').innerHTML = `${list.length ? `<ol>${list.map((r) => `<li class="${r.id === mine ? 'me' : ''}"><span><b>${safe(r.name)}</b><small>${titleOf(r.rating)} · ${r.wins} of ${r.games} won</small></span><b>${r.rating}</b></li>`).join('')}</ol>` : '<p>Nobody yet. Play a match online with a friend and you will both appear here.</p>'}<small>${foot} Beating someone ranked above you counts for more.</small>`; };
 const LABELS = [['Cod gun', 'shot'], ['Railcod', 'rail', 'deep'], ['Rockets', 'rocket', 'lob'], ['Shotgun', 'shell', 'both'], ['Plates', 'plate'], ['Microwave', 'zap'], ['Minigun', 'mini'], ['Grenades', 'nade'], ['Barrels', 'keg'], ['Slaps', 'slap']];
 /** Your points and what you have done, above the rankings. Only you are shown them. */
-function statsCard({ points, stats }) {
+function statsCard({ points, stats, owner }) {
   const n = (k) => Number(stats[k]) || 0, hours = n('seconds') / 3600, rows = (list) => `<dl>${list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
   const people = n('kills.people'), guns = LABELS.map(([k, ...hows]) => [k, hows.reduce((s, h) => s + n(`with.${h}`), 0)]).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
-  return `<section id="mine"><b>${Number(points) || 0} points</b><small>From online matches on the server, while you’re signed in. Not spendable yet.</small>${rows([['Matches', n('matches')], ['Wins', n('wins')], ['People codded', people], ['Bots codded', n('kills.bots')], ['Times codded', n('deaths')], ['Best streak', n('best.streak')], ['Coddayums', n('coddayums')], ['Cod captured', n('captures')], ['Bombs planted', n('plants')], ['Bombs defused', n('defuses')], ['Time played', hours < 1 ? `${Math.round(hours * 60)} min` : `${hours.toFixed(1)} h`]])}${guns.length ? `<small>Codded with</small>${rows(guns)}` : ''}</section>`;
+  return `<section id="mine">${owner ? '<a class="alt" href="usage.html">How much Cod is played</a>' : ''}<b>${Number(points) || 0} points</b><small>From online matches on the server, while you’re signed in. Not spendable yet.</small>${rows([['Matches', n('matches')], ['Wins', n('wins')], ['People codded', people], ['Bots codded', n('kills.bots')], ['Times codded', n('deaths')], ['Best streak', n('best.streak')], ['Coddayums', n('coddayums')], ['Cod captured', n('captures')], ['Bombs planted', n('plants')], ['Bombs defused', n('defuses')], ['Time played', hours < 1 ? `${Math.round(hours * 60)} min` : `${hours.toFixed(1)} h`]])}${guns.length ? `<small>Codded with</small>${rows(guns)}` : ''}</section>`;
 }
 $('rankings').addEventListener('click', async () => {
   mode = 'menu';
@@ -1605,7 +1634,7 @@ function frame(now) {
   last = now;
   update(dt);
   draw();
-  if (mode === 'play') hud(self());
+  if (mode === 'play') { hud(self()); playedFor(dt); }
   // Drop resolution a notch if the phone can't keep up.
   slow = dt > 0.024 && dt < 0.09 ? slow + 1 : Math.max(0, slow - 0.5);
   if (slow > 45 && quality > 0.8) { quality *= 0.82; slow = 0; }
@@ -1625,6 +1654,7 @@ if (gfx) {
   goHome();
   const invited = tidyCode(location.hash.slice(1));
   if (invited.length === 5) meet(invited);
+  arrive();
   requestAnimationFrame(frame);
 } else {
   watch();

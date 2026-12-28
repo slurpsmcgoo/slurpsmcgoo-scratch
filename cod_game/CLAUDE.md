@@ -10,6 +10,7 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `RANGE` in `maps.js` is the test range. It isn't in `MAPS`, so it is never offered as an arena. Its targets are `dummy` cod.
 - `rank.js`: ratings and merging of boards. Pure.
 - `stats.js`: what each person did in a match on the server, and the points for it. Pure. Only the server may count: never accept stats or points from a page.
+- `usage.js`, `server/usage.js`, `usage.html`: how much the game is played. Totals only: never send or keep anything that tells one person or device from another. New names go in `hear`, which refuses what it doesn't know.
 - `rules.js`: the match settings and presets. To add one, add it to `OPTIONS` and read `g.rules.<id>` in `sim.js`; the menu and online play pick it up.
 - `battle.js`: the air battle in the sky. Scenery only, and different on every device.
 - `sim.js`: rules, weapons, sliding, streaks and bots. `act` is one player's controls for one step, shared by the match and by online guests. Pure: no DOM, drawing or audio.
