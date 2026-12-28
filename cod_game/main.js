@@ -9,7 +9,7 @@ import { SERVER, ask, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from './rules.js';
-import { ARMOR, FUSE, MAG, MAX_HP, STREAKS, WEAPONS, carrying, chargeOf, costOf, createGame, endless, eyes, heading, middle, sees, step, target, usable } from './sim.js';
+import { ARMOR, FUSE, MAG, MAX_HP, STREAKS, WEAPONS, carrying, chargeOf, costOf, createGame, endless, eyes, heading, middle, step, target, usable } from './sim.js';
 import { BUILDS, COLOURS, PATTERNS, THEMES, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeTitle } from './world.js';
@@ -59,7 +59,7 @@ const FLAKE = [0.98, 0.95, 0.87];
 let lines = [];
 let quality = Math.min(1.75, devicePixelRatio || 1);
 
-const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), war = gfx?.fine(true), ghosts = gfx?.fine(true), rubble = gfx?.rough(false);
+const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), war = gfx?.fine(true), rubble = gfx?.rough(false);
 const battle = createBattle();
 let arena = null, mended = 0; // its cod, and how many blasts have been drawn
 let built = null; // the arena the graphics chip currently holds
@@ -971,7 +971,7 @@ function update(dt) {
       input.jump = !!k('Space');
       input.slide = !!k('ShiftLeft', 'ShiftRight', 'KeyC');
     }
-    const t = me.dead ? null : target(g, me, 0.16, me.deep && me.charge > 0);
+    const t = me.dead ? null : target(g, me, 0.16);
     const on = !!t && t.off < t.size * 1.15;
     $('cross').classList.toggle('hot', on);
     if (t && touch) { // a gentle current towards whatever you are nearly aiming at
@@ -1124,16 +1124,6 @@ function draw() {
   gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0 });
   gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12 });
   gfx.draw(vp, eye, clock, { plain: [floor, rubble, pools, loose], inked: [solid, crowd] });
-
-  if (!menu && !me.dead && me.w === 1 && me.deep && me.charge > 0) { // a deep shot shows you who is behind the walls
-    const seen = [], pulse = 0.35 + 0.25 * Math.sin(clock * 16);
-    for (const e of g.ents) {
-      if (e.off || e.dead || e.id === seat || (g.teams && e.team === me.team) || sees(g.map, me, e)) continue;
-      put(seen, [mix(e.px, e.x), mix(e.py, e.y) + middle(e), mix(e.pz, e.z)], [e.yaw, e.pitch * 0.5, 0], [0.72, 0.95, 2.1], DEEPLY, { wiggle: 0.35, phase: e.id * 2, speed: 9, plain: 1, flash: pulse });
-    }
-    ghosts.set(seen);
-    gfx.draw(vp, eye, clock, { inked: [ghosts], onTop: true, fog: 0 });
-  }
 
   if (dressing) { // our own cod, turning round above the editor
     const s = skin, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), room = $('head').getBoundingClientRect().top;

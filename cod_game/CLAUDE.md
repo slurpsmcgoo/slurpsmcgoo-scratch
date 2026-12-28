@@ -32,6 +32,7 @@ Rules:
 - Accounts: never store or log passwords, recovery codes, sign-in tokens or network addresses. Only friends are told what someone is doing, and both must have said yes. Which match someone is in is never stored.
 - Raise `VERSION` in `online.js` whenever the messages change.
 - Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`.
+- The Railcod's shot through walls must not show who is behind them: no outlines, aim help or red crosshair through walls.
 - One look: flat cartoon colours with ink outlines. Gore is a switch in the menu, off until someone turns it on, saved on the device. Without it, codded fish go belly up and burst into smaller cod. It only changes drawing and sound, never the rules.
 - The corner of the screen shows the version: the Pages workflow's run number, read from the `?v=` it adds to script addresses. Nothing to update by hand; on your machine it says `dev`.
 - Import scripts as `'./name.js'` (lowercase): the deploy adds a version to those addresses.

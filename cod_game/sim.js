@@ -201,8 +201,8 @@ export function spawn(g, e) {
   g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, yaw: e.yaw, life: e.life });
 }
 
-/** What the player's crosshair is near, within `cone` radians: for aim help. through: walls don't matter. */
-export function target(g, e, cone, through = false) {
+/** What the player's crosshair is near, within `cone` radians: for aim help. */
+export function target(g, e, cone) {
   let best = null;
   for (const o of g.ents) {
     if (o === e || o.dead || o.shield > 0 || allies(g, o, e)) continue;
@@ -211,7 +211,7 @@ export function target(g, e, cone, through = false) {
     const yaw = turnTo(e.yaw, Math.atan2(-dx, -dz));
     const pitch = Math.asin(dy / dist) - e.pitch;
     const off = Math.hypot(yaw, pitch);
-    if (off < cone + 0.5 / dist && (!best || off < best.off) && (through || sees(g.map, e, o))) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
+    if (off < cone + 0.5 / dist && (!best || off < best.off) && sees(g.map, e, o)) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
   }
   return best;
 }
