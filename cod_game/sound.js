@@ -98,13 +98,61 @@ function wet(freq, len, vol) {
 let last = 0;
 /** The cod gun. Never the same one twice running. */
 export const shot = gunfire((near) => clip(`gun${(last = (last + 1 + (Math.random() < 0.5)) % 3) + 1}`, 1.05 * near, 0.95 + Math.random() * 0.1));
-/** A zombie: a moan that slides, and a bite. */
-export const moan = gunfire((near) => { const f = 70 + Math.random() * 70; tone(f * 1.3, f * 0.8, 0.8 + Math.random() * 0.5, 0.3 * near, 'sawtooth'); tone(f * 2.02, f * 1.1, 0.7, 0.12 * near, 'triangle', 0.05); });
-export const bite = gunfire((near) => { wet(900, 0.07, 1.1 * near); wet(300, 0.12, 0.9 * near); tone(210, 90, 0.1, 0.4 * near, 'square'); });
+/** Air coming up through something thick: small round pops, each one rising. */
+export const bubble = gunfire((near, n = 5, low = 1) => { for (let i = 0; i < n; i++) { const f = (130 + Math.random() * 330) * low; tone(f, f * (2 + Math.random() * 1.2), 0.035 + Math.random() * 0.05, 0.34 * near * (0.5 + Math.random() * 0.5), 'sine', Math.random() * n * 0.075); } });
+/** A zombie's throat: two rough notes that don't agree, chopped into a rattle and squeezed through a mouth
+ *  that opens and shuts, with bubbles in it. kind: 0 ordinary, 1 a runner's shriek, 2 a brute. side: -1 left to 1 right. */
+function throat(near, kind, side, len, from, to) {
+  if (!ctx || ctx.state !== 'running' || near < 0.02) return;
+  const t = ctx.currentTime, end = t + len, mouth = ctx.createBiquadFilter(), nose = ctx.createBiquadFilter(), rattle = ctx.createGain(), all = ctx.createGain(), chop = ctx.createOscillator(), deep = ctx.createGain();
+  mouth.type = nose.type = 'bandpass';
+  mouth.Q.value = 3; nose.Q.value = 6;
+  const open = [420, 900, 230][kind];
+  mouth.frequency.setValueAtTime(open * 0.6, t);
+  mouth.frequency.linearRampToValueAtTime(open * (1.5 + Math.random()), t + len * 0.45);
+  mouth.frequency.linearRampToValueAtTime(open * 0.5, end);
+  nose.frequency.setValueAtTime(open * 2.7, t);
+  nose.frequency.linearRampToValueAtTime(open * 1.8, end);
+  rattle.gain.value = 0.55;
+  deep.gain.value = 0.45;
+  chop.type = 'square';
+  chop.frequency.setValueAtTime(17 + Math.random() * 8, t);
+  chop.frequency.linearRampToValueAtTime(10 + Math.random() * 6, end);
+  chop.connect(deep).connect(rattle.gain);
+  all.gain.setValueAtTime(0.0008, t);
+  all.gain.exponentialRampToValueAtTime([1.5, 1.1, 2.6][kind] * near, t + len * 0.2);
+  all.gain.exponentialRampToValueAtTime(0.0008, end);
+  const voices = [1, 1.06, 0.503].map((k) => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(from * k, t); o.frequency.exponentialRampToValueAtTime(to * k, end); o.connect(mouth); o.connect(nose); return o; });
+  const breath = ctx.createBufferSource(), thin = ctx.createGain();
+  breath.buffer = hiss; breath.loop = true;
+  thin.gain.value = 0.35;
+  breath.connect(thin).connect(mouth);
+  mouth.connect(rattle); nose.connect(rattle);
+  rattle.connect(all);
+  const pan = ctx.createStereoPanner?.();
+  if (pan) { pan.pan.value = Math.max(-0.9, Math.min(0.9, side * 0.9)); all.connect(pan).connect(out); } else all.connect(out);
+  for (const o of [...voices, breath, chop]) { o.start(t); o.stop(end); }
+}
+export const gurgle = (near, kind = 0, side = 0) => {
+  const f = [62, 150, 38][kind] * (0.85 + Math.random() * 0.35), up = Math.random() < 0.4 ? 1.25 : 0.7;
+  throat(near, kind, side, [0.9, 0.6, 1.5][kind] * (0.8 + Math.random() * 0.6), f, f * up);
+  bubble(near * [0.8, 0.4, 1.1][kind], [7, 3, 11][kind], [1, 1.6, 0.55][kind]);
+};
+/** And one for the last time. */
+export const croak = gunfire((near, kind = 0) => { const f = [90, 210, 55][kind]; throat(near * 0.9, kind, 0, 0.55, f * 1.4, f * 0.45); bubble(near, 8, kind === 2 ? 0.5 : 0.8); wet(260, 0.2, 0.9 * near); });
+export const bite = gunfire((near) => { bubble(near, 4, 0.8); wet(900, 0.07, 1.1 * near); wet(300, 0.12, 0.9 * near); tone(210, 90, 0.1, 0.4 * near, 'square'); });
 /** A wave coming, and a wave beaten. */
 export const horn = (won) => { for (const [i, f] of (won ? [392, 523, 659] : [110, 104, 98]).entries()) tone(f, f * (won ? 1 : 0.94), won ? 0.25 : 0.7, 0.24, won ? 'triangle' : 'sawtooth', i * (won ? 0.12 : 0.28)); };
 /** The Whispercod: a puff, and a click. Nobody far away hears it. */
 export const smg = gunfire((near) => { wet(2600, 0.045, 0.34 * near); tone(520, 180, 0.035, 0.1 * near, 'triangle'); });
+/** The Long cod: a crack, the boom behind it, and the hills giving it back. */
+export const snipe = gunfire((near) => { clip('gun1', 0.75 * near, 0.55); clip('boom', 0.3 * near, 1.9); wet(4200, 0.05, 0.9 * near); tone(160, 38, 0.32, 0.35 * near, 'triangle'); for (const [t, v] of [[260, 0.3], [470, 0.16], [720, 0.08]]) setTimeout(() => { wet(500, 0.22, v * near); wet(1300, 0.09, v * 0.6 * near); }, t); });
+/** Its bolt: up, back, forward, down. */
+export const bolt = (near) => { for (const [t, f] of [[0, 2600], [110, 1700], [300, 2100], [390, 3000]]) setTimeout(() => { wet(f, 0.035, 0.7 * near); tone(f * 0.5, f * 0.35, 0.03, 0.16 * near, 'square'); }, t); };
+export const head = gunfire(() => { tone(1760, 1760, 0.3, 0.2, 'sine'); tone(2637, 2637, 0.22, 0.12, 'sine', 0.04); });
+/** The Codsaw: screaming, choking on something, and ticking over. */
+export const saw = gunfire((near, hit) => { const f = hit ? 78 : 118; tone(f, f * 1.12, 0.15, 0.4 * near, 'sawtooth'); tone(f * 2.02, f * 2.3, 0.14, 0.2 * near, 'square'); wet(hit ? 420 : 2300, 0.12, (hit ? 1.1 : 0.5) * near); });
+export const putter = gunfire(() => { tone(58 + Math.random() * 8, 44, 0.07, 0.13, 'sawtooth'); wet(300, 0.04, 0.12); });
 /** The cod copter: its blades, a beat at a time, its gun, and its end. */
 export const blades = gunfire((near) => { wet(170, 0.07, 1.5 * near); tone(62, 40, 0.07, 0.5 * near, 'triangle'); });
 export const cannon = gunfire((near) => clip('gun2', 1.1 * near, 0.62 + Math.random() * 0.06));

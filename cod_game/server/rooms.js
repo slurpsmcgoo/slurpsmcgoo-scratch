@@ -3,6 +3,7 @@
 import { randomInt } from 'node:crypto';
 import { MAPS } from '../maps.js';
 import { Host, SEATS, cleanName } from '../online.js';
+import { standard } from '../rules.js';
 import { LEVELS } from '../sim.js';
 import { count, newTally, reckon } from '../stats.js';
 
@@ -15,9 +16,9 @@ const CHATTY = ['wear', 'swap', 'plan', 'open', 'start'];
 const FASTEST = 40; // metres a second: more than any slide or rocket gives
 
 export class Room extends Host {
-  constructor(code, accounts, setups = null) {
+  constructor(code, accounts, setups = null, records = null) {
     super({ name: '', bots: true, level: 'medium', headless: true });
-    Object.assign(this, { code, accounts, setups, setup: null, left: 0, empty: Date.now(), used: false, open: true, tallies: new Map() });
+    Object.assign(this, { code, accounts, setups, records, setup: null, left: 0, empty: Date.now(), used: false, open: true, tallies: new Map() });
   }
   /** For the list of matches: nothing that isn't on everyone's screen in there. */
   about() {
@@ -83,9 +84,15 @@ export class Room extends Host {
   }
   step(input, dt) {
     const was = this.g.winner, ev = super.step(input, dt);
+    for (const e of ev) if (e.type === 'wave' && e.what === 'start' && standard(this.g.rules)) this.reached(e.n);
     if (!was) count(this.tallies, ev, this.g.ents, this.g.teams);
     if (!was && this.g.winner) for (const seat of [...this.tallies.keys()]) this.bank(seat, true);
     return ev;
+  }
+  /** A wave has begun: is it the furthest anyone has been here? */
+  reached(n) {
+    const people = [...this.guests.values()], ids = people.map((p) => p.id).filter(Boolean);
+    try { this.records?.reach(this.g.map.id, this.level, n, ids, people.length - ids.length); } catch (err) { console.error('record', err); }
   }
   close() { for (const seat of [...this.tallies.keys()]) this.bank(seat, false); super.close(); }
   settle() {
@@ -99,7 +106,7 @@ export class Room extends Host {
   }
 }
 
-export function openRooms(accounts, { most = 30, setups = null } = {}) {
+export function openRooms(accounts, { most = 30, setups = null, records = null } = {}) {
   const rooms = new Map();
   let last = performance.now();
   let worst = [0, 0], minute = 0, busy = 0, load = 0; // for /health: the longest gap between steps, and how hard it is working
@@ -134,7 +141,7 @@ export function openRooms(accounts, { most = 30, setups = null } = {}) {
       if (rooms.size >= most || [...rooms.values()].filter((r) => r.by === by).length >= each) return null;
       let code;
       do code = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
-      const room = new Room(code, accounts, setups);
+      const room = new Room(code, accounts, setups, records);
       room.by = by;
       rooms.set(code, room);
       return room;

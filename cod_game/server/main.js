@@ -7,6 +7,7 @@ import { VERSION } from '../online.js';
 import { Refusal, openAccounts } from './accounts.js';
 import { openUsage } from './usage.js';
 import { openSetups } from './setups.js';
+import { openRecords } from './records.js';
 import { openMail } from './mail.js';
 import { openRooms } from './rooms.js';
 import { upgrade } from './ws.js';
@@ -23,7 +24,8 @@ const HOSTING = 5; // matches one address may have opened that are still there
 export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB = 75, most = 30, owner = '', mail = null } = {}) {
   const accounts = openAccounts(data, Date.now, mail);
   const setups = openSetups(accounts.db);
-  const rooms = openRooms(accounts, { most, setups });
+  const records = openRecords(accounts.db);
+  const rooms = openRooms(accounts, { most, setups, records });
   const usage = openUsage(accounts.db);
   let sent = 0; // bytes not yet written down
   const count = (n) => { sent += n; };
@@ -78,6 +80,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'GET /api/friends': async (req) => friends(known(req).id),
     'POST /api/befriend': async (req) => { const b = await body(req), { id } = known(req); if (often(`friend ${id}`, 20)) throw new Refusal(429, 'Slow down a little, then try again.'); accounts.befriend(id, b.name); return friends(id); },
     'POST /api/unfriend': async (req) => { const b = await body(req), { id } = known(req); accounts.unfriend(id, b.id); return friends(id); },
+    'GET /api/records': async () => ({ records: records.list() }),
     'GET /api/ranks': async () => ({ ranks: accounts.ranks() }),
     'GET /api/stats': async (req) => { const { id } = known(req); return { ...accounts.stats(id), ...(accounts.owns(id, owner) ? { owner: true } : {}) }; },
     'POST /api/usage': async (req) => { if (!allowed(req.headers.origin) || often(`use ${from(req)}`, 30) || !usage.hear(await body(req))) throw new Refusal(400, 'Not counted.'); return {}; },
