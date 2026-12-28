@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Guest, Host, VERSION, cleanName } from '../online.js';
+import { createGame } from '../sim.js';
+import { Guest, Host, VERSION, cleanName, SEATS, packAll, unpackAll } from '../online.js';
 import { target } from '../sim.js';
 const NADES = 2;
 
@@ -153,7 +154,7 @@ test('without bots the other seats stay empty, and joining mid-match works', () 
   const { net, host, all: [a], pass } = room({ bots: false });
   host.start();
   pass(1, () => { host.step(idle, DT); a.step(idle, DT); });
-  assert.deepEqual(host.g.ents.map((e) => e.off), [false, false, ...Array(10).fill(true)]);
+  assert.deepEqual(host.g.ents.map((e) => e.off), [false, false, ...Array(SEATS - 2).fill(true)]);
   const [x, y] = net.pair();
   host.accept(x);
   const late = new Guest(y, 'Late', quiet);
@@ -390,4 +391,61 @@ test('everyone sees which weapon you hold, and who you are cooking', () => {
   go(0.3, { w: 5 });
   go(0.8, { w: 5, fire: true });
   assert.ok(host.g.ents[2].heat > 0.3 && b.g.ents[2].heat > 0.3, `${host.g.ents[2].heat} ${b.g.ents[2].heat}`);
+});
+
+test('barrels burn, blow and come back for everyone, whoever shot them', () => {
+  const { net, host, all: [a], pass } = room();
+  host.start('easy', true, 'flats', { cods: 2 });
+  const go = (s, input = idle) => pass(s, () => { host.step(idle, DT); a.step(input, DT); });
+  go(1);
+  calm(host);
+  for (const e of host.g.ents) if (e.bot) Object.assign(e, { dead: 1e6, hp: 0 });
+  const mine = a.g.map.kegs[4], theirs = host.g.map.kegs[4], me = a.g.ents[a.seat];
+  assert.deepEqual([mine.x, mine.z, mine.hp], [theirs.x, theirs.z, 2]);
+  for (const k of [mine, theirs]) Object.assign(k, { x: -12, z: 13 }); // a clear lane
+  Object.assign(host.g.ents[a.seat], { x: mine.x, z: mine.z + 5, y: 0, shield: 0 });
+  Object.assign(me, { x: mine.x, z: mine.z + 5, y: 0, shield: 0 });
+  const look = { ...idle, pitch: Math.atan2(-0.35, 5) };
+  go(0.1, { ...look, fire: true }); // one shot from the guest
+  go(0.6, look);
+  assert.ok(theirs.hp === 1 && mine.hp === 1, 'alight for both');
+  go(4, look);
+  assert.ok(theirs.hp === 0 && mine.hp === 0, 'gone for both');
+  assert.equal(host.g.map.digs.length, 1);
+  assert.deepEqual(a.g.map.digs, host.g.map.digs);
+  const [x, y] = net.pair();
+  host.accept(x);
+  const late = new Guest(y, 'Late', { ...quiet });
+  pass(1, () => { host.step(idle, DT); a.step(idle, DT); if (late.playing) late.step(idle, DT); });
+  assert.equal(late.g.map.kegs[4].hp, 0);
+  go(26);
+  assert.ok(theirs.hp === 2 && mine.hp === 2, 'back for both');
+});
+
+test('everyone’s state survives being packed small, and nonsense is refused', () => {
+  const g = createGame({ bots: 6, seats: SEATS });
+  Object.assign(g.ents[0], { x: -39.99, y: 12.34, z: 39.5, yaw: 40, pitch: -1.3, hp: 2.5, score: 12, w: 5, armor: 1.5 });
+  Object.assign(g.ents[1], { hp: 0, dead: 2.17 });
+  g.ents[3].off = true;
+  const text = packAll(g.ents), all = unpackAll(text), [x, y, z, yaw, pitch, hp, dead, , score, , life, pose, armor] = all[0];
+  assert.deepEqual([x, y, z, pitch, hp, dead, score, life, pose & 7, armor], [-39.99, 12.34, 39.5, -1.3, 2.5, 0, 12, 1, 5, 1.5]);
+  assert.ok(Math.abs(Math.sin(yaw - 40)) < 0.001);
+  assert.equal(all[1][6], 2.17);
+  assert.ok(all[3] === 0 && all[20] === 0 && all.length === SEATS && text.length < 200);
+  for (const bad of [null, 5, {}, 'zz!', 'AAAA', 'A'.repeat(5000)]) assert.equal(unpackAll(bad), null);
+});
+test('thirty-two people can play at once', () => {
+  const net = network(), host = new Host({ name: '', headless: true, seed: 3 });
+  const all = Array.from({ length: SEATS + 1 }, (_, i) => { const [a, b] = net.pair(); host.accept(a); return new Guest(b, `P${i}`, { ...quiet }); });
+  const pass = (s, each = () => {}) => { for (let i = 0; i < s * 60; i++) { net.run(DT); each(i); } };
+  pass(0.5);
+  assert.equal(host.guests.size, SEATS);
+  const seated = all.filter((p) => p.seat >= 0); // the last to arrive found it full
+  host.start('medium', true, 'flats', { guns: 'all', ammo: 'endless', goal: 50 });
+  pass(0.5);
+  pass(12, (i) => { host.step(idle, DT); seated.forEach((p, n) => p.step({ x: 0, z: 1, yaw: i / 60 + n, pitch: 0, w: n % 5, fire: true }, DT)); });
+  for (const p of seated) assert.ok(p.playing && p.g.ents.every((e) => !e.off));
+  assert.ok(host.g.ents.reduce((n, e) => n + e.lost, 0) > 10);
+  const places = new Set(host.g.ents.map((e) => `${Math.round(e.x)},${Math.round(e.z)}`));
+  assert.ok(places.size > 20, 'spread out');
 });

@@ -11,26 +11,29 @@ Play: https://slurpsmcgoo.github.io/slurpsmcgoo-scratch/cod/
 - **Friends:** with an account, add people by their account name. Once they accept, you each see when the other is playing, and can join if their match is open.
 - **Gore:** off by default, with a switch in Settings. Each player picks their own. How a cod dies depends on the weapon, where it was hit, and how close a blast was.
 - **Weapons:** you start with the cod gun. Held down it sprays; right-click (or the purple button) fires a tight burst of three. Find the others on the map, marked by tall glowing cod; they come back after 20 seconds. The Railcod, which hums for 0.75 s, then kills instantly through everyone in line and spikes them to the wall behind (right-click, or the purple button on a phone, for a 2.2 s charge that uses all three shots and goes through walls, hills and the ground); the rocket cod can also launch you upwards. Three shots per pickup. The Double-barrelled cod has eight: devastating up close, a peppering from afar, and right-click (or the purple button) fires both barrels, which kicks you off your feet. The Plate of cod slices through everyone in its way and bounces off walls; the other way of throwing it is on its edge, which rolls along the ground. The Microwave cooks whoever is in front of it, up to 8 m away, until they burst into cod sticks: just over a second, and shields only slow it down.
+- **Exploding barrels:** red drums of cod on eleven of the arenas. One hit sets a barrel burning, and it goes off three seconds later; a second hit, or anything big, sets it off at once. They set each other off, dig holes, and come back after 25 seconds. Can be turned off in Match rules.
+- **Watch the bots:** on the bots page. Fly anywhere, through walls too, or follow any cod from behind or through its eyes.
+- **Test range:** also there. Every weapon with endless ammo, cod that stay put at different distances, walls, a floor and barrels to knock about, and what each hit did.
 - **Cod shield:** a pickup. Three small cod circle you and take a hit each. A Railcod goes straight through.
 - **Slap:** a wet fish. Three damage from the front, fatal from behind.
 - **Slide:** faster and lower than swimming. It keeps going downhill, and jumping out of one keeps your speed.
 - **Killstreaks:** from three in one life, an announcer tells everyone, and your weapons are topped up.
 - **Coddayum:** three kills within two seconds.
 - **Lag:** in an online match the corner shows the round trip to the server and the frame rate. A high round trip means the connection; a low frame rate means the device.
-- **Match rules:** goal, time limit, number of cod, weapons, ammo (including a bottomless clip), grenades, pickups, speed, gravity, sliding, damage, respawn and streaks, with four presets. Saved on the device; online, the host's apply.
+- **Match rules:** goal, time limit, number of cod (up to 32), exploding barrels, weapons, ammo (including a bottomless clip), grenades, pickups, speed, gravity, sliding, damage, respawn and streaks, with four presets. Saved on the device; online, the host's apply.
 - **Modes:** every cod for itself, teams, Capture the cod: grab the other team's giant cod and bring it to your base, or Search and destroy: one side carries a bomb cod to site A or B, stands in the ring for 3 seconds to plant it, and guards it for 35 more. The other side stops them, or stands on it for 5 seconds to defuse it. One life a round, sides change at half time, and whoever is out watches a teammate.
 - **Destruction:** rockets and grenades blow bowls in the ground, which cook to white fish, and ragged holes in walls wherever they go off. High up, the foot of the wall stays; at the bottom, the top comes down once the hole is wide enough. Floors fall when what holds them up has gone. Can be turned off.
 - **Rankings:** Elo ratings from online matches. With the server they belong to your account. Without it, each device keeps them under a random number of its own and swaps them with everyone you play.
 - **Seventeen arenas:** The Flats, The Trawler (long lanes and climbable cargo), The Reef (a forest of pillars) The Cannery (a tower with steps), and two with hills: The Dunes and The Seamount. Four more with terrain: The Trenches, The Terraces, The Highlands and The Caldera. Three are big: The Harbour, The Trench (a canyon) and Atlantis (a temple to climb). Pick one in the menu; online, the host picks. Two are indoors: The Fish Market (nine rooms with thin walls) and The Codfather's House (two floors round a hall). Two more have several levels: The Oil Rig (decks, walkways and a tower) and The Cod Park (three open storeys on pillars).
 - **Grenades:** a very round cod, two per life. The green button, or G on a computer. They hurt you too.
 - Anti-aircraft guns fight bombers overhead. It's only scenery.
-- Golden cod restore your health and grenades. The gun reloads itself after 12 cod.
+- Golden cod, standing on their tails, restore your health and grenades. The gun reloads itself after 12 cod.
 
 ## Play with friends
 
 One player taps **Play online**, then **Host a new match**, and shares the code or link. Up to eight people can play, bots can fill the empty places, and friends can join after the start.
 
-With the server in `server/` set up, matches run there: up to twelve people, nobody has to keep the page open for the others, and any network works. Matches are listed under **Open matches** for anyone to join, unless whoever is in charge switches that off in the lobby. See [server/README.md](server/README.md). The rest of this section is about playing without it, which is also what happens if it doesn't answer.
+With the server in `server/` set up, matches run there: up to 32 people, nobody has to keep the page open for the others, and any network works. Matches are listed under **Open matches** for anyone to join, unless whoever is in charge switches that off in the lobby. See [server/README.md](server/README.md). The rest of this section is about playing without it, which is also what happens if it doesn't answer.
 
 - The host's device runs the match, so the host must keep the page open. If the host leaves, the match ends.
 - Devices connect directly with WebRTC. PeerJS's free public server introduces them. No accounts.

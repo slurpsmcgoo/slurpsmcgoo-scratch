@@ -69,6 +69,12 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .go:nth-child(2){background:#ff9d5c;box-shadow:0 5px 0 #b85a20}.go:nth-child(3){background:#ff7a70;box-shadow:0 5px 0 #a83530}
 .go:active{translate:0 3px}.go svg{width:52px;flex:none}.go small{display:block;font-size:14px;font-weight:700;line-height:1.1}
 #levels{display:grid;gap:12px}
+#spy{order:1;display:grid;grid-template-columns:1fr 1fr;gap:10px}#spy button{padding:11px 8px;border-radius:16px;background:#04121cc0;font-size:18px;line-height:1.15}#spy small{display:block;font-size:13px;opacity:.85;margin-top:3px}
+#perch{display:none;position:absolute;left:50%;translate:-50% 0;bottom:max(14px,var(--b));gap:6px;pointer-events:auto}#perch button{min-width:48px;height:48px;padding:0 12px;border-radius:14px;background:#04121cb0;border:3px solid #fff4;font-size:17px;text-shadow:inherit;touch-action:none}#whom{min-width:150px;white-space:nowrap}@media(orientation:portrait){.touch #perch{bottom:calc(200px + var(--b))}.touch.watching #say{bottom:calc(256px + var(--b))}}
+.watching #perch{display:flex}.watching :is(#hp,#mag,#bag,#guns,#armor,#cross,#fire,#toss,#slap,#deep){display:none!important}
+.watching #jump{right:calc(26px + var(--r));bottom:calc(170px + var(--b))}.watching #slide{display:grid;width:68px;height:68px;right:calc(26px + var(--r));bottom:calc(88px + var(--b))}.watching #slide svg{rotate:-90deg}
+#marks b[hidden]{display:none}.watching #say{top:auto;bottom:calc(max(14px,var(--b)) + 56px);font-size:15px}
+#marks .name{background:none;font-size:13px;padding:0;text-shadow:0 1px 2px #000}
 .front #head{height:clamp(64px,15vh,130px);color:transparent;text-shadow:none}/* the big title is drawn here */
 .alt{padding:10px;border-radius:14px;background:#04121cb8}#row :last-child{grid-column:1/-1}
 #row{display:grid;grid-template-columns:1fr 1fr;gap:8px}#extras{display:grid;grid-template-columns:1fr 1fr;gap:8px}#nav{display:grid;gap:14px}#nav .go{padding:13px 18px;font-size:24px;line-height:1.15}#nav .go small{font-size:15px}#nav #online{background:#7ad0ff;box-shadow:0 5px 0 #2f7fae}#nav #solo{background:#ffd76a;box-shadow:0 5px 0 #b9822a}#nav i{flex:none;width:52px}#nav div{display:grid;grid-template-columns:1fr 1fr;gap:10px}#nav div button{padding:13px 6px;border-radius:16px;background:#04121cc0;font-size:18px}#nav div .lively{background:#ffd76a;color:#23180a;text-shadow:none}#help:empty{display:none}#levels{order:1}#note{order:2}#leave,#back{order:3}#row .alt{padding:10px 2px;font-size:15px}
@@ -87,7 +93,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
 #version{position:absolute;z-index:5;left:max(10px,var(--l));bottom:max(3px,calc(var(--b) - 16px));padding:1px 5px;border-radius:7px;background:#0005;font-size:12px;line-height:1.35;pointer-events:none;opacity:.85}#version.old{pointer-events:auto;background:#ffd76a;color:#23180a;opacity:1;padding:6px 10px;font-size:14px}
 #gorecam{position:absolute;inset:0;overflow:hidden}#gorecam i{position:absolute;animation:drip 2.6s ease-in forwards}
 @keyframes drip{0%{opacity:.95}60%{opacity:.85}to{opacity:0;translate:0 46px}}
-#board{display:grid;gap:3px;background:#0006;border-radius:16px;padding:10px 16px;font-size:16px}
+#board{max-height:46vh;overflow-y:auto;touch-action:pan-y;display:grid;gap:3px;background:#0006;border-radius:16px;padding:10px 16px;font-size:16px}
 #board div{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;text-align:left}#board .me{color:#ffe28a}
 @media(orientation:landscape) and (max-height:520px){#card{width:min(720px,100%);grid-template-columns:1fr 1fr}#card>*{grid-column:1/-1}#levels{grid-template-columns:repeat(3,1fr)}#nav{grid-template-columns:1fr 1fr}#nav div{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}#meet:not([hidden]){grid-template-columns:1fr 1fr}#meet #host{grid-column:1}#meet #test{grid-column:2}#set{grid-template-columns:1fr auto}.go{padding:6px 12px;font-size:18px;gap:8px}.go svg{width:38px}.go small{font-size:13px}#board{grid-template-columns:1fr 1fr;column-gap:24px}#help{font-size:14px}}
 @media(orientation:landscape) and (max-height:520px){.touch #guns{right:auto;left:50%;translate:-50% 0;bottom:max(8px,var(--b))}}
@@ -100,6 +106,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
   <div id="sting"></div><div id="gorecam"></div>
   <div id="cross"></div><div id="marks" aria-hidden="true"></div>
   <div id="score"></div><div id="flags"></div><div id="hp" role="img"></div><div id="armor" aria-hidden="true"></div><div id="mag" role="img"></div><div id="bag" role="img"></div><div id="feed"></div><div id="shout" role="status"></div><div id="guns" role="radiogroup" aria-label="Weapon"></div><div id="say"></div>
+  <div id="perch" role="group" aria-label="Camera"><button data-p="-1" aria-label="Previous cod">‹</button><button id="whom"></button><button data-p="1" aria-label="Next cod">›</button></div>
   <button id="pause" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M4 2h4v16H4zM12 2h4v16h-4z"/></svg></button>
 </div>
 <div id="touch" hidden>
@@ -116,12 +123,14 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
   <p id="help"></p>
   <div id="board" hidden></div>
   <button class="big" id="resume" hidden>Resume</button>
+  <button class="alt" id="reset" hidden>Put everything back</button>
   <nav id="nav" hidden>
     <button class="go" id="online"><i></i><span>Play online<small>Join a match, or host one</small></span></button>
     <button class="go" id="solo"><i></i><span>Play against bots<small>Pick the arena, rules and difficulty</small></span></button>
     <div><button id="dress">My cod</button><button id="friends">Friends</button><button id="rankings">Rankings</button><button id="options">Settings</button></div>
   </nav>
   <div id="levels"></div>
+  <div id="spy" hidden><button id="watch">Watch the bots<small>Fly anywhere, through walls too</small></button><button id="range">Test range<small>Every weapon, and nobody shoots back</small></button></div>
   <div id="account" class="panel" hidden></div>
   <div id="meet" class="panel" hidden>
     <button class="alt" id="account-open" hidden></button>

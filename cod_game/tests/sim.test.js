@@ -5,7 +5,7 @@ import { DEEPEST } from '../dig.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules } from '../rules.js';
 import { dig, floorAt, ownMap } from '../dig.js';
 import { MAPS, groundAt, mapById } from '../maps.js';
-import { ARMOR, BOUNCES, CHARGE, COOK, DEEP, FUSE, MAG, MAX_HP, PLATES, RADIUS, ROUND, SHELLS, SPECIALS, STREAKS, WATTS, blow, createGame, fire, flood, heading, levels, openWater, placeAt, rail, rayWorld, sees, sitesOf, slap, step, target } from '../sim.js';
+import { ARMOR, BOUNCES, CHARGE, COOK, DEEP, FUSE, MAG, MAX_HP, PLATES, RADIUS, ROUND, SHELLS, SPECIALS, STREAKS, WATTS, blow, createGame, createRange, fire, flood, heading, levels, openWater, placeAt, rail, rayWorld, sees, sitesOf, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
 const ALL = { guns: 'all' };
@@ -628,4 +628,91 @@ test('a floor falls when what holds it up has gone', () => {
   assert.equal(floorAt(m, -1.5, 0.5, 4), 3.4, 'one leg gone: the other half holds it');
   dig(m, 3, 0.8, 0.6);
   assert.ok(floorAt(m, -1.5, 0.5, 4) <= 0 && floorAt(m, 1.5, 0.5, 4) <= 0, 'both gone: down it comes');
+});
+
+// ---------- barrels, the test range, and watching ----------
+const settled = () => {
+  const g = createRange();
+  g.ents.forEach((e, i) => { if (i) { e.dummy.sway = 0; Object.assign(e, { hp: 0, dead: 1e9, x: 200, z: 200 }); } });
+  return g;
+};
+const booms = (g, seconds, input = idle) => { let n = 0; for (let t = 0; t < seconds; t += DT) n += step(g, input, DT).events.splice(0).filter((e) => e.type === 'boom' && e.keg !== undefined).length; return n; };
+const aimKeg = (g, i, w, back = 6) => { const k = g.map.kegs[i], e = g.ents[0]; Object.assign(e, { x: k.x, z: k.z + back, y: 0, vx: 0, vz: 0, shield: 0, cool: 0, w }); return { ...idle, w, pitch: Math.atan2(0.6 - 0.95, back) }; };
+
+test('one shot sets a barrel burning, and a second sets it off', () => {
+  const g = settled(), look = aimKeg(g, 9, 0), k = g.map.kegs[9];
+  fire(g, g.ents[0], heading(0, look.pitch));
+  assert.equal(booms(g, 1, look), 0);
+  assert.ok(k.hp === 1 && k.fuse > 0, 'alight');
+  assert.equal(booms(g, 2.5, look), 1, 'it goes by itself');
+  const h = settled(), at = aimKeg(h, 9, 0);
+  fire(h, h.ents[0], heading(0, at.pitch));
+  booms(h, 0.3, at);
+  h.ents[0].cool = 0;
+  fire(h, h.ents[0], heading(0, at.pitch));
+  assert.equal(booms(h, 0.3, at), 1);
+});
+test('every weapon can set off a barrel', () => {
+  for (const w of [0, 1, 2, 3, 4, 5]) {
+    const g = settled(), look = aimKeg(g, 9, w, 4);
+    assert.equal(booms(g, 5, { ...look, fire: true }), 1, `weapon ${w}`);
+  }
+  const g = settled(), k = g.map.kegs[9];
+  g.nades.push({ id: 900, by: 0, x: k.x + 1.5, y: 0.3, z: k.z, vx: 0, vy: 0, vz: 0, fuse: 0.05 });
+  assert.equal(booms(g, 1), 1, 'a grenade');
+});
+test('barrels set each other off, wound whoever is near, credit the shooter, and come back', () => {
+  const g = createRange(), k = g.map.kegs[2];
+  Object.assign(k, { fuse: 0.01, by: 0 });
+  assert.equal(booms(g, 2), 4);
+  const beside = g.ents.find((e) => e.dummy?.at[0] === 16.6);
+  Object.assign(g.map.kegs[0], { fuse: 0.01, by: 0 });
+  const was = g.ents[0].score;
+  booms(g, 1);
+  assert.ok(beside.dead > 0 && beside.how !== 'nade' && g.ents[0].score > was);
+  booms(g, 26);
+  assert.ok(g.map.kegs.every((q) => q.hp === 2));
+});
+test('barrels are solid, stop shots, and fall with the floor', () => {
+  const g = settled(), k = g.map.kegs[9], e = g.ents[0];
+  Object.assign(e, { x: k.x + 0.02, z: k.z + 3, y: 0 });
+  for (let t = 0; t < 2; t += DT) { step(g, { ...idle, z: 1 }, DT); assert.ok(Math.hypot(e.x - k.x, e.z - k.z) > 0.7); }
+  k.y = 3;
+  booms(g, 1);
+  assert.equal(k.y, 0);
+});
+test('arenas place barrels fairly, in the open, and clear of what matters', () => {
+  assert.ok(MAPS.filter((m) => m.kegs).length > 8);
+  for (const m of MAPS.filter((q) => q.kegs)) {
+    const g = createGame({ map: m.id, bots: 1, rules: { mode: 'bomb' } }), where = m.kegs.map(([x, z]) => `${x || 0},${z || 0}`);
+    for (const [x, z] of m.kegs) {
+      const at = `${m.id} ${x},${z}`, y = groundAt(m, x, z);
+      assert.ok(where.includes(`${-x || 0},${-z || 0}`), `${at} has a twin`);
+      assert.ok(!m.boxes.some((b) => Math.abs(x - b.x) < b.w + 0.5 && Math.abs(z - b.z) < b.d + 0.5 && y < b.h && y + 1.35 > (b.under ?? -9)), `${at} is in a box`);
+      for (const [px, pz] of [...m.spawns, ...m.bases, ...sitesOf(g.map, 0), ...sitesOf(g.map, 1)]) assert.ok(Math.hypot(px - x, pz - z) > 4, `${at} is too near something`);
+    }
+  }
+  assert.equal(createGame({ rules: { kegs: 0 } }).map.kegs.length, 0);
+});
+test('on the test range the targets stay put, never fire, and come back in their place', () => {
+  const g = createRange(), seen = [];
+  assert.ok(!MAPS.includes(mapById('range')), 'not an arena to pick');
+  const it = g.ents[1], [x, z] = it.dummy.at;
+  it.hp = 0.5;
+  Object.assign(g.ents[0], { x, z: z + 3, shield: 0, cool: 0 });
+  for (let t = 0; t < 6; t += DT) seen.push(...step(g, { ...idle, fire: t < 0.5 }, DT).events.splice(0));
+  assert.ok(seen.some((e) => e.type === 'cod' && e.id === 1) && seen.some((e) => e.type === 'dent' && e.id === 1 && e.left === 0));
+  assert.ok(!seen.some((e) => ['shot', 'slap', 'toss'].includes(e.type) && e.id > 0));
+  assert.ok(!it.dead && it.x === x && it.z === z && !g.winner);
+  for (const e of g.ents.slice(1)) assert.ok(!e.off);
+});
+test('bots play a whole match with nobody in our seat', () => {
+  for (const mode of ['solo', 'teams', 'flag', 'bomb']) {
+    const g = createGame({ rules: { mode, goal: 5, caps: 1, rounds: 2 }, bots: 7, ghost: true, level: 'hard' });
+    assert.ok(g.ents[0].off && g.ents.filter((e) => !e.off).length === 7);
+    const touched = [];
+    for (let t = 0; t < 900 && !g.winner; t += DT) touched.push(...step(g, idle, DT).events.splice(0).filter((e) => e.id === 0 || e.by === 0));
+    assert.ok(g.winner && g.winner.id !== 0, mode);
+    assert.equal(touched.length, 0, `${mode}: ${JSON.stringify(touched[0])}`);
+  }
 });
