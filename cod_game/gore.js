@@ -231,6 +231,11 @@ export function createGore() {
         corpse(WHOLE, [dx * 9, 4.6, dz * 9], { turn: [rnd(-3, 3), rnd(-1, 1), rnd(-4, 4)], wounds: 0.85, spurt: 3.4, twitch: rnd(1, 2) });
         for (let k = 0; k < 9; k++) drip(5, at[0] + fx * rnd(-0.7, 0.7), at[1] + rnd(-0.2, 0.2), at[2] + fz * rnd(-0.7, 0.7), 0.8, [dx * 6, 1.4, dz * 6], 0.09);
         stain2(e, 2);
+      } else if (how === 'rail') { // the body goes to the wall (main.js, pin), so only what it leaves behind on the way
+        drip(70, ...at, 2.2, [dx * 13, 1.6, dz * 13], 0.12);
+        scraps(6, at, 2.5, [dx * 10, 2, dz * 10], meat(tint, 0.1, 0.24));
+        scraps(4, at, 2.5, [dx * 9, 2, dz * 9], bone);
+        stain2(e, 1.7);
       } else if (where > 0.4) { // shot in the head: out through the back of it, and straight down
         corpse(WHOLE, [dx * 2.2, 1.8, dz * 2.2], { turn: [rnd(-0.6, 0.6), -2.6, rnd(-2, 2)], spurt: 1.1, twitch: rnd(0.3, 0.8) });
         drip(40, ...spot(0.6), 1.8, [dx * 8, 2, dz * 8], 0.11);
@@ -410,6 +415,6 @@ export function createGore() {
       }
       return out;
     },
-    get count() { return { drops: drops.length, chunks: chunks.length, ropes: ropes.length, stains: stains.length }; },
+    get count() { return { drops: drops.length, chunks: chunks.length, ropes: ropes.length, stains: stains.length, bodies: chunks.filter((c) => c.corpse).length }; },
   };
 }

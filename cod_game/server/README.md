@@ -3,7 +3,7 @@
 Runs matches, accounts and rankings. Plain Node with nothing to install.
 
 - **Matches:** someone hosts, gets a five-letter code, and up to 32 can join. The server runs the match, so nobody's phone has to. Whoever has been there longest is in charge.
-- **Accounts:** a name and a password. No email address, so forgotten passwords need the recovery code shown at sign-up. People can delete their account from the game.
+- **Accounts:** a name and a password. Forgotten passwords need the recovery code shown at sign-up, or a code by email for those who have added an address, which is optional. People can delete their account from the game.
 - **Rankings:** Elo ratings, from matches with two or more signed-in people.
 
 - **Open matches:** a list anyone can join from. Whoever is in charge can switch a match to code only.
@@ -18,6 +18,18 @@ It is set up for [Render](https://render.com) by `render.yaml` at the top of the
 3. When it is live, copy its address into `SERVER` in `../live.js`. It is https://slurps-cod.onrender.com at present; `/health` shows whether it is up.
 
 For changes pushed to `main` to go live by themselves, Render's GitHub app must be connected to the repo (Render, Account Settings, Git Deployment Credentials; then the service's Settings, where Auto-Deploy should be On Commit). A service made from just a public repo address never updates by itself; `/health` shows the version and commit that are running. It also shows `gap`, the longest wait between steps lately in ms (17 is perfect), and `load`, the share of its time spent on matches; if either is high, the server is what's slow. If it stays behind, use Manual Deploy on the service's page in Render. An update ends any match in progress.
+
+## Email
+
+Only for getting back in after a forgotten password. It goes through [Resend](https://resend.com), which is free up to 100 a day. Until `RESEND_API_KEY` is set there is no email, and the game doesn't offer it.
+
+1. In Resend, add the domain getcodded.com, and put the DNS records it shows into Porkbun.
+2. Make an API key that can only send, for that domain.
+3. In Render, on the service's Environment page, add `RESEND_API_KEY`. Never put it in the repo or a chat.
+
+An address counts only after a code sent to it comes back. Codes work once, for 30 minutes, and at most three an hour go to any address or account.
+
+**Somebody locked out, with no code and no email?** On the service's Shell page in Render, run `node server/letin.js NAME`. It prints a new recovery code for them. Be sure who is asking.
 
 ## Stats and points
 
