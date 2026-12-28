@@ -138,6 +138,10 @@ export const gurgle = (near, kind = 0, side = 0) => {
   throat(near, kind, side, [0.9, 0.6, 1.5][kind] * (0.8 + Math.random() * 0.6), f, f * up);
   bubble(near * [0.8, 0.4, 1.1][kind], [7, 3, 11][kind], [1, 1.6, 0.55][kind]);
 };
+/** A puffer filling up, and the big one drawing breath. */
+export const swell = gunfire((near) => { for (let i = 0; i < 9; i++) tone(180 + i * 55, 230 + i * 75, 0.09, 0.22 * near, 'triangle', i * 0.075); bubble(near, 8, 1.3); });
+export const roar = gunfire((near) => { throat(near * 1.5, 2, 0, 1.5, 52, 30); throat(near, 0, 0, 1.3, 88, 46); bubble(near, 14, 0.4); tone(44, 26, 1.3, 0.5 * near, 'sawtooth'); });
+export const trophy = () => { for (const [i, f] of [392, 494, 587, 784, 988, 1175].entries()) { tone(f, f, 0.42, 0.16, 'triangle', i * 0.09); tone(f * 2, f * 2, 0.3, 0.05, 'sine', i * 0.09); } };
 /** And one for the last time. */
 export const croak = gunfire((near, kind = 0) => { const f = [90, 210, 55][kind]; throat(near * 0.9, kind, 0, 0.55, f * 1.4, f * 0.45); bubble(near, 8, kind === 2 ? 0.5 : 0.8); wet(260, 0.2, 0.9 * near); });
 export const bite = gunfire((near) => { bubble(near, 4, 0.8); wet(900, 0.07, 1.1 * near); wet(300, 0.12, 0.9 * near); tone(210, 90, 0.1, 0.4 * near, 'square'); });

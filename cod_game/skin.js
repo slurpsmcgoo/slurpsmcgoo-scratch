@@ -1,11 +1,13 @@
 // What a cod looks like. Pure data: gl.js paints it, main.js edits it, online.js passes it on.
 // To add a choice, extend a list below and, for a pattern, paint it in gl.js. Lists only ever
 // grow at the end, because skins are saved and sent by position.
-export const PATTERNS = ['Cod speckles', 'Plain', 'Tiger', 'Bands', 'Zebra', 'Big spots', 'Koi', 'Scales', 'Checks', 'Flames', 'Lightning', 'Galaxy'];
+export const PATTERNS = ['Cod speckles', 'Plain', 'Tiger', 'Bands', 'Zebra', 'Big spots', 'Koi', 'Scales', 'Checks', 'Flames', 'Lightning', 'Galaxy',
+  'Rotten', 'Bones', 'Slime', 'Heat', 'Neon', 'Frost', 'Inferno', 'Phantom', 'Dragon', 'Cosmos'];
+export const FREE = 12, FREE_GEAR = 2; // the ones after these have to be won: see TROPHIES
 /** Builds: how much wider, taller and longer. Only looks: everyone is as easy to hit. */
 export const BUILDS = [['Regular', 1, 1, 1], ['Slim', 0.78, 0.88, 1.08], ['Chonky', 1.28, 1.16, 0.94], ['Long', 0.9, 0.84, 1.2], ['Flat', 0.62, 1.22, 1]];
 /** What it wears, drawn by gear.js. */
-export const GEAR = ['Nothing', 'Santa suit'];
+export const GEAR = ['Nothing', 'Santa suit', 'Ice spikes', 'Flames', 'Horns and wings', 'Crown'];
 export const COLOURS = [['body', 'Body'], ['belly', 'Belly'], ['marks', 'Markings'], ['fins', 'Fins'], ['eyes', 'Eyes']];
 const make = (body, belly, marks, fins, eyes, pattern, build = 0, gear = 0) => ({ body, belly, marks, fins, eyes, pattern, build, gear });
 export const THEMES = [
@@ -23,6 +25,23 @@ export const THEMES = [
   ['Race day', make('#e8232c', '#ffffff', '#ffffff', '#1a1a22', '#ffffff', 8, 1)],
   ['Swamp', make('#5f8f3e', '#d9e6a0', '#2f5224', '#3f6e2c', '#ffd24a', 5, 2)],
 ];
+/** One for each ten waves of zombies beaten, better every time. */
+export const TROPHIES = [
+  [10, 'Rotten cod', make('#6f8f57', '#a9b487', '#3a1f24', '#55683f', '#ff4a30', 12)],
+  [20, 'Bone cod', make('#15151c', '#1d1d27', '#f4efe0', '#c9c3b0', '#ff3a2a', 13, 1)],
+  [30, 'Toxic cod', make('#2b2440', '#3c3160', '#7dff3a', '#5ad42a', '#eaff6a', 14)],
+  [40, 'Thermal cod', make('#2a1a8c', '#5a1fb0', '#ff5a1f', '#ffd23c', '#ffffff', 15)],
+  [50, 'Neon cod', make('#0b0f24', '#101a3a', '#22f0ff', '#ff2fd0', '#ffffff', 16, 1)],
+  [60, 'Frost cod', make('#7cc8f0', '#e8fbff', '#ffffff', '#4a9ad8', '#d8ffff', 17, 0, 2)],
+  [70, 'Inferno cod', make('#1a0a08', '#3a0f08', '#ff7a1a', '#ff4a10', '#ffe14d', 18, 0, 3)],
+  [80, 'Phantom cod', make('#9fd8ff', '#e8f8ff', '#5a7aff', '#7ab8ff', '#ffffff', 19, 3)],
+  [90, 'Dragon cod', make('#5a0f1a', '#a8201c', '#ffc23c', '#d4581a', '#ffe14d', 20, 2, 4)],
+  [100, 'Codalmighty', make('#1a0f4a', '#3a1f8a', '#ffd75a', '#ffcf3a', '#ffffff', 21, 2, 5)],
+];
+/** Which patterns and gear somebody who has beaten so many waves may use. */
+export const mayUse = (beaten, { pattern = 0, gear = 0 }) => (pattern < FREE || TROPHIES.some(([w, , t]) => w <= beaten && t.pattern === pattern)) && (gear < FREE_GEAR || TROPHIES.some(([w, , t]) => w <= beaten && t.gear === gear));
+/** The next one to win: [wave, name, skin], or undefined with nothing left. */
+export const nextTrophy = (beaten) => TROPHIES.find(([w]) => w > beaten);
 const isColour = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const within = (v, list) => (Number.isInteger(v) && v >= 0 && v < list.length ? v : 0);
 /** A whole skin from a saved, old or untrusted one; null if there is nothing usable. */
@@ -49,5 +68,5 @@ export function packSkin(skin, fins) {
 export function randomSkin(random = Math.random) {
   const hue = (h, s, l) => { const f = (n) => { const k = (n + h * 12) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return `#${f(0)}${f(8)}${f(4)}`; };
   const h = random(), away = [0.08, 0.33, 0.5, 0.6][Math.floor(random() * 4)], dark = random() < 0.35;
-  return { body: hue(h, 0.6 + random() * 0.4, dark ? 0.24 : 0.5 + random() * 0.18), belly: hue((h + away / 2) % 1, 0.7, 0.85), marks: hue((h + away) % 1, 0.8, dark ? 0.62 : 0.2 + random() * 0.6), fins: hue((h + away * 0.7) % 1, 0.8, 0.45), eyes: random() < 0.6 ? '#ffffff' : hue(random(), 0.9, 0.75), pattern: Math.floor(random() * PATTERNS.length), build: Math.floor(random() * BUILDS.length), gear: 0 };
+  return { body: hue(h, 0.6 + random() * 0.4, dark ? 0.24 : 0.5 + random() * 0.18), belly: hue((h + away / 2) % 1, 0.7, 0.85), marks: hue((h + away) % 1, 0.8, dark ? 0.62 : 0.2 + random() * 0.6), fins: hue((h + away * 0.7) % 1, 0.8, 0.45), eyes: random() < 0.6 ? '#ffffff' : hue(random(), 0.9, 0.75), pattern: Math.floor(random() * FREE), build: Math.floor(random() * BUILDS.length), gear: 0 };
 }

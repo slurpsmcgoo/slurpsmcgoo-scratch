@@ -85,7 +85,7 @@ export class Room extends Host {
   step(input, dt) {
     const was = this.g.winner, ev = super.step(input, dt);
     for (const e of ev) if (e.type === 'wave' && e.what === 'start' && standard(this.g.rules)) this.reached(e.n);
-    if (!was) count(this.tallies, ev, this.g.ents, this.g.teams);
+    if (!was) count(this.tallies, ev, this.g.ents, this.g.teams, standard(this.g.rules));
     if (!was && this.g.winner) for (const seat of [...this.tallies.keys()]) this.bank(seat, true);
     return ev;
   }

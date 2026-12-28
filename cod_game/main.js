@@ -3,7 +3,8 @@ import { dayOf, visit } from './usage.js';
 import { createBattle } from './battle.js';
 import { codIcon, copterIcon } from './cod.js';
 import { BAND, SONGS } from './party.js';
-import { RISE } from './zombies.js';
+import { BOSS, KINDS as BREEDS, RISE, TIERS } from './zombies.js';
+import { creature } from './creatures.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
@@ -17,7 +18,7 @@ import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY } from './copter.js';
 import { LEVELS as SKILL, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, carrying, chargeOf, copterNow, costOf, gunning, folk, ladderAt, createGame, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
-import { BUILDS, COLOURS, GEAR, PATTERNS, THEMES, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
+import { BUILDS, COLOURS, GEAR, PATTERNS, THEMES, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
 
@@ -302,6 +303,18 @@ function soar(dt) {
 const GRADES = ['easy', 'medium', 'hard'];
 let mineFar = {}, anyFar = []; // furthest waves: on this device { map: { level: wave } }, and on the server
 let fresh = false; // is this match further than this device has been here?
+/** The most waves beaten in a match, on this device or, signed in, on the server. It is what trophy skins are for. */
+let beaten = 0;
+const know = (n) => { if (n > beaten) { beaten = n; store('cod-beaten', String(n)); return true; } return false; };
+/** A wave has been beaten: is there a skin for it? Changed rules don't count for these either. */
+function won(n) {
+  if (fly || !standard(g.rules)) return null;
+  const next = nextTrophy(beaten);
+  know(n);
+  return next && n >= next[0] ? next : null;
+}
+/** How far to the next one, in a few words. */
+const toNext = () => { const next = nextTrophy(beaten); return !next || !standard(g.rules) ? '' : `${next[1]} skin in ${next[0] - Math.max(0, g.wave.rest > 0 ? g.wave.n : g.wave.n - 1)}`; };
 /** Another wave has begun. Changed rules don't count: some make it far easier. */
 function gotTo(n) {
   if (fly || !standard(g.rules)) return;
@@ -896,8 +909,9 @@ function wear(s) {
 const saveSkin = () => { if (account) ask('skin', { skin }, account.token).catch(() => {}); };
 function showSkin() {
   const s = skin ?? THEMES[0][1];
-  const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => (id === 'build' || i === at || mayUse(beaten, { [id]: i }) ? `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>` : '')).join('')}</select></label>`;
   $('skin').innerHTML = `<div id="themes"><button type="button" data-t="-1" aria-pressed="${!skin}">${codIcon(css(TINTS[0]))}Default</button>${THEMES.map(([n, t], i) => `<button type="button" data-t="${i}" aria-pressed="${!!skin && JSON.stringify(cleanSkin(t)) === JSON.stringify(skin)}">${codIcon(t.body)}${n}</button>`).join('')}</div>
+    <p id="prizes">${nextTrophy(beaten) ? `Beat wave ${nextTrophy(beaten)[0]} of zombies for the next one. ${beaten ? `Your best is ${beaten}.` : ''}` : 'You have won them all. Good cod.'}</p><div class="shelf">${TROPHIES.map(([w, n, t], i) => { const mine = w <= beaten; return `<button type="button" data-t="${100 + i}" ${mine ? '' : 'disabled '}aria-pressed="${!!skin && JSON.stringify(cleanSkin(t)) === JSON.stringify(skin)}">${codIcon(mine ? t.body : '#4a5560')}${mine ? n : `Wave ${w}`}</button>`; }).join('')}</div>
     <div id="dyes">${COLOURS.map(([k, n]) => `<label><input type="color" data-k="${k}" value="${s[k]}">${n}</label>`).join('')}</div>
     <div id="cuts">${pick('pattern', 'Pattern', PATTERNS, s.pattern)}${pick('build', 'Build', BUILDS.map(([n]) => n), s.build)}${pick('gear', 'Wearing', GEAR, s.gear)}</div>
     <div id="skin-end"><button type="button" class="alt" data-t="-2">Surprise me</button><button type="button" class="big" data-t="done">Done</button></div>`;
@@ -909,12 +923,13 @@ for (const id of ['dress', 'dress-too']) $(id).addEventListener('click', () => {
   mode = net ? was : 'menu';
   if (over && !net) { seat = 0; watch(); }
   showSkin();
+  if (account) ask('stats', null, account.token).then(({ stats }) => { if (know(Math.min(100, Number(stats?.['best.wave']) || 0)) && !$('skin').hidden) showSkin(); }).catch(() => {}); // won on another device
 });
 $('skin').addEventListener('click', (e) => {
   const t = e.target.closest('[data-t]')?.dataset.t;
   if (!t) return;
   if (t === 'done') { saveSkin(); return backTo(); }
-  wear(t === '-1' ? null : t === '-2' ? randomSkin() : THEMES[t][1]);
+  wear(t === '-1' ? null : t === '-2' ? randomSkin() : +t >= 100 ? TROPHIES[t - 100][0] <= beaten ? TROPHIES[t - 100][2] : skin : THEMES[t][1]);
   const { scrollLeft } = $('themes');
   showSkin();
   $('themes').scrollLeft = scrollLeft;
@@ -1132,10 +1147,20 @@ function gunner(me) {
 }
 const foesLeft = () => (net instanceof Guest ? g.wave.left : g.wave.left + g.wave.alive);
 const waveSays = () => (g.wave.n ? `<span>Wave ${g.wave.n}</span>${g.wave.rest > 0 || g.winner ? '' : `<span>${foesLeft()} left</span>`}` : '<span>Zombies</span>');
+const GUNS = { smg: 'silenced SMG', plate: 'plates', saw: 'chainsaw', shell: 'shotgun', zap: 'microwave', snipe: 'sniper rifle', mini: 'minigun', rocket: 'rockets', rail: 'Railcod' };
 function waveNews({ what, n }) {
-  if (what === 'start') gotTo(n);
-  if (what === 'start') { sound.horn(false); banner(`Wave ${n}`, n === 1 ? 'Stick together. If you go down, you’re back when the wave is over' : n === 3 ? 'Some of them run now' : n === 5 ? 'Something big is coming' : n === 11 ? 'From here each one is tougher, faster and bites harder' : 'Here they come'); }
-  if (what === 'clear') { sound.horn(true); banner(`Wave ${n} beaten`, `Everyone is patched up${n % 2 ? '' : ', with a new weapon each'}`); }
+  if (what === 'start') {
+    gotTo(n);
+    const guns = g.picks.filter((p) => TIERS[p.kind] === n).map((p) => GUNS[p.kind]), kind = BREEDS.find((b) => b.from === n);
+    sound.horn(false);
+    banner(`Wave ${n}`, n % 10 === 0 ? 'Codthulhu is coming. Jump when it slams' : kind ? kind.says : guns.length ? `Out there now: the ${guns[0]}` : n === 1 ? 'Stick together. If you go down, you’re back when the wave is over' : 'Here they come');
+    if (guns.length && (kind || n % 10 === 0)) tell(`Out there now: the ${guns[0]}`);
+  }
+  if (what === 'clear') {
+    const skin = won(n);
+    sound.horn(true);
+    if (skin) { sound.trophy(); banner(`${skin[1]} unlocked!`, 'A new skin, for beating ten more waves. Put it on under My cod'); } else banner(`Wave ${n} beaten`, `Everyone is patched up${n % 2 ? '' : ', with a new weapon each'}`);
+  }
 }
 function hud(me) {
   if (fly) { if (partying()) hudParty(self()); return hudWatch(); }
@@ -1179,7 +1204,7 @@ function hud(me) {
   $('mag').setAttribute('aria-label', `${me.mag} cod loaded`);
   const flags = g.flags.length > 0;
   const limit = b ? `<small>${b.planted >= 0 || b.over || b.idle ? '' : `${clockFace(Math.max(0.01, b.left))} · `}first to ${g.rules.rounds}</small>` : partying() ? `<small>${songLeft()}</small>` : `<small>${g.rules.time ? `${clockFace(g.rules.time * 60 - g.t)} · ` : ''}first to ${flags ? g.rules.caps : g.rules.goal}</small>`;
-  $('score').innerHTML = g.wave ? `${waveSays()}<small>${me.score} codded</small>` : (g.teams ? [me.team, 1 - me.team].map((t) => `<span class="team${t}">${t ? 'Blue' : 'Red'} ${g.teams[t]}</span>`).join('') : `<span>You ${me.score}</span>${rest ? `<span>${safe(rest.name)} ${rest.score}</span>` : ''}`) + limit;
+  $('score').innerHTML = g.wave ? `${waveSays()}<small>${[`${me.score} codded`, toNext()].filter(Boolean).join(' · ')}</small>` : (g.teams ? [me.team, 1 - me.team].map((t) => `<span class="team${t}">${t ? 'Blue' : 'Red'} ${g.teams[t]}</span>`).join('') : `<span>You ${me.score}</span>${rest ? `<span>${safe(rest.name)} ${rest.score}</span>` : ''}`) + limit;
   if (g.range) $('score').innerHTML = '<span>Test range</span>';
   const mine = flags && g.flags[me.team], theirs = flags && g.flags[1 - me.team];
   $('flags').textContent = !flags || g.winner ? '' : theirs.by === me.id ? 'You have their cod. Take it home!' : [theirs.by >= 0 ? 'We have their cod' : theirs.out ? 'Their cod is loose' : '', mine.by >= 0 ? 'Ours is stolen!' : mine.out ? 'Ours is loose' : ''].filter(Boolean).join(' · ');
@@ -1208,7 +1233,8 @@ function mark(vp, eye, mix, from) {
     else if (attacking && b.by < 0) on.push([b.x, b.y + 1.2, b.z, 'Bomb', 'hot']);
   }
   for (const s of g.picks) if (s.kind === 'copter' && !s.wait && mode === 'play' && !self().copter) on.push([s.x, s.y + 2.2, s.z, 'Copter', '']);
-  if (g.wave && mode === 'play' && !g.wave.rest && foesLeft() <= 3) for (const e of g.ents) if (e.zombie && !e.dead) on.push([mix(e.px, e.x), mix(e.py, e.y) + 2.1, mix(e.pz, e.z), e.name, '']); // the last few, so that nobody has to look for them
+  for (const e of g.ents) if (e.zombie && !e.dead && e.score === BOSS && mode === 'play') on.push([mix(e.px, e.x), mix(e.py, e.y) + 4.6, mix(e.pz, e.z), e.name, 'hot']);
+  if (g.wave && mode === 'play' && !g.wave.rest && foesLeft() <= 3) for (const e of g.ents) if (e.zombie && !e.dead && e.score !== BOSS) on.push([mix(e.px, e.x), mix(e.py, e.y) + 2.1, mix(e.pz, e.z), e.name, '']); // the last few, so that nobody has to look for them
   if (fly && mode === 'play') for (const e of g.ents) if (!e.off && !e.zombie && !e.dead && !(e.id === fly.on && fly.eyes)) on.push([e.x, e.y + 2, e.z, e.name, `name team${g.teams ? e.team : ''}`]);
   const me = self();
   if (named && !fly && (g.teams || g.wave) && mode === 'play') for (const e of g.ents) if (!e.off && !e.dead && e !== me && e !== from && allies(g, e, me)) on.push([mix(e.px, e.x), mix(e.py, e.y) + 1.75, mix(e.pz, e.z), e.name, `name mate team${e.team}`]);
@@ -1229,7 +1255,7 @@ function mark(vp, eye, mix, from) {
     el.style.transform = `translate(${px.toFixed(1)}px,${(plain ? (0.5 - v / 2) * innerHeight : py).toFixed(1)}px) translate(-50%,-50%)`;
   });
 }
-const VERBS = { shot: 'codded', rail: 'spiked', deep: 'spiked', rocket: 'blew up', lob: 'codsploded', shell: 'blasted', both: 'double-barrelled', plate: 'sliced', zap: 'cooked', mini: 'shredded', smg: 'hushed', snipe: 'sniped', saw: 'sawed up', copter: 'strafed', bite: 'bit', spit: 'spat on', nade: 'blew up', keg: 'barrelled', slap: 'slapped' };
+const VERBS = { shot: 'codded', rail: 'spiked', deep: 'spiked', rocket: 'blew up', lob: 'codsploded', shell: 'blasted', both: 'double-barrelled', plate: 'sliced', zap: 'cooked', mini: 'shredded', smg: 'hushed', snipe: 'sniped', saw: 'sawed up', copter: 'strafed', bite: 'bit', spit: 'spat on', pop: 'burst on', slam: 'squashed', sting: 'stung', nade: 'blew up', keg: 'barrelled', slap: 'slapped' };
 function feed(by, who, how) {
   lines.push({ html: `${safe(label(by))}${codIcon(css(tint(by.id)))}${VERBS[how] ?? 'codded'} ${safe(by === who ? (by.id === seat ? 'yourself' : 'themselves') : label(who).replace('You', 'you'))}`, until: clock + 4 });
   lines = lines.slice(-4);
@@ -1384,7 +1410,8 @@ function confirmed() {
 let refilled = -9;
 /** The cod copter: whose it is, and what has become of it. */
 let chopped = 0, moaned = 0, puttered = 0;
-const bites = new Map(), risen = new Map(); // zombies: when each last bit, and came up
+const VOICE = [0, 1, 2, 2, 0, 1, 0, 1, 2]; // which throat each kind has
+const bites = new Map(), risen = new Map(), swells = new Map(), rears = new Map(); // zombies: when each last bit, and came up
 function copterNews({ what, by, x, y, z }, who) {
   const mine = who.id === seat, ours = mine || allies(g, who, self());
   if (what === 'give' && mine) { sound.gold(); banner('Cod copter ready!', `${touch ? 'Tap the gold badge' : 'Press H'} to call it`); }
@@ -1472,6 +1499,16 @@ function react(events, playing) {
     } else if (e.type === 'wave') { if (playing) waveNews(e); } else if (e.type === 'bite') {
       sound.bite(near(who.x, who.z));
       bites.set(e.id, clock);
+    } else if (e.type === 'swell') {
+      swells.set(e.id, clock);
+      sound.swell(near(who.x, who.z));
+    } else if (e.type === 'rear') {
+      rears.set(e.id, clock);
+      sound.roar(Math.max(0.35 * +playing, near(who.x, who.z)));
+    } else if (e.type === 'slam') {
+      sound.blast(Math.max(0.3 * +playing, near(who.x, who.z)), true);
+      for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU; bits.push({ x: who.x + Math.cos(a) * 2, y: who.y + 0.2, z: who.z + Math.sin(a) * 2, vx: Math.cos(a) * 11, vy: 2.5, vz: Math.sin(a) * 11, spin: a, life: 0.7, tint: g.map.floor, size: 0.55 }); }
+      if (playing && !calm && Math.hypot(who.x - me.x, who.z - me.z) < 14) { canvas.classList.remove('shake'); void canvas.offsetWidth; canvas.classList.add('shake'); }
     } else if (e.type === 'cannon') {
       if (e.shot) { sound.cannon(near(e.shot.x, e.shot.z) ** 0.5 * 0.8); if (e.id === seat && gunning(g, me)) { kick = 0.5; flare = 0.3; } }
     } else if (e.type === 'chip') {
@@ -1502,7 +1539,7 @@ function react(events, playing) {
       const feedCod = () => { if (playing) { if (!who.zombie || e.by === seat) feed(by, who, e.how); if (e.by === seat) { sound.codded(); if (e.head && e.id !== seat) { sound.head(); tell('Right in the head!'); } if (e.id !== seat && !allies(g, who, me)) confirmed(); } } };
       if (e.how === 'deep') e.how = 'rail'; // spiked to the wall like any other
       who.how = e.how;
-      if (who.zombie) sound.croak(near(who.x, who.z), who.score);
+      if (who.zombie) sound.croak(near(who.x, who.z), VOICE[who.score] ?? 0);
       who.edge = !!e.edge;
       if (e.how === 'plate' || e.how === 'saw') sound.slice(e.id === seat || e.by === seat ? +playing : near(who.x, who.z));
       if (e.how === 'zap') { sound.ding(e.id === seat || e.by === seat ? +playing : near(who.x, who.z)); sticks(who); }
@@ -1510,7 +1547,7 @@ function react(events, playing) {
       if (gory) {
         const b = blasts.at(-1), from = ['rocket', 'lob', 'nade', 'keg'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : d;
         if (e.how === 'plate' || e.how === 'saw') gore.kill(who, 'plate', Number(e.dx) || dx / d, Number(e.dz) || dz / d, tint(e.id), e.edge || (e.how === 'saw' && who.id % 2) ? 1 : 0, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, team: g.teams ? tint(e.id) : undefined });
-        else gore.kill(who, ['keg', 'lob'].includes(e.how) ? 'rocket' : ['mini', 'smg', 'copter', 'bite', 'spit', 'snipe'].includes(e.how) ? 'shot' : e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), e.how === 'lob' ? far / BIG : far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, team: g.teams ? tint(e.id) : undefined });
+        else gore.kill(who, ['keg', 'lob'].includes(e.how) ? 'rocket' : ['mini', 'smg', 'copter', 'bite', 'spit', 'snipe', 'slam', 'sting'].includes(e.how) ? 'shot' : e.how === 'pop' ? 'rocket' : e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), e.how === 'lob' ? far / BIG : far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, team: g.teams ? tint(e.id) : undefined });
         if (e.how === 'rail') gore.smear(g.map, e.at, e.dir);
         if (e.how === 'zap') { feedCod(); continue; } // cooked: nothing wet about it
         sound.gore(e.id === seat ? +playing : near(who.x, who.z));
@@ -1573,7 +1610,7 @@ function update(dt) {
   if (g.wave && playingNow() && clock > moaned) {
     const me = self(), them = g.ents.filter((e) => e.zombie && !e.dead), one = them[Math.floor(Math.random() * them.length)];
     moaned = clock + 0.35 + Math.random() * 1.1;
-    if (one) { const dx = one.x - me.x, dz = one.z - me.z; sound.gurgle(Math.max(0, 1 - Math.hypot(dx, dz) / 26), one.score, (dx * Math.cos(input.yaw) - dz * Math.sin(input.yaw)) / (Math.hypot(dx, dz) || 1)); }
+    if (one) { const dx = one.x - me.x, dz = one.z - me.z; sound.gurgle(Math.max(0, 1 - Math.hypot(dx, dz) / 26), VOICE[one.score] ?? 0, (dx * Math.cos(input.yaw) - dz * Math.sin(input.yaw)) / (Math.hypot(dx, dz) || 1)); }
   }
   const over = playingNow() && copterNow(g);
   if (over && clock > chopped) { chopped = clock + 0.085; sound.blades(Math.max(0, 1 - Math.hypot(over.x - self().x, over.y - self().y, over.z - self().z) / 75) * 0.5); }
@@ -1742,6 +1779,7 @@ function draw() {
     if (e.zombie) { // up out of the ground, lurching, torn, with its fins held out, and jaws first when it bites
       const born = Math.min(1, (clock - (risen.get(e.id) ?? -9)) / RISE), snap = Math.max(0, 1 - (clock - (bites.get(e.id) ?? -9)) / 0.35), t = clock * (2.6 + (e.id % 3) * 0.5) + e.id * 2, k = e.big, [fx, , fz] = heading(e.yaw);
       const at = [x + fx * snap * 0.7, y - (1 - born) * 1.9 * k, z + fz * snap * 0.7], turn = [e.yaw + Math.sin(t) * 0.22, 0.14 + Math.sin(t * 0.7) * 0.12 - snap * 0.5, Math.sin(t * 0.9) * 0.3];
+      if (creature(list, e.score, { x: at[0], y: at[1], z: at[2], yaw: e.yaw + Math.sin(t) * 0.08 }, k, c, paint(e.id), t, { snap, swell: Math.min(1, Math.max(0, (clock - (swells.get(e.id) ?? -9)) / 0.75)) * +(clock - (swells.get(e.id) ?? -9) < 1.2), wind: Math.max(0, 1 - Math.abs(clock - (rears.get(e.id) ?? -9) - 0.75) / 0.75), flash: aloftNow ? 1 : e.hurt > 0 ? (e.score === BOSS ? 0.15 : 0.5) : 0, wounds: (e.hurt > 0 && e.score !== BOSS) || aloftNow ? 0 : gory ? 0.4 : 0.1 })) continue;
       put(list, at, turn, shape(e.id), c, { skin: paint(e.id), wiggle: 0.6, phase: e.id * 2, speed: 5, flash: aloftNow ? 1 : e.hurt > 0 ? 0.5 : 0, wounds: e.hurt > 0 || aloftNow ? 0 : gory ? 0.72 : 0.22 });
       for (const s of [-1, 1]) put(list, [at[0] + (fx * 0.95 - fz * s * 0.42) * k, at[1] + (0.05 + Math.sin(t * 1.3 + s) * 0.1) * k, at[2] + (fz * 0.95 + fx * s * 0.42) * k], [e.yaw + Math.PI + s * 0.12, -0.15, 0], [0.17 * k, 0.24 * k, 0.8 * k], c.map((v) => v * 0.8), { wiggle: 0.3, phase: s + e.id, flash: +aloftNow });
       continue;
@@ -2031,6 +2069,7 @@ if (gfx) {
   showTune();
   showMap();
   mineFar = saved('cod-waves') ?? {};
+  beaten = Math.max(+store('cod-beaten') || 0, ...Object.values(mineFar).flatMap((m) => Object.values(m)).map((n) => n - 1));
   if (store('cod-music') === 'off') $('music').click();
   if (store('cod-mates') === 'off') $('mates').click();
   setGore((store('cod-gore') ?? '1') === '1');

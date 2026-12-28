@@ -10,7 +10,7 @@ import { cleanRules } from './rules.js';
 import { cleanSkin } from './skin.js';
 import { BOUNCES, CHUNK, NAMES, WEAPONS, act, blastOn, blow, bury, call, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kit, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike } from './sim.js';
 
-export const VERSION = 23; // raise when the messages change
+export const VERSION = 24; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -358,7 +358,7 @@ export class Guest {
     if (e.type === 'flag') return ['take', 'drop', 'home', 'score'].includes(e.what) && (e.team === 0 || e.team === 1) && (e.id === -1 || seat(e.id));
     if (e.type === 'bomb') return ['start', 'round', 'take', 'drop', 'plant', 'defuse', 'boom'].includes(e.what) && (e.id === -1 || seat(e.id)) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.site === undefined || e.site === 0 || e.site === 1);
     if (e.type === 'pick') return seat(e.id) && isPick(e.kind);
-    return ['guard', 'gold', 'reload', 'win', 'charge', 'slap', 'break', 'rush', 'bite', 'saw'].includes(e.type) && seat(e.id);
+    return ['guard', 'gold', 'reload', 'win', 'charge', 'slap', 'break', 'rush', 'bite', 'saw', 'swell', 'slam', 'rear'].includes(e.type) && seat(e.id);
   }
 
   step(input, dt) {
@@ -412,7 +412,7 @@ export class Guest {
       [e.hp, , , e.score, e.lost] = now.slice(5);
       e.armor = now[12];
       if (i === this.seat) return;
-      if (e.zombie) { const k = BREEDS[e.score] ? e.score : 0; Object.assign(e, { big: BREEDS[k].big, name: BREEDS[k].name, skin: LOOKS[k][i % 2] }); }
+      if (e.zombie) { const k = BREEDS[e.score] ? e.score : 0; Object.assign(e, { lift: BREEDS[k].lift ?? 0, low: BREEDS[k].low ?? e.low, big: BREEDS[k].big, name: BREEDS[k].name, skin: LOOKS[k][i % 2] }); }
       e.dead = now[6];
       e.shield = now[7];
       Object.assign(e, { w: holding(now[11]), charge: now[11] & 8 ? 0.3 : 0, slide: now[11] & 16 ? 0.2 : 0, deep: !!(now[11] & 32) });
