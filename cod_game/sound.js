@@ -1,13 +1,22 @@
-// Wet, silly noises, made on the spot.
+// Wet, silly noises, made on the spot, and a recorded announcer.
+import { VOICE } from './voice.js';
+
 let ctx, out, hiss;
 let muted = false;
 let grim = false;
-let spoken = false;
+let stale = false; // the page was hidden, after which iPhones may play nothing though all looks well
 export const gritty = (on) => { grim = on; };
+/** Start the sound, or start it again. Browsers only allow this during a tap or click. */
 export function unlock() {
   try {
-    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // even with the silent switch on
+    if (ctx && (stale || tries > 1 || ctx.state === 'closed')) { // resuming isn't enough: start afresh
+      ctx.close().catch(() => {});
+      ctx = null;
+    }
     if (!ctx) {
+      stale = false;
+      tries = 0;
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       out = ctx.createGain();
       out.gain.value = muted ? 0 : 0.6;
@@ -16,18 +25,21 @@ export function unlock() {
       const d = hiss.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    ctx.resume().catch(() => {});
-    if (!spoken && globalThis.speechSynthesis) { // phones only allow a voice that first spoke on a tap
-      spoken = true;
-      const u = new SpeechSynthesisUtterance(' ');
-      u.volume = 0;
-      speechSynthesis.speak(u);
+    if (ctx.state !== 'running') { tries++; ctx.resume().catch(() => {}); }
+    if (!clips) {
+      clips = {};
+      for (const [n, b] of Object.entries(VOICE)) ctx.decodeAudioData(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer, (a) => { clips[n] = a; }, () => {});
     }
   } catch { ctx = null; }
 }
+let tries = 0; // taps spent asking a stopped sound to carry on
+let clips = null; // the announcer's lines, decoded
+/** On every tap: mend the sound if the phone has stopped it. */
+export function wake() { if (ctx && (stale || ctx.state !== 'running')) unlock(); }
+export function hidden() { stale = true; }
 export function mute(m) { muted = m; if (ctx) out.gain.value = m ? 0 : 0.6; }
 function tone(from, to, len, vol, type = 'sine', wait = 0) {
-  if (!ctx || vol < 0.004) return;
+  if (!ctx || ctx.state !== 'running' || vol < 0.004) return;
   const t = ctx.currentTime + wait, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type;
   o.frequency.setValueAtTime(from, t);
@@ -39,7 +51,7 @@ function tone(from, to, len, vol, type = 'sine', wait = 0) {
   o.stop(t + len);
 }
 function wet(freq, len, vol) {
-  if (!ctx || vol < 0.004) return;
+  if (!ctx || ctx.state !== 'running' || vol < 0.004) return;
   const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   s.buffer = hiss;
   f.type = 'bandpass';
@@ -77,19 +89,19 @@ export function distant(type, far) {
 }
 export const reload = () => { tone(180, 420, 0.12, 0.2, 'triangle', 0.35); wet(700, 0.08, 0.25); };
 export const over = (won) => { for (const [i, f] of (won ? [523, 659, 784, 1047] : [392, 349, 311, 262]).entries()) tone(f, f, 0.3, 0.22, 'triangle', i * 0.15); };
-/** The announcer: a fanfare, then the device's own voice, as deep as it goes. */
-export function announce(text, n) {
-  for (const [i, f] of [196, 262, 330, 392].entries()) { tone(f, f, 0.32, 0.2, grim ? 'sawtooth' : 'square', i * 0.07); tone(f / 2, f / 2, 0.36, 0.22, 'triangle', i * 0.07); }
+/** The announcer: a fanfare, then the streak's name. The newest one wins. */
+let talking = null;
+export function announce(n) {
+  for (const [i, f] of [196, 262, 330, 392].entries()) { tone(f, f, 0.32, 0.14, grim ? 'sawtooth' : 'square', i * 0.07); tone(f / 2, f / 2, 0.36, 0.16, 'triangle', i * 0.07); }
   if (n >= 7) tone(65, 40, 1, 0.6, 'sawtooth', 0.1);
-  try {
-    if (muted || !globalThis.speechSynthesis) return;
-    speechSynthesis.cancel(); // the newest streak wins
-    const u = new SpeechSynthesisUtterance(`${text}!`);
-    u.lang = 'en-US';
-    u.pitch = grim ? 0.1 : 0.4;
-    u.rate = 0.85;
-    speechSynthesis.speak(u);
-  } catch { /* the banner still shows it */ }
+  if (!ctx || ctx.state !== 'running' || !clips?.[n]) return;
+  try { talking?.stop(); } catch { /* already finished */ }
+  const s = talking = ctx.createBufferSource(), g = ctx.createGain();
+  s.buffer = clips[n];
+  s.playbackRate.value = grim ? 0.88 : 1;
+  g.gain.value = 1.5;
+  s.connect(g).connect(out);
+  s.start(ctx.currentTime + 0.18);
 }
 export const charge = (near) => { tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); };
 export const rail = (near) => { wet(3200, 0.16, 1.5 * near); tone(2600, 90, 0.28, 0.6 * near, 'sawtooth'); tone(90, 30, 0.5, 0.8 * near); };

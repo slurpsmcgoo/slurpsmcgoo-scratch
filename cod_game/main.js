@@ -125,7 +125,8 @@ function pause() {
   showMenu(net ? 'The match goes on' : 'Paused', room ? `Match code ${room.code}` : HELP, 'resume', 'leave', 'look', 'row');
 }
 $('pause').addEventListener('click', pause);
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.hidden(); } });
+for (const t of ['touchend', 'click', 'keydown']) document.addEventListener(t, sound.wake, { capture: true, passive: true });
 const flip = (id, name, get, set) => $(id).addEventListener('click', () => {
   set(!get());
   $(id).setAttribute('aria-checked', get());
@@ -450,7 +451,7 @@ function shout(e, n) {
   $('shout').classList.remove('on');
   void $('shout').offsetWidth;
   $('shout').classList.add('on');
-  if (mine || clock > hush) sound.announce(STREAKS[n], n); // yours is never talked over
+  if (mine || clock > hush) sound.announce(n); // yours is never talked over
   if (mine) hush = clock + 2;
 }
 /** Blood on the visor: small red cod, sliding down. */

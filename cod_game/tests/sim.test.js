@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { VOICE } from '../voice.js';
 import { MAPS, groundAt } from '../maps.js';
-import { ARENA, CHARGE, FUSE, GOAL, MAG, MAX_HP, NADES, RADIUS, SPECIALS, createGame, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
+import { ARENA, CHARGE, FUSE, GOAL, MAG, MAX_HP, NADES, RADIUS, SPECIALS, STREAKS, createGame, flood, heading, openWater, rail, rayWorld, sees, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0];
 
@@ -246,3 +247,4 @@ test('streaks are announced from three, restock you, and end when you do', () =>
   rail(g, b, heading(Math.PI, -0.05));
   assert.deepEqual([say(g, 'ended')[0].n, a.streak], [5, 0]);
 });
+test('the announcer has a recording for every streak', () => assert.deepEqual(Object.keys(VOICE), Object.keys(STREAKS)));

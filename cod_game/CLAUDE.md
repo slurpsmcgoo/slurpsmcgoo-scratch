@@ -11,7 +11,8 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `gl.js`: draws many copies of that model at once.
 - `world.js`: builds the arena and the title out of cod.
 - `main.js`: loop, controls, menus, and where each cod goes on screen.
-- `sound.js`: synthesised noises.
+- `sound.js`: synthesised noises. iPhones stop web sound for many reasons, so every tap checks it (`wake`) and it is rebuilt after the page was hidden. Don't use `speechSynthesis`: on iPhones it silences the rest.
+- `voice.js`: the announcer's recorded lines, one per streak in `sim.js`.
 
 Rules:
 
