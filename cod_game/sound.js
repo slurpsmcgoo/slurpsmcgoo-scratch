@@ -267,8 +267,13 @@ export function gunshipOff() {
   ship = null;
   try { was.all.gain.setTargetAtTime(0.0001, t, 0.12); for (const p of was.parts) p.stop(t + 0.8); } catch { /* that sound has closed */ }
 }
-/** One of its shots going off. */
-export const pop = gunfire((near) => { if (near > 0.02) { wet(300 + Math.random() * 90, 0.09, 0.8 * near); tone(110, 45, 0.08, 0.3 * near, 'triangle'); } });
+/** One of its shots going off: a crack, a thump and grit. In somebody (body) it is duller and heavier, and wet. */
+export const pop = gunfire((near, body) => {
+  if (near < 0.02) return;
+  const v = 0.85 + Math.random() * 0.3;
+  if (body) { clip('boom', 0.5 * near * v, 1.5 + Math.random() * 0.25); tone(105 * v, 34, 0.15, 0.75 * near, 'sine'); wet(210, 0.13, 1.5 * near * v); wet(1100, 0.035, 0.9 * near); return; }
+  clip('boom', 0.34 * near * v, 1.9 + Math.random() * 0.5); tone(88 * v, 36, 0.09, 0.4 * near, 'sine'); wet(2600, 0.03, 0.5 * near); wet(420 * v, 0.1, 0.8 * near);
+});
 /** The minigun: the same guns, tighter and higher, since they run together. */
 export const mini = gunfire((near) => clip(`gun${(last = (last + 1) % 3) + 1}`, 0.62 * near, 1.35 + Math.random() * 0.15));
 /** Putting a weapon together: see NOISES in main.js. */

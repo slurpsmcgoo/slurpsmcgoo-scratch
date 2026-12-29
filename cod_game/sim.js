@@ -407,13 +407,14 @@ export function spawn(g, e) {
     d += random(g) * 6;
     if (d > far) [far, best] = [d, s];
   }
-  if (g.teams) best = best.map((v) => v + (random(g) - 0.5) * 1.4);
-  const y = groundAt(g.map, ...best);
+  const up = best[2]; // on a path or a floor, not on the ground
+  if (g.teams) best = best.map((v) => v + (random(g) - 0.5) * (up === undefined ? 1.4 : 0.6));
+  const y = up === undefined ? groundAt(g.map, best[0], best[1]) : floorAt(g.map, best[0], best[1], up + 0.4);
   Object.assign(e, { ...kit(g), x: best[0], y, z: best[1], px: best[0], py: y, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
   if (e.dummy) Object.assign(e, { yaw: Math.PI, shield: 0, armor: e.dummy.armor ?? 0, y: e.dummy.at[2] ?? y });
   e.off = false;
   e.life++;
-  g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, yaw: e.yaw, life: e.life });
+  g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, ...(up === undefined ? {} : { y }), yaw: e.yaw, life: e.life });
 }
 
 /** What the player's crosshair is near, within `cone` radians: for aim help. */
@@ -884,7 +885,7 @@ const sites = new Map();
 export function sitesOf(map, team) {
   if (!sites.has(map.id)) {
     const whole = mapById(map.id), solid = openWater(whole), N = whole.size * 2, s = whole.size, { L } = levels(whole), from = flood(whole, ...whole.spawns[1]);
-    sites.set(map.id, [-1, 1].map((side) => {
+    sites.set(map.id, whole.sites ?? [-1, 1].map((side) => {
       let best = null, least = Infinity;
       for (let x = 4 - s; x <= s - 4; x++) for (let z = 3; z <= s - 4; z++) {
         if (x * side < s * 0.25) continue;
@@ -1957,7 +1958,7 @@ function pop(g, s, not = -1) {
     if (e.id === not || e.id === s.by || e.dead || e.off || spared(g, e, s.by) || e.shield > 0) continue;
     const d = [e.x - s.x, e.y + middle(e) - s.y, e.z - s.z], far = Math.hypot(...d), back = Math.hypot(s.vx, s.vy, s.vz) / 0.2; // from a little way back, not inside the wall
     if (far > POP * (e.big || 1) || (far > 0.6 && rayWorld(g.map, s.x - s.vx / back, s.y - s.vy / back, s.z - s.vz / back, ...d.map((v) => v / far), far) < far - 0.4)) continue;
-    g.events.push({ type: 'splat', x: r2(e.x), y: r2(e.y + 0.8), z: r2(e.z), id: e.id, by: s.by, shot: s.id, hurt: hurts(g, e, s.by) });
+    g.events.push({ type: 'splat', x: r2(e.x), y: r2(e.y + 0.8), z: r2(e.z), id: e.id, by: s.by, shot: s.id, pop: true, hurt: hurts(g, e, s.by) });
     wound(g, e, s.by, 0.15, Math.atan2(d[0], d[2]), 'copter');
   }
 }

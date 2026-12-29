@@ -255,7 +255,8 @@ function enter(game, mine, watching = false) {
   blasts.length = 0;
   gore.clear();
   lines = [];
-  fallen = left = 0;
+  fallen = left = zoom = 0;
+  scoped = false;
   rankNews = '';
   $('feed').textContent = '';
   for (const id of ['shout', 'killed']) $(id).classList.remove('on'); // or the last match's news would be shown again
@@ -1636,7 +1637,6 @@ function hud(me) {
   [...$('mag').children].forEach((c, i) => c.classList.toggle('gone', me.reload > 0 || i >= me.mag));
   [...$('armor').children].forEach((c, i) => { c.hidden = i >= Math.ceil(me.armor); });
   if ($('bag').children.length !== g.rules.nades) $('bag').innerHTML = `<i>${FAT}</i>`.repeat(g.rules.nades);
-  document.body.classList.toggle('scoped', scoped);
   $('toss').hidden = !g.rules.nades;
   const mineUp = g.copter?.by === seat && !me.dead && !fly && !demo();
   document.body.classList.toggle('gunner', mineUp && !!g.copter.man);
@@ -1766,13 +1766,16 @@ const spray = (n, x, y, z, power, tint, size, more) => {
 };
 /** One of the copter's shots going off: a small ball of hot cod and what it throws up. It swells and fades; it doesn't flash, since there are a hundred a second. */
 let popping = 0;
-function pops({ x, y, z }, near) {
+let struckAt = -9;
+/** A cannon shell in somebody. A hundred a second would be a smear of noise, so one in seven or so is heard. */
+const strike = (near) => { if (clock - struckAt > 0.07) { struckAt = clock; sound.pop(near, true); } };
+function pops({ x, y, z }, near, who = false) {
   for (let i = 0; i < 2; i++) { const a = Math.random() * TAU; bits.push({ x: x + Math.cos(a) * 0.12, y: y + 0.1, z: z + Math.sin(a) * 0.12, vx: Math.cos(a) * 1.6, vy: 1.6 + Math.random(), vz: Math.sin(a) * 1.6, spin: a, life: 0.16 + Math.random() * 0.1, tint: i % 2 ? [1, 0.42, 0.06] : [1, 0.72, 0.2], size: 0.95, plain: 1, flash: 0.12 }); }
-  if (clock - popping < 0.05) return; // the rest is for one in five
+  if (clock - popping < 0.05) return who ? strike(near) : undefined; // the rest is for one in five
   popping = clock;
   for (let i = 0; i < 3; i++) { const a = Math.random() * TAU; bits.push({ x, y, z, vx: Math.cos(a) * 5, vy: 3 + Math.random() * 3, vz: Math.sin(a) * 5, spin: a, life: 0.6, tint: i ? g.map.floor : [1, 0.55, 0.1], size: 0.24, plain: 1 }); }
   if (g.copter) heatUp(x, y, z, 0.9, 3);
-  sound.pop(near);
+  if (who) strike(near); else sound.pop(near);
 }
 const blasts = [];
 /** A grenade: a ball of burning cod, then the pieces. */
@@ -2060,10 +2063,10 @@ function react(events, playing) {
         if (e.eye && e.hurt && !who.zombie) gore.eye(who, e.eye, [(who.x - by.x) / d, (who.z - by.z) / d]);
         if (playing && e.id !== seat && Math.hypot(who.x - me.x, who.z - me.z) < 3) splashScreen(2);
       } else if (!e.pop) burst(e.x, e.y, e.z, who ? 5 : 3, 2.4, tint(e.by));
-      if (e.pop) pops(e, near(e.x, e.z));
+      if (e.pop) pops(e, e.id === seat && playing ? 1 : near(e.x, e.z), !!who);
       if (!e.pop) sound.splat(near(e.x, e.z) * 0.7);
-      if (playing && e.by === seat && who) { sound.land(); $('cross').classList.add('bump'); setTimeout(() => $('cross').classList.remove('bump'), 90); }
-      if (playing && e.id === seat && e.hurt) { sound.hurt(); if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
+      if (playing && e.by === seat && who) { if (!e.pop) sound.land(); $('cross').classList.add('bump'); setTimeout(() => $('cross').classList.remove('bump'), 90); }
+      if (playing && e.id === seat && e.hurt) { if (!e.pop) sound.hurt(); if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
     } else if (e.type === 'cod') {
       const feedCod = () => { if (playing) { if (!who.zombie || e.by === seat) feed(by, who, e.how); if (e.by === seat) { sound.codded(); if (e.head && e.id !== seat) { sound.head(); tell('Right in the eye!'); } if (e.id !== seat && !allies(g, who, me)) confirmed(); } } };
       if (e.how === 'deep') e.how = 'rail'; // spiked to the wall like any other
@@ -2160,7 +2163,7 @@ function update(dt) {
   const over = playingNow() && copterNow(g);
   if (over) { // from its own seat, or from wherever we are
     const inside = aboard(), far = Math.hypot(over.x - self().x, over.y - self().y, over.z - self().z);
-    sound.gunship(inside ? 0.55 : Math.max(0, 1 - far / 75) ** 1.3 * 0.5, inside, clock - spat.t < 0.14);
+    sound.gunship(inside ? 0.55 : 0.55 * Math.max(0, 1 - far / 190) ** 1.4, inside, clock - spat.t < 0.14);
   }
   sound.gunshipOff();
   const spin = playingNow() && gunning(g, self()) ? (input.fire ? 1 : 0.2) : playingNow() && self().w === 6 && !self().dead ? self().spin : 0;
@@ -2205,6 +2208,8 @@ function update(dt) {
     if (!slid) bob += Math.hypot(me.vx, me.vz) * dt;
   }
   if (me.w !== 8 || me.dead || fly || !playing || gunning(g, me)) scoped = false;
+  document.body.classList.toggle('scoped', scoped); // here, and not with the rest of what is on screen, which isn't drawn when watching
+  if (fly) document.body.classList.remove('gunner');
   if (me.dead || !me.salvo || g.salvo || fly || !playing) pointing = false;
   if (pointing || clock - struck < 0.35) asked.fire = false;
   if (me.w === 8) asked.deep = input.deep = scoped;

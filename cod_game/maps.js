@@ -328,8 +328,8 @@ MAPS.push(...INDOORS);
 
 // ---------- huge arenas ----------
 /** An outline that isn't square: rock everywhere that inside(x, z) isn't, in 2 m steps, and the lines to draw its edge along. */
-function outline(size, inside) {
-  const G = 2, n = size, rock = [], border = [], out = (i, j) => i < 0 || j < 0 || i >= n || j >= n || !inside((i + 0.5) * G - size, (j + 0.5) * G - size), at = (i) => i * G - size;
+function outline(size, inside, G = 2) {
+  const n = (size * 2) / G, rock = [], border = [], out = (i, j) => i < 0 || j < 0 || i >= n || j >= n || !inside((i + 0.5) * G - size, (j + 0.5) * G - size), at = (i) => i * G - size;
   let rows = [];
   for (let j = 0; j <= n; j++) { // strips of rock, joined to the same strip in the row before
     const now = [];
@@ -773,6 +773,46 @@ TIGHTS.push(
 );
 for (const m of TIGHTS) { m.tight = true; m.boxes.push(...m.rock); }
 MAPS.push(...TIGHTS);
+
+// Fish in a Barrel: a round one, open at the top. Two paths climb the inside of the staves, one turn each, starting on opposite
+// sides, so one is always half a storey-and-a-half above the other. Where each is level with the other's middle a bridge crosses.
+const TURN = 20, RISE = 0.38, STAVES = 21.5, LEDGE = 15.4; // steps in a turn, how high each is, how far out the wall is, and the inner edge of the paths
+/** How high the first path is at x, z. The second is the same, seen from the other side. */
+const climb = (x, z) => (Math.floor((((Math.atan2(z, x) / 6.28319) % 1) + 1) % 1 * TURN) + 1) * RISE;
+const spiral = () => {
+  const out = [], n = Math.ceil(STAVES), row = [];
+  for (let j = -n; j < n; j++) for (let i = -n, from = null; i <= n; i++) { // strips of squares at one height, each joined to the same strip in the row before
+    const r = Math.hypot(i + 0.5, j + 0.5), h = i < n && r < STAVES + 0.7 && r > LEDGE ? climb(i + 0.5, j + 0.5) : 0;
+    if (from && h !== from[1]) { const same = row.find((q) => q[0] === from[0] && q[1] === i && q[2] === from[1] && q[4] === j); if (same) same[4] = j + 1; else row.push([from[0], i, from[1], j, j + 1]); from = null; }
+    if (h && !from) from = [i, h];
+  }
+  for (const [a, b, h, c, d] of row) out.push({ x: (a + b) / 2, z: (c + d) / 2, w: (b - a) / 2, d: (d - c) / 2, h, look: Math.round(h / RISE) % 2, fixed: true, ...(h > 2.1 ? { under: h - 0.45 } : {}) });
+  return out;
+};
+/** Something on the path, at an angle in turns: [x, z, height], in the middle of a square. */
+const onPath = (turn, r = 19) => { const [x, z] = [Math.cos(turn * 6.28319), Math.sin(turn * 6.28319)].map((v) => Math.floor(v * r) + 0.5); return [x, z, climb(x, z)]; };
+const parapet = (turn) => { const [x, z, y] = onPath(turn, 16.3); return crate(x, z, 0.35, 0.35, 1.1, y); };
+const BARREL = {
+  id: 'barrel', name: 'Fish in a Barrel', levels: true, size: 23, rim: 12, barrel: STAVES,
+  ...outline(23, (x, z) => Math.hypot(x, z) < STAVES, 1),
+  paint: (x, z) => (Math.hypot(x, z) < 5 ? [0.36, 0.6, 0.66] : Math.abs(((x + 40) % 3.2) - 1.6) < 0.35 ? [0.42, 0.28, 0.17] : null), // boards, and what is left in the bottom
+  boxes: both([
+    ...spiral(),
+    ...deck(-17, -1.5, 0, 1.5, 10 * RISE, { size: 3.4, look: 2 }).map((b) => ({ ...b, fixed: true })), ...deck(-17, -1.5, 0, 1.5, TURN * RISE, { size: 3.4, look: 2 }).map((b) => ({ ...b, fixed: true })), // half of each bridge
+    ...deck(-4.5, -4.5, 0, -1.5, 10 * RISE, { size: 2.6, look: 2 }).map((b) => ({ ...b, fixed: true })), ...deck(0, -4.5, 4.5, -1.5, 10 * RISE, { size: 2.6, look: 2 }).map((b) => ({ ...b, fixed: true })), // and room to stand in the middle of the lower one
+    ...[[-3, -3], [3, -3]].map(([x, z]) => ({ x, z, w: 0.45, d: 0.45, h: 10 * RISE - 0.4, look: 3, fixed: true })),
+    ...[0.13, 0.175, 0.225, 0.325, 0.375, 0.425, 0.475, 0.625, 0.675, 0.725, 0.775, 0.875, 0.925].map(parapet),
+    crate(-3.4, -3.6, 0.6, 0.5, 1.1, 10 * RISE), crate(-8.5, 0.9, 0.6, 0.3, 1.1, TURN * RISE),
+    crate(-9, -7.5, 1.5, 0.8, 2.2), crate(2.5, -11, 0.8, 1.6, 2.2), crate(9.5, -5, 0.9, 1.4, 2.2), crate(-1.5, -9.5, 1.1, 0.6, 1.2), crate(9.5, -8.6, 1.2, 0.6, 1.7), crate(-6.8, -2.6, 0.6, 1.4, 2.2), crate(-12, -1, 0.7, 1, 1.2), crate(0, -7, 1.2, 0.6, 1.1),
+  ]),
+  picks: [...twins('rail', -0.5, -0.5, TURN * RISE), ...twins('snipe', ...onPath(0.775)), ...twins('rocket', ...onPath(0.525)), ...twins('armor', -0.5, -3.5, 10 * RISE), ...twins('shell', ...onPath(0.225)), ...twins('smg', -6.5, -11.5), ...twins('mini', ...onPath(0.675)), ...twins('zap', 6.5, -7.5), ...twins('plate', -11.5, -4.5), ...twins('saw', 2.5, -13.5)],
+  golds: [[-4.5, -5.5], [4.5, 5.5], [...onPath(0.875)], [-onPath(0.875)[0], -onPath(0.875)[1], onPath(0.875)[2]]],
+  kegs: [[-8.5, -1.5], [8.5, 1.5], [-4.5, -8.5], [4.5, 8.5], [3.5, -6.5], [-3.5, 6.5], [3.5, -1.5], [-3.5, 1.5]],
+  spawns: [[-5.5, -12.5], [5.5, 12.5], ...[0.275, 0.575, 0.825].flatMap((t) => { const [x, z, y] = onPath(t, 18.6); return [[x, z, y], [-x, -z, y]]; })], bases: [[0, -13], [0, 13]], sites: [[-4.5, 11.5], [12.5, 3.5]], // its floor has no clearing big enough for one to be found
+  floor: [0.52, 0.36, 0.22], wall: [0.6, 0.4, 0.23], crates: [[0.66, 0.45, 0.26], [0.58, 0.38, 0.21], [0.78, 0.6, 0.38], [0.42, 0.42, 0.46], [0.86, 0.7, 0.3], [0.72, 0.36, 0.26]],
+};
+BARREL.boxes.push(...BARREL.rock);
+MAPS.push(BARREL);
 
 /** The test range: not one of the arenas to pick. targets: cod that stay put. sway: how far one goes to and fro. */
 export const RANGE = {
