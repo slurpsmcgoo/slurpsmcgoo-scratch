@@ -226,6 +226,18 @@ export const blades = gunfire((near) => { wet(170, 0.07, 1.5 * near); tone(62, 4
 export const cannon = gunfire((near) => clip('gun2', 1.1 * near, 0.62 + Math.random() * 0.06));
 /** The minigun: the same guns, tighter and higher, since they run together. */
 export const mini = gunfire((near) => clip(`gun${(last = (last + 1) % 3) + 1}`, 0.62 * near, 1.35 + Math.random() * 0.15));
+/** Putting a weapon together: see NOISES in main.js. */
+export const fuss = gunfire((what) => {
+  if (what === 'click') { wet(2900, 0.025, 0.5); tone(1500, 1100, 0.02, 0.1, 'square'); }
+  if (what === 'clunk') { wet(900, 0.05, 0.9); tone(240, 90, 0.07, 0.35, 'triangle'); }
+  if (what === 'twist') for (let i = 0; i < 4; i++) setTimeout(() => { wet(3400 - i * 180, 0.018, 0.4); tone(900 + i * 60, 760, 0.02, 0.07, 'square'); }, i * 32);
+  if (what === 'slurp') { wet(700, 0.12, 0.7); tone(300, 720, 0.12, 0.14); }
+  if (what === 'whip') { wet(1800, 0.16, 0.5); tone(420, 900, 0.18, 0.08, 'triangle'); }
+  if (what === 'whirr') tone(90, 210, 0.16, 0.12, 'sawtooth');
+  if (what === 'cord') { wet(1500, 0.13, 0.7); tone(130, 60, 0.16, 0.22, 'sawtooth'); }
+  if (what === 'bolt') bolt(0.9);
+  if (what === 'ding') ding(0.5);
+});
 /** And its barrels going round. */
 export const whirr = gunfire((speed) => tone(70 + speed * 190, 80 + speed * 200, 0.06, 0.05, 'sawtooth'));
 export const splat = gunfire((near) => {

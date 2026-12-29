@@ -32,11 +32,11 @@ export const OPTIONS = [
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
 ];
 /** Ranked matches: the same for everyone, nothing for whoever is behind, and nothing left to luck but where you start.
- *  Small arenas that treat all sides alike. least and most: how many people. */
+ *  Small arenas that treat all sides alike, most of them made for this (`tight` in maps.js). least and most: how many people. */
 const TIGHT = { mode: 'solo', arms: 1 | 2 | 4 | 8 | 16 | 128, few: 1, back: 30, copter: 0, salvo: 0, kegs: 0, dig: 0, streaks: 0 };
 export const RANKED = {
-  duel: { name: 'Duel', least: 2, most: 2, says: 'First to 10, one on one', rules: { ...TIGHT, goal: 10, time: 5, cods: 2 }, maps: ['flats', 'club', 'reef', 'dunes', 'cannery', 'market'] },
-  dm: { name: 'Deathmatch', least: 3, most: 8, says: 'Every cod for itself, first to 15', rules: { ...TIGHT, goal: 15, time: 10, cods: 7 }, maps: ['flats', 'reef', 'dunes', 'trenches', 'cannery', 'terraces', 'rig'] },
+  duel: { name: 'Duel', least: 2, most: 2, says: 'First to 10, one on one', rules: { ...TIGHT, goal: 10, time: 5, cods: 2 }, maps: ['light', 'wreck', 'roofs', 'quarry', 'arena', 'caves', 'sewer', 'market', 'cannery', 'reef'] },
+  dm: { name: 'Deathmatch', least: 3, most: 8, says: 'Every cod for itself, first to 15', rules: { ...TIGHT, goal: 15, time: 10, cods: 7 }, maps: ['sewer', 'caves', 'arena', 'quarry', 'light', 'wreck', 'roofs', 'rig', 'terraces', 'trenches'] },
 };
 export const PRESETS = [
   ['Normal', {}],

@@ -20,7 +20,7 @@ const JUMP = 6.6;
 const GRAVITY = 17;
 const SHOT_SPEED = 50;
 const SHOT_LIFE = 1.3;
-const PLATE_SPEED = 23, DISH = 0.7, SQUARE = 0.52; // how wide a plate cuts, and how near the middle it has to be to cut right through, if it hasn't bounced
+const PLATE_SPEED = 23, DISH = 0.75, SQUARE = 0.4; // how wide a plate cuts, and how near the middle it has to be to cut right through, if it hasn't bounced
 export const BOUNCES = 4; // walls a plate survives; the next one breaks it
 const RELOAD = 1.1;
 const SHIELD = 1.3; // seconds of safety after a respawn
@@ -40,13 +40,13 @@ export const BELT = 120; // cod in a full minigun
 export const SPIN = 0.5; // seconds until it is fast enough to fire
 export const PLATES = 4;
 export const WATTS = 60; // tenths of a second in a full microwave
-export const COOK = 0.85; // seconds in the beam until a cod is done
+export const COOK = 0.7; // seconds in the beam until a cod is done
 export const OVEN = 8; // metres it reaches
 /** Which weapons have another way of firing. */
 export const other = (g, w) => (w ? [1, 2, 3, 4, 6, 8].includes(w) : allows(g, 0));
 export const SHELLS = 8;
 const RUSH = 2; // seconds to get three kills in, for a "coddayum"
-export const BREAK = 1.25; // seconds to put two more in
+export const BREAK = 1.05; // seconds to put two more in
 const RANGE = 20; // how far its pellets carry
 export const SPECIALS = 3;
 export const CHARGE = 0.75; // seconds a railcod hums before it goes off
@@ -685,10 +685,15 @@ function runKegs(g, dt) {
     }
   }
 }
+/** How near something flying straight comes to the middle of a cod, squared. */
+function passes(e, s) {
+  const v = s.vx ** 2 + s.vy ** 2 + s.vz ** 2 || 1, t = ((e.x - s.x) * s.vx + (e.y + middle(e) - s.y) * s.vy + (e.z - s.z) * s.vz) / v;
+  return bodyDistance(e, s.x + s.vx * t, s.y + s.vy * t, s.z + s.vz * t);
+}
 function hit(g, e, s) {
   if (s.plate) {
     g.events.push({ type: 'splat', x: r2(s.x), y: r2(s.y), z: r2(s.z), id: e.id, by: s.by, shot: -3, hurt: hurts(g, e, s.by) });
-    return wound(g, e, s.by, s.left === BOUNCES && bodyDistance(seenAs(g, e, s.ago), s.x, s.y, s.z) < SQUARE ** 2 ? MAX_HP : 3, Math.atan2(s.vx, s.vz), 'plate', { edge: s.edge, dx: r2(s.vx / PLATE_SPEED), dz: r2(s.vz / PLATE_SPEED) });
+    return wound(g, e, s.by, s.left === BOUNCES && passes(seenAs(g, e, s.ago), s) < SQUARE ** 2 ? MAX_HP : 3, Math.atan2(s.vx, s.vz), 'plate', { edge: s.edge, dx: r2(s.vx / PLATE_SPEED), dz: r2(s.vz / PLATE_SPEED) });
   }
   if (!e.remote && !sawing(g, e)) { e.vx += s.vx * 0.035; e.vz += s.vz * 0.035; } // a nudge
   g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, hurt: hurts(g, e, s.by) });

@@ -108,4 +108,11 @@ export function openLine({ accounts, ranked, ready, now = Date.now, version }) {
   };
 }
 /** An arena for a ranked match. */
-export const arenaFor = (kind) => { const { maps } = RANKED[kind]; return maps[randomInt(maps.length)]; };
+const recent = {}; // the last few of each kind
+/** Which arena: any but the last four. */
+export const arenaFor = (kind) => {
+  const { maps } = RANKED[kind], last = (recent[kind] ??= []), left = maps.filter((id) => !last.includes(id)), id = left[randomInt(left.length)];
+  last.push(id);
+  if (last.length > 4) last.shift();
+  return id;
+};
