@@ -14,6 +14,7 @@ export const OPTIONS = [
   { id: 'cods', name: 'Cod in the match', normal: 7, choices: [[2, '2'], [4, '4'], [7, '7'], [10, '10'], [12, '12'], [16, '16'], [24, '24'], [32, '32']] },
   { id: 'arms', name: 'Weapons in the match', normal: 1023, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG', 'Sniper', 'Chainsaw'] }, // one bit each, in the order of WEAPONS. None: slaps only
   { id: 'guns', name: 'Getting weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['streaks', 'Earn them with kills'], ['all', 'Start with all']] },
+  { id: 'hands', name: 'Guns you can carry', normal: 2, choices: [[2, 'Two'], [0, 'All you find']] }, // means nothing if you start with all
   { id: 'ammo', name: 'Ammo', normal: 'normal', choices: [['normal', 'Normal'], ['bottomless', 'Bottomless clip'], ['endless', 'Endless everything']] },
   { id: 'nades', name: 'Grenades', normal: 2, choices: [[0, 'None'], [2, '2'], [5, '5']] },
   { id: 'back', name: 'Pickups return in', normal: 20, choices: [[8, '8 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds']] },

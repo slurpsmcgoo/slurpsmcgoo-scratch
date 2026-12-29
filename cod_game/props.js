@@ -3,24 +3,24 @@ import { put } from './gl.js';
 import { COVER } from './sim.js';
 
 const HALF = Math.PI / 2, TAU = Math.PI * 2;
-const SILVER = [[0.87, 0.94, 0.95], [0.7, 0.82, 0.88]], WORN = [0.72, 0.5, 0.46];
-export const WARD = 1.25; // how far out the shield stands
+const SILVER = [[0.6, 0.93, 1], [0.36, 0.74, 0.95]], WORN = [0.95, 0.5, 0.42];
+export const WARD = 1.08; // how far out the shield stands
 const PLANKS = 9;
-/** A cod shield: cod standing side by side, round the front and both sides of somebody. Nothing behind.
+/** A cod shield, for a list of things you can see through: cod standing side by side, round the front and both sides of somebody. Nothing behind.
  *  left: hits it can still take. size: 1, or less as it goes. splats: blood on the inside, [angle, height, size]. */
-export function drawWard(list, [x, y, z], yaw, { left = 3, size = 1, time = 0, flash = 0, splats = [] } = {}) {
+export function drawWard(list, [x, y, z], yaw, { left = 3, size = 1, flash = 0, splats = [], solid = list } = {}) {
   const worn = Math.max(0, 1 - left / 3);
   for (let i = 0; i < PLANKS; i++) {
     const a = yaw - COVER + ((i + 0.5) / PLANKS) * COVER * 2, tip = Math.sin(i * 7.3) * worn, hue = SILVER[i % 2];
-    put(list, [x - Math.sin(a) * WARD, y - 0.02 + tip * 0.16, z - Math.cos(a) * WARD], [a + HALF, (i % 2 ? 1 : -1) * HALF + tip * 0.35, 0], [0.13 * size, 0.98 * size, 1.5 * size], hue.map((v, k) => v + (WORN[k] - v) * worn * 0.6), { wiggle: 0.12, phase: i, speed: 3 + time * 0, flash, wounds: flash ? 0 : worn * 0.6 });
+    put(list, [x - Math.sin(a) * WARD, y - 0.08 + tip * 0.12, z - Math.cos(a) * WARD], [a + HALF, (i % 2 ? 1 : -1) * HALF + tip * 0.35, 0], [0.1 * size, 0.84 * size, 1.08 * size], hue.map((v, k) => v + (WORN[k] - v) * worn * 0.6), { wiggle: 0.12, phase: i, speed: 3, flash, wounds: flash ? 0 : worn * 0.6 });
   }
-  for (const [a, up, k] of splats) put(list, [x - Math.sin(yaw + a) * (WARD - 0.12), y + up, z - Math.cos(yaw + a) * (WARD - 0.12)], [yaw + a + HALF, up * 9, 0], [0.06 * size, k * 0.8 * size, k * size], [0.72, 0.02, 0.03], { plain: 1 });
+  for (const [a, up, k] of splats) put(solid, [x - Math.sin(yaw + a) * (WARD - 0.12), y + up, z - Math.cos(yaw + a) * (WARD - 0.12)], [yaw + a + HALF, up * 9, 0], [0.06 * size, k * 0.8 * size, k * size], [0.72, 0.02, 0.03], { plain: 1 });
 }
 /** The top of your own, along the bottom of what you see. list: things held in front of the eye. */
 export function drawOwnWard(list, left, flash) {
   for (let i = 0; i < PLANKS; i++) {
     const a = -COVER + ((i + 0.5) / PLANKS) * COVER * 2, worn = Math.max(0, 1 - left / 3), tip = Math.sin(i * 7.3) * worn;
-    if (Math.abs(a) < HALF * 1.1) put(list, [Math.sin(a) * 1.35, -1.13 + tip * 0.08, -Math.cos(a) * 1.35], [-a + HALF, HALF + tip * 0.3, 0], [0.12, 0.8, 1.1], SILVER[i % 2].map((v, k) => v + (WORN[k] - v) * worn * 0.6), { flash });
+    if (Math.abs(a) < HALF * 1.1) put(list, [Math.sin(a) * 1.35, -1.12 + tip * 0.08, -Math.cos(a) * 1.35], [-a + HALF, HALF + tip * 0.3, 0], [0.1, 0.72, 0.9], SILVER[i % 2].map((v, k) => v + (WORN[k] - v) * worn * 0.6), { flash });
   }
 }
 /** A jump pad: a ring of cod with their noses the way it throws you, and three more leaping that way. since: seconds since it last went off. */

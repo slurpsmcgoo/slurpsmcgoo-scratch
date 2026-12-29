@@ -91,14 +91,14 @@ export function createGore() {
   function caught(p, dt, shields) {
     for (const w of shields) {
       const dx = p.x - w.x, dz = p.z - w.z, d = Math.hypot(dx, dz);
-      if (d < WARD - 0.12 || d > WARD + 1.2 || Math.hypot(dx - p.vx * dt, dz - p.vz * dt) > WARD || p.y > w.y + 0.72) continue;
+      if (d < WARD - 0.12 || d > WARD + 1.3 || Math.hypot(dx - p.vx * dt, dz - p.vz * dt) > WARD || p.y > w.y + 0.5) continue;
       const a = Math.atan2(-dx, -dz) - w.yaw, off = Math.atan2(Math.sin(a), Math.cos(a));
       if (Math.abs(off) > COVER) continue;
       const speed = Math.hypot(p.vx, p.vz) * 0.45, k = (WARD - 0.16) / d;
       p.x = w.x + dx * k; p.z = w.z + dz * k;
       p.vx = Math.sin(w.yaw) * speed * rnd(0.7, 1.3) - Math.cos(w.yaw) * speed * rnd(-0.3, 0.3); // out of the back
       p.vz = Math.cos(w.yaw) * speed * rnd(0.7, 1.3) + Math.sin(w.yaw) * speed * rnd(-0.3, 0.3);
-      if (w.splats && w.splats.length < 70) w.splats.push([off, Math.max(-0.7, p.y - w.y), rnd(0.12, 0.3) + Math.min(0.25, (p.size ?? 0.1) * 0.6)]);
+      if (w.splats && w.splats.length < 70) w.splats.push([off, Math.max(-0.6, p.y - w.y), rnd(0.12, 0.3) + Math.min(0.25, (p.size ?? 0.1) * 0.6)]);
       return w;
     }
     return null;
@@ -386,12 +386,12 @@ export function createGore() {
 
     /** Append the pieces: solid gets an ink outline, loose doesn't. alive: [{ id, x, y, z, yaw }], where the
      *  living are, for what is sticking out of them. */
-    draw(solid, loose, alive) {
+    draw(solid, loose, alive, glass = solid) {
       const spine = (list, x, y, z, yaw, scale = 1) => { // small cod, nose deep in someone
         const [fx, fz] = [-Math.sin(yaw), -Math.cos(yaw)];
         for (const s of list) put(solid, [x + (fx * s.along - fz * s.side) * scale, y + s.up * scale, z + (fz * s.along + fx * s.side) * scale], [yaw + s.yaw, s.pitch, 0], [0.2, 0.26, 0.68].map((v) => v * (s.size ?? 1)), s.tint);
       };
-      for (const w of wards) drawWard(solid, [w.x, w.y, w.z], w.yaw, { left: 3, size: Math.min(1, (HOLDS + 0.12 - w.t) / 0.12), splats: w.splats });
+      for (const w of wards) drawWard(glass, [w.x, w.y, w.z], w.yaw, { solid, left: 3, size: Math.min(1, (HOLDS + 0.12 - w.t) / 0.12), splats: w.splats });
       for (const e of alive) if (stuck.has(e.id)) spine(stuck.get(e.id), e.x, e.y, e.z, e.yaw);
       for (const p of puffs) { const k = (p.small ? 0.16 : 0.3) * (1 + p.t * 2.4) * Math.min(1, (1.1 - p.t) * 2.5); put(loose, [p.x, p.y, p.z], [p.x * 9, p.t, p.z * 7], [k, k, k * 1.2], p.steam ? [0.95, 0.95, 0.93] : [0.3, 0.27, 0.27], { plain: 1 }); }
       for (const d of drops) { const v = Math.hypot(d.vx, d.vy, d.vz); put(loose, [d.x, d.y, d.z], [Math.atan2(-d.vx, -d.vz), Math.asin(Math.max(-1, Math.min(1, d.vy / (v || 1)))), 0], [d.size * 0.55, d.size * 0.6, d.size * (1 + Math.min(1.8, v * 0.16))], BLOOD, { plain: 1 }); }

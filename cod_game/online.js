@@ -9,9 +9,9 @@ import { KINDS as BREEDS, FIRST, LOOKS } from './zombies.js';
 import { cleanRules } from './rules.js';
 import { cleanSkin } from './skin.js';
 import { HOLE } from './salvo.js';
-import { BOUNCES, CHUNK, NAMES, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kit, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike } from './sim.js';
+import { BOUNCES, CHUNK, NAMES, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike } from './sim.js';
 
-export const VERSION = 30; // raise when the messages change
+export const VERSION = 31; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -118,10 +118,12 @@ export class Host {
     this.tell(this.everyone());
     this.changed('');
   }
+  /** What somebody may wear. */
+  fitting(skin) { return cleanSkin(skin); }
   /** Someone has changed how they look. */
   wear(seat, skin) {
     const p = seat || this.headless ? this.guests.get(seat) : this;
-    p.skin = cleanSkin(skin);
+    p.skin = this.fitting(skin, p);
     this.g.ents[seat].skin = p.skin;
     this.tell(this.everyone());
     this.changed('');
@@ -146,7 +148,7 @@ export class Host {
         const who = this.admit(m, link);
         if (!who) { link.send({ k: 'no', why: 'nobody' }); setTimeout(() => link.close(), 500); return; }
         seat = free;
-        const p = { ...who, skin: cleanSkin(m.skin) };
+        const p = { ...who, skin: this.fitting(m.skin, who) };
         this.guests.set(seat, p);
         this.sit(seat, p);
         const news = this.everyone();
@@ -189,7 +191,7 @@ export class Host {
       this.guests.get(seat).n = m.n;
       Object.assign(e, { nx: x, ny: y, nz: z, yaw, pitch, vx: num(m.vx, -40, 40) ?? 0, vz: num(m.vz, -40, 40) ?? 0, w: holding(m.p), slide: m.p & 16 ? 0.15 : 0 });
       if (gunning(this.g, e)) this.g.copter.trigger = !!(m.p & 64);
-    } else if (['fire', 'charge', 'rail', 'slap', 'toss', 'call', 'salvo'].includes(m.k)) {
+    } else if (['fire', 'charge', 'rail', 'slap', 'toss', 'call', 'salvo', 'grab'].includes(m.k)) {
       const { g } = this;
       const w = WEAPONS[m.w] ? m.w : 0;
       const dir = heading(yaw, pitch);
@@ -212,6 +214,7 @@ export class Host {
       if (e.reload < 0.3 && e.reload > 0) { e.reload = 0; e.mag = 12; }
       if (m.k === 'toss') toss(g, e, dir);
       if (m.k === 'slap') slap(g, e, ago);
+      if (m.k === 'grab') { const lying = offered(g, e, 2.6); if (lying) swapGun(g, e, lying, w); }
       if (m.k === 'call') call(g, e);
       if (m.k === 'salvo') strikeAt(g, e, dir);
       if (m.k === 'fire' && w !== 1 && usable(g, e, w)) { Object.assign(e, { w, deep: !!m.deep, fired: Number.isInteger(m.n) ? m.n - 1 : e.fired }); fire(g, e, dir, ago); }
@@ -245,7 +248,7 @@ export class Host {
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait += g.winner && this.headless ? 1 : SEND_EVERY; // nothing much to say once it is over
-      this.tell({ k: 'now', n: ++this.tick, t: g.t, e: packAll(g.ents), gold: g.golds.map((s) => +(s.wait > 0)), picks: g.picks.map((s) => Math.ceil(Math.min(99, s.wait))), kegs: g.map.kegs.map((k) => (k.hp > 0 ? (k.fuse > 0 ? 1 : 2) : 0)), cop: g.copter ? [g.copter.by, r2(g.copter.from), g.copter.turn, +g.copter.man] : 0, sal: g.salvo ? [g.salvo.by, r2(g.salvo.from), g.salvo.seed, g.salvo.x, g.salvo.y, g.salvo.z] : 0, wave: g.wave ? [g.wave.n, g.wave.left + g.wave.alive, r2(g.wave.rest)] : 0, teams: g.teams, flags: g.flags.map((f) => [f.by, +f.out, r2(f.x), r2(f.y), r2(f.z)]), bomb: g.bomb ? [g.bomb.round, g.bomb.attack, r2(g.bomb.over), g.bomb.by, r2(g.bomb.x), r2(g.bomb.y), r2(g.bomb.z), g.bomb.planted, r2(g.bomb.fuse), r2(g.bomb.left), g.bomb.who, r2(g.bomb.work), +g.bomb.idle] : 0 }, true);
+      this.tell({ k: 'now', n: ++this.tick, t: g.t, e: packAll(g.ents), gold: g.golds.map((s) => +(s.wait > 0)), picks: g.picks.map((s) => Math.ceil(Math.min(99, s.wait))), ...(g.drops.length ? { drops: g.drops.map((s) => [s.id, numberOf(s.kind), s.n, r2(s.x), r2(s.y), r2(s.z)]) } : {}), kegs: g.map.kegs.map((k) => (k.hp > 0 ? (k.fuse > 0 ? 1 : 2) : 0)), cop: g.copter ? [g.copter.by, r2(g.copter.from), g.copter.turn, +g.copter.man] : 0, sal: g.salvo ? [g.salvo.by, r2(g.salvo.from), g.salvo.seed, g.salvo.x, g.salvo.y, g.salvo.z] : 0, wave: g.wave ? [g.wave.n, g.wave.left + g.wave.alive, r2(g.wave.rest)] : 0, teams: g.teams, flags: g.flags.map((f) => [f.by, +f.out, r2(f.x), r2(f.y), r2(f.z)]), bomb: g.bomb ? [g.bomb.round, g.bomb.attack, r2(g.bomb.over), g.bomb.by, r2(g.bomb.x), r2(g.bomb.y), r2(g.bomb.z), g.bomb.planted, r2(g.bomb.fuse), r2(g.bomb.left), g.bomb.who, r2(g.bomb.work), +g.bomb.idle] : 0 }, true);
     }
     return ev;
   }
@@ -363,7 +366,7 @@ export class Guest {
     if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.keg === undefined || Number.isInteger(e.keg));
     if (e.type === 'flag') return ['take', 'drop', 'home', 'score'].includes(e.what) && (e.team === 0 || e.team === 1) && (e.id === -1 || seat(e.id));
     if (e.type === 'bomb') return ['start', 'round', 'take', 'drop', 'plant', 'defuse', 'boom'].includes(e.what) && (e.id === -1 || seat(e.id)) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.site === undefined || e.site === 0 || e.site === 1);
-    if (e.type === 'pick') return seat(e.id) && isPick(e.kind) && [undefined, true].includes(e.had);
+    if (e.type === 'pick') return seat(e.id) && isPick(e.kind) && [undefined, true].includes(e.had) && (e.n === undefined || (e.n > 0 && e.n < 1000)) && (e.lost === undefined || !!WEAPONS[e.lost]);
     return ['guard', 'gold', 'reload', 'win', 'charge', 'slap', 'break', 'rush', 'bite', 'saw', 'swell', 'slam', 'rear'].includes(e.type) && seat(e.id);
   }
 
@@ -432,6 +435,7 @@ export class Guest {
     });
     g.golds.forEach((s, i) => { s.wait = a.gold?.[i] ? 1 : 0; });
     g.picks.forEach((s, i) => { s.wait = num(a.picks?.[i], 0, 99) ?? 0; });
+    g.drops = (Array.isArray(a.drops) ? a.drops.slice(0, 24) : []).filter((d) => Array.isArray(d) && d.length === 6 && d.every(Number.isFinite) && kindOf(d[1])).map(([id, w, n, x, y, z]) => ({ id, kind: kindOf(w), n, x, y, z }));
     g.map.kegs.forEach((k, i) => { k.hp = [0, 1, 2].includes(a.kegs?.[i]) ? a.kegs[i] : 2; });
     if (g.teams && Array.isArray(a.teams) && a.teams.slice(0, 2).every(Number.isInteger)) g.teams = a.teams.slice(0, 2);
     g.salvo = Array.isArray(a.sal) && a.sal.length === 6 && a.sal.every(Number.isFinite) && g.ents[a.sal[0]] ? { by: a.sal[0], from: a.sal[1], seed: a.sal[2], x: a.sal[3], y: a.sal[4], z: a.sal[5] } : null;
@@ -470,7 +474,11 @@ export class Guest {
     if (e.type === 'zap' && e.to >= 0) Object.assign(g.ents[e.to], { heat: Math.max(0, Math.min(1, e.heat)), warm: 0.25 });
     if (e.type === 'gold' && mine) who.nades = Math.max(who.nades, g.rules.nades);
     if (e.type === 'streak' && mine) restock(g, who);
-    if (e.type === 'pick' && mine) give(who, e.kind, g);
+    if (e.type === 'pick' && mine) {
+      if (e.lost) who[WEAPONS[e.lost].special] = 0; else if (e.lost === 0) who.gun = false;
+      give(who, e.kind, g, e.n);
+      if (e.kind === 'shell') who.barrels = 2;
+    }
     if (e.type === 'streak') who.streak = e.n;
     if (e.type === 'splat') {
       g.shots = g.shots.filter((s) => s.by === this.seat || s.id !== e.shot);

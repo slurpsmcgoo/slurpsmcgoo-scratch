@@ -38,7 +38,7 @@ const FRAG = `#version 300 es
 precision highp float;
 in vec3 local, n, world; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds; in vec3 seed;
 flat in vec3 belly, marks, fins, eyes; flat in float pattern;
-uniform float line, fog; uniform highp float time; uniform highp vec3 eye; uniform vec3 haze; uniform vec4 hot[16]; // infrared: where it is hot, and how far round
+uniform float line, fog, solid; uniform highp float time; uniform highp vec3 eye; uniform vec3 haze; uniform vec4 hot[16]; // infrared: where it is hot, and how far round
 uniform vec4 club; // 3: infrared. Otherwise night: how much, the beat, which beat it is, and time
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -285,7 +285,7 @@ void main() {
   if (club.x > 0.5 && line == 0.0) c = lit(c);
   if (line == 0.0) c = mix(c, shine, glow);
   c = mix(c, vec3(1.0, 0.95, 0.85), flash);
-  o = vec4(mix(c, haze, fog * smoothstep(26.0, 90.0, dist)), 1.0);
+  o = vec4(mix(c, haze, fog * smoothstep(26.0, 90.0, dist)), solid);
 }`;
 const SKY = `#version 300 es
 precision highp float; uniform vec2 res; uniform float tilt, span; uniform vec2 night; out vec4 o;
@@ -381,8 +381,8 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.enable(gl.DEPTH_TEST);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     },
-    /** inked cod get an outline, plain ones don't. onTop draws over what is there. */
-    draw(vp, eye, time, { inked = [], plain = [], onTop = false, fog = 1, ink = 0.0032, club = null, hot = null }) {
+    /** inked cod get an outline, plain ones don't. onTop draws over what is there. You can see through glass. */
+    draw(vp, eye, time, { inked = [], plain = [], glass = [], onTop = false, fog = 1, ink = 0.0032, club = null, hot = null }) {
       if (onTop) gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(cod.p);
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
@@ -394,12 +394,25 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform1f(cod.u.fog, fog);
       gl.uniform1f(cod.u.aspect, canvas.width / canvas.height);
       gl.uniform1f(cod.u.line, 0);
+      gl.uniform1f(cod.u.solid, 1);
       for (const b of [...plain, ...inked]) b.draw(vp);
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
       gl.uniform1f(cod.u.line, ink);
       for (const b of inked) b.draw(vp);
       gl.disable(gl.CULL_FACE);
+      if (!glass.some((b) => b.n)) return;
+      gl.uniform1f(cod.u.line, 0); // first where its nearest side is, then that side alone, so that nothing shows through twice
+      gl.colorMask(false, false, false, false);
+      for (const b of glass) b.draw(vp);
+      gl.colorMask(true, true, true, true);
+      gl.uniform1f(cod.u.solid, 0.5);
+      gl.depthFunc(gl.LEQUAL);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      for (const b of glass) b.draw(vp);
+      gl.disable(gl.BLEND);
+      gl.depthFunc(gl.LESS);
     },
   };
 }
