@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { VERSION } from '../online.js';
 import { Refusal, openAccounts } from './accounts.js';
+import { openFights } from './fights.js';
 import { openUsage } from './usage.js';
 import { openSetups } from './setups.js';
 import { openRecords } from './records.js';
@@ -32,6 +33,8 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
   const pairing = setInterval(() => { try { line.tend(); } catch (err) { console.error('line', err); } }, 500);
   const usage = openUsage(accounts.db);
   usage.begin(accounts.cooks().reduce((n, c) => n + c.cod, 0));
+  const fights = openFights(accounts.db);
+  accounts.fought = fights.add;
   accounts.cooked = (n) => { if (n > 0) usage.add('cooked', n); };
   let cooks = [], cooksAt = -Infinity; // everyone, worked out at most every 20 seconds
   let sent = 0; // bytes not yet written down
@@ -97,11 +100,15 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
       const me = accounts.whose(token(req)), at = me ? cooks.findIndex((c) => c.id === me.id) : -1;
       return { ...usage.cooked(), top: cooks.slice(0, 20), of: cooks.length, ...(at < 0 ? {} : { me: { place: at + 1, cod: cooks[at].cod } }) };
     },
-    'POST /api/usage': async (req) => { if (!allowed(req.headers.origin) || often(`use ${from(req)}`, 30) || !usage.hear(await body(req))) throw new Refusal(400, 'Not counted.'); return {}; },
+    'POST /api/usage': async (req) => { const b = allowed(req.headers.origin) && !often(`use ${from(req)}`, 30) ? await body(req) : null; if (!b || !(b.k === 'fights' ? fights : usage).hear(b)) throw new Refusal(400, 'Not counted.'); return {}; },
     'GET /api/usage': async (req) => {
       if (!accounts.owns(known(req).id, owner)) throw new Refusal(403, 'Only the owner of the game can see this.');
       const days = Number(new URLSearchParams(req.url.split('?')[1]).get('days'));
       return { ...usage.report([7, 30, 90, 365].includes(days) ? days : 30), online: rooms.people, bytes: accounts.traffic() + sent, limit: monthlyGB * 1e9 };
+    },
+    'GET /api/fights': async (req) => {
+      if (!accounts.owns(known(req).id, owner)) throw new Refusal(403, 'Only the owner of the game can see this.');
+      return fights.report(Number(new URLSearchParams(req.url.split('?')[1]).get('v')));
     },
     'GET /health': async () => ({ ok: true, version: VERSION, commit: (process.env.RENDER_GIT_COMMIT ?? '').slice(0, 7), rooms: rooms.size, people: rooms.people, ...rooms.strain }),
   };

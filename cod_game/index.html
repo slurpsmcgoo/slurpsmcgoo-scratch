@@ -24,7 +24,7 @@
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#2a85cc}
 body{position:fixed;inset:0;color:#fff;font:700 16px/1.35 'Baloo 2',system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;--t:env(safe-area-inset-top);--b:env(safe-area-inset-bottom);--l:env(safe-area-inset-left);--r:env(safe-area-inset-right)}
-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}#view{scroll-margin-top:var(--t)}@media(display-mode:standalone){#view.tall{position:fixed;height:max(100%,100vh)}}
 svg{display:block;width:100%}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}

@@ -220,10 +220,23 @@ void main() {
   if (side && (cut < 14.5 ? local.x > rip : local.x < rip)) discard;
   bool hull = cut > 16.5 && cut < 17.5;
   if (hull && local.y < -0.012 + rip * 3.0) discard; // only the top: gutted from below
-  if (((cut > 15.5 && cut < 16.5) || cut > 22.5) && vpart > 0.5) discard;
+  if (((cut > 15.5 && cut < 16.5) || (cut > 22.5 && cut < 23.5) || cut > 24.5) && vpart > 0.5) discard;
+  bool crumbs = cut > 23.5 && cut < 24.5; // done in a microwave: skin like a cod stick, and a hole blown in one side
+  float burst = crumbs && vpart < 0.5 && local.x > 0.0 ? length(vec2(local.z + 0.03, local.y * 1.55 - 0.01)) + 0.09 * (noise(local.zy * 24.0 + seed.xy * 5.0) - 0.5) : 9.0;
+  if (burst < 0.19) discard;
   vec3 c;
   if (line > 0.0) c = vec3(0.10, 0.07, 0.09);
   else if (cut > 15.5 && cut < 16.5) c = split(local.zy);
+  else if (cut > 24.5) { // white flesh, coming away in flakes
+    float flake = abs(fract(local.z * 13.0 + abs(local.y) * 9.0 + 0.4 * noise(local.zy * 18.0 + seed.xy)) - 0.5);
+    c = mix(vec3(0.99, 0.97, 0.91), vec3(0.86, 0.78, 0.64), smoothstep(0.13, 0.04, flake)) * (0.94 + 0.12 * noise(local.zy * 60.0));
+  }
+  else if (crumbs && !(vpart > 1.5)) {
+    float crumb = noise(local.zy * 120.0 + step(0.0, local.x) * 7.0), lump2 = noise(local.zy * 42.0 + step(0.0, local.x) * 5.0 + 9.0);
+    c = !gl_FrontFacing ? vec3(0.96, 0.9, 0.78) : mix(vec3(0.72, 0.40, 0.11), vec3(0.98, 0.74, 0.34), smoothstep(0.25, 0.75, crumb)) * (0.72 + 0.5 * lump2);
+    if (hash(floor(local.zy * 80.0)) > 0.94) c = vec3(0.42, 0.21, 0.07);
+    if (burst < 0.215) c = burst < 0.2 ? vec3(0.98, 0.93, 0.82) : vec3(0.36, 0.18, 0.07); // the crust, broken
+  }
   else if (cut > 22.5) c = split(vec2(local.z, local.x * 1.3 + 0.004));
   else if (cut > 10.5 && cut < 13.5) c = face(vec3(local.xy * 1.25, end));
   else if ((side || hull) && !gl_FrontFacing && vpart < 0.5) c = abs(fract(local.z * 19.0) - 0.5) < 0.12 && hull ? vec3(0.95, 0.88, 0.78) : vec3(0.45, 0.02, 0.04);

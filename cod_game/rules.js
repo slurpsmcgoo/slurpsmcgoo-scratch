@@ -22,6 +22,7 @@ export const OPTIONS = [
   { id: 'gold', name: 'Golden cod', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'dig', name: 'Destruction', normal: 1, choices: [[0, 'Off'], [1, 'On'], [1.6, 'Massive']] },
   { id: 'kegs', name: 'Exploding barrels', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
+  { id: 'pads', name: 'Jump pads on big maps', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'speed', name: 'Movement speed', normal: 1, choices: [[0.75, 'Slow'], [1, 'Normal'], [1.3, 'Fast'], [1.65, 'Very fast']] },
   { id: 'gravity', name: 'Gravity', normal: 1, choices: [[0.3, 'Moon'], [0.6, 'Low'], [1, 'Normal'], [1.6, 'Heavy']] },
   { id: 'slide', name: 'Sliding', normal: 1, choices: [[1, 'On'], [0, 'Off']] },

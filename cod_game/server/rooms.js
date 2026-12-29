@@ -5,6 +5,7 @@ import { MAPS } from '../maps.js';
 import { Host, SEATS, cleanName } from '../online.js';
 import { RANKED, standard } from '../rules.js';
 import { LEVELS, conclude } from '../sim.js';
+import { fought } from '../fights.js';
 import { codOf, count, newTally, reckon } from '../stats.js';
 import { arenaFor } from './ranked.js';
 
@@ -19,7 +20,7 @@ const FASTEST = 40; // metres a second: more than any slide or rocket gives
 export class Room extends Host {
   constructor(code, accounts, setups = null, records = null) {
     super({ name: '', bots: true, level: 'medium', headless: true });
-    Object.assign(this, { code, accounts, setups, records, setup: null, left: 0, empty: Date.now(), used: false, open: true, tallies: new Map() });
+    Object.assign(this, { code, accounts, setups, records, setup: null, left: 0, empty: Date.now(), used: false, open: true, tallies: new Map(), fights: new Map(), noted: 0 });
   }
   /** For the list of matches: nothing that isn't on everyone's screen in there. */
   about() {
@@ -89,6 +90,8 @@ export class Room extends Host {
     const was = this.g.winner, ev = super.step(input, dt);
     for (const e of ev) if (e.type === 'wave' && e.what === 'start' && standard(this.g.rules)) this.reached(e.n);
     if (!was) count(this.tallies, ev, this.g.ents, this.g.teams, standard(this.g.rules));
+    if (!was) fought(this.fights, ev, this.g);
+    if (this.fights.size && ((!was && this.g.winner) || ++this.noted > 3600)) this.note();
     if (!was && this.g.winner) for (const seat of [...this.tallies.keys()]) this.bank(seat, true);
     return ev;
   }
@@ -97,7 +100,13 @@ export class Room extends Host {
     const people = [...this.guests.values()], ids = people.map((p) => p.id).filter(Boolean);
     try { this.records?.reach(this.g.map.id, ['easy', 'medium'].includes(this.level) ? this.level : 'hard', n, ids, people.length - ids.length); } catch (err) { console.error('record', err); }
   }
-  close() { for (const seat of [...this.tallies.keys()]) this.bank(seat, false); super.close(); }
+  /** Add up which weapons won, once a minute and at the end. */
+  note() {
+    this.noted = 0;
+    try { this.accounts.fought?.(this.g.map.id, this.fights); } catch (err) { console.error('fights', err); }
+    this.fights.clear();
+  }
+  close() { this.note(); for (const seat of [...this.tallies.keys()]) this.bank(seat, false); super.close(); }
   settle() {
     const people = [...this.guests].map(([seat, p]) => { const e = this.g.ents[seat]; return { id: p.id, name: p.name, score: e.score, lost: e.lost, team: e.team }; });
     const { board, change } = this.accounts.rate(people, this.g.won);

@@ -12,6 +12,8 @@ import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
 import { floorAt, ownMap } from './dig.js';
 import { createGore } from './gore.js';
+import { drawOwnWard, drawPad, drawWard } from './props.js';
+import { fought } from './fights.js';
 import { MAPS, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
 import { SERVER, ask, askPatiently, dial, serverVersion } from './live.js';
@@ -237,7 +239,7 @@ function enter(game, mine, watching = false) {
   g = game;
   seat = mine;
   levelNews = '';
-  run = watching || game.range ? null : { game, seat: mine, tally: newTally(), from: game.t, served: !!(SERVER && net?.code && account) };
+  run = watching || game.range ? null : { game, seat: mine, tally: newTally(), fights: new Map(), from: game.t, served: !!(SERVER && net?.code && account) };
   fresh = told = false;
   dented = '';
   reportPlay(watching ? 'watch' : game.range ? 'range' : net ? 'online' : 'solo');
@@ -245,7 +247,7 @@ function enter(game, mine, watching = false) {
   Object.assign(input, { yaw: fly ? 0 : self().yaw, pitch: fly ? -0.45 : 0, w: 0 });
   bits = [];
   spots.length = 0;
-  beams.length = pinned.length = pellets.length = 0;
+  beams.length = pinned.length = fried.length = pellets.length = 0;
   slaps.clear();
   blasts.length = 0;
   gore.clear();
@@ -397,6 +399,7 @@ function add({ facts, points }) {
 /** The match is over, or we have left it. The server keeps its own count. */
 function bank(ended) {
   if (!run) return;
+  if (run.fights.size) report({ k: 'fights', v: VERSION, map: run.game.map.id, list: [...run.fights].map(([k, n]) => [k, Math.min(100, n)]).slice(0, 80) }); // which weapon won, and how far off: against bots only
   const was = allPoints(), done = worth(ended), mine = !run.served && run.game.t - run.from >= 5;
   run = null;
   if (!mine) return;
@@ -1713,6 +1716,8 @@ function explosion({ x, y, z, keg, big, huge }) {
 const pellets = []; // from shotguns, on their way
 const beams = []; // railcod shots, fading
 const pinned = []; // cod spiked to walls
+const guarded = new Map(); // whose shield was hit → when
+const sprung = new Map(); // which jump pad → when it last threw somebody
 const slaps = new Map(); // who is slapping → when they started
 /** Whoever a railcod catches flies to the wall and stays there. */
 function pin(e, { at, dir }) {
@@ -1737,14 +1742,14 @@ const SIDES = ['Site A', 'Site B'];
 function bombNews(e, who) {
   if (fly) {
     const said = { start: `${teamName(e.team ?? g.bomb.attack)} attacks`, plant: `Bomb planted at ${'AB'[e.site]}`, defuse: 'Bomb defused', round: `Round to ${teamName(e.team ?? 0)}` }[e.what];
-    if (e.what === 'start') { gore.clear(); pinned.length = 0; }
+    if (e.what === 'start') { gore.clear(); pinned.length = fried.length = 0; }
     if (e.what === 'boom') sound.blast(playingNow() ? 1 : 0);
     return said && banner(said, '');
   }
   const b = g.bomb, ours = self().team === (e.team ?? b.attack), name = who && label(who);
   if (e.what === 'start') {
     gore.clear();
-    pinned.length = 0;
+    pinned.length = fried.length = 0;
     banner(ours ? 'Attack' : 'Defend', ours ? (e.id === seat ? 'You have the bomb cod. Take it to A or B' : `${name} has the bomb cod. Get it to A or B`) : 'Keep the bomb cod away from A and B');
   }
   if (e.what === 'take' && ours) tell(`${name} picked up the bomb cod`);
@@ -1803,13 +1808,14 @@ let revved = -9; // when ours was last revved for show
 const biting = new Map(); // who is sawing → and is it in somebody?
 const saws = new Map(); // who is sawing → when it last bit
 const zaps = new Map(); // who is using a microwave → { to, t }
-/** Done: a cod goes off, and comes down as cod sticks. */
+const fried = []; // cod cooked in a microwave: { id, t, x, y, z, vy, yaw, roll, side }
+/** Done: one side bursts, and the rest stays whole, with skin like a cod stick. */
 function sticks(e) {
-  for (let i = 0; i < 20; i++) {
-    const a = Math.random() * TAU, u = 1.5 + Math.random() * 4.5;
-    bits.push({ x: e.x, y: e.y + 0.8, z: e.z, vx: Math.cos(a) * u, vy: 3 + Math.random() * 5, vz: Math.sin(a) * u, spin: Math.random() * TAU, life: 6 + Math.random() * 3, tint: [[0.86, 0.56, 0.2], [0.93, 0.66, 0.27], [0.76, 0.46, 0.15]][i % 3], size: 0.62, shape: [0.42, 0.34], plain: 0.92, lasting: true, stick: true });
-  }
-  for (let i = 0; i < 12; i++) bits.push({ x: e.x, y: e.y + 0.8, z: e.z, vx: Math.random() * 2 - 1, vy: 2 + Math.random() * 3, vz: Math.random() * 2 - 1, spin: Math.random() * TAU, life: 0.9, tint: [0.95, 0.95, 0.93], size: 0.4 }); // steam
+  const side = Math.random() < 0.5 ? 1 : -1, [ox, oz] = [Math.cos(e.yaw) * side, -Math.sin(e.yaw) * side], life = () => 5 + Math.random() * 3;
+  fried.push({ id: e.id, t: clock, x: e.x, y: e.y + 0.8, z: e.z, vx: -ox * 1.6, vz: -oz * 1.6, vy: 3.4, yaw: e.yaw, roll: 0, side });
+  if (fried.length > 8) fried.shift();
+  for (let i = 0; i < 16; i++) { const u = 2 + Math.random() * 4.5; bits.push({ x: e.x + ox * 0.4, y: e.y + 0.85, z: e.z + oz * 0.4, vx: ox * u + Math.random() * 2 - 1, vy: 1.5 + Math.random() * 3, vz: oz * u + Math.random() * 2 - 1, spin: Math.random() * TAU, life: life(), tint: i % 5 ? [0.99, 0.97, 0.91] : [0.86, 0.56, 0.2], size: 0.34 + Math.random() * 0.2, shape: [0.6, 0.24], plain: 1, lasting: true }); } // flakes, out of the hole
+  for (let i = 0; i < 14; i++) bits.push({ x: e.x + ox * 0.4, y: e.y + 0.9, z: e.z + oz * 0.4, vx: ox * Math.random() * 3 + Math.random() - 0.5, vy: 1.5 + Math.random() * 3, vz: oz * Math.random() * 3 + Math.random() - 0.5, spin: Math.random() * TAU, life: 0.9, tint: [0.95, 0.95, 0.93], size: 0.4 }); // steam
 }
 let nagged = 0;
 let kills = 0, killedAt = -9;
@@ -1985,6 +1991,7 @@ function react(events, playing) {
       if (e.how === 'zap') { sound.ding(e.id === seat || e.by === seat ? +playing : near(who.x, who.z)); sticks(who); }
       if (e.how === 'rail') { pin(who, e); sound.spike(e.id === seat ? +playing : near(...[e.at[0], e.at[2]])); }
       if (gory) {
+        if (e.ward !== undefined && e.how !== 'zap') gore.ward(who, e.ward);
         const b = blasts.at(-1), from = ['rocket', 'lob', 'nade', 'keg', 'salvo'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : d;
         if (e.how === 'plate' || e.how === 'saw') gore.kill(who, 'plate', Number(e.dx) || dx / d, Number(e.dz) || dz / d, tint(e.id), e.edge || (e.how === 'saw' && who.id % 2) ? 1 : 0, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, team: g.teams ? tint(e.id) : undefined });
         else gore.kill(who, ['keg', 'lob', 'salvo'].includes(e.how) ? 'rocket' : ['mini', 'smg', 'copter', 'bite', 'spit', 'snipe', 'slam', 'sting'].includes(e.how) ? 'shot' : e.how === 'pop' ? 'rocket' : e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, team: g.teams ? tint(e.id) : undefined });
@@ -2011,6 +2018,7 @@ function react(events, playing) {
     } else if (e.type === 'flag') {
       if (playing) flagNews(e, who);
     } else if (e.type === 'guard') {
+      guarded.set(e.id, clock);
       sound.guard(e.id === seat ? +playing : near(who.x, who.z));
       burst(who.x, who.y + 0.9, who.z, 2, 5, SLAPPER); // one is knocked off
     }
@@ -2045,10 +2053,19 @@ function update(dt) {
   if (gory && (mode !== 'paused' || net)) {
     for (const e of g.ents) if (!e.dead && !e.off && !e.zombie && e.hp <= 3 && Math.random() < dt * [30, 22, 11, 4][Math.floor(e.hp)]) gore.leak(e.x, e.y + 0.6, e.z);
     for (const p of pinned) if (clock - p.t < 7 && (p.wet -= dt) < 0) { p.wet = 0.09; gore.leak(p.at[0], p.at[1] - 0.2, p.at[2]); }
-    gore.step(Math.min(dt, 0.04), g.map);
+    gore.step(Math.min(dt, 0.04), g.map, g.ents.filter((e) => e.armor > 0 && !e.dead && !e.off).map((e) => ({ x: e.x, y: e.y + middle(e), z: e.z, yaw: e.yaw })));
   }
   for (const s of g.shots) if (s.rocket && mode !== 'paused') bits.push({ x: s.x, y: s.y, z: s.z, vx: 0, vy: 2, vz: 0, spin: Math.random() * TAU, life: 0.5, tint: Math.random() < 0.4 ? [1, 0.6, 0.2] : [0.94, 0.94, 0.9], size: 0.26 });
   while (pinned.length && clock - pinned[0].t > 12) pinned.shift();
+  while (fried.length && clock - fried[0].t > 12) fried.shift();
+  for (const p of fried) { // over it goes, burst side up, and lies there steaming
+    if (clock - p.t < 6 && Math.random() < dt * 7) bits.push({ x: p.x, y: p.y + 0.25, z: p.z, vx: 0, vy: 1.3, vz: 0, spin: Math.random() * TAU, life: 0.7, tint: [0.95, 0.95, 0.93], size: 0.24 });
+    if (p.still) continue;
+    p.vy -= 13 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    p.roll = Math.min(1.35, p.roll + dt * 3);
+    const bed = floorAt(g.map, p.x, p.z, p.y + 0.3) + 0.36;
+    if (p.y < bed) { p.y = bed; if (p.vy < -2) p.vy *= -0.3; else p.vy = 0; p.vx *= 0.5; p.vz *= 0.5; if (p.roll >= 1.35 && !p.vy) p.still = true; }
+  }
   swing = Math.max(0, swing - dt * 2.6);
   if (g.wave && playingNow() && clock > moaned) {
     const me = self(), them = g.ents.filter((e) => e.zombie && !e.dead), one = them[Math.floor(Math.random() * them.length)];
@@ -2112,11 +2129,18 @@ function update(dt) {
     left -= DT;
     if (run?.game === g) {
       count(new Map([[run.seat, run.tally]]), events, g.ents, g.teams, standard(g.rules));
+      if (!net) fought(run.fights, events, g);
       if (events.some((e) => e.type === 'win')) bank(true);
     }
     input.toss = input.slap = input.call = input.strike = false;
     react(events, mode === 'play' || (live && mode === 'paused'));
     asked = { ...asked, toss: false, slap: false, call: false, strike: false, w: input.w, yaw: input.yaw, pitch: input.pitch };
+  }
+  for (const p of g.map.pads) for (const e of g.ents) { // up they go
+    if (e.dead || e.off || e.y <= e.py + 0.05 || Math.hypot(e.x - p.x, e.z - p.z) > 2.2 || clock - (sprung.get(p) ?? -9) < 0.7 || e.y - groundAt(g.map, p.x, p.z) > 2.6 || e.y - groundAt(g.map, p.x, p.z) < 0.25 || e.y - e.py < 7 * DT) continue;
+    sprung.set(p, clock);
+    sound.spring(e.id === seat ? +playing : near(p.x, p.z));
+    burst(p.x, e.y, p.z, 8, 4, [0.4, 1, 0.8]);
   }
   if (demo() && g.winner) watch();
   if (!me.dead) diedAt = clock;
@@ -2170,7 +2194,9 @@ function heatMap() {
   return out;
 }
 function draw() {
-  const w = Math.round(innerWidth * quality), h = Math.round(innerHeight * quality);
+  canvas.classList.toggle('tall', demo());
+  const tall = demo() ? canvas.clientHeight || innerHeight : innerHeight, notch = demo() ? parseFloat(getComputedStyle(canvas).scrollMarginTop) || 0 : 0; // an iPhone's home-screen apps are told they are shorter than the screen: behind a menu, fill it anyway
+  const w = Math.round(innerWidth * quality), h = Math.round(tall * quality);
   const aspect = w / h;
   const f = left / DT;
   const mix = (a, b) => a + (b - a) * f;
@@ -2251,10 +2277,9 @@ function draw() {
     const s = (clock - (slaps.get(e.id) ?? -9)) / 0.35;
     if (s < 1) { const a = e.yaw + 1.1 - s * 2.2, [ax, , az] = heading(a); put(list, [x + ax * 1.35, y + 0.15, z + az * 1.35], [a, 0.2, 1.2], [0.26, 0.4, 1.3], SLAPPER, { wiggle: 1, speed: 30 }); }
   }
-  for (const e of g.ents) { // a shield is small cod, circling
+  for (const e of g.ents) { // a shield is a row of cod on their tails, round the front and sides
     if (!(e.armor > 0) || e.dead || e.off || (e.id === seat && !menu)) continue;
-    const n = Math.ceil(e.armor);
-    for (let i = 0; i < n; i++) { const a = clock * 3.4 + (i / n) * TAU, [x, y, z] = [mix(e.px, e.x), mix(e.py, e.y), mix(e.pz, e.z)]; put(list, [x + Math.cos(a) * 1.35, y + middle(e) + 0.1 + Math.sin(a * 2 + i) * 0.14, z + Math.sin(a) * 1.35], [Math.PI - a, 0, 0], [0.28, 0.4, 0.95], SLAPPER, { wiggle: 0.7, phase: i, speed: 14, flash: 0.18 }); }
+    drawWard(list, [mix(e.px, e.x), mix(e.py, e.y) + middle(e), mix(e.pz, e.z)], e.yaw, { left: e.armor, flash: Math.max(0, 0.5 - (clock - (guarded.get(e.id) ?? -9)) * 3) });
   }
   for (const s of g.picks) { // each on a flat cod, with a tall thin one to be seen from afar
     if (g.rules.few && s.wait >= 99) continue; // nothing is due here
@@ -2322,6 +2347,12 @@ function draw() {
   }
   for (let i = pellets.length; i--;) if (pellets[i].done) pellets.splice(i, 1);
   while (beams.length && clock - beams[0].t > 0.6) beams.shift();
+  for (const p of fried) {
+    const gone = Math.min(1, Math.max(0, (12 - clock + p.t) * 2)), size = shape(p.id, gone * 1.08), at = [p.x, p.y, p.z], turn = [p.yaw + (p.side > 0 ? 0 : Math.PI), 0, p.roll];
+    put(list, at, turn, size.map((v, i) => v * (i ? 0.95 : 1.12)), [0.9, 0.6, 0.24], { cut: 24, phase: p.id });
+    put(list, at, turn, size.map((v, i) => v * (i < 2 ? 0.93 : 0.88)), [1, 0.97, 0.9], { cut: 25, phase: p.id });
+  }
+  for (const p of g.map.pads) drawPad(list, p, groundAt(g.map, p.x, p.z), clock, clock - (sprung.get(p) ?? -9));
   for (const p of pinned) {
     const t = Math.min(1, (clock - p.t) / 0.12), gone = Math.min(1, Math.max(0, (12 - clock + p.t) * 2));
     const at = p.from.map((v, i) => v + (p.at[i] - v) * t);
@@ -2424,7 +2455,7 @@ function draw() {
   gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, rubble, pools, loose] : [floor, rubble, pools, loose, roof], inked: [solid, crowd, outfits], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : null });
 
   if (dressing || champion) { // our own cod, turning round above the editor, or the winner beside the result
-    const s = champion ? champion.skin : skin, beside = champion && aspect > 1, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), room = $('head').getBoundingClientRect().top;
+    const s = champion ? champion.skin : skin, beside = champion && aspect > 1, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), low = $('head').getBoundingClientRect().top, room = low - notch; // between the clock and the menu
     const pose = [[0, 0, 0], [champion ? 2 + (calm ? 0 : Math.sin(clock * 0.7) * 0.5) : 1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
     if (s?.gear) dress(one, s.gear, ...pose, { bend: [0.5, 6, 0, clock] });
     put(one, ...pose, s ? rgb(s.body) : champion?.tint ?? TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
@@ -2432,8 +2463,8 @@ function draw() {
     const since = champion ? (calm ? 9 : clock % 3) : clock - popped, [, hues, how] = BURSTS[s?.burst ?? 0];
     if (hues && since < 1.5) for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 0.5 + ((i * 7) % 10) / 20, up = how.power * (0.25 + ((i * 3) % 8) / 10); put(one, [Math.cos(a) * how.power * u * since * 0.5, (up * since - (13 - (how.lift ?? 0)) * since * since / 2) * 0.5, Math.sin(a) * how.power * u * since * 0.3], [i + since * 6, i, 0], [0.09, 0.12, 0.27].map((v) => v * Math.min(1, (1.5 - since) * 3)), rgb(hues[i % hues.length]), { plain: 1, flash: how.flash ? 0.5 : 0 }); }
     title.set(one);
-    let far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * innerHeight) / (2 * half * room) : 2.4) + ([6, 7, 9].includes(s?.gear) ? 1.9 : 0.9);
-    const from = beside ? [half * (far = Math.max(3.1, 3 / (half * aspect))) * aspect * 0.5, 0, far] : [0, -half * far * (room > 50 ? 1 - room / innerHeight : 0), far];
+    let far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * tall) / (2 * half * room) : 2.4) + ([6, 7, 9].includes(s?.gear) ? 1.9 : 0.9);
+    const from = beside ? [half * (far = Math.max(3.1, 3 / (half * aspect))) * aspect * 0.5, 0, far] : [0, -half * far * (room > 50 ? 1 - (low + notch) / tall : 0), far];
     gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.1, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
   } else if (menu) {
     const t = [];
@@ -2442,8 +2473,8 @@ function draw() {
     const half = Math.tan(0.5);
     let far = Math.max(4.4 / (half * aspect), aspect > 1 ? 5.4 : 0) * 1.08;
     let up = half * far * 0.5;
-    const room = $('head').getBoundingClientRect()[document.body.classList.contains('front') ? 'bottom' : 'top']; // fit it above the menu, if there is space
-    if (room > 50) { far = Math.max(far, (2.5 * innerHeight) / (2 * half * room)); up = half * far * (1 - (room + 6) / innerHeight); }
+    const low = $('head').getBoundingClientRect()[document.body.classList.contains('front') ? 'bottom' : 'top'], room = low - notch; // fit it above the menu, if there is space
+    if (room > 50) { far = Math.max(far, (2.5 * tall) / (2 * half * room)); up = half * far * (1 - (low + 6) / tall); }
     const from = [0, -up, far];
     if (room > 50) gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.5, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
   } else if (!me.dead && !talking && !scoped) {
@@ -2512,7 +2543,7 @@ function draw() {
       const [mx, my, mz, size] = [[-0.09, 0.07, -1.24, 0.7], [-0.13, 0.08, -1.7, 1], [-0.05, 0.06, -1.3, 0.95], [-0.04, 0.09, -1.42, 1], 0, 0, [0, 0.04, -1.5, 0.8], 0, [-0.06, 0.05, -1.75, 0.9]][w], hues = w === 1 ? [[0.8, 1, 1], [0.45, 0.9, 1], me.deep ? DEEPLY : [0.3, 0.7, 1]] : [[1, 0.93, 0.5], [1, 0.62, 0.12], [1, 0.36, 0.08]];
       for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 50, r = (0.1 + (i % 3) * 0.05) * size, k = flare * size; put(gun, [gx + mx + Math.cos(a) * r, gy + my + Math.sin(a) * r, mz - (i % 2) * 0.1], [Math.cos(a) * 1.1, -Math.sin(a) * 1.1, a], [0.17 * k, 0.21 * k, 0.8 * k], hues[i % 3], { flash: 0.12, plain: 1 }); }
     }
-    if (me.armor > 0) { const n = Math.ceil(me.armor); for (let i = 0; i < n; i++) { const a = clock * 3.4 + (i / n) * TAU; if (Math.sin(a) < 0) put(gun, [Math.cos(a) * 1.3, -0.62, Math.sin(a) * 1.5 - 0.3], [Math.PI - a, 0, 0], [0.2, 0.28, 0.68], SLAPPER, { wiggle: 0.7, phase: i, speed: 14 }); } } // yours swim past below
+    if (me.armor > 0) drawOwnWard(gun, me.armor, Math.max(0, 0.5 - (clock - (guarded.get(me.id) ?? -9)) * 3));
     if (dip && load < 0.75) { const d = load / 0.75; put(gun, [gx - 0.03, gy + 0.62 - d * 0.42, -1.12 + d * 0.06], [0, -1.3, 0], [0.09, 0.12, 0.34], TINTS[0], { wiggle: 1, speed: 26 }); }
     if (swing > 0) { // a wet fish, held by the tail, from right to left
       const s = 1 - swing, a = 1 - 2.3 * Math.min(1, s * 1.7), reach = aspect > 1 ? 0.5 : 0.3;

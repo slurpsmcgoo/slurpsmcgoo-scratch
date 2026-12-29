@@ -300,7 +300,7 @@ test('big weapons have to be found, and come back later', () => {
 });
 test('a cod shield takes three hits, but a railcod goes through it', () => {
   const g = duel(8), b = g.ents[1];
-  b.armor = ARMOR;
+  Object.assign(b, { armor: ARMOR, yaw: Math.PI }); // facing us
   let guards = 0;
   for (let i = 0; i < 40 && b.hp === MAX_HP; i++) { still(g, { ...idle, fire: true }); guards += say(g, 'guard').length; g.events.length = 0; }
   assert.deepEqual([guards, b.armor], [ARMOR, 0]);
@@ -429,7 +429,7 @@ test('a deep shot takes its time, then goes through boxes, hills and shields', (
 test('the way of firing can’t be switched half way through a charge', () => {
   const g = duel(8);
   still(g, { ...idle, w: 1, fire: true });
-  for (let i = 0; i < 50; i++) still(g, { ...idle, w: 1, deep: true });
+  for (let i = 0; i < 65; i++) still(g, { ...idle, w: 1, deep: true });
   assert.equal(say(g, 'rail')[0].deep, false);
 });
 
