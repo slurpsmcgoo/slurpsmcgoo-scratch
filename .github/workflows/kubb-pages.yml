@@ -7,9 +7,9 @@ name: Games Pages
 #   /cod/        sends old links on to /
 #   /alpha/N/    cod_game as it is in pull request N, to try before merging. /alpha/ lists them.
 #
-# A pull request only adds its own copy of Cod: everything else is built from main, by main's
-# version of this file (that is what pull_request_target means). Nothing from a pull request is
-# run here, only copied. And only from branches of this repository, never from a fork: the copy
+# Once the checks of a pull request pass, its own copy of Cod is added: everything else is built from
+# main, by main's version of this file (that is what workflow_run means). Nothing from a pull request
+# is run here, only copied. And only from branches of this repository, never from a fork: the copy
 # is served from the same address as the real game, so it could read what players have saved.
 # Its address is https://getcodded.com. That is set in repo Settings → Pages, not here;
 # Cod's server must allow it too (ORIGINS in render.yaml).
@@ -19,9 +19,10 @@ on:
   push:
     branches: [main]
     paths: ["kubb_game/**", "carol_hop/**", "cod_game/**", ".github/workflows/kubb-pages.yml"]
-  pull_request_target:
-    types: [opened, synchronize, reopened, closed]
-    paths: ["cod_game/**"]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches-ignore: [main]
   workflow_dispatch:
 
 permissions:
@@ -29,12 +30,13 @@ permissions:
   pull-requests: read # to list the open ones
 
 concurrency:
-  group: pages
+  # Those that will build nothing (see `if` below) go in groups of their own, or they would stop one that does.
+  group: ${{ (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)) && 'pages' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   build:
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     defaults:
       run:
