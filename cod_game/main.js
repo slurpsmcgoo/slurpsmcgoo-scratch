@@ -37,7 +37,7 @@ const TAU = Math.PI * 2;
 const touch = matchMedia('(pointer: coarse)').matches;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TINTS = [[0.95, 0.68, 0.28], [0.93, 0.32, 0.3], [0.62, 0.4, 0.88], [0.98, 0.5, 0.72], [0.3, 0.72, 0.42], [0.98, 0.56, 0.2], [0.34, 0.5, 0.95], [0.5, 0.86, 0.86], [0.62, 0.42, 0.28], [0.72, 0.86, 0.3], [0.93, 0.93, 0.9], [0.3, 0.32, 0.42]];
-for (let i = 12; i < 33; i++) TINTS.push([0, 1, 2].map((k) => 0.62 + 0.36 * Math.cos(i * 2.4 + k * 2.1) - (i % 3) * 0.12)); // enough for a full match
+for (let i = 12; i < 65; i++) TINTS.push([0, 1, 2].map((k) => 0.62 + 0.36 * Math.cos(i * 2.4 + k * 2.1) - (i % 3) * 0.12)); // enough for a full match
 const REDS = [[0.92, 0.26, 0.24], [1, 0.5, 0.36], [0.78, 0.18, 0.34], [0.98, 0.44, 0.52], [0.68, 0.24, 0.2], [1, 0.62, 0.5]];
 const BLUES = [[0.26, 0.46, 0.95], [0.36, 0.74, 1], [0.24, 0.3, 0.78], [0.48, 0.62, 0.88], [0.2, 0.6, 0.82], [0.62, 0.78, 1]];
 const teamName = (t) => (t ? 'Blue' : 'Red');
@@ -291,7 +291,7 @@ const markLevel = () => { for (const b of $('levels').children) b.setAttribute('
 function startWatching(l) {
   level = l;
   store('cod-level', l);
-  enter(createGame({ level, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules, bots: Math.min(NAMES.length, rules.mode === 'party' ? 12 : 32, rules.cods), ghost: true }), 0, true);
+  enter(createGame({ level, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules, bots: Math.min(NAMES.length, rules.mode === 'party' ? 12 : 64, rules.cods), ghost: true }), 0, true);
   tell(touch ? 'Left thumb flies where you look. Tap the arrows to follow a cod' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click to follow a cod, right-click to see through its eyes');
   lines.at(-1).until = clock + 9;
 }
@@ -798,7 +798,7 @@ let attempt = 0; // so an abandoned connection can't come back to life
 function meet(code = '') {
   mode = 'menu';
   $('code').value = code;
-  showMenu(code ? 'Join the match' : 'Play online', SERVER && !code ? 'Up to 32 people. Pick an open match, or use a code.' : `Up to ${SERVER ? '32' : 'eight'} people. Everyone needs the same code.`, 'meet', 'leave');
+  showMenu(code ? 'Join the match' : 'Play online', SERVER && !code ? 'Up to 64 people. Pick an open match, or use a code.' : `Up to ${SERVER ? '64' : 'eight'} people. Everyone needs the same code.`, 'meet', 'leave');
   showAccount();
   $('matches').hidden = !SERVER || !!code;
   if (!code) findMatches();

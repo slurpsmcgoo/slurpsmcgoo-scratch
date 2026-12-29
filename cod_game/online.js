@@ -13,8 +13,8 @@ import { volley } from './copter.js';
 import { HOLE } from './salvo.js';
 import { BOUNCES, CHUNK, NAMES, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike } from './sim.js';
 
-export const VERSION = 39; // raise when the messages change
-export const SEATS = 32;
+export const VERSION = 40; // raise when the messages change
+export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
 const MOST_DELAY = 0.3; // and at the most, when messages arrive unevenly
@@ -30,36 +30,58 @@ const holding = (p) => { const w = (p & 7) + (p & 128 ? 8 : 0); return WEAPONS[w
 const burstsOnly = (e) => e.type === 'splat' && !!e.pop && e.id === -1;
 const slim = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : Array.isArray(v) ? v.map(slim) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, slim(x)])) : v);
 const r2 = (v) => Math.round(v * 100) / 100;
-/** Everyone's place and state, 20 bytes each, as text. It goes out twenty times a second. */
-const EACH = 20, OFF = 255;
-export function packAll(all) {
-  const ents = all.slice(0, all.findLastIndex((e) => !e.off) + 1); // nothing about the empty seats at the end
-  const v = new DataView(new ArrayBuffer(ents.length * EACH)), byte = (n) => Math.max(0, Math.min(254, Math.round(n)));
-  ents.forEach((e, i) => {
-    const o = i * EACH;
-    if (e.off) return v.setUint8(o + 10, OFF);
-    [e.x * 100, e.y * 100, e.z * 100, Math.atan2(Math.sin(e.yaw), Math.cos(e.yaw)) * 1e4, e.pitch * 1e4].forEach((n, k) => v.setInt16(o + k * 2, Math.max(-32768, Math.min(32767, Math.round(n)))));
-    v.setUint8(o + 10, byte(e.hp * 40));
-    v.setUint16(o + 11, e.dead ? Math.max(1, Math.min(65535, Math.round(e.dead * 100))) : 0);
-    [e.shield * 50, e.armor * 40, pose(e)].forEach((n, k) => v.setUint8(o + 13 + k, byte(n)));
-    v.setUint8(o + 16, byte(e.score));
-    v.setUint8(o + 17, byte(e.lost));
-    v.setUint16(o + 18, e.life & 65535);
-  });
-  return btoa(String.fromCharCode(...new Uint8Array(v.buffer)));
+/** Where a cod is and how it is, in 17 bytes: they go to everyone twenty times a second, so every one counts. Its score goes with
+ *  the slow news. */
+const EACH = 17;
+export function packCod(e, i) {
+  const out = new Uint8Array(EACH), v = new DataView(out.buffer), byte = (n) => Math.max(0, Math.min(255, Math.round(n)));
+  out[0] = i;
+  [e.x * 100, e.y * 100, e.z * 100, Math.atan2(Math.sin(e.yaw), Math.cos(e.yaw)) * 1e4, e.pitch * 1e4].forEach((n, k) => v.setInt16(1 + k * 2, Math.max(-32768, Math.min(32767, Math.round(n)))));
+  out[11] = byte(e.hp * 40);
+  out[12] = e.dead ? Math.max(1, byte(e.dead * 20)) : 0;
+  out[13] = byte(e.shield * 50);
+  out[14] = byte(e.armor * 40);
+  out[15] = pose(e);
+  out[16] = e.life & 255;
+  return out;
 }
-/** And back: [x, y, z, yaw, pitch, hp, dead, shield, score, lost, life, pose, armor] each, or 0. null if it isn't right. */
-export function unpackAll(text) {
-  if (typeof text !== 'string' || text.length > Math.ceil((SEATS * EACH) / 3) * 4) return null;
-  let raw;
-  try { raw = atob(text); } catch { return null; }
-  if (raw.length % EACH || raw.length > SEATS * EACH) return null;
-  const v = new DataView(Uint8Array.from(raw, (c) => c.charCodeAt(0)).buffer);
-  return Array.from({ length: SEATS }, (_, i) => {
-    const o = i * EACH, n = (k) => v.getUint8(o + k);
-    if (o >= raw.length || n(10) === OFF) return 0;
-    return [v.getInt16(o) / 100, v.getInt16(o + 2) / 100, v.getInt16(o + 4) / 100, v.getInt16(o + 6) / 1e4, v.getInt16(o + 8) / 1e4, n(10) / 40, v.getUint16(o + 11) / 100, n(13) / 50, n(16), n(17), v.getUint16(o + 18), n(15), n(14) / 40];
-  });
+/** Several of them. Turned into JSON (which only tests and old links do), it is text. */
+export function packAll(rows) {
+  const out = new Uint8Array(rows.length * EACH);
+  rows.forEach((r, i) => out.set(r, i * EACH));
+  return Object.assign(out, { toJSON: () => btoa(String.fromCharCode(...out)) });
+}
+/** And back: [seat, [x, y, z, yaw, pitch, hp, dead, shield, armor, pose, life]] each. null if it isn't right. */
+export function unpackAll(from) {
+  let raw = from;
+  if (typeof raw === 'string') { if (raw.length > SEATS * EACH * 1.4) return null; try { raw = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)); } catch { return null; } }
+  if (!(raw instanceof Uint8Array) || raw.length % EACH || raw.length > SEATS * EACH) return null;
+  const v = new DataView(raw.buffer, raw.byteOffset, raw.length), out = [];
+  for (let o = 0; o < raw.length; o += EACH) {
+    if (raw[o] >= SEATS) return null;
+    out.push([raw[o], [v.getInt16(o + 1) / 100, v.getInt16(o + 3) / 100, v.getInt16(o + 5) / 100, v.getInt16(o + 7) / 1e4, v.getInt16(o + 9) / 1e4, raw[o + 11] / 40, raw[o + 12] / 20, raw[o + 13] / 50, raw[o + 14] / 40, raw[o + 15], raw[o + 16]]]);
+  }
+  return out;
+}
+/** Who gets told how often. With more than FEW about, those far from you are sent less often, unless you are looking their way. */
+const FEW = 16, CLOSE = 42, FAR = 85, SIGHT = Math.cos(0.2);
+/** Every how many updates somebody at `me` needs to hear about `o`. */
+export function pace(me, o) {
+  if (o === me) return 1;
+  if (me.off || me.dead) return 2; // they may be watching anyone
+  const dx = o.x - me.x, dz = o.z - me.z, d = Math.hypot(dx, dz);
+  if (o.dead) return 4;
+  return d < CLOSE || -(dx * Math.sin(me.yaw) + dz * Math.cos(me.yaw)) > d * SIGHT ? 1 : d < FAR ? 2 : 4;
+}
+/** Would somebody at `me`, in seat `seat`, notice this? Everything that changes the match goes to everyone. */
+function notices(me, seat, e) {
+  const loud = { shot: 60, splat: 75, reload: 30, slap: 40, saw: 45, clink: 50, charge: 60, break: 30 }[e.type];
+  if (!loud || e.id === seat || e.by === seat || me.off || me.dead || e.pop) return true;
+  const s = e.shot, at = e.x === undefined ? s : e;
+  if (!at || at.x === undefined) return true;
+  if (e.type !== 'shot') return Math.hypot(at.x - me.x, at.z - me.z) < loud;
+  const v = Math.hypot(s.vx, s.vz) || 1, t = Math.max(0, Math.min(v * s.life, ((me.x - s.x) * s.vx + (me.z - s.z) * s.vz) / v)) / v; // where it comes nearest
+  return Math.hypot(s.x + s.vx * t - me.x, s.z + s.vz * t - me.z) < loud;
 }
 /** A shot, as a short list: a minigun sends sixteen a second to everyone. */
 const KIND = ['rocket', 'big', 'plate', 'edge', 'tight', 'mini', 'smg', 'spit'];
@@ -83,11 +105,12 @@ export class Host {
    *  headless: nobody plays on this device (the server), so seat 0 is open to guests too.
    *  id and board are for rankings; ranked(board, change) is called when they are updated. */
   constructor({ headless = false, skin = null, id, board = {}, ranked = () => {}, name, level = 'medium', bots = true, seed, map = 'flats', rules, changed = () => {} }) {
-    Object.assign(this, { headless, skin: cleanSkin(skin), boss: -1, id, board, ranked, sides: headless ? {} : { 0: 0 }, name: cleanName(name), level, bots, seed, map, rules: cleanRules(rules), changed, playing: false, guests: new Map(), wait: 0, seat: 0, tick: 0 });
+    Object.assign(this, { headless, skin: cleanSkin(skin), boss: -1, id, board, ranked, sides: headless ? {} : { 0: 0 }, name: cleanName(name), level, bots, seed, map, rules: cleanRules(rules), changed, playing: false, guests: new Map(), wait: 0, seat: 0, tick: 0, heard: [], slow: {}, said: {}, due: {}, tab: [] });
     this.build();
   }
   build() {
     this.g = createGame({ level: this.level, open: !this.bots, map: this.map, rules: this.rules, seats: SEATS, sides: this.sides, seed: this.seed ?? (Math.random() * 1e9) | 0 });
+    Object.assign(this, { heard: [], slow: {}, said: {}, due: {}, tab: [] });
     Object.assign(this.g.ents[0], { name: this.name, skin: this.skin });
     if (this.headless && !this.guests.has(0)) this.vacate(0);
     for (const [seat, p] of this.guests) this.sit(seat, p);
@@ -113,13 +136,13 @@ export class Host {
     spawn(this.g, e);
     sitOut(this.g, e);
   }
-  roster() { return this.g.ents.map((e) => [e.name, e.off ? 0 : e.bot ? 1 : 2, e.team, e.zombie ? 0 : e.skin ?? 0, ...(e.zombie ? [1] : [])]); }
+  roster(seat) { return (seat === undefined ? this.g.ents : [this.g.ents[seat]]).map((e) => [e.name, e.off ? 0 : e.bot ? 1 : 2, e.team, e.zombie ? 0 : e.skin ?? 0, ...(e.zombie ? [1] : [])]); }
   /** Someone changes sides. Only between matches. */
   swap(seat) {
     if (this.sides[seat] === undefined || (this.playing && !this.g.winner)) return;
     this.sides[seat] = 1 - this.sides[seat];
     this.g.ents[seat].team = this.sides[seat];
-    this.tell(this.everyone());
+    this.tell(this.everyone(seat));
     this.changed('');
   }
   /** What somebody may wear. */
@@ -129,7 +152,7 @@ export class Host {
     const p = seat || this.headless ? this.guests.get(seat) : this;
     p.skin = this.fitting(skin, p);
     this.g.ents[seat].skin = p.skin;
-    this.tell(this.everyone());
+    this.tell(this.everyone(seat));
     this.changed('');
   }
   /** Let guests see what is being set up. */
@@ -146,8 +169,8 @@ export class Host {
 
   /** What to call someone, and who they are for the rankings. */
   admit(m, link) { return { link, name: cleanName(m.name), id: isId(m.id) ? m.id : null }; }
-  /** Everyone's names, and on a server, who is in charge: whoever has been here longest. */
-  everyone() { if (this.headless) this.boss = this.guests.keys().next().value ?? -1; return { k: 'who', who: this.roster(), boss: this.boss }; }
+  /** Everyone's names, or one's, and on a server, who is in charge: whoever has been here longest. */
+  everyone(seat) { if (this.headless) this.boss = this.guests.keys().next().value ?? -1; return { k: 'who', ...(seat === undefined ? {} : { at: seat }), who: this.roster(seat), boss: this.boss }; }
 
   /** Someone has connected. They get a seat once they say hello. */
   accept(link) {
@@ -163,7 +186,7 @@ export class Host {
         const p = { ...who, skin: this.fitting(m.skin, who) };
         this.guests.set(seat, p);
         this.sit(seat, p);
-        const news = this.everyone();
+        const news = this.everyone(seat);
         for (const m of [this.next?.map, this.map]) if (m) this.show(p, mapById(m));
         link.send({ k: 'hi', seat, boss: this.boss, code: this.code, level: this.level, map: this.map, rules: this.g.rules, playing: this.playing, t: this.g.t, who: this.roster(), next: this.next, digs: this.playing ? this.g.map.digs.flatMap(([x, y, z, power]) => [x, y, z, power / this.g.rules.dig]) : [] });
         if (!this.headless) {
@@ -171,6 +194,8 @@ export class Host {
           this.ranked(this.board, null);
           this.tell({ k: 'ranks', board: this.board });
         }
+        if (this.playing) link.send({ k: 'st', t: this.g.t, d: { ...this.slow, tab: this.g.ents.flatMap((e, i) => (e.score || e.lost ? [i, e.score, e.lost] : [])) } });
+        p.all = 4;
         if (this.playing && !this.g.ents[seat].dead) link.send(this.placing(seat));
         this.tell(news, false, seat);
         this.changed(`${p.name} joined`);
@@ -184,11 +209,11 @@ export class Host {
       const e = this.g.ents[seat];
       dropFlag(this.g, e);
       this.vacate(seat);
-      this.tell(this.everyone());
+      this.tell(this.everyone(seat));
       this.changed(`${name} left`);
     });
   }
-  placing(seat) { const e = this.g.ents[seat]; return { k: 'ev', t: this.g.t, ev: [{ type: 'spawn', id: seat, x: e.x, z: e.z, yaw: e.yaw, life: e.life }] }; }
+  placing(seat) { const e = this.g.ents[seat]; return { k: 'ev', ev: [[this.g.t, [{ type: 'spawn', id: seat, x: e.x, z: e.z, yaw: e.yaw, life: e.life }]]] }; }
 
   /** A guest reports where it is, or that it fired. Trust it, within reason. */
   hear(seat, m) {
@@ -237,7 +262,7 @@ export class Host {
   }
   start(level = this.level, bots = this.bots, map = this.map, rules = this.rules) {
     Object.assign(this, { level, bots, map, rules: cleanRules(rules), playing: true });
-    for (const p of this.guests.values()) p.n = -1;
+    for (const p of this.guests.values()) Object.assign(p, { n: -1, all: 4 });
     this.hold(map);
     this.build();
     this.g.events.length = 0;
@@ -258,14 +283,60 @@ export class Host {
     const ev = g.events.splice(0);
     for (const e of ev) if (e.type === 'spawn') Object.assign(g.ents[e.id], { nx: undefined });
     const news = ev.filter((e) => !burstsOnly(e));
-    if (news.length) this.tell({ k: 'ev', t: slim(g.t), ev: news.map((e) => (['boom', 'chip'].includes(e.type) ? e : e.type === 'shot' ? packShot(e) : slim(e))) }); // blasts exactly: everyone digs the same hole
+    if (news.length && this.guests.size) this.heard.push([slim(g.t), news]);
     if (ev.some((e) => e.type === 'win') && !g.wave) this.settle(); // nobody is ranked for standing together
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait += g.winner && this.headless ? 1 : SEND_EVERY; // nothing much to say once it is over
-      this.tell({ k: 'now', n: ++this.tick, t: g.t, e: packAll(g.ents), gold: g.golds.map((s) => +(s.wait > 0)), picks: g.picks.map((s) => Math.ceil(Math.min(99, s.wait))), ...(g.drops.length ? { drops: g.drops.map((s) => [s.id, numberOf(s.kind), s.n, r2(s.x), r2(s.y), r2(s.z)]) } : {}), kegs: g.map.kegs.map((k) => (k.hp > 0 ? (k.fuse > 0 ? 1 : 2) : 0)), cop: g.copter ? [g.copter.by, r2(g.copter.from), g.copter.turn, +g.copter.man] : 0, sal: g.salvo ? [g.salvo.by, r2(g.salvo.from), g.salvo.seed, g.salvo.x, g.salvo.y, g.salvo.z] : 0, wave: g.wave ? [g.wave.n, g.wave.left + g.wave.alive, r2(g.wave.rest)] : 0, teams: g.teams, flags: g.flags.map((f) => [f.by, +f.out, r2(f.x), r2(f.y), r2(f.z)]), bomb: g.bomb ? [g.bomb.round, g.bomb.attack, r2(g.bomb.over), g.bomb.by, r2(g.bomb.x), r2(g.bomb.y), r2(g.bomb.z), g.bomb.planted, r2(g.bomb.fuse), r2(g.bomb.left), g.bomb.who, r2(g.bomb.work), +g.bomb.idle] : 0 }, true);
+      if (this.guests.size) this.report();
     }
     return ev;
+  }
+  /** Tell everybody what has happened since the last time, and where everyone is. */
+  report() {
+    const { g } = this, n = ++this.tick;
+    const turned = new Set(this.heard.flatMap(([, l]) => l).filter((e) => ['cod', 'spawn'].includes(e.type)).map((e) => e.id)); // whoever has just died or come back: everyone hears where they are along with the news
+    this.tellEvents();
+    const d = this.news();
+    if (d) this.tell({ k: 'st', t: slim(g.t), d });
+    const rows = g.ents.map((e, i) => (e.off ? null : packCod(e, i))), here = rows.filter(Boolean), few = here.length <= FEW, whole = { k: 'now', n, t: g.t, b: packAll(here) };
+    for (const [seat, p] of this.guests) {
+      if (few || p.all > 0) { p.all--; p.link.send(whole, true); continue; }
+      const me = g.ents[seat];
+      p.link.send({ k: 'now', n, t: g.t, b: packAll(rows.filter((r, i) => r && (turned.has(i) || (n + i) % pace(me, g.ents[i]) === 0))) }, true);
+    }
+  }
+  tellEvents() {
+    const heard = this.heard.splice(0);
+    if (!heard.length) return;
+    const pack = (e) => (['boom', 'chip'].includes(e.type) ? e : e.type === 'shot' ? packShot(e) : slim(e)), all = heard.map(([t, list]) => [t, list.map((e) => [e, pack(e)])]); // blasts exactly: everyone digs the same hole
+    const whole = { k: 'ev', ev: all.map(([t, list]) => [t, list.map(([, p]) => p)]) }, few = this.g.ents.filter((e) => !e.off).length <= FEW;
+    for (const [seat, p] of this.guests) {
+      if (few) { p.link.send(whole); continue; }
+      const me = this.g.ents[seat], ev = all.map(([t, list]) => [t, list.filter(([e]) => notices(me, seat, e)).map(([, q]) => q)]).filter(([, list]) => list.length);
+      if (ev.length) p.link.send({ k: 'ev', ev });
+    }
+  }
+  /** Everything that changes now and then: only what has, since the last time. Whatever counts down is sent as when it will be done, so
+   *  it needn't be sent again. */
+  news() {
+    const { g } = this, d = {};
+    const say = (k, v) => { const s = JSON.stringify(v); if (this.said[k] !== s) { this.said[k] = s; d[k] = this.slow[k] = v; } };
+    const due = (k, wait) => { if (!(wait > 0)) return 0; if (wait > 1e5) return -1; const at = g.t + wait, was = this.due[k]; return Math.abs((was ?? -9) - at) < 0.2 ? was : (this.due[k] = r2(at)); };
+    say('gold', g.golds.map((s) => +(s.wait > 0)));
+    say('picks', g.picks.map((s, i) => due(`p${i}`, s.wait)));
+    say('kegs', g.map.kegs.map((k) => (k.hp > 0 ? (k.fuse > 0 ? 1 : 2) : 0)));
+    say('drops', g.drops.map((s) => [s.id, numberOf(s.kind), s.n, r2(s.x), r2(s.y), r2(s.z)]));
+    say('cop', g.copter ? [g.copter.by, r2(g.copter.from), g.copter.turn, +g.copter.man] : 0);
+    say('sal', g.salvo ? [g.salvo.by, r2(g.salvo.from), g.salvo.seed, g.salvo.x, g.salvo.y, g.salvo.z] : 0);
+    if (g.wave) say('wave', [g.wave.n, g.wave.left + g.wave.alive, due('rest', g.wave.rest)]);
+    if (g.teams) say('teams', g.teams);
+    if (g.flags.length) say('flags', g.flags.map((f) => [f.by, +f.out, ...(f.by < 0 ? [r2(f.x), r2(f.y), r2(f.z)] : [0, 0, 0])]));
+    const b = g.bomb, runs = b && b.planted < 0 && !b.over && !b.idle;
+    if (b) say('bomb', [b.round, b.attack, due('over', b.over), b.by, ...(b.by < 0 ? [r2(b.x), r2(b.y), r2(b.z)] : [0, 0, 0]), b.planted, b.over ? 0 : due('fuse', b.fuse), runs ? due('left', b.left) : 0, b.who, Math.round(b.work * 20) / 20, +b.idle]);
+    const tab = g.ents.flatMap((e, i) => { const was = this.tab[i] ?? [0, 0]; if (e.off || (was[0] === e.score && was[1] === e.lost)) return []; this.tab[i] = [e.score, e.lost]; return [i, e.score, e.lost]; });
+    if (tab.length) d.tab = tab;
+    return Object.keys(d).length ? d : null;
   }
   /** Rate everyone who was here at the end. */
   settle() {
@@ -288,7 +359,7 @@ const onBeat = (song, e, t) => { const w = { rail: 1, scatter: 3, zap: 5, shot: 
 export class Guest {
   /** on: { joined, go, who, gone(why), ranked(board, change), plan(rules, map) }. me: { id, board, skin } */
   constructor(link, name, on, me = {}) {
-    Object.assign(this, { link, on, boss: -1, code: '', seat: -1, playing: false, g: null, snaps: [], queue: [], t: 0, quiet: 0, now: 0, delay: DELAY, late: 0, soonest: [Infinity, Infinity], since: 0, ping: 0, n: 0, wait: 0, asked: 0, mine: new Set(), over: false });
+    Object.assign(this, { link, on, boss: -1, code: '', seat: -1, playing: false, g: null, tracks: [], last: null, slow: {}, tab: [], queue: [], t: 0, quiet: 0, now: 0, delay: DELAY, late: 0, soonest: [Infinity, Infinity], since: 0, ping: 0, n: 0, wait: 0, asked: 0, mine: new Set(), over: false });
     link.onMessage((m) => this.hear(m));
     link.onClose(() => this.end('lost'));
     link.send({ k: 'hello', v: VERSION, name, ...me });
@@ -298,10 +369,11 @@ export class Guest {
     this.over = true;
     this.on.gone(why);
   }
-  who(list) {
+  /** Everyone's names and looks, or only those from a seat on. */
+  who(list, from = 0) {
     if (!Array.isArray(list) || !this.g) return;
-    list.slice(0, SEATS).forEach((w, i) => {
-      const e = this.g.ents[i];
+    list.slice(0, SEATS - from).forEach((w, k) => {
+      const e = this.g.ents[from + k];
       Object.assign(e, { name: cleanName(w?.[0]), bot: w?.[1] === 1, team: w?.[2] === 1 ? 1 : 0, skin: cleanSkin(w?.[3]) });
       e.zombie = !!this.g.wave && w?.[4] === 1;
       if (!w?.[1]) empty(e);
@@ -310,10 +382,10 @@ export class Guest {
     this.on.who();
   }
   fresh(t = 0) {
-    this.g = createGame({ seed: 1, map: this.map, rules: this.rules, bots: SEATS - 1 });
+    this.g = createGame({ seed: 1, map: this.map, rules: this.rules, bots: SEATS - 1, seats: SEATS });
     this.g.events.length = 0;
     this.g.guest = true;
-    Object.assign(this, { snaps: [], queue: [], t, quiet: 0, soonest: [Infinity, Infinity], since: this.now });
+    Object.assign(this, { tracks: Array.from({ length: SEATS }, () => []), last: null, slow: {}, tab: [], queue: [], t, quiet: 0, soonest: [Infinity, Infinity], since: this.now });
     Object.assign(this.g.ents[this.seat], { bot: false, dead: 1 }); // until the host places us
   }
   hear(m) {
@@ -340,16 +412,21 @@ export class Guest {
     else if (m.k === 'setup') this.setup = cleanSetup(m);
     else if (m.k === 'plan') this.on.plan?.(cleanRules(m.rules), mapById(m.map).id);
     else if (this.seat < 0) return;
-    else if (m.k === 'go') { this.playing = true; this.setup = null; this.map = mapById(m.map).id; this.rules = cleanRules(m.rules); this.fresh(); this.who(m.who); this.on.go(); } else if (m.k === 'who') { this.boss = num(m.boss, 0, SEATS - 1) ?? -1; this.open = m.open !== false; this.who(m.who); }
-    else if (m.k === 'ev' && Array.isArray(m.ev) && num(m.t, 0, 1e6) !== null) {
-      for (const sent of m.ev) { const e = sent?.type === 'shot' ? unpackShot(sent) : sent; if (e && this.sound(e)) this.queue.push({ t: party(this.g) ? onBeat(this.g.song, e, m.t) : m.t, e }); }
+    else if (m.k === 'go') { this.playing = true; this.setup = null; this.map = mapById(m.map).id; this.rules = cleanRules(m.rules); this.fresh(); this.who(m.who); this.on.go(); } else if (m.k === 'who') { this.boss = num(m.boss, 0, SEATS - 1) ?? -1; this.open = m.open !== false; this.who(m.who, num(m.at, 0, SEATS - 1) | 0); }
+    else if (m.k === 'ev' && Array.isArray(m.ev)) {
+      for (const some of m.ev.slice(0, 60)) if (Array.isArray(some) && num(some[0], 0, 1e6) !== null && Array.isArray(some[1])) for (const sent of some[1]) {
+        const [t] = some, e = sent?.type === 'shot' ? unpackShot(sent) : sent;
+        if (e && this.sound(e)) this.queue.push({ t: party(this.g) ? onBeat(this.g.song, e, t) : t, e });
+      }
       if (party(this.g)) this.queue.sort((a, b) => a.t - b.t);
-    } else if (m.k === 'now' && num(m.t, 0, 1e6) !== null) {
-      const last = this.snaps.at(-1);
+    } else if (m.k === 'st' && num(m.t, 0, 1e6) !== null && m.d && typeof m.d === 'object') this.queue.push({ t: m.t, d: m.d });
+    else if (m.k === 'now' && num(m.t, 0, 1e6) !== null) {
+      const { last } = this;
       if (last && m.n <= last.n) return; // late
-      const e = unpackAll(m.e);
-      if (!e) return;
-      this.snaps.push({ ...m, e });
+      const all = unpackAll(m.b);
+      if (!all) return;
+      this.last = { n: m.n, t: m.t };
+      for (const [i, r] of all) { const track = this.tracks[i]; track.push({ t: m.t, r }); if (track.length > 40) track.shift(); }
       this.quiet = 0;
       // How late is this one, next to the quickest of the last few seconds? Wait long enough to cover it.
       const took = this.now - m.t;
@@ -357,7 +434,6 @@ export class Guest {
       this.soonest = this.soonest.map((v) => Math.min(v, took));
       this.late = Math.max(this.late, took - Math.min(...this.soonest));
       if (!last || Math.abs(m.t - this.delay - this.t) > 0.6) this.t = Math.max(0, m.t - this.delay);
-      if (this.snaps.length > 40) this.snaps.shift();
     }
   }
   /** Is an event from the host well formed? */
@@ -395,8 +471,7 @@ export class Guest {
     this.delay += Math.max(-dt * 0.02, Math.min(dt * 0.25, Math.max(DELAY, Math.min(MOST_DELAY, SEND_EVERY + 0.02 + this.late)) - this.delay));
     if (this.now > this.asked) { this.asked = this.now + 1; this.link.send({ k: 'ping', at: this.now }, true); }
     // Run just behind the host's clock, speeding or slowing a touch to stay there.
-    const last = this.snaps.at(-1);
-    if (last && this.quiet < 1) {
+    if (this.last && this.quiet < 1) {
       const off = this.now - Math.min(...this.soonest) - this.delay - this.t;
       this.t += dt * (1 + Math.max(-0.15, Math.min(0.15, off * 2)));
     }
@@ -420,50 +495,55 @@ export class Guest {
     flyNades(g, dt, () => {});
     dropKegs(g, dt);
     ev.push(...g.events.splice(0).filter(burstsOnly)); // the host reports the other splats
-    while (this.queue.length && this.queue[0].t <= this.t) this.happen(this.queue.shift().e, ev);
+    while (this.queue.length && this.queue[0].t <= this.t) { const { e, d } = this.queue.shift(); if (e) this.happen(e, ev); else this.learn(d); }
     return ev;
+  }
+  /** Slow news: keep it, for others() to go by. */
+  learn(d) {
+    if (Array.isArray(d.tab) && d.tab.length <= SEATS * 3 && d.tab.every(Number.isInteger)) for (let i = 0; i + 2 < d.tab.length; i += 3) if (d.tab[i] >= 0 && d.tab[i] < SEATS) this.tab[d.tab[i]] = [d.tab[i + 1], d.tab[i + 2]];
+    Object.assign(this.slow, d);
   }
   /** Put everyone else where they were at this.t. */
   others() {
-    const { g, snaps, t } = this;
-    while (snaps.length > 2 && snaps[1].t <= t) snaps.shift();
-    const a = snaps[0], b = snaps[1] ?? a;
-    if (!a) return;
-    const f = b.t > a.t ? Math.max(0, Math.min(1.5, (t - a.t) / (b.t - a.t))) : 0; // may run on a little past the last word
+    const { g, tracks, t, slow: a } = this;
     g.ents.forEach((e, i) => {
-      const p = a.e[i], q = b.e[i];
-      if (!p || !q || e.off) return;
-      const now = t >= b.t ? q : p;
-      [e.hp, , , e.score, e.lost] = now.slice(5);
-      e.armor = now[12];
+      const track = tracks[i];
+      if (this.tab[i]) [e.score, e.lost] = this.tab[i];
+      if (!track?.length || e.off) return;
+      while (track.length > 2 && track[1].t <= t) track.shift();
+      const [A, B = A] = track, p = A.r, q = B.r, gap = B.t - A.t;
+      const f = gap > 0 ? Math.max(0, Math.min(gap > 0.08 ? 2 : 1.5, (t - A.t) / gap)) : 0; // may run on a little past the last word, further for those we hear of less often
+      const now = t >= B.t ? q : p;
+      e.hp = now[5];
+      e.armor = now[8];
       if (i === this.seat) return;
       if (e.zombie) { const k = BREEDS[e.score] ? e.score : 0; Object.assign(e, { lift: BREEDS[k].lift ?? 0, low: BREEDS[k].low ?? e.low, big: BREEDS[k].big, name: BREEDS[k].name, skin: LOOKS[k][i % 2] }); }
       e.dead = now[6];
       e.shield = now[7];
-      Object.assign(e, { w: holding(now[11]), charge: now[11] & 8 ? 0.3 : 0, slide: now[11] & 16 ? 0.2 : 0, deep: !!(now[11] & 32) });
+      Object.assign(e, { w: holding(now[9]), charge: now[9] & 8 ? 0.3 : 0, slide: now[9] & 16 ? 0.2 : 0, deep: !!(now[9] & 32) });
       const same = p[10] === q[10] && !(p[6] > 0) && !(q[6] > 0);
       const k = same ? f : 0, from = same ? p : now;
       const mix = (n) => from[n] + (q[n] - from[n]) * k;
       const [x, y, z] = [mix(0), mix(1), mix(2)];
       if (Math.hypot(x - e.x, z - e.z) > 4) [e.px, e.py, e.pz] = [x, y, z];
-      const dt = b.t - a.t;
-      Object.assign(e, { x, y, z, yaw: from[3] + Math.atan2(Math.sin(q[3] - from[3]), Math.cos(q[3] - from[3])) * k, pitch: mix(4), vx: same && dt ? (q[0] - p[0]) / dt : 0, vz: same && dt ? (q[2] - p[2]) / dt : 0 });
+      Object.assign(e, { x, y, z, yaw: from[3] + Math.atan2(Math.sin(q[3] - from[3]), Math.cos(q[3] - from[3])) * k, pitch: mix(4), vx: same && gap ? (q[0] - p[0]) / gap : 0, vz: same && gap ? (q[2] - p[2]) / gap : 0 });
     });
+    const until = (v) => (v > 0 ? Math.max(0.05, v - t) : v < 0 ? 99 : 0), list = (v, n) => Array.isArray(v) && v.length === n && v.every(Number.isFinite); // how long is left. Never 0 before we are told so
     g.golds.forEach((s, i) => { s.wait = a.gold?.[i] ? 1 : 0; });
-    g.picks.forEach((s, i) => { s.wait = num(a.picks?.[i], 0, 99) ?? 0; });
-    g.drops = (Array.isArray(a.drops) ? a.drops.slice(0, 24) : []).filter((d) => Array.isArray(d) && d.length === 6 && d.every(Number.isFinite) && kindOf(d[1])).map(([id, w, n, x, y, z]) => ({ id, kind: kindOf(w), n, x, y, z }));
+    g.picks.forEach((s, i) => { s.wait = Math.min(99, until(num(a.picks?.[i], -1, 1e6) ?? 0)); });
+    g.drops = (Array.isArray(a.drops) ? a.drops.slice(0, 40) : []).filter((d) => list(d, 6) && kindOf(d[1])).map(([id, w, n, x, y, z]) => ({ id, kind: kindOf(w), n, x, y, z }));
     g.map.kegs.forEach((k, i) => { k.hp = [0, 1, 2].includes(a.kegs?.[i]) ? a.kegs[i] : 2; });
     if (g.teams && Array.isArray(a.teams) && a.teams.slice(0, 2).every(Number.isInteger)) g.teams = a.teams.slice(0, 2);
-    g.salvo = Array.isArray(a.sal) && a.sal.length === 6 && a.sal.every(Number.isFinite) && g.ents[a.sal[0]] ? { by: a.sal[0], from: a.sal[1], seed: a.sal[2], x: a.sal[3], y: a.sal[4], z: a.sal[5] } : null;
-    g.copter = Array.isArray(a.cop) && a.cop.length === 4 && a.cop.every(Number.isFinite) && g.ents[a.cop[0]] ? { by: a.cop[0], from: a.cop[1], turn: a.cop[2], man: !!a.cop[3] } : null;
-    if (g.wave && Array.isArray(a.wave) && a.wave.length === 3 && a.wave.every(Number.isFinite)) [g.wave.n, g.wave.left, g.wave.rest] = a.wave;
-    if (g.bomb && Array.isArray(a.bomb) && a.bomb.length === 13 && a.bomb.every(Number.isFinite)) {
-      const [round, attack, over, by, x, y, z, planted, fuse, left, who, work, idle] = a.bomb;
-      Object.assign(g.bomb, { round, attack: +!!attack, over, by: g.ents[by] ? by : -1, x, y, z, planted: [0, 1].includes(planted) ? planted : -1, fuse, left, who: g.ents[who] ? who : -1, work, idle: !!idle });
+    g.salvo = list(a.sal, 6) && g.ents[a.sal[0]] ? { by: a.sal[0], from: a.sal[1], seed: a.sal[2], x: a.sal[3], y: a.sal[4], z: a.sal[5] } : null;
+    g.copter = list(a.cop, 4) && g.ents[a.cop[0]] ? { by: a.cop[0], from: a.cop[1], turn: a.cop[2], man: !!a.cop[3] } : null;
+    if (g.wave && list(a.wave, 3)) [g.wave.n, g.wave.left, g.wave.rest] = [a.wave[0], a.wave[1], until(a.wave[2])];
+    if (g.bomb && list(a.bomb, 13)) {
+      const [round, attack, over, by, x, y, z, planted, fuse, left, who, work, idle] = a.bomb, held = g.ents[by];
+      Object.assign(g.bomb, { round, attack: +!!attack, over: until(over), by: held ? by : -1, x: held?.x ?? x, y: held?.y ?? y, z: held?.z ?? z, planted: [0, 1].includes(planted) ? planted : -1, fuse: until(fuse), left: until(left), who: g.ents[who] ? who : -1, work, idle: !!idle });
     }
     g.flags.forEach((s, i) => {
       const q = a.flags?.[i];
-      if (!Array.isArray(q) || q.length !== 5 || !q.every(Number.isFinite)) return;
+      if (!list(q, 5)) return;
       Object.assign(s, { by: g.ents[q[0]] ? q[0] : -1, out: !!q[1], x: q[2], y: q[3], z: q[4] });
       if (s.by >= 0) Object.assign(s, { x: g.ents[s.by].x, y: g.ents[s.by].y, z: g.ents[s.by].z });
     });

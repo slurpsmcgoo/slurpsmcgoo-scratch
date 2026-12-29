@@ -46,7 +46,7 @@ export class Room extends Host {
   }
   /** The halo is for the owner's account alone. */
   fitting(skin, who) { const s = super.fitting(skin, who); return this.accounts.crowned?.(who?.id) ? s : unhallowed(s); }
-  everyone() { return { ...super.everyone(), open: this.open }; }
+  everyone(seat) { return { ...super.everyone(seat), open: this.open }; }
   hear(seat, m) {
     if (CHATTY.includes(m.k)) { // these go out to everyone, so nobody may send them by the hundred
       const p = this.guests.get(seat), now = Date.now();

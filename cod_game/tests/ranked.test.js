@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fromWire } from '../wire.js';
 import { after, before, test } from 'node:test';
 import { Guest, VERSION } from '../online.js';
 import { RANKED, cleanRules } from '../rules.js';
@@ -17,9 +18,9 @@ const open = [];
 after(() => { open.forEach((f) => f()); app.close(); });
 const ask = async (path) => (await fetch(`http://127.0.0.1:${app.port}${path}`, { headers: { origin: HOME } })).json();
 const dial = (query) => new Promise((resolve, reject) => {
-  const ws = new WebSocket(`ws://127.0.0.1:${app.port}/play${query}`, { headers: { origin: HOME } }), hears = [], ends = [];
+  const ws = new WebSocket(`ws://127.0.0.1:${app.port}/play${query}`, { headers: { origin: HOME } }), hears = [], ends = []; ws.binaryType = 'arraybuffer';
   let code;
-  ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (code) return hears.forEach((f) => f(m)); if (m.k !== 'room') return reject(new Error(m.why)); code = m.code; resolve({ code, send: (v) => ws.readyState === 1 && ws.send(JSON.stringify(v)), onMessage: (f) => hears.push(f), onClose: (f) => ends.push(f), close: () => ws.close() }); };
+  ws.onmessage = ({ data }) => { const m = typeof data === 'string' ? JSON.parse(data) : fromWire(data); if (code) return hears.forEach((f) => f(m)); if (m.k !== 'room') return reject(new Error(m.why)); code = m.code; resolve({ code, send: (v) => ws.readyState === 1 && ws.send(JSON.stringify(v)), onMessage: (f) => hears.push(f), onClose: (f) => ends.push(f), close: () => ws.close() }); };
   ws.onclose = () => { reject(new Error('closed')); ends.forEach((f) => f()); };
   ws.onerror = () => {};
 });

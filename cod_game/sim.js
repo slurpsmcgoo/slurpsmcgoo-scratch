@@ -82,7 +82,7 @@ export const LEVELS = {
   expert: { reaction: 0.24, error: 0.036, every: 0.42, turn: 11, lead: 1, toss: 0.25, fancy: 0.75, onPlayer: 4, wits: 2, plan: 1, pace: 0.94 },
   master: { reaction: 0.16, error: 0.024, every: 0.3, turn: 15, lead: 1, toss: 0.4, fancy: 0.95, onPlayer: 6, wits: 3, plan: 1, pace: 1 },
 };
-export const NAMES = ['Codrick', 'Codette', 'Codwin', 'Codelia', 'Codney', 'Codimir', 'Codrey', 'Codfrey', 'Codwina', 'Coddington', 'Codrum', 'Codsworth', 'Codbury', 'Codrina', 'Codstance', 'Codmund', 'Codabel', 'Codolph', 'Codbeard', 'Codzilla', 'Codina', 'Codlet', 'Codston', 'Codwyn', 'Codeline', 'Codthony', 'Codith', 'Codgar', 'Codessa', 'Codvin', 'Codley', 'Codmilla'];
+export const NAMES = ['Codrick', 'Codette', 'Codwin', 'Codelia', 'Codney', 'Codimir', 'Codrey', 'Codfrey', 'Codwina', 'Coddington', 'Codrum', 'Codsworth', 'Codbury', 'Codrina', 'Codstance', 'Codmund', 'Codabel', 'Codolph', 'Codbeard', 'Codzilla', 'Codina', 'Codlet', 'Codston', 'Codwyn', 'Codeline', 'Codthony', 'Codith', 'Codgar', 'Codessa', 'Codvin', 'Codley', 'Codmilla', 'Codsby', 'Codetta', 'Codwell', 'Codella', 'Codford', 'Codrietta', 'Codcliffe', 'Codwig', 'Codbert II', 'Codlin', 'Codhilda', 'Codson', 'Codworth', 'Codabella', 'Codgate', 'Codriana', 'Codmore', 'Codfish', 'Codlaide', 'Codbrook', 'Codrey II', 'Codingham', 'Codissa', 'Codstock', 'Codlyn', 'Codmarsh', 'Codnelia', 'Codhart', 'Codvira', 'Codstead', 'Codrow', 'Codwick'];
 
 const random = (g) => {
   g.seed = (g.seed + 0x6d2b79f5) | 0;

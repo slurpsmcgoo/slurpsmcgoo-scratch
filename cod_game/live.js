@@ -3,6 +3,8 @@
 
 /** Where the server is. Only ever an address you control:
  *  people's passwords are sent to it. */
+import { fromWire } from './wire.js';
+
 export const SERVER = globalThis.__codServer ?? 'https://slurps-cod.onrender.com';
 
 /** The number of the pull request this is a test build of, or null: see kubb-pages.yml. It reads what the real game has
@@ -17,9 +19,11 @@ export function dial(code = '', line = false) {
     let ready = false;
     const slow = setTimeout(() => { reject(new Error('offline')); ws.close(); }, 9000);
     const fail = (why) => { clearTimeout(slow); reject(new Error(why)); };
+    ws.binaryType = 'arraybuffer';
     ws.onmessage = ({ data }) => {
       let m;
-      try { m = JSON.parse(data); } catch { return; }
+      try { m = typeof data === 'string' ? JSON.parse(data) : fromWire(data); } catch { return; }
+      if (!m) return;
       if (ready) return hears.length ? hears.forEach((f) => f(m)) : early.push(m);
       if (m.k !== 'room') return fail(m.why ?? 'offline');
       clearTimeout(slow);
