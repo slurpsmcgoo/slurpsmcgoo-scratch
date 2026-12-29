@@ -6,7 +6,7 @@ import { BAND, SONGS } from './party.js';
 import { BOSS, KINDS as BREEDS, RISE, TIERS } from './zombies.js';
 import { creature } from './creatures.js';
 import { REWARDS, nextReward, levelOf, together } from './levels.js';
-import { count, newTally, reckon } from './stats.js';
+import { count, newTally, reckon, POUNDS, codOf } from './stats.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
@@ -141,11 +141,14 @@ function showMenu(head, help, ...parts) {
   if (parts.includes('board')) $('board').innerHTML = folk(g).sort((a, b) => (g.teams ? (a.team === g.won ? 0 : 1) - (b.team === g.won ? 0 : 1) : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}</span><span>${e.score}</span></div>`).join('');
   $('menu').hidden = false;
   dressing = parts.includes('skin');
+  crown(null);
   document.body.classList.toggle('front', parts.includes('nav'));
   $('hud').hidden = $('touch').hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
 }
 let dressing = false; // is the skin editor open?
+let champion = null; // whoever won, to show off beside the result: { skin, tint }
+function crown(e) { champion = e && { skin: e.skin ?? null, tint: tint(e.id) }; document.body.classList.toggle('champ', !!e); }
 /** Seven bots, to look at behind the menu. */
 function watch() {
   fly = null;
@@ -167,6 +170,7 @@ const goHome = (note = '') => {
   seePals();
   showLevel();
   lookRanked();
+  lookWorld();
 };
 /** Everything about a match against bots. */
 function openSolo() {
@@ -383,6 +387,7 @@ function add({ facts, points }) {
   career = { points: career.points + points, stats: together(career.stats, facts) };
   store('cod-career', JSON.stringify(career));
   store('cod-pending', '');
+  if (codOf(facts)) report({ k: 'cod', n: Math.min(2000, codOf(facts)) }); // the server sees only its own matches
 }
 /** The match is over, or we have left it. The server keeps its own count. */
 function bank(ended) {
@@ -401,12 +406,13 @@ async function askServed() {
   const { id } = account;
   try { const { earned, stats } = await ask('stats', null, account.token); if (account?.id !== id) return; served = { id, points: Number(earned) || 0, stats: together(stats) }; store('cod-served', JSON.stringify(served)); know(Math.min(100, served.stats['best.wave'] ?? 0)); showLevel(); } catch { /* what we knew will do */ }
 }
+const pounds = (cod) => `${Math.round((Number(cod) || 0) * POUNDS).toLocaleString('en')} lb`;
 /** Rows of what somebody has done. */
 const rowsOf = (list) => `<dl>${list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 function deeds(stats) {
   const n = (k) => Number(stats[k]) || 0, hours = n('seconds') / 3600, big = (v) => Math.round(v).toLocaleString('en');
   const guns = LABELS.map(([k, ...hows]) => [k, hows.reduce((t, h) => t + n(`with.${h}`), 0)]).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, big(v)]);
-  const main = [['Matches', big(n('matches'))], ['Wins', big(n('wins'))], ['Cod codded', big(n('kills.people') + n('kills.bots') + n('kills.zombies'))], ['Times codded', big(n('deaths'))], ['Best streak', n('best.streak')], ['Time played', hours < 1 ? `${Math.round(hours * 60)} min` : `${hours.toFixed(1)} h`]];
+  const main = [['Cod cooked', pounds(codOf(stats))], ['Matches', big(n('matches'))], ['Wins', big(n('wins'))], ['Cod codded', big(n('kills.people') + n('kills.bots') + n('kills.zombies'))], ['Times codded', big(n('deaths'))], ['Best streak', n('best.streak')], ['Time played', hours < 1 ? `${Math.round(hours * 60)} min` : `${hours.toFixed(1)} h`]];
   const rest = [['People codded', big(n('kills.people'))], ['Bots codded', big(n('kills.bots'))], ['Zombies codded', big(n('kills.zombies'))], ['Waves beaten', big(n('waves'))], ['Furthest wave', n('best.wave')], ['Coddayums', n('coddayums')], ['Cod captured', n('captures')], ['Bombs planted', n('plants')], ['Bombs defused', n('defuses')]];
   return { main, rest, guns };
 }
@@ -561,25 +567,40 @@ function statsCard({ points, stats, owner }) {
   const { main, rest, guns } = deeds(stats);
   return `<section id="mine">${owner ? '<a class="alt" href="usage.html">How much Cod is played</a>' : ''}<b>${Number(points) || 0} points</b><small>From online matches on the server, while you’re signed in. Your level, under My cod, counts the rest as well.</small>${rowsOf([...main, ...rest])}${guns.length ? `<small>Codded with</small>${rowsOf(guns)}` : ''}</section>`;
 }
+// The world leaderboard: a podium on the first page, and the whole of it on its own.
+let world = null, worldAt = -Infinity; // { today, ever, top, of, me }, as last heard
+const cook = (r) => r && typeof r.name === 'string' && Number.isFinite(r.cod);
+const cookedBy = () => codOf(together(career.stats, theirs()?.stats)); // us, in every match we know of
+const MEDALS = ['#ffc72e', '#cfd8e0', '#d9843a'];
+function showWorld() {
+  if (!world) return;
+  $('podium').innerHTML = world.top.slice(0, 3).map((r, i) => `<li class="${r.id === account?.id ? 'me' : ''}">${codIcon(MEDALS[i])}<b>${safe(r.name)}</b><small>${pounds(r.cod)}</small></li>`).join('');
+  $('cooked').innerHTML = `<b>${pounds(world.today)}</b> of cod cooked today${world.me ? ` · you’re <b>#${+world.me.place}</b>` : ''}`;
+}
+async function lookWorld() {
+  if (!SERVER || Date.now() - worldAt < 15e3) return showWorld();
+  worldAt = Date.now();
+  try { const w = await ask('world', null, account?.token); if (!Array.isArray(w.top)) return; world = { today: +w.today || 0, ever: +w.ever || 0, of: +w.of || 0, top: w.top.filter(cook), me: Number.isInteger(w.me?.place) ? w.me : null }; store('cod-world', JSON.stringify(world)); showWorld(); } catch { /* the last we heard will do */ }
+}
+const worldCard = () => `<section id="heap"><dl>${[['Cooked today', world?.today], ['Cooked ever', world?.ever], ['Cooked by you', cookedBy()]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v === undefined ? '…' : pounds(v)}</dd></div>`).join('')}</dl>
+  <h2>Most cod cooked</h2>${world?.top.length ? `<ol>${world.top.map((r) => `<li class="${r.id === account?.id ? 'me' : ''}"><span><b>${safe(r.name)}</b></span><b>${pounds(r.cod)}</b></li>`).join('')}</ol>${world.me && world.me.place > world.top.length ? `<p>You’re #${+world.me.place} of ${world.of}, with ${pounds(world.me.cod)}.</p>` : ''}` : '<p>Nobody yet. Cod somebody online and you’re top.</p>'}<small>A cod is about ${POUNDS} lb. The list is online matches with an account; the totals up there count every match.</small></section>`;
 $('rankings').addEventListener('click', async () => {
   mode = 'menu';
-  showMenu('Rankings', '', 'ladder', 'leave');
+  showMenu(SERVER ? 'World leaderboard' : 'Rankings', '', 'ladder', 'leave');
   $('menu').scrollTop = 0;
-  const here = () => ladder(standings(ranks), myId, 'Kept on this device and swapped with everyone you play.');
+  const here = () => { $('ladder').innerHTML = ''; ladder(standings(ranks), myId, 'Kept on this device and swapped with everyone you play.'); };
   if (!SERVER) { here(); return $('ladder').insertAdjacentHTML('beforeend', farTable()); }
-  $('ladder').innerHTML = '<p>Fetching the rankings…</p>';
-  const ladders = ask('ranked').catch(() => null);
-  const own = account ? ask('stats', null, account.token).catch(() => null) : null;
-  try { ladder((await ask('ranks')).ranks, account?.id, 'Everyone with an account. Matches between two or more of them count.'); } catch { here(); $('note').textContent = 'The server didn’t answer, so these are the ones saved on this device.'; }
-  const addFar = () => { $('furthest')?.remove(); $('ladder').insertAdjacentHTML('beforeend', farTable()); };
-  addFar();
-  askFar(() => { if (!$('ladder').hidden) addFar(); });
-  const got = await own, boards = await ladders;
+  $('ladder').innerHTML = worldCard();
+  worldAt = -Infinity;
+  const [, own, boards, casual] = await Promise.all([lookWorld(), account ? ask('stats', null, account.token).catch(() => null) : null, ask('ranked').catch(() => null), ask('ranks').catch(() => null), askFar(() => {})]);
+  if (own && account) { served = { id: account.id, points: Number(own.earned) || 0, stats: together(own.stats) }; store('cod-served', JSON.stringify(served)); }
   if ($('ladder').hidden) return; // they have gone elsewhere
+  if (casual) ladder(casual.ranks, account?.id, 'Everyone with an account. Matches between two or more of them count.'); else { here(); $('note').textContent = 'The server didn’t answer, so these are the ones saved on this device.'; }
   $('ladder').insertAdjacentHTML('afterbegin', '<h2>Casual matches</h2>');
-  if (got) $('ladder').insertAdjacentHTML('beforeend', statsCard(got));
   if (boards) { ladderData = boards; $('ladder').insertAdjacentHTML('afterbegin', `<section id="tops">${topsCard()}</section>`); }
-  if (!got && !account) $('ladder').insertAdjacentHTML('afterbegin', '<small>Create an account, under Play online, to collect points and keep your stats.</small>');
+  $('ladder').insertAdjacentHTML('afterbegin', worldCard());
+  $('ladder').insertAdjacentHTML('beforeend', farTable());
+  $('ladder').insertAdjacentHTML('beforeend', own ? statsCard(own) : account ? '' : '<small>Create an account, under Play online, to be on the lists, collect points and keep your stats.</small>');
 });
 // ---------- ranked ----------
 // One tap: practise at once, on this device, with the ranked rules, while the server looks for somebody to play.
@@ -690,6 +711,7 @@ function contestNews(m) {
 function contestOver() {
   const won = g.winner?.id === seat, r = contest.result;
   showMenu(won ? 'You win!' : verdict(), '', 'board', 'again', 'leave');
+  if (g.winner) crown(g.winner);
   $('leave').textContent = 'Main menu';
   $('help').innerHTML = r ? `<span id="gains">${r.rating}</span><br>${r.change < 0 ? '−' : '+'}${Math.abs(r.change)} in ranked ${rankedName(contest.kind)}, ${touch ? 'phones' : 'mice'}${r.games <= 10 ? `. It moves fast for your first ten (${r.games} so far)` : ''}` : 'Working out the ratings…';
   $('note').textContent = levelNews;
@@ -2366,16 +2388,17 @@ function draw() {
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12 });
   gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, rubble, pools, loose] : [floor, rubble, pools, loose, roof], inked: [solid, crowd, outfits], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : null });
 
-  if (dressing) { // our own cod, turning round above the editor
-    const s = skin, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), room = $('head').getBoundingClientRect().top;
-    const pose = [[0, 0, 0], [1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
+  if (dressing || champion) { // our own cod, turning round above the editor, or the winner beside the result
+    const s = champion ? champion.skin : skin, beside = champion && aspect > 1, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), room = $('head').getBoundingClientRect().top;
+    const pose = [[0, 0, 0], [champion ? 2 + (calm ? 0 : Math.sin(clock * 0.7) * 0.5) : 1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
     if (s?.gear) dress(one, s.gear, ...pose, { bend: [0.5, 6, 0, clock] });
-    put(one, ...pose, s ? rgb(s.body) : TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
-    if (s?.gun) { const [c, glow] = finish({ skin: s }); put(one, [0.62, -0.78, 0.45], [1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 0.4), 0.1, 0], [0.24, 0.32, 1.05], c, { flash: glow, wiggle: 0.3, speed: 6 }); } // and its gun
-    const since = clock - popped, [, hues, how] = BURSTS[s?.burst ?? 0];
+    put(one, ...pose, s ? rgb(s.body) : champion?.tint ?? TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
+    if (s?.gun || champion) { const [c, glow] = finish({ skin: s }) ?? [[0.96, 0.78, 0.38], 0]; put(one, [0.62, -0.78, 0.45], [1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 0.4), 0.1, 0], [0.24, 0.32, 1.05], c, { flash: glow, wiggle: 0.3, speed: 6 }); } // and its gun
+    const since = champion ? (calm ? 9 : clock % 3) : clock - popped, [, hues, how] = BURSTS[s?.burst ?? 0];
     if (hues && since < 1.5) for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 0.5 + ((i * 7) % 10) / 20, up = how.power * (0.25 + ((i * 3) % 8) / 10); put(one, [Math.cos(a) * how.power * u * since * 0.5, (up * since - (13 - (how.lift ?? 0)) * since * since / 2) * 0.5, Math.sin(a) * how.power * u * since * 0.3], [i + since * 6, i, 0], [0.09, 0.12, 0.27].map((v) => v * Math.min(1, (1.5 - since) * 3)), rgb(hues[i % hues.length]), { plain: 1, flash: how.flash ? 0.5 : 0 }); }
     title.set(one);
-    const far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * innerHeight) / (2 * half * room) : 2.4) + ([6, 7, 9].includes(s?.gear) ? 1.9 : 0.9), from = [0, -half * far * (room > 50 ? 1 - room / innerHeight : 0), far];
+    let far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * innerHeight) / (2 * half * room) : 2.4) + ([6, 7, 9].includes(s?.gear) ? 1.9 : 0.9);
+    const from = beside ? [half * (far = Math.max(3.1, 3 / (half * aspect))) * aspect * 0.5, 0, far] : [0, -half * far * (room > 50 ? 1 - room / innerHeight : 0), far];
     gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.1, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
   } else if (menu) {
     const t = [];
@@ -2486,7 +2509,9 @@ if (gfx) {
   showMap();
   career = { points: Number(saved('cod-career')?.points) || 0, stats: together(saved('cod-career')?.stats) };
   served = saved('cod-served');
+  if (!store('cod-heaped')) { store('cod-heaped', '1'); if (codOf(career.stats)) report({ k: 'cod', n: Math.min(20000, codOf(career.stats)), before: true }); } // from before there was a count
   if (saved('cod-pending')?.facts) add(saved('cod-pending'));
+  { const w = saved('cod-world'); if (!world && Array.isArray(w?.top)) { world = { ...w, today: 0, top: w.top.filter(cook) }; showWorld(); } }
   mineFar = saved('cod-waves') ?? {};
   beaten = Math.max(+store('cod-beaten') || 0, ...Object.values(mineFar).flatMap((m) => Object.values(m)).map((n) => n - 1));
   setTune({ off: '', old: 'old' }[store('cod-music')] ?? 'dive');

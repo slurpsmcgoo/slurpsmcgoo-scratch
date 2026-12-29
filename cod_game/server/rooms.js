@@ -5,7 +5,7 @@ import { MAPS } from '../maps.js';
 import { Host, SEATS, cleanName } from '../online.js';
 import { RANKED, standard } from '../rules.js';
 import { LEVELS, conclude } from '../sim.js';
-import { count, newTally, reckon } from '../stats.js';
+import { codOf, count, newTally, reckon } from '../stats.js';
 import { arenaFor } from './ranked.js';
 
 const DT = 1 / 60;
@@ -79,7 +79,9 @@ export class Room extends Host {
     if (!this.playing || seconds < 5 || (g.winner && !ended)) return; // or came in when it was over
     const e = g.ents[seat], won = !!g.winner && (g.won === null ? g.winner === e : g.won === e.team);
     try {
-      const done = reckon(t, seconds, ended, won), total = this.accounts.record(t.id, done);
+      const done = reckon(t, seconds, ended, won);
+      this.accounts.cooked?.(codOf(done.facts));
+      const total = this.accounts.record(t.id, done);
       if (ended && total !== null) t.link.send({ k: 'earned', points: done.points, total });
     } catch (err) { console.error('stats', err); } // the match goes on
   }

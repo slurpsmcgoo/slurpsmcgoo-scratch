@@ -31,6 +31,9 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
   const line = openLine({ accounts, ranked, version: VERSION, ready: (kind, who) => (spent() ? null : rooms.match(kind, who)) });
   const pairing = setInterval(() => { try { line.tend(); } catch (err) { console.error('line', err); } }, 500);
   const usage = openUsage(accounts.db);
+  usage.begin(accounts.cooks().reduce((n, c) => n + c.cod, 0));
+  accounts.cooked = (n) => { if (n > 0) usage.add('cooked', n); };
+  let cooks = [], cooksAt = -Infinity; // everyone, worked out at most every 20 seconds
   let sent = 0; // bytes not yet written down
   const count = (n) => { sent += n; };
   const note = () => { const n = sent; sent = 0; if (n) usage.add('bytes', n); usage.peak('peak', rooms.people); return accounts.traffic(n); };
@@ -88,6 +91,12 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'GET /api/records': async () => ({ records: records.list() }),
     'GET /api/ranks': async () => ({ ranks: accounts.ranks() }),
     'GET /api/stats': async (req) => { const { id } = known(req); return { ...accounts.stats(id), ...(accounts.owns(id, owner) ? { owner: true } : {}) }; },
+    /** For the first page: how much has been cooked, who cooked the most, and where the one asking comes. */
+    'GET /api/world': async (req) => {
+      if (performance.now() - cooksAt > 20e3) [cooks, cooksAt] = [accounts.cooks(), performance.now()];
+      const me = accounts.whose(token(req)), at = me ? cooks.findIndex((c) => c.id === me.id) : -1;
+      return { ...usage.cooked(), top: cooks.slice(0, 20), of: cooks.length, ...(at < 0 ? {} : { me: { place: at + 1, cod: cooks[at].cod } }) };
+    },
     'POST /api/usage': async (req) => { if (!allowed(req.headers.origin) || often(`use ${from(req)}`, 30) || !usage.hear(await body(req))) throw new Refusal(400, 'Not counted.'); return {}; },
     'GET /api/usage': async (req) => {
       if (!accounts.owns(known(req).id, owner)) throw new Refusal(403, 'Only the owner of the game can see this.');
