@@ -1371,7 +1371,7 @@ $('arena-open').addEventListener('click', () => {
   box.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'center' });
 });
 $('arenas').addEventListener('click', (e) => {
-  if (e.target.closest('#to-made')) return openMades();
+  if (e.target.closest('#to-made')) { homeward = false; return openMades(); }
   const id = e.target.closest('[data-a]')?.dataset.a;
   if (!id) return;
   mapId = id;
@@ -1429,10 +1429,11 @@ function edit(draft) {
 }
 const newDraft = (doc) => ({ key: Math.random().toString(36).slice(2, 10), doc, at: Date.now() });
 /** The page of arenas people have made. */
+let homeward = false; // did we come here from the front page, not from picking an arena?
 function openMades(by = madeBy) {
   const [was, over] = [mode, mode === 'over'];
   madeBy = by;
-  backTo = net ? () => lobby(over) : openSolo;
+  backTo = net ? () => lobby(over) : homeward ? () => goHome() : openSolo;
   showMenu('Made by cod', '', 'mades', 'back');
   mode = net ? was : 'menu';
   if (over && !net) { seat = 0; watch(); }
@@ -1507,6 +1508,7 @@ function bring() {
   net.link.send({ k: 'map', doc });
 }
 const madeLink = (id) => `${location.origin}${location.pathname}#arena=${id}`;
+$('makers').addEventListener('click', () => { homeward = true; openMades(drafts.length ? 'mine' : 'best'); });
 $('mades').addEventListener('click', async (e) => {
   const b = e.target.closest('button'), d = b?.dataset, m = showMades.list?.[+b?.closest('li')?.dataset.i];
   if (!d) return;
@@ -1518,7 +1520,7 @@ $('mades').addEventListener('click', async (e) => {
   if (d.m === 'later') { sharing = null; return showMades(); }
   if (!m) return;
   try {
-    if (d.m === 'play') { const one = m.draft ? { doc: m.draft.doc } : await fetchMade(m.id); if (pick(one.doc, m.id ? { id: m.id, name: m.name, by: m.by, shared: m.shared !== false, mine: m.mine, made: true } : null)) { backTo(); showMap(); } }
+    if (d.m === 'play') { const one = m.draft ? { doc: m.draft.doc } : await fetchMade(m.id); if (pick(one.doc, m.id ? { id: m.id, name: m.name, by: m.by, shared: m.shared !== false, mine: m.mine, made: true } : null)) { if (homeward && !net) openSolo(); else backTo(); showMap(); } }
     if (d.m === 'edit') { if (m.draft) return edit(m.draft); const { doc } = await fetchMade(m.id); edit(newDraft(doc)); if (m.mine) Object.assign(editing, { sid: m.id, by: account.id, shared: m.shared }); }
     if (d.m === 'share') { sharing = m.draft; showMades(); $('menu').scrollTop = 0; }
     if (d.m === 'link') await passOn(madeLink(m.id), `Play ${m.name} in Cod`);
