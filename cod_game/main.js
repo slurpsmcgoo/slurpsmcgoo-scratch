@@ -371,6 +371,11 @@ let run = null; // the match being counted: { game, seat, tally, from, served }
 let levelNews = ''; // what the last match did for our level
 const theirs = () => (account && served?.id === account.id ? served : null);
 const allPoints = () => career.points + (theirs()?.points ?? 0);
+// The owner may put on anything, to see how it looks. It is only this page that says who may wear what, so nothing is given away.
+let master = true; // read when the page is ready
+const owner = () => !!theirs()?.owner;
+const waves = () => (owner() && master ? 100 : beaten);
+const rank = () => (owner() && master ? 100 : levelOf(allPoints()).level);
 const showLevel = () => { $('dress').innerHTML = `My cod<small>Level ${levelOf(allPoints()).level}</small>`; };
 /** Say what a match was worth. was: the points before it. */
 function levelled(points, was) {
@@ -401,10 +406,10 @@ function bank(ended) {
 /** A phone may close the page without another word, so note how it stands. It is added next time. */
 const jot = () => { if (run && !run.served && run.game.t - run.from >= 5) store('cod-pending', JSON.stringify(worth(false))); };
 /** Ask the server how much it has counted. */
-async function askServed() {
+async function askServed() { // also finds out whether we own the game
   if (!account || !SERVER) return;
   const { id } = account;
-  try { const { earned, stats } = await ask('stats', null, account.token); if (account?.id !== id) return; served = { id, points: Number(earned) || 0, stats: together(stats) }; store('cod-served', JSON.stringify(served)); know(Math.min(100, served.stats['best.wave'] ?? 0)); showLevel(); } catch { /* what we knew will do */ }
+  try { const { earned, stats, owner } = await ask('stats', null, account.token); if (account?.id !== id) return; served = { id, points: Number(earned) || 0, stats: together(stats), owner: owner === true }; store('cod-served', JSON.stringify(served)); know(Math.min(100, served.stats['best.wave'] ?? 0)); showLevel(); } catch { /* what we knew will do */ }
 }
 const pounds = (cod) => `${Math.round((Number(cod) || 0) * POUNDS).toLocaleString('en')} lb`;
 /** Rows of what somebody has done. */
@@ -593,7 +598,7 @@ $('rankings').addEventListener('click', async () => {
   $('ladder').innerHTML = worldCard();
   worldAt = -Infinity;
   const [, own, boards, casual] = await Promise.all([lookWorld(), account ? ask('stats', null, account.token).catch(() => null) : null, ask('ranked').catch(() => null), ask('ranks').catch(() => null), askFar(() => {})]);
-  if (own && account) { served = { id: account.id, points: Number(own.earned) || 0, stats: together(own.stats) }; store('cod-served', JSON.stringify(served)); }
+  if (own && account) { served = { id: account.id, points: Number(own.earned) || 0, stats: together(own.stats), owner: own.owner === true }; store('cod-served', JSON.stringify(served)); }
   if ($('ladder').hidden) return; // they have gone elsewhere
   if (casual) ladder(casual.ranks, account?.id, 'Everyone with an account. Matches between two or more of them count.'); else { here(); $('note').textContent = 'The server didn’t answer, so these are the ones saved on this device.'; }
   $('ladder').insertAdjacentHTML('afterbegin', '<h2>Casual matches</h2>');
@@ -624,10 +629,20 @@ async function lookRanked() {
   try { const { waiting, people } = await ask('ranked'); $('ranked-say').textContent = waiting > 0 ? `${+waiting} waiting for a match now` : people > 0 ? `${+people} playing now. Practise until you’re matched` : 'Practise with bots until you’re matched'; } catch { /* it says enough */ }
 }
 function stopLine() { const l = line; line = null; l?.link?.close(); $('queue').hidden = true; }
+/** Every ranked arena once, in a shuffled order that outlives the page, before any comes round again. */
+function nextMap(k, maps) {
+  let left = (saved(`cod-deck-${k}`) ?? []).filter?.((id) => maps.includes(id)) ?? [];
+  const last = store(`cod-last-${k}`);
+  if (!left.length) { left = [...maps]; for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; } if (left[0] === last) left.push(left.shift()); }
+  const id = left.shift();
+  store(`cod-deck-${k}`, JSON.stringify(left));
+  store(`cod-last-${k}`, id);
+  return id;
+}
 /** A match against bots with the ranked rules. */
 function practise() {
   const k = line.kind === 'dm' ? 'dm' : 'duel', { rules: strict, maps } = RANKED[k];
-  const game = createGame({ level: LEVELS[spar][0], seed: (Date.now() % 1e9) | 0, map: maps[Math.floor(Math.random() * maps.length)], rules: strict, bots: k === 'dm' ? 5 : 1 });
+  const game = createGame({ level: LEVELS[spar][0], seed: (Date.now() % 1e9) | 0, map: nextMap(k, maps), rules: strict, bots: k === 'dm' ? 5 : 1 });
   game.ents[0].skin = skin;
   enter(game, 0);
 }
@@ -1181,11 +1196,11 @@ const saveSkin = () => { if (account) ask('skin', { skin }, account.token).catch
 /** Is this what we have on, whatever the gun looks like? */
 const wearing = (t) => !!skin && JSON.stringify({ ...cleanSkin(t), ...extras(skin) }) === JSON.stringify(skin);
 function showSkin() {
-  const s = skin ?? THEMES[0][1], { level } = levelOf(allPoints()), next = nextReward(level);
-  const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => (id === 'build' || i === at || mayUse(beaten, { [id]: i }, level) ? `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>` : '')).join('')}</select></label>`;
-  $('skin').innerHTML = `${levelCard()}<div id="themes"><button type="button" data-t="-1" aria-pressed="${!skin}">${codIcon(css(TINTS[0]))}Default</button>${THEMES.map(([n, t], i) => `<button type="button" data-t="${i}" aria-pressed="${wearing(t)}">${codIcon(t.body)}${n}</button>`).join('')}</div>
+  const s = skin ?? THEMES[0][1], level = rank(), next = nextReward(level);
+  const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => (id === 'build' || i === at || mayUse(waves(), { [id]: i }, level) ? `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>` : '')).join('')}</select></label>`;
+  $('skin').innerHTML = `${levelCard()}${owner() ? `<button type="button" class="alt" id="master" role="switch" aria-checked="${master}">Owner: everything unlocked, ${master ? 'on' : 'off'}</button>` : ''}<div id="themes"><button type="button" data-t="-1" aria-pressed="${!skin}">${codIcon(css(TINTS[0]))}Default</button>${THEMES.map(([n, t], i) => `<button type="button" data-t="${i}" aria-pressed="${wearing(t)}">${codIcon(t.body)}${n}</button>`).join('')}</div>
     <p class="prizes">${next ? `Next, at level ${next[0]}: ${rewardName(next)}.` : 'You have everything levels bring. Good cod.'}</p><div class="shelf" id="rewards">${REWARDS.map(([n, part, i]) => { const mine = n <= level, hex = mine ? { gun: FINISHES[i]?.[1], burst: BURSTS[i]?.[1]?.[0], gear: '#ffd76a', pattern: '#7ad0ff' }[part] : '#4a5560'; return `<button type="button" data-r="${part}:${i}" ${mine ? '' : 'disabled '}aria-pressed="${(s[part] ?? 0) === i}">${codIcon(hex)}${{ gun: FINISHES[i]?.[0], burst: BURSTS[i]?.[0], gear: GEAR[i], pattern: PATTERNS[i] }[part]}<small>${mine ? { gun: 'cod gun', burst: 'kill effect', gear: 'to wear', pattern: 'pattern' }[part] : `Level ${n}`}</small></button>`; }).join('')}</div>
-    <p class="prizes">${nextTrophy(beaten) ? `Beat wave ${nextTrophy(beaten)[0]} of zombies for the next one. ${beaten ? `Your best is ${beaten}.` : ''}` : 'You have won them all. Good cod.'}</p><div class="shelf">${TROPHIES.map(([w, n, t], i) => { const mine = w <= beaten; return `<button type="button" data-t="${100 + i}" ${mine ? '' : 'disabled '}aria-pressed="${wearing(t)}">${codIcon(mine ? t.body : '#4a5560')}${mine ? n : `Wave ${w}`}</button>`; }).join('')}</div>
+    <p class="prizes">${nextTrophy(waves()) ? `Beat wave ${nextTrophy(waves())[0]} of zombies for the next one. ${beaten ? `Your best is ${beaten}.` : ''}` : 'You have won them all. Good cod.'}</p><div class="shelf">${TROPHIES.map(([w, n, t], i) => { const mine = w <= waves(); return `<button type="button" data-t="${100 + i}" ${mine ? '' : 'disabled '}aria-pressed="${wearing(t)}">${codIcon(mine ? t.body : '#4a5560')}${mine ? n : `Wave ${w}`}</button>`; }).join('')}</div>
     <div id="dyes">${COLOURS.map(([k, n]) => `<label><input type="color" data-k="${k}" value="${s[k]}">${n}</label>`).join('')}</div>
     <div id="cuts">${pick('pattern', 'Pattern', PATTERNS, s.pattern)}${pick('build', 'Build', BUILDS.map(([n]) => n), s.build)}${pick('gear', 'Wearing', GEAR, s.gear)}${pick('gun', 'Cod gun', FINISHES.map(([n]) => n), s.gun ?? 0)}${pick('burst', 'Kill effect', BURSTS.map(([n]) => n), s.burst ?? 0)}</div>
     <div id="skin-end"><button type="button" class="alt" data-t="-2">Surprise me</button><button type="button" class="big" data-t="done">Done</button></div>`;
@@ -1200,6 +1215,7 @@ for (const id of ['dress', 'dress-too']) $(id).addEventListener('click', () => {
   askServed().then(() => { if (!$('skin').hidden && account) { const { scrollTop } = $('menu'); showSkin(); $('menu').scrollTop = scrollTop; } });
 });
 $('skin').addEventListener('click', (e) => {
+  if (e.target.id === 'master') { master = !master; store('cod-master', master ? '' : 'off'); return showSkin(); }
   if (e.target.closest('summary')) allDeeds = !allDeeds;
   const won = e.target.closest('[data-r]')?.dataset.r;
   if (won) { // on, or off again
@@ -1213,7 +1229,7 @@ $('skin').addEventListener('click', (e) => {
   const t = e.target.closest('[data-t]')?.dataset.t;
   if (!t) return;
   if (t === 'done') { saveSkin(); return backTo(); }
-  const kept = extras(skin), then = t === '-1' ? null : t === '-2' ? randomSkin() : +t >= 100 ? TROPHIES[t - 100][0] <= beaten ? TROPHIES[t - 100][2] : skin : THEMES[t][1];
+  const kept = extras(skin), then = t === '-1' ? null : t === '-2' ? randomSkin() : +t >= 100 ? TROPHIES[t - 100][0] <= waves() ? TROPHIES[t - 100][2] : skin : THEMES[t][1];
   wear(then || (kept.gun || kept.burst) ? { ...(then ?? THEMES[0][1]), ...kept } : null);
   const { scrollLeft } = $('themes');
   showSkin();
@@ -1231,7 +1247,7 @@ let popped = -9; // when a kill effect was last picked, to show it off
 
 // ---------- arena ----------
 const vast = (m) => m.size > 50;
-const KINDS = [['Huge', vast], ['Close quarters', (m) => m.size <= 26 && !m.height && !m.inside && !m.levels], ['Hills and trenches', (m) => m.height && !vast(m)], ['Big and flat', (m) => m.size > 26 && !m.height && !m.levels], ['Indoors', (m) => m.inside], ['Several levels', (m) => m.levels && !m.inside && !vast(m)]];
+const KINDS = [['Made for ranked', (m) => m.tight], ['Huge', vast], ['Close quarters', (m) => m.size <= 26 && !m.height && !m.inside && !m.levels], ['Hills and trenches', (m) => m.height && !vast(m)], ['Big and flat', (m) => m.size > 26 && !m.height && !m.levels], ['Indoors', (m) => m.inside], ['Several levels', (m) => m.levels && !m.inside && !vast(m)]];
 const showMap = () => {
   const songs = rules.mode === 'party';
   $('arena').parentElement.hidden = !songs;
@@ -1337,6 +1353,24 @@ function take(w) {
   input.w = w;
   sound.change();
 }
+// The first time in a life that a weapon is in our hands, it gets put together. Only for show: firing cuts it short.
+let unfitted = 0; // the weapon that still has to be
+let rig = null; // { w, t, beat }: being put together since t. beat: how many of its noises have been made
+const FUSS = { 1: 0.9, 2: 0.8, 3: 0.75, 4: 0.8, 5: 1, 6: 0.9, 7: 1.15, 8: 1, 9: 1.1 }; // seconds
+const NOISES = { 1: [[0.3, 'click'], [0.5, 'click'], [0.7, 'clunk']], 2: [[0.45, 'slurp'], [0.8, 'clunk']], 3: [[0.35, 'click'], [0.5, 'click'], [0.86, 'clunk']], 4: [[0.1, 'whip'], [0.85, 'clunk']], 5: [[0.1, 'click'], [0.45, 'slurp'], [0.75, 'clunk'], [0.92, 'ding']], 6: [[0.1, 'whirr'], [0.3, 'whirr'], [0.5, 'whirr'], [0.7, 'whirr'], [0.92, 'clunk']], 7: [[0.32, 'twist'], [0.47, 'twist'], [0.62, 'twist'], [0.77, 'twist'], [0.92, 'clunk']], 8: [[0.3, 'clunk'], [0.55, 'bolt']], 9: [[0.12, 'cord'], [0.45, 'cord'], [0.8, 'rev']] };
+/** How far through that we are, 0 to 1. 1 is done, or nothing to do. */
+function fuss(me, w) {
+  if (unfitted && unfitted === w && !calm) rig = { w, t: clock, beat: 0 };
+  if (unfitted === w) unfitted = 0;
+  if (!rig) return 1;
+  if (Number.isFinite(window.__cod.pose)) rig.t = clock - window.__cod.pose * FUSS[rig.w]; // held still, for a photograph
+  const k = (clock - rig.t) / FUSS[rig.w], all = NOISES[rig.w];
+  if (rig.w !== w || k >= 1 || (me.cool > 0.05 && clock - rig.t > 0.1) || me.charge > 0 || me.dead) { rig = null; return 1; }
+  while (all[rig.beat] && k >= all[rig.beat][0]) sound.fuss(all[rig.beat++][1]);
+  return k;
+}
+/** From 0 to 1 as k goes from a to b, gently. */
+const part = (k, a, b) => { const t = Math.max(0, Math.min(1, (k - a) / (b - a))); return t * t * (3 - 2 * t); };
 let wheel = 0;
 addEventListener('wheel', (e) => {
   if (mode !== 'play' || clock - wheel < (fly ? 0.03 : 0.15) || !e.deltaY) return;
@@ -1765,6 +1799,7 @@ function recoil(back, up, flash, shake) {
   }
   if (mode === 'play' && back > 2) navigator.vibrate?.(back * 13); // phones that can
 }
+let revved = -9; // when ours was last revved for show
 const biting = new Map(); // who is sawing → and is it in somebody?
 const saws = new Map(); // who is sawing → when it last bit
 const zaps = new Map(); // who is using a microwave → { to, t }
@@ -1970,7 +2005,7 @@ function react(events, playing) {
       if (e.id === seat && playing && e.earned && !(e.full && g.t - refilled < 1)) { refilled = e.full ? g.t : -9; tell(e.full ? 'Everything refilled' : `Earned: ${WEAPONS[{ rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]].name}`); }
       if (e.id === seat && playing && e.kind === 'salvo') banner('Artillery ready!', `${touch ? 'Tap the red badge' : 'Press B'}, point, and fire`);
       if (e.id === seat && playing && e.kind === 'copter') banner('Cod copter ready!', `${touch ? 'Tap the gold badge' : 'Press H'} to call it`);
-      if (e.id === seat && playing) { sound.pick(); const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]; if (w && !e.had && MIGHT.indexOf(w) > MIGHT.indexOf(input.w)) take(w); }
+      if (e.id === seat && playing) { sound.pick(); const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]; if (w && !e.had && MIGHT.indexOf(w) > MIGHT.indexOf(input.w)) take(w); if (w && !e.had) unfitted = w; }
     } else if (e.type === 'bomb') {
       if (playing) bombNews(e, who);
     } else if (e.type === 'flag') {
@@ -2026,7 +2061,7 @@ function update(dt) {
   const spin = playingNow() && gunning(g, self()) ? (input.fire ? 1 : 0.2) : playingNow() && self().w === 6 && !self().dead ? self().spin : 0;
   turned += spin * dt * 24;
   if (spin > 0.05 && mode === 'play' && clock > whirred) { whirred = clock + 0.055; sound.whirr(spin); }
-  if (mode === 'play' || (mode === 'paused' && net)) for (const e of g.ents) if (e.w === 9 && !e.dead && !e.off && !gunning(g, e)) { const bit = clock - (saws.get(e.id) ?? -9) < 0.2, mine = e.id === seat && !fly; sound.engine(e.id, mine ? 1 : Math.max(0, 1 - Math.hypot(e.x - self().x, e.z - self().z) / 26) ** 1.5 * 0.8, bit ? (biting.get(e.id) ? 2 : 1) : 0); }
+  if (mode === 'play' || (mode === 'paused' && net)) for (const e of g.ents) if (e.w === 9 && !e.dead && !e.off && !gunning(g, e)) { const bit = clock - (saws.get(e.id) ?? -9) < 0.2 || (e.id === seat && clock - revved < 0.12), mine = e.id === seat && !fly; sound.engine(e.id, mine ? 1 : Math.max(0, 1 - Math.hypot(e.x - self().x, e.z - self().z) / 26) ** 1.5 * 0.8, bit ? (biting.get(e.id) && clock - revved > 0.12 ? 2 : 1) : 0); }
   sound.enginesOff();
   kick = Math.max(0, kick - dt * 8);
   punch *= Math.exp(-dt * 9);
@@ -2422,41 +2457,54 @@ function draw() {
     const hum = me.charge > 0 ? 1 - me.charge / chargeOf(me) : 0; // the railcod shakes and glows as it charges
     const jolt = () => (calm ? 0 : (Math.random() - 0.5) * 0.014 * hum);
     const gx = (aspect > 1 ? 0.3 : 0.17) + sway + jolt(), gy = -0.25 - dip * 0.05 + Math.abs(sway) * 0.6 + jolt() - swing * 0.12;
-    const hurt = gory ? (MAX_HP - me.hp) * 0.17 : 0;
+    const hurt = gory ? (MAX_HP - me.hp) * 0.17 : 0, q = aloftNow ? 1 : fuss(me, w), lift = q < 1 ? Math.sin(Math.min(1, q * 1.15) * Math.PI) : 0; // q: being put together
     if (w === 1) put(gun, [gx, gy, -0.95 + kick * 0.12], [0.07, 0.04 + kick * 0.12, -0.12], [0.15, 0.2, 1.4], me.deep && me.charge > 0 ? DEEPLY : [0.4, 0.86, 1], { wiggle: 0.08 + hum * 0.5, speed: 6 + hum * 50, flash: hum * 1.1 });
-    else if (w === 2) {
+    if (w === 1 && q < 1) for (let i = 0; i < 3; i++) { const u = part(q, i * 0.18, 0.4 + i * 0.18), z = -1.95 + u * (0.95 - i * 0.3); for (let n = 0; n < 5; n++) { const a = (n / 5) * TAU + (1 - u) * 9 + i; put(gun, [gx - 0.03 + Math.cos(a) * 0.1, gy + 0.02 + Math.sin(a) * 0.12, z], [a, HALF_PI, 0], [0.045, 0.05, 0.13], [0.3, 0.75, 1], { flash: 0.1 + 0.25 * u, plain: 1 }); } } // rings slide on along the barrel, and light up
+    if (w === 1) { /* that is all of it */ } else if (w === 2) {
       put(gun, [gx + 0.02, gy - 0.02, -0.74 + kick * 0.14], [0.09, 0.05 + kick * 0.14, -0.1], [0.32, 0.36, 0.95], [1, 0.42, 0.32], { wiggle: 0.1 + kick * 0.6, speed: 5, wounds: hurt });
-      if (me.rockets && !(me.cool > 0.35)) put(gun, [gx - 0.03, gy - 0.005, -1.2], [0.09, 0.05, 0], [0.15, 0.18, 0.36], tint(seat), { skin: paint(seat), wiggle: 0.4, speed: 12 }); // the next one, peering out
+      const jump = 1 - part(q, 0.25, 0.8); // in it goes, tail first
+      if (me.rockets && !(me.cool > 0.35)) put(gun, [gx - 0.03 - jump * 0.3, gy - 0.005 + Math.sin(jump * Math.PI) * 0.22 - jump * 0.3, -1.2 - jump * 0.35], [0.09 + jump * 2.4, 0.05 + jump * 0.8, jump * 3], [0.15, 0.18, 0.36], tint(seat), { skin: paint(seat), wiggle: 0.4, speed: 12 }); // the next one, peering out
     } else if (w === 3) { // two, side by side. It breaks open to take two more
-      const t = me.cool > 0.35 ? 1 - me.cool / BREAK : 1, tip = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.75, sx = gx + 0.01;
+      const t = q < 1 ? 0.2 + 0.8 * q : me.cool > 0.35 ? 1 - me.cool / BREAK : 1, tip = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.75, sx = gx + 0.01;
       for (const o of [-0.062, 0.062]) put(gun, [sx + o, gy - 0.01 - tip * 0.16 + kick * 0.012, -0.86 + kick * 0.085], [0.06, 0.05 + kick * 0.13 - tip, 0], [0.115, 0.135, 0.92], [0.78, 0.48, 0.26], { wiggle: 0.08 + kick * 0.3, speed: 8, wounds: hurt * 0.5 });
       put(gun, [sx + 0.02, gy - 0.12, -0.42 + kick * 0.12], [0.1, 0.3 + kick * 0.1, 0], [0.13, 0.17, 0.5], [0.42, 0.25, 0.15], { wiggle: 0.05, speed: 5 }); // the stock
       if (t > 0.3 && t < 0.72) { const u = (t - 0.3) / 0.42; for (const o of [-0.062, 0.062]) put(gun, [sx + o, gy + 0.34 - u * 0.3, -0.62], [0, -1.2, 0], [0.07, 0.08, 0.2], TINTS[1], { wiggle: 1, speed: 26 }); }
     } else if (w === 4) { // one in hand, and the rest of the stack behind it
       const back = Math.max(0, kick / 2.4), tilt = input.deep ? 0.06 : false;
       for (let i = 1; i < Math.min(4, me.plates); i++) platter(gun, [gx + 0.07, gy - 0.02 - i * 0.035, -0.84], i, 0.34, false);
-      if (me.plates && me.cool < 0.4) platter(gun, [gx, gy + 0.05 - me.cool * 0.8, -0.9 + back * 0.3], clock * 0.8, 0.38, tilt);
+      if (me.plates && me.cool < 0.4) platter(gun, [gx - lift * 0.08, gy + 0.05 - me.cool * 0.8 + lift * 0.3, -0.9 + back * 0.3], clock * 0.8 + (1 - q) * 22, 0.38, lift > 0.25 ? lift * 5 : tilt); // tossed up, spun, and caught
     } else if (w === 6) { // six thin ones in a ring, going round, out of the mouth of a fat one
       const r = 0.075, body = [gx + 0.03, gy - 0.05 + kick * 0.01, -0.5 + kick * 0.03];
-      for (let i = 0; i < 6; i++) { const a = turned + i * TAU / 6; put(gun, [gx + Math.cos(a) * r, gy + 0.02 + Math.sin(a) * r, -1.02 + kick * 0.03], [0.05, 0.03, a], [0.062, 0.075, 0.86], i % 2 ? [0.56, 0.66, 0.78] : [0.42, 0.5, 0.6], { wiggle: 0.03 }); }
+      for (let i = 0; i < 6; i++) { const a = turned + i * TAU / 6 + (1 - part(q, 0, 1)) * 16, late = 1 - part(q, i * 0.09, 0.3 + i * 0.09); put(gun, [gx + Math.cos(a) * r * (1 + late), gy + 0.02 + Math.sin(a) * r * (1 + late), -1.02 + kick * 0.03 - late * 0.7], [0.05, 0.03, a], [0.062, 0.075, 0.86], i % 2 ? [0.56, 0.66, 0.78] : [0.42, 0.5, 0.6], { wiggle: 0.03 }); }
       put(gun, body, [0.05, 0.03, 0], [0.3, 0.32, 0.6], [0.5, 0.58, 0.66], { wiggle: 0.04 + me.spin * 0.12, speed: 6 + me.spin * 40, wounds: hurt });
     } else if (w === 7) { // a slim dark one with a long quiet nose, and its cod standing underneath
       put(gun, [gx, gy + kick * 0.008, -0.62 + kick * 0.05], [0.07, 0.03 + kick * 0.05, -0.05], [0.16, 0.21, 0.66], [0.3, 0.33, 0.42], { wiggle: 0.06, speed: 6, wounds: hurt });
-      put(gun, [gx - 0.035, gy + 0.025 + kick * 0.008, -1.12 + kick * 0.05], [0.07, 0.03 + kick * 0.05, 0], [0.11, 0.12, 0.62], [0.13, 0.14, 0.19], { plain: 1 });
+      const come = 1 - part(q, 0, 0.3), off = 1 - part(q, 0.28, 0.92), turn = off * 4 * TAU; // the silencer: brought up to the muzzle, and screwed on
+      put(gun, [gx - 0.035 - come * 0.42, gy + 0.025 + kick * 0.008 - come * 0.4, -1.12 + kick * 0.05 - off * 0.2 - come * 0.1], [0.07 + come * 0.9, 0.03 + kick * 0.05 + come * 0.5, turn], [0.11, 0.12, 0.62], [0.13, 0.14, 0.19], { plain: 1 });
+      if (q < 1) for (const [n, c] of [[0, [1, 0.62, 0.3]], [1, [1, 0.72, 0.4]]]) { const a = turn + n * Math.PI, z = -1.2 - off * 0.2 - come * 0.1, gone = part(q, 0.93, 1); put(gun, [gx - 0.035 - come * 0.42 + Math.cos(a) * 0.075, gy + 0.025 - come * 0.4 + Math.sin(a) * 0.075 - gone * 0.4, z], [a, HALF_PI * 0.9, a], [0.07, 0.08, 0.2], c, { wiggle: 0.8, speed: 24 }); } // two little ones do the turning
       put(gun, [gx - 0.01, gy - 0.17, -0.74 + kick * 0.05], [0.07, 1.35, 0], [0.08, 0.11, 0.34], TINTS[0], { wiggle: 0.2 });
     } else if (w === 8) { // a very long thin one with a scope, and a bolt that goes back and forth
-      const t = me.cool > 0 ? 1 - me.cool / BOLT : 1, back = t > 0.3 && t < 0.8 ? Math.sin(((t - 0.3) / 0.5) * Math.PI) : 0;
+      const t = q < 1 ? part(q, 0.45, 1) * 0.99 : me.cool > 0 ? 1 - me.cool / BOLT : 1, drop = 1 - part(q, 0.02, 0.3), back = t > 0.3 && t < 0.8 ? Math.sin(((t - 0.3) / 0.5) * Math.PI) : 0;
       put(gun, [gx, gy - 0.02 - back * 0.03, -0.95 + kick * 0.09], [0.07, 0.04 + kick * 0.07, -0.05 - back * 0.25], [0.13, 0.18, 1.5], [0.36, 0.5, 0.34], { wiggle: 0.05, speed: 5, wounds: hurt });
-      put(gun, [gx - 0.01, gy + 0.105 - back * 0.03, -0.72 + kick * 0.09], [0.07, 0.04 + kick * 0.07, 0], [0.075, 0.08, 0.36], [0.14, 0.15, 0.2], { plain: 1 });
+      put(gun, [gx - 0.01 - drop * 0.1, gy + 0.105 - back * 0.03 + drop * 0.45, -0.72 + kick * 0.09], [0.07 + drop * 2, 0.04 + kick * 0.07 + drop * 0.8, 0], // the scope drops into place
+        [0.075, 0.08, 0.36], [0.14, 0.15, 0.2], { plain: 1 });
       put(gun, [gx + 0.08, gy + 0.02 + back * 0.03, -0.52 + back * 0.13], [HALF_PI, back * 0.7, 0], [0.04, 0.05, 0.16], [0.86, 0.88, 0.92], { plain: 1 });
     } else if (w === 9) {
-      const on = clock - (saws.get(seat) ?? -9) < 0.2, jar = calm ? 0 : (on ? 0.012 : 0.003) * (Math.random() - 0.5);
+      const on = clock - (saws.get(seat) ?? -9) < 0.2, jar = calm ? 0 : (on ? 0.012 : 0.003) * (Math.random() - 0.5), tug = q < 1 ? Math.max(0, Math.sin(Math.min(1, q / 0.38) * Math.PI)) * (q < 0.38 ? 1 : 0) + Math.max(0, Math.sin(((q - 0.42) / 0.36) * Math.PI)) * (q > 0.42 && q < 0.78 ? 1 : 0) : 0; // two pulls of the cord
+      if (q < 0.85) { // a cord on its near side, with a cod for a handle
+        const [bx, by] = [gx - 0.09, gy + 0.02], hx = bx - 0.02 - tug * 0.09, hy = by + 0.04 + tug * 0.13;
+        for (let i = 0; i < 7; i++) { const u = i / 6; put(gun, [bx + (hx - bx) * u, by + (hy - by) * u, -0.52], [HALF_PI, 0.9, 0], [0.012, 0.012, 0.02 + tug * 0.03], [0.95, 0.92, 0.85], { plain: 1 }); }
+        put(gun, [hx, hy, -0.52], [HALF_PI, 0, 0], [0.05, 0.06, 0.13], [0.95, 0.25, 0.2], { wiggle: 0.6, speed: 20 });
+      }
+      revved = q < 1 && q > 0.8 ? clock : revved
       chainsaw(gun, [gx - 0.02 + jar, gy - 0.02 + jar, -0.72 - (on ? 0.14 : 0)], 0.2, on ? 0.12 : 0.03, 0.62, clock * (on ? 3 : 0.5), { wounds: hurt, wiggle: on ? 0.1 : 0.03, speed: 40 });
     } else if (w === 5) { // a very square cod with a door, and one going round inside
       const on = clock - (zaps.get(seat)?.t ?? -9) < 0.15, shake = on && !calm ? (Math.random() - 0.5) * 0.008 : 0;
       put(gun, [gx + 0.03 + shake, gy - 0.03 + shake, -0.7], [0.08, 0.03, -0.05], [0.36, 0.36, 0.62], [0.74, 0.78, 0.82], { plain: 0.5, wiggle: on ? 0.12 : 0.03, speed: on ? 50 : 4 });
-      const door = gx - 0.17 + shake; // the glass, on the side we can see, lit from inside, and dinner going round
-      put(gun, [door, gy - 0.01 + shake, -0.76], [0.2, 0, -0.1], [0.03, 0.3, 0.46], on ? [1, 0.72, 0.22] : [0.16, 0.17, 0.2], { plain: 1, flash: on ? 0.25 + 0.1 * Math.sin(clock * 50) : 0 });
+      const ajar = part(q, 0, 0.2) - part(q, 0.55, 0.75) + (q >= 1 ? 0 : 0), meal = part(q, 0.2, 0.55);
+      if (q < 0.6) put(gun, [gx - 0.55 + meal * 0.45, gy + 0.05 + Math.sin(meal * Math.PI) * 0.15, -0.8], [HALF_PI, 0, meal * 6], [0.07, 0.1, 0.26], [0.92, 0.6, 0.3], { wiggle: 1, speed: 26 }); // in goes dinner
+      const door = gx - 0.17 + shake - ajar * 0.1; // the glass, on the side we can see, lit from inside, and dinner going round
+      put(gun, [door, gy - 0.01 + shake, -0.76 + ajar * 0.12], [0.2 + ajar * 1.4, 0, -0.1], [0.03, 0.3, 0.46], on ? [1, 0.72, 0.22] : [0.16, 0.17, 0.2], { plain: 1, flash: on ? 0.25 + 0.1 * Math.sin(clock * 50) : 0 });
       put(gun, [door - 0.03, gy - 0.01 + shake, -0.77], [clock * (on ? 6 : 0.7), 0, 0], [0.05, 0.075, 0.2], on ? [0.9, 0.45, 0.15] : [0.62, 0.55, 0.45], { wiggle: 0.4 });
       for (let i = 0; i < 6; i++) put(gun, [gx + 0.2, gy + 0.09 - i * 0.022, -0.74], [HALF_PI + 0.4, 0, 0], [0.012, 0.018, 0.07], i < Math.ceil(me.watts / 10) ? [0.45, 1, 0.4] : [0.2, 0.25, 0.22], { flash: i < me.watts / 10 ? 0.25 : 0, plain: 1 }); // what is left in it
     } else put(gun, [gx, gy + kick * 0.012, -0.72 + kick * 0.09], [0.09, 0.05 + kick * 0.11 + dip * 0.5, -0.12], [0.225, 0.3, 0.92], slapping(g, me) ? SLAPPER : finish(me)?.[0] ?? [0.96, 0.78, 0.38], { flash: (!slapping(g, me) && finish(me)?.[1]) || 0, wiggle: 0.12 + kick * 0.9, speed: kick ? 40 : 5, wounds: hurt });
@@ -2515,6 +2563,7 @@ if (gfx) {
   mineFar = saved('cod-waves') ?? {};
   beaten = Math.max(+store('cod-beaten') || 0, ...Object.values(mineFar).flatMap((m) => Object.values(m)).map((n) => n - 1));
   setTune({ off: '', old: 'old' }[store('cod-music')] ?? 'dive');
+  master = store('cod-master') !== 'off';
   if (store('cod-mates') === 'off') $('mates').click();
   setGore((store('cod-gore') ?? '1') === '1');
   document.body.classList.toggle('touch', touch);
@@ -2528,4 +2577,4 @@ if (gfx) {
   watch();
   showMenu('This browser can’t show 3D', 'Cod needs WebGL 2. Try a newer browser.');
 }
-window.__cod = { get fly() { return fly; }, game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality }; // for automated checks
+window.__cod = { get fly() { return fly; }, get rig() { return rig; }, game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality }; // for automated checks

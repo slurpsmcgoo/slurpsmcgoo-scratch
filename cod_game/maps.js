@@ -565,6 +565,208 @@ MAPS.push(
   },
 );
 
+// ---------- small arenas for ranked ----------
+// None of them square, all of them with somewhere to be above somebody. The hills carry slopes for running up; ladders are
+// short cuts for people, since bots don't climb, so whatever is worth having can be got to by a slope or steps too.
+const fixed = (list) => list.map((b) => ({ ...b, fixed: true })); // measured from 0, whatever the ground does
+/** Rises from 0 to h as t goes from 0 to 1, at the same steepness all the way. */
+const incline = (t, h) => h * Math.max(0, Math.min(1, t));
+/** How far out we are in an oval a by b: 1 is its edge. */
+const oval = (x, z, a, b) => Math.hypot(x / a, z / b);
+
+const TIGHTS = [
+  {
+    id: 'light', name: 'The Lighthouse', levels: true, size: 22, rim: 0.6, // round: a rock with a tower on it, and a beach all the way round
+    ...outline(22, (x, z) => Math.hypot(x, z) < 21),
+    height: (x, z) => {
+      const r = Math.hypot(x, z), turn = Math.atan2(z, x), gully = Math.exp(-((Math.sin(turn - 0.9) / 0.28) ** 2)); // two gentle ways up, and a steeper bank between them
+      return 3.2 * (gully * incline((17 - r) / 7, 1) + (1 - gully) * ease((14 - r) / 3)) + 0.25 * (1 + Math.cos(x * 0.6) * Math.cos(z * 0.6)) * ease((r - 14) / 3);
+    },
+    paint: (x, z) => { const r = Math.hypot(x, z); return r < 9.5 ? [0.72, 0.76, 0.66] : r > 17.5 ? [0.92, 0.84, 0.62] : null; },
+    boxes: [
+      ...fixed([{ x: 0, z: 0, w: 4, d: 4, h: 6.5, look: 0 }, { x: 0, z: 0, w: 1.1, d: 1.1, h: 9.4, look: 1 }]),
+      ...both([
+        ...fixed(stairs(-10, -1.5, 1, 0, 6.5, 3.2).map(({ under, ...b }) => b)),
+        ...fixed([{ x: -2.4, z: -3.9, w: 1.4, d: 0.1, h: 7.4, look: 0 }, { x: 3.9, z: -1.9, w: 0.1, d: 1.2, h: 7.4, look: 0 }]), // bits of railing
+        crate(-6.5, 6, 1.3, 0.7, 1.6), crate(8, -3.5, 0.7, 1.4, 1.2), crate(-2, -17.2, 1.7, 0.7, 1.7), crate(-15.2, -9.2, 0.8, 1.2, 1.5), crate(15.5, -8.5, 1.2, 1.2, 1.1), crate(-18, 2.5, 0.7, 1.7, 1.7), crate(8.2, -15, 0.8, 1.4, 1.7),
+      ]),
+    ],
+    ladders: [{ x: 1.5, z: 5.7, dx: 0, dz: -1, top: 6.5 }, { x: -1.5, z: -5.7, dx: 0, dz: 1, top: 6.5 }],
+    spawns: [[-12, -12.5], [12, 12.5], [12.5, -12], [-12.5, 12], [4.5, -17.5], [-4.5, 17.5], [17.5, 5.5], [-17.5, -5.5]], bases: [[0, -19], [0, 19]],
+    picks: [...twins('rail', -2.5, 2.5, 6.5), ...twins('armor', -2.5, -0.5, 6.5), ...twins('shell', -6.5, -18.5), ...twins('smg', -2.5, -13.5), ...twins('plate', 2.5, -9.5), ...twins('rocket', -12.5, -0.5), ...twins('mini', 8.5, -7.5), ...twins('zap', 18.5, -6.5), ...twins('snipe', -2.5, -8.5), ...twins('saw', 13.5, -4.5)],
+    golds: [[-10.5, 10.5], [10.5, -10.5]],
+    kegs: [[-7.5, -7.5], [7.5, 7.5], [16.5, 0.5], [-16.5, -0.5]],
+    floor: [0.62, 0.66, 0.5], wall: [0.4, 0.5, 0.56], crates: [[0.96, 0.95, 0.9], [0.95, 0.35, 0.25], [0.8, 0.78, 0.7], [0.5, 0.52, 0.52], [0.7, 0.5, 0.32], [0.3, 0.5, 0.62]],
+  },
+  {
+    id: 'arena', name: 'The Codosseum', levels: true, size: 22, rim: 3.9, // oval: banks of seats round a sandy floor, with a bridge across it
+    ...outline(22, (x, z) => oval(x, z, 21.5, 18) < 1),
+    height: (x, z) => {
+      const out = oval(x, z, 21.5, 18), up = Math.max(0, Math.min(2.999, (out - 0.52) / 0.125)), turn = Math.atan2(z / 18, x / 21.5); // and four aisles that are ramps
+      const seats = 1.3 * (Math.floor(up) + ease((up % 1) / 0.3)), ramp = incline((out - 0.44) / 0.4, 3.9), aisle = Math.max(Math.exp(-((Math.sin(turn - 0.85) / 0.2) ** 2)), Math.exp(-((Math.sin(turn + 0.85) / 0.2) ** 2)));
+      return seats * (1 - aisle) + ramp * aisle;
+    },
+    paint: (x, z) => (oval(x, z, 21.5, 18) < 0.5 ? [0.93, 0.82, 0.58] : null),
+    boxes: [
+      ...fixed(deck(-18, -1.5, 18, 1.5, 4.1, { size: 3, look: 1 })), ...fixed([{ x: 0, z: 0, w: 1.4, d: 1.1, h: 3.7, look: 3 }, { x: 0, z: 0, w: 1, d: 0.6, h: 5.3, look: 4 }]),
+      ...both([
+        ...fixed([post(-6, 0, 3.7, 0, 0.6)]), ...fixed(wall(-13, -1.5, -4, -1.5, 5, [], 4.1, 3)),
+        ...[[-3.6, -5.6], [3.6, -5.6], [-8, -4.4], [8, -4.4]].map(([x, z], i) => ({ x, z, w: 0.6, d: 0.6, h: [3.4, 1.7, 1.2, 3.4][i], look: 3 })), // columns, some of them broken
+        crate(0, -8.2, 1.7, 0.6, 1.2), crate(-6.5, -14.2, 1.2, 0.5, 1.3), crate(7.5, -13.6, 1.2, 0.5, 1.6), crate(17.6, -5.5, 0.5, 1.2, 1.5), crate(-16.6, -7, 0.6, 1, 1.2),
+      ]),
+    ],
+    spawns: [[-12, -12.5], [12, 12.5], [12.5, -12], [-12.5, 12], [18, -3.5], [-18, 3.5], [2, -16], [-2, 16]], bases: [[-18, -4], [18, 4]],
+    picks: [...twins('rail', 3.5, 0.2, 4.1), ...twins('rocket', -14.5, -0.5, 4.1), ...twins('shell', -6.5, -16.5), ...twins('smg', -2.5, -11.5), ...twins('plate', -16.5, -9.5), ...twins('armor', 0.5, -5.5), ...twins('mini', 6.5, -11.5), ...twins('zap', -8.5, -7.5), ...twins('snipe', 16.5, -8.5), ...twins('saw', 5.5, -4.5)],
+    golds: [[-10, 0.5], [10, -0.5]],
+    kegs: [[-5, -2.6], [5, 2.6], [11.5, -4], [-11.5, 4]],
+    floor: [0.78, 0.68, 0.52], wall: [0.7, 0.58, 0.44], crates: [[0.88, 0.8, 0.66], [0.8, 0.7, 0.56], [0.75, 0.65, 0.5], [0.94, 0.9, 0.8], [0.7, 0.35, 0.28], [0.6, 0.45, 0.32]],
+  },
+  {
+    id: 'wreck', name: 'The Shipwreck', levels: true, size: 22, rim: 0.5, // six-sided: a ship snapped in two, with sand banked up to each broken end
+    ...outline(22, (x, z) => Math.abs(x) < 19 && Math.abs(x) * 0.62 + Math.abs(z) < 23),
+    height: (x, z) => {
+      const bank = (a, b) => { const side = ease((4.6 - Math.abs(a + 5)) / 1.6); return b < -1.4 ? 0 : side * incline((8 - b) / 8.4, 3.3); }; // up from the open sand to the bow half's deck
+      return Math.max(bank(x, z), bank(-x, -z)) + 0.3 * (1 + Math.sin(x * 0.45) * Math.sin(z * 0.45)) * ease((Math.abs(x) - 9.5) / 3);
+    },
+    boxes: both([
+      // the bow half: its hull comes to a point, there is a hold inside with two ways in, and a deck on top
+      ...fixed([
+        ...wall(-8.5, -11, -8.5, -1.8, 2.9, [-5.5], 0, 0), ...wall(-1.5, -11, -1.5, -1.8, 2.9, [-7.5], 0, 0),
+        ...wall(-7.5, -13, -7.5, -11.2, 2.9, [], 0, 0), ...wall(-2.5, -13, -2.5, -11.2, 2.9, [], 0, 0), ...wall(-6.5, -15, -6.5, -13.2, 2.9, [], 0, 0), ...wall(-3.5, -15, -3.5, -13.2, 2.9, [], 0, 0), ...wall(-6.3, -15, -3.7, -15, 2.9, [], 0, 0),
+        ...deck(-8.7, -11, -1.3, -1.2, 3.3, { size: 3 }), ...deck(-7.7, -13, -2.3, -11, 3.3, { size: 3 }), ...deck(-6.7, -15.2, -3.3, -13, 3.3, { size: 3 }),
+        ...wall(-8.6, -11, -8.6, -5, 4.2, [], 3.3, 0), ...wall(-6.6, -15, -3.4, -15, 4.2, [], 3.3, 0), // what is left of the rail
+        { x: -5, z: -7.4, w: 0.35, d: 0.35, h: 9, look: 8, bark: true }, ...deck(-6.2, -8.6, -3.8, -6.2, 6.6, { size: 3 }), // the mast, and a crow's nest
+        { x: -5, z: -1.5, w: 3.3, d: 0.3, h: 2.9, look: 0 }, // the bulkhead, which the sand is against
+        { x: -3.2, z: -11.6, w: 0.8, d: 0.6, h: 4.4, under: 3.3, look: 5 },
+      ]),
+      crate(-13.5, -5, 0.8, 1.6, 1.7), crate(-12, 5.5, 1.5, 0.7, 1.2), crate(12.5, -10.5, 1.4, 0.8, 1.7), crate(4.5, -14, 0.8, 1.5, 1.3), crate(-16.5, 0.8, 0.7, 1.3, 1.2), crate(4, -18.2, 1.4, 0.7, 1.6), log(9.5, -5.2, false, 1.8),
+    ]),
+    ladders: [[-10.2, -9, 1, 3.3], [0.2, -4.2, -1, 3.3]].flatMap(([x, z, dx, top]) => [{ x, z, dx, dz: 0, top }, { x: -x, z: -z, dx: -dx, dz: 0, top }]),
+    spawns: [[-14, -12.5], [14, 12.5], [14.5, -6], [-14.5, 6], [7.5, -15.5], [-7.5, 15.5], [-15.5, -8], [15.5, 8]], bases: [[-13, -12], [13, 12]],
+    picks: [...twins('rail', -5, -10, 3.3), ...twins('rocket', -7.5, -4.5, 3.3), ...twins('shell', -8.5, -16.5), ...twins('smg', 1.5, -10.5), ...twins('plate', 4.5, -0.5), ...twins('armor', 6.5, -6.5), ...twins('mini', -16.5, -1.5), ...twins('zap', 2.5, -21.5), ...twins('snipe', -2.5, -5.5, 3.3), ...twins('saw', 2.5, -4.5)],
+    golds: [[-13.5, 8], [13.5, -8]],
+    kegs: [[-11, 1], [11, -1], [-0.5, -16.5], [0.5, 16.5]],
+    floor: [0.9, 0.8, 0.58], wall: [0.36, 0.52, 0.6], crates: [[0.5, 0.34, 0.24], [0.66, 0.48, 0.32], [0.6, 0.44, 0.3], [0.5, 0.5, 0.5], [0.72, 0.5, 0.3], [0.8, 0.62, 0.3], [0.5, 0.7, 0.8], [0.3, 0.5, 0.3], [0.44, 0.3, 0.2]],
+  },
+  {
+    id: 'roofs', name: 'The Rooftops', levels: true, size: 22, rim: 0, // a Z of streets: two flat-roofed houses with a crooked bridge between, and an alley under it
+    ...outline(22, (x, z) => Math.abs(z) < 19 && !(x > 7 && z < -9) && !(x < -7 && z > 9)),
+    paint: (x, z) => (Math.abs(x) < 2.6 || Math.abs(z) > 12.4 ? [0.42, 0.42, 0.46] : null),
+    boxes: [
+      ...both([
+        ...house(-10, -5, 6, 5, 1, 0).filter((b) => b.under !== 3.3 || b.h !== 4.2),
+        ...wall(-16, -10, -4, -10, 4.2, [], 3.3, 0), ...wall(-16, -9.8, -16, -3, 4.2, [], 3.3, 0), ...wall(-4, -9.8, -4, -5.4, 4.2, [], 3.3, 0), // half of the wall round the roof
+        ...deck(-3.8, -4, 1.2, -1.4, 3.3, { size: 2.6, look: 1 }), ...deck(-1.2, -1.4, 1.2, 0, 3.3, { size: 2.4, look: 1 }),
+        ...wall(-1, -4, 1.2, -4, 4.2, [], 3.3, 3),
+        { x: -6.3, z: -8.2, w: 1.4, d: 1, h: 5, under: 3.3, look: 3 }, // a water tank
+        ...car(9, -7, false, 11), ...car(-11, 2, true, 12), crate(3.2, -9.5, 0.8, 1.6, 1.7), crate(-3, -14.6, 1.6, 0.8, 1.2), crate(20.8, -7.4, 0.7, 1.2, 1.7), crate(-19.2, -4, 0.7, 1.6, 1.2), crate(-12, -13.8, 1.5, 0.7, 1.7), crate(4.2, -14, 0.7, 1.2, 1.2),
+      ]),
+    ],
+    ladders: [{ x: -17.7, z: -7, dx: 1, dz: 0, top: 3.3 }, { x: 17.7, z: 7, dx: -1, dz: 0, top: 3.3 }, { x: -2.3, z: -7.4, dx: -1, dz: 0, top: 3.3 }, { x: 2.3, z: 7.4, dx: 1, dz: 0, top: 3.3 }],
+    spawns: [[-19, -14.5], [19, 14.5], [1, -14], [-1, 14], [19, -6.5], [-19, 6.5], [-19, 0.5], [19, -0.5]], bases: [[-18, -14], [18, 14]],
+    picks: [...twins('rail', 0, -2.7, 3.3), ...twins('rocket', -11.5, -2.5, 3.3), ...twins('shell', 6.5, -11.5), ...twins('smg', -21.5, -8.5), ...twins('plate', -7.5, -8.5), ...twins('armor', -6.5, -1.5), ...twins('mini', -14.5, -5.5), ...twins('zap', 5.5, -5.5), ...twins('snipe', -4.5, -12.5), ...twins('saw', -11.5, -1.5)],
+    golds: [[-14, 5.5], [14, -5.5]],
+    kegs: [[-1.6, -6], [1.6, 6], [12, -6.5], [-12, 6.5]],
+    floor: [0.72, 0.68, 0.62], wall: [0.56, 0.44, 0.4], crates: [[0.9, 0.78, 0.62], [0.68, 0.5, 0.38], [0.6, 0.56, 0.52], [0.5, 0.54, 0.6], [0.86, 0.5, 0.3], [0.36, 0.55, 0.6], [0.55, 0.84, 0.95], [0.3, 0.6, 0.26], [0.5, 0.34, 0.22], [0.78, 0.42, 0.32], [0.42, 0.62, 0.6], [0.86, 0.26, 0.26], [0.28, 0.44, 0.8]],
+  },
+  {
+    id: 'quarry', name: 'The Quarry', levels: true, size: 24, rim: 3.6, // a diamond: benches down into a pit, with a stack of rock left standing in the middle
+    ...outline(24, (x, z) => Math.abs(x) + Math.abs(z) < 29),
+    height: (x, z) => {
+      const d = (Math.abs(x) + Math.abs(z)) * 0.7071, up = Math.max(0, Math.min(2.999, (d - 7) / 3.4)), way = Math.exp(-(((z - 0.25 * x) / 2.6) ** 2)); // a haul road up each side
+      const lip = 3.6 * ease((Math.abs(z) - 15.5) / 1.2) * ease((3.6 - Math.abs(x)) / 1.4); // where the planks rest
+      return Math.max(lip, 1.2 * (Math.floor(up) + ease((up % 1) / 0.3)) * (1 - way) + incline((Math.abs(x) - 6) / 13, 3.6) * way);
+    },
+    boxes: [
+      ...fixed([{ x: 0, z: 0, w: 3, d: 3, h: 3.6, look: 3 }, { x: 0, z: 0, w: 1.2, d: 0.7, h: 5.1, look: 0 }]),
+      ...both([
+        ...fixed(deck(-1.4, -17, 1.4, -2.8, 3.9, { size: 2.6, look: 1 })), ...fixed([post(0, -8, 3.5, 0, 0.5), { x: 0, z: -16.2, w: 1.4, d: 0.8, h: 3.5, look: 3 }]), // planks from the rim to the stack
+        crate(-5.5, -5, 1.2, 1.2, 1.5), crate(6, -4.2, 0.8, 1.6, 1.7), crate(-10.5, -8, 1.4, 0.7, 1.4), crate(9.5, -9, 0.7, 1.4, 1.7), crate(-15.5, -3.8, 0.7, 1.4, 1.6), crate(4.5, -14.5, 1.3, 0.7, 1.2), crate(-4.5, -17.5, 0.8, 1.2, 1.5), boulder(15.5, -6.5, 1.1, 1.1, 1.3),
+      ]),
+    ],
+    ladders: [{ x: 4.7, z: 1, dx: -1, dz: 0, top: 3.6 }, { x: -4.7, z: -1, dx: 1, dz: 0, top: 3.6 }],
+    spawns: [[-12, -13], [12, 13], [13, -12], [-13, 12], [20.5, -3.5], [-20.5, 3.5], [3.5, -21], [-3.5, 21]], bases: [[-4, -20], [4, 20]],
+    picks: [...twins('rail', 2.1, -1.8, 3.6), ...twins('rocket', -6.5, -20.5), ...twins('shell', 8.5, -17.5), ...twins('smg', -2.5, -15.5), ...twins('plate', -20.5, -6.5), ...twins('armor', 4.5, -7.5), ...twins('mini', -14.5, -7.5), ...twins('zap', -16.5, -1.5), ...twins('snipe', -23.5, -1.5), ...twins('saw', -8.5, -5.5)],
+    golds: [[-9, 0.5], [9, -0.5]],
+    kegs: [[-3.5, -8.5], [3.5, 8.5], [15.5, 0.5], [-15.5, -0.5]],
+    floor: [0.72, 0.56, 0.42], wall: [0.52, 0.38, 0.3], crates: [[0.84, 0.72, 0.56], [0.72, 0.56, 0.38], [0.6, 0.5, 0.42], [0.62, 0.5, 0.42], [0.92, 0.72, 0.25], [0.45, 0.5, 0.54]],
+  },
+];
+// Two that are cut out of solid rock, so that most of the plan is rooms and the ways between them.
+/** Rooms [x0, z0, x1, z1, height] and passages [x0, z0, x1, z1, from, to], which slope along whichever way they are longer. Each has its twin. */
+const plan = (rooms, ways) => {
+  const all = [...rooms.map((r) => [...r.slice(0, 5), r[4]]), ...ways].flatMap(([a, b, c, d, p, q]) => [[a, b, c, d, p, q], [-c, -d, -a, -b, q, p]]);
+  const off = ([a, b, c, d], x, z) => Math.hypot(Math.max(0, a - x, x - c), Math.max(0, b - z, z - d));
+  return {
+    inside: (x, z) => all.some((r) => off(r, x, z) === 0),
+    height: (x, z) => { // where several meet, the first counts for most, and it eases from one to the other
+      let sum = 0, of = 0;
+      for (const r of all) { const [a, b, c, d, p, q] = r, t = c - a > d - b ? (x - a) / (c - a) : (z - b) / (d - b), w = 1 / (0.02 + off(r, x, z) ** 3); sum += w * (p + (q - p) * Math.max(0, Math.min(1, t))); of += w; }
+      return sum / of;
+    },
+  };
+};
+const SEWER = plan([
+  [-24, -26, -10, -14, 2.8], // the cistern
+  [8, -24, 22, -12, 0], // the pump room
+  [-6, -6, 6, 6, 0], // where it all meets
+  [-26, -6, -14, 4, 1.4], // the workshop
+], [
+  [-10, -22, 8, -18, 2.8, 0], // cistern to pumps, straight down
+  [-2, -18, 2, -6, 1.4, 0], // and off it to the middle
+  [-22, -14, -18, -6, 2.8, 1.4], [16, -12, 20, -4, 0, 1.4], [-14, -4, -6, 0, 1.4, 0],
+  [-12, -14, -8, -8, 2.8, 2.6], [-12, -10, -2, -6, 2.6, 1], // the way round behind, ending above the middle
+  [8, -12, 12, -2, 0, 0], [6, -6, 12, -2, 0, 0], [22, -20, 26, -16, 0, 0.7], [22, -20, 26, -4, 0.7, 1.4], // a dog-leg to the middle, and the long way round the outside. None is narrower than 4 m: bots need two squares
+]);
+// The caves: chambers [x, z, how wide, height], and tunnels between them.
+const CAVES = [[0, 0, 6.2, 0], [-11, -13, 5.4, 3.4], [8, -15, 4.8, 1.2], [-19, 1, 4.8, 2], [11, 13, 5.4, 3.4], [-8, 15, 4.8, 1.2], [19, -1, 4.8, 2]];
+const TUNNELS = [[0, 1, 2.9], [0, 2, 2.8], [1, 2, 2.4], [1, 3, 2.8], [3, 5, 2.9], [0, 3, 2.4], [0, 4, 2.9], [0, 5, 2.8], [4, 5, 2.4], [4, 6, 2.8], [6, 2, 2.9], [0, 6, 2.4]].map(([a, b, r]) => [CAVES[a], CAVES[b], r]);
+const along = (x, z, [p, q]) => { const dx = q[0] - p[0], dz = q[1] - p[1]; return Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); };
+const cave = {
+  inside: (x, z) => CAVES.some(([a, b, r]) => Math.hypot(x - a, z - b) < r) || TUNNELS.some((t) => fromLine(x, z, t[0][0], t[0][1], t[1][0], t[1][1]) < t[2]),
+  height: (x, z) => {
+    let sum = 0, of = 0;
+    const add = (d, h) => { const w = 1 / (0.05 + Math.max(0, d) ** 3); sum += w * h; of += w; };
+    for (const [a, b, r, h] of CAVES) add(Math.hypot(x - a, z - b) - r * 0.75, h);
+    for (const t of TUNNELS) { const [p, q] = t, far = Math.hypot(q[0] - p[0], q[1] - p[1]), u = along(x, z, t) * far; add(fromLine(x, z, p[0], p[1], q[0], q[1]) - 0.5 + 1.2, p[3] + (q[3] - p[3]) * Math.max(0, Math.min(1, (u - p[2]) / (far - p[2] - q[2])))); }
+    return sum / of;
+  },
+};
+/** The top of a doorway, for a passage to go under. */
+const lintel = (x, z, w, d, y, high = 2.5) => ({ x, z, w, d, h: y + high + 0.9, under: y + high, look: 0, fixed: true });
+TIGHTS.push(
+  {
+    id: 'sewer', name: 'The Sewers', levels: true, size: 28, rim: 3.4, // four rooms a side, joined by sloping passages, with a narrow way round and a long one
+    ...outline(28, SEWER.inside), height: SEWER.height,
+    paint: (x, z) => (Math.abs(x) < 6 && Math.abs(z) < 6 ? (Math.hypot(x, z) < 3.4 ? [0.34, 0.6, 0.5] : [0.6, 0.62, 0.58]) : null),
+    boxes: both([
+      ...fixed([lintel(-10, -20, 0.4, 2, 2.6), lintel(8, -20, 0.4, 2, 0.1), lintel(-20, -14, 2, 0.4, 2.7), lintel(18, -12, 2, 0.4, 0.1), lintel(-14, -2, 0.4, 2, 1.4), lintel(0, -6, 2, 0.4, 0.1)]),
+      ...fixed([{ x: -4.4, z: -3.4, w: 0.6, d: 0.6, h: 4.2, look: 3 }, { x: 2.8, z: -4, w: 0.6, d: 0.6, h: 4.2, look: 3 }]), // pillars in the middle
+      ...fixed(deck(-24, -26, -20, -14.4, 6.1, { size: 3, look: 1 })), ...fixed(stairs(-14, -24.5, -1, 0, 6.1, 2.8)), ...fixed([{ x: -20.3, z: -20.5, w: 0.2, d: 2.4, h: 7, under: 6.1, look: 3 }, post(-20.6, -15.2, 5.7), post(-20.6, -20, 5.7)]), // a gantry over the cistern
+      crate(-11.4, -24.4, 0.8, 1, 1.7), crate(21, -14.6, 0.7, 1.3, 1.7), crate(17.5, -21.6, 1.5, 0.7, 1.2), crate(10.5, -16, 0.7, 0.9, 1.4), crate(-21, -1.4, 0.7, 1.6, 1.7), crate(-17, 1.8, 1.3, 0.7, 1.2), crate(2.2, -1.9, 0.8, 0.8, 1.2), crate(0, -13, 0.7, 0.7, 1.4),
+    ]),
+    picks: [...twins('rail', -4, -0.5), ...twins('rocket', -22.5, -24.5, 6.1), ...twins('shell', -6.5, -20.5), ...twins('smg', -0.5, -20.5), ...twins('plate', -21.5, -20.5, 6.1), ...twins('armor', -0.5, -5.5), ...twins('mini', 5.5, -19.5), ...twins('zap', 15.5, -18.5), ...twins('snipe', -11.5, -16.5), ...twins('saw', 7.5, -4.5)],
+    golds: [[-24.5, 2.5], [24.5, -2.5]], kegs: [[-11, -16], [11, 16], [9, -13.4], [-9, 13.4]],
+    spawns: [[-22, -16.5], [22, 16.5], [11, -22.5], [-11, 22.5], [-24.5, -4], [24.5, 4], [20.6, -22.7], [-20.6, 22.7]], bases: [[-18, -16.5], [18, 16.5]],
+    floor: [0.56, 0.58, 0.54], wall: [0.5, 0.44, 0.38], crates: [[0.7, 0.62, 0.52], [0.6, 0.62, 0.62], [0.56, 0.56, 0.54], [0.5, 0.46, 0.42], [0.4, 0.56, 0.42], [0.76, 0.5, 0.28]],
+  },
+  {
+    id: 'caves', name: 'The Caves', levels: true, size: 26, rim: 3.6, // seven chambers at different heights, and a dozen tunnels
+    ...outline(26, cave.inside), height: cave.height,
+    paint: (x, z) => (Math.hypot(x, z) < 3.4 ? [0.36, 0.7, 0.74] : null),
+    boxes: both([
+      ...fixed([{ x: -2.6, z: -3.4, w: 0.8, d: 0.8, h: 3.6, look: 3 }, { x: 3.4, z: -2.2, w: 0.7, d: 0.7, h: 2.6, look: 3 }]),
+      boulder(-15.4, -13, 0.7, 0.9, 1.6), boulder(-11, -17.5, 1, 0.7, 1.4), boulder(12, -15.5, 0.6, 0.9, 1.5), boulder(4.1, -14.6, 0.6, 0.8, 1.2), boulder(-20.6, 2.4, 0.9, 0.9, 1.6), boulder(-17.4, -0.8, 0.8, 0.7, 1.1),
+    ]),
+    picks: [...twins('rail', -1.5, 2), ...twins('rocket', -8.5, -7.5), ...twins('shell', -2.5, -14.5), ...twins('smg', 3.5, -10.5), ...twins('plate', -15.5, -4.5), ...twins('armor', -7.5, -0.5), ...twins('mini', 14.5, -8.5), ...twins('zap', 13.5, -1.5), ...twins('snipe', -3.5, -5.5), ...twins('saw', 4.5, -5.5)],
+    golds: [[-21.5, -0.5], [21.5, 0.5]], kegs: [[-16.5, -6], [16.5, 6], [-1.5, -14], [1.5, 14]],
+    spawns: [[-8.5, -14], [8.5, 14], [10.5, -13.5], [-10.5, 13.5], [-18.5, 4], [18.5, -4], [-13.5, -11.5], [13.5, 11.5]], bases: [[-11, -14], [11, 14]],
+    floor: [0.5, 0.46, 0.52], wall: [0.38, 0.32, 0.4], crates: [[0.6, 0.5, 0.42], [0.6, 0.46, 0.34], [0.56, 0.5, 0.56], [0.5, 0.44, 0.52], [0.6, 0.5, 0.42], [0.5, 0.56, 0.6]],
+  },
+);
+for (const m of TIGHTS) { m.tight = true; m.boxes.push(...m.rock); }
+MAPS.push(...TIGHTS);
+
 /** The test range: not one of the arenas to pick. targets: cod that stay put. sway: how far one goes to and fro. */
 export const RANGE = {
   id: 'range', name: 'The Test Range', levels: true, size: 30,

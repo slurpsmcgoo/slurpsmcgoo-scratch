@@ -762,7 +762,7 @@ test('bots finish a match with any choice of weapons', () => {
 });
 test('huge arenas aren’t square, nobody gets out, and their edge can’t be broken', () => {
   const huge = MAPS.filter((m) => m.rock);
-  assert.equal(huge.length, 4);
+  assert.deepEqual([huge.filter((m) => !m.tight).length, huge.filter((m) => m.tight).length], [4, 7]);
   for (const m of huge) {
     const g = createGame({ map: m.id, bots: 0 }), e = g.ents[0], [x, z] = [m.rock[0].x, m.rock[0].z];
     assert.ok(!m.within(x, z, 0));

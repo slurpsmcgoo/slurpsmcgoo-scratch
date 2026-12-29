@@ -60,6 +60,9 @@ Rules:
 - Bots: `LEVELS` in `sim.js`. `wits` is how much sense they have (1 remembers and hunts, 2 takes cover and times pickups, 3 does it all sooner), apart from how well they aim. `e.level` sets it for one bot. Each level must beat the one below (`tests/ranked.test.js`). Zombies have only easy, medium and hard.
 - Arena pictures: `photograph` in `main.js` draws the arena on the game's own canvas just before the real frame and copies it off, one at a time, so nothing has to be made for a new arena.
 - Pickups: `few` in the rules means one of each, moving round (`deal`, `moves` in `sim.js`); a pad with nothing due has an endless wait, sent as 99. `backIn` is how long a kind takes.
+- Ranked arenas: `TIGHTS` in `maps.js` (`tight: true`). `outline` cuts any shape out of rock in 2 m squares; `plan` makes one from rooms and sloping passages. A passage needs 4 m for bots, a room needs a clear 6 by 6 m on each side for the bomb sites, and ground that rises under a deck needs something solid where it gets too low to stand.
+- First pickup: `fuss`, `FUSS` and `NOISES` in `main.js`. Only for show, never a delay, and off for reduced motion. `__cod.pose` holds it still for a photograph.
+- Owner: `GET /api/stats` says `owner`, and then My cod has a switch that opens every skin on that page.
 - Balance: `npm run balance` gives every weapon equally often to eight master bots, at three qualities of aim, and says how each does. Run it before and after changing a weapon. Look at how a weapon does as aim gets worse, not only at the total: one that needs no aim gets relatively stronger. The bots back away perfectly, so it undersells short-range weapons.
 - Level rewards: `REWARDS` in `levels.js` says which level brings what; the things themselves are in `skin.js` (`FINISHES`, `BURSTS`, `GEAR`, `PATTERNS`). Looks only, never a better weapon.
 - Raise `VERSION` in `online.js` whenever the messages change.
