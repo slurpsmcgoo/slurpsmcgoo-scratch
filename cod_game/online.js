@@ -8,10 +8,11 @@ import { cleanBoard, isId, mergeBoards, settle } from './rank.js';
 import { KINDS as BREEDS, FIRST, LOOKS } from './zombies.js';
 import { cleanRules } from './rules.js';
 import { cleanSkin } from './skin.js';
+import { volley } from './copter.js';
 import { HOLE } from './salvo.js';
 import { BOUNCES, CHUNK, NAMES, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike } from './sim.js';
 
-export const VERSION = 34; // raise when the messages change
+export const VERSION = 35; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -24,6 +25,8 @@ const num = (v, lo, hi) => (typeof v === 'number' && v >= lo && v <= hi ? v : nu
 const pose = (e) => (e.w & 7) + (e.w > 7 ? 128 : 0) + (e.charge > 0 ? 8 : 0) + (e.slide > 0 ? 16 : 0) + (e.deep ? 32 : 0); // up to sixteen weapons; 64 is a trigger, see below
 const holding = (p) => { const w = (p & 7) + (p & 128 ? 8 : 0); return WEAPONS[w] ? w : 0; };
 /** The same thing with its numbers cut to the millimetre. */
+/** The copter's shots bursting on walls and ground: a hundred a second, so each device works them out for itself. */
+const burstsOnly = (e) => e.type === 'splat' && !!e.pop && e.id === -1;
 const slim = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : Array.isArray(v) ? v.map(slim) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, slim(x)])) : v);
 const r2 = (v) => Math.round(v * 100) / 100;
 /** Everyone's place and state, 20 bytes each, as text. It goes out twenty times a second. */
@@ -243,7 +246,8 @@ export class Host {
     step(g, input, dt);
     const ev = g.events.splice(0);
     for (const e of ev) if (e.type === 'spawn') Object.assign(g.ents[e.id], { nx: undefined });
-    if (ev.length) this.tell({ k: 'ev', t: slim(g.t), ev: ev.map((e) => (['boom', 'chip'].includes(e.type) ? e : e.type === 'shot' ? packShot(e) : slim(e))) }); // blasts exactly: everyone digs the same hole
+    const news = ev.filter((e) => !burstsOnly(e));
+    if (news.length) this.tell({ k: 'ev', t: slim(g.t), ev: news.map((e) => (['boom', 'chip'].includes(e.type) ? e : e.type === 'shot' ? packShot(e) : slim(e))) }); // blasts exactly: everyone digs the same hole
     if (ev.some((e) => e.type === 'win') && !g.wave) this.settle(); // nobody is ranked for standing together
     this.wait -= dt;
     if (this.wait <= 0) {
@@ -403,7 +407,7 @@ export class Guest {
     flyShots(g, dt, () => {});
     flyNades(g, dt, () => {});
     dropKegs(g, dt);
-    g.events.length = 0; // the host reports the splats
+    ev.push(...g.events.splice(0).filter(burstsOnly)); // the host reports the other splats
     while (this.queue.length && this.queue[0].t <= this.t) this.happen(this.queue.shift().e, ev);
     return ev;
   }
@@ -457,7 +461,7 @@ export class Guest {
     const who = g.ents[e.id];
     const mine = e.id === this.seat;
     if (OWN.includes(e.type) && mine) return; // already shown
-    if (['shot', 'cannon'].includes(e.type)) g.shots.push({ ...e.shot, ago: 0 });
+    if (['shot', 'cannon'].includes(e.type)) g.shots.push(...(e.type === 'cannon' ? volley(e.shot) : [{ ...e.shot, ago: 0 }]));
     if (e.type === 'copter' && mine && ['give', 'call'].includes(e.what)) who.copter = e.what === 'give';
     if (e.type === 'salvo' && mine && e.what !== 'lies') who.salvo = +(e.what === 'give');
     if (e.type === 'toss') g.nades.push({ ...e.nade });

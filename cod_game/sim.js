@@ -7,7 +7,7 @@ import { cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
-import { SLUMP, STAY, TOUGH, busy, copterAt } from './copter.js';
+import { SLUMP, STAY, TOUGH, busy, copterAt, sway, volley } from './copter.js';
 
 export const RADIUS = 0.55;
 export const EYE = 1.15;
@@ -1149,7 +1149,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   const len = Math.hypot(mx, mz);
   const [sx, sz] = slopeAt(map, e.x, e.z);
   const climb = len ? (mx * sx + mz * sz) / len : 0; // hills slow you down going up
-  const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (carrying(g, e) ? 0.9 : 1) * (e.charge > 0 || (e.w === 8 && (e.deep || (e.bot && e.aim))) ? 0.5 : e.w === 9 ? 1.4 : e.w === 5 ? 1.15 : 1) * (e.w === 6 ? 1 - 0.45 * Math.min(1, e.spin) : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
+  const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (carrying(g, e) ? 0.9 : 1) * (e.charge > 0 || (e.w === 8 && (e.deep || (e.bot && e.aim))) ? 0.5 : e.w === 9 ? 1.4 : e.w === 5 ? 1.15 : 1) * (e.w === 6 ? 0.75 - 0.2 * Math.min(1, e.spin) : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
   const pace = Math.hypot(e.vx, e.vz);
   const pad = e.grounded && padAt(map, e);
   if (pad) spring(g, e, pad);
@@ -1829,6 +1829,7 @@ function clip(g, by, amount) {
   g.events.push({ type: 'copter', what: 'down', id: c.by, by, x: r2(at.x), y: r2(at.y), z: r2(at.z) });
   g.copter = null;
 }
+const ROCKS = 3.2; // by itself it is rocked about this much more than with somebody behind it
 const CANNON = 115, DT60 = 1 / 60; // metres a second
 const POP = 1.7; // how far the little blast of one of its shots reaches
 /** One of its shots goes off: a sting for whoever is right beside it. not: whoever it hit, who has had theirs. */
@@ -1848,14 +1849,15 @@ function runCopter(g, dt) {
   if (!busy(age)) return;
   const { x, y, z } = copterNow(g), from = { x, y: y - 1.6 - EYE, z };
   const shoot = (d) => {
-    const len = Math.hypot(...d), s = { id: ++g.shotId, ago: 0, by: c.by, copter: true, x, y: y - 1.6, z, vx: (d[0] / len) * CANNON, vy: (d[1] / len) * CANNON, vz: (d[2] / len) * CANNON, life: 1, spin: random(g) * 6 };
+    const len = Math.hypot(...d), s = { id: g.shotId + 1, ago: 0, by: c.by, copter: true, x, y: y - 1.6, z, vx: (d[0] / len) * CANNON, vy: (d[1] / len) * CANNON, vz: (d[2] / len) * CANNON, life: 1, spin: random(g) * 6 };
     c.cool = Math.max(c.cool, -DT60) + 0.05;
-    g.shots.push(s);
-    g.events.push({ type: 'cannon', id: c.by, shot: { ...s } });
+    g.shots.push(...volley(s));
+    g.shotId += 5;
+    g.events.push({ type: 'cannon', id: c.by, shot: s });
   };
   c.cool -= dt;
   if (c.man && caller.dead) c.man = false;
-  if (c.man) { if (c.trigger && c.cool <= 0) shoot(heading(caller.yaw, caller.pitch).map((v) => v + (random(g) - 0.5) * 0.03)); return; }
+  if (c.man) { if (c.trigger && c.cool <= 0) shoot(heading(caller.yaw, caller.pitch)); return; }
   if ((c.look = (c.look ?? 0) - dt) <= 0) {
     c.look = 0.8;
     const seen = g.ents.filter((o) => o.id !== c.by && !o.dead && !o.off && !(o.shield > 0) && !spared(g, o, c.by) && !hidden(g, o) && sees(g.map, from, o)).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z));
@@ -1867,12 +1869,13 @@ function runCopter(g, dt) {
   if (c.aim === null || !foe || foe.dead || foe.off) return;
   const k = Math.min(1, dt * 2.8);
   c.at = [foe.x, foe.y + 0.5, foe.z].map((v, i) => c.at[i] + (v - c.at[i]) * k);
-  if (c.cool > 0 || age % 2 > 1.25) return;
-  shoot([c.at[0] - from.x, c.at[1] - (y - 1.6), c.at[2] - from.z].map((v) => v + (random(g) - 0.5) * 2.2));
+  if (c.cool > 0 || age % 2 > 0.8) return; // brrrt, and a rest
+  const to = [c.at[0] - from.x, c.at[1] - (y - 1.6), c.at[2] - from.z], flat = Math.hypot(to[0], to[2]), [a, b] = sway(age).map((v) => v * ROCKS);
+  shoot(heading(Math.atan2(-to[0], -to[2]) + a, Math.atan2(to[1], flat) + b));
 }
 /** Is there something there that can be broken? */
 const brick = (g, x, y, z) => around(g.map, x, z).some((b) => !b.rock && Math.abs(x - b.x) < b.w + 0.1 && Math.abs(z - b.z) < b.d + 0.1 && y < b.h + 0.1 && y > (b.under ?? -9) - 0.1);
-const CHIPS = 5; // hits close together before the wall gives
+const CHIPS = 25; // hits close together before the wall gives
 /** One of its shots has hit something hard. */
 function chip(g, { x, y, z, vx, vy, vz, by }) {
   if (!g.rules.dig) return;
@@ -2023,9 +2026,15 @@ function flyPlate(g, s, dt, onHit) {
     onHit(o, s);
   }
 }
-export function flyShots(g, dt, onHit) {
+export function flyShots(g, tick, onHit) {
   const up = copterNow(g);
   for (const s of g.shots) {
+    let dt = tick;
+    if (s.wait > 0) { // still in the barrel
+      s.wait -= tick;
+      if (s.wait > 0) continue;
+      dt = -s.wait;
+    }
     s.life -= dt;
     if (s.plate) { flyPlate(g, s, dt, onHit); continue; }
     if (s.life <= 0) continue;

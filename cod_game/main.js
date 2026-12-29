@@ -11,7 +11,7 @@ import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
 import { floorAt, ownMap } from './dig.js';
-import { createGore } from './gore.js';
+import { AMMO, createGore } from './gore.js';
 import { drawOwnWard, drawPad, drawWard, rifle } from './props.js';
 import { fought } from './fights.js';
 import { MAPS, groundAt, mapById, slopeAt } from './maps.js';
@@ -20,7 +20,7 @@ import { ALPHA, SERVER, ask, askPatiently, dial, serverVersion } from './live.js
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
-import { STAY } from './copter.js';
+import { STAY, sway } from './copter.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
 import { LEVELS as SKILL, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, costOf, gunning, spotted, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, unhallowed } from './skin.js';
@@ -269,6 +269,7 @@ function enter(game, mine, watching = false) {
 }
 /** Watching the bots: where the camera is. on: who it follows, or -1 when flying free. eyes: through their eyes, not from behind. */
 let fly = null;
+const COPTER = 1000; // what fly.on is while we follow the cod copter
 let level = 'medium'; // the last one picked
 const begin = (l) => { level = l; store('cod-level', l); const game = createGame({ level: l, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules }); game.ents[0].skin = skin; enter(game, 0); };
 let viewing = false; // is a difficulty being picked for watching, not for playing?
@@ -302,7 +303,7 @@ $('range').addEventListener('click', toRange);
 $('reset').addEventListener('click', toRange);
 /** Follow the next cod still in the game, or the one before. */
 function follow(way) {
-  const on = folk(g).filter((e) => !e.dead || !oneLife()), i = on.findIndex((e) => e.id === fly.on);
+  const on = [...folk(g).filter((e) => !e.dead || !oneLife()), ...(g.copter ? [{ id: COPTER }] : [])], i = on.findIndex((e) => e.id === fly.on);
   if (on.length) fly.on = on[i < 0 ? (way > 0 ? 0 : on.length - 1) : (i + way + on.length) % on.length].id;
 }
 /** Between behind them and through their eyes. */
@@ -323,6 +324,7 @@ function soar(dt) {
     fly.v[i] += (want[i] * fly.speed - fly.v[i]) * Math.min(1, dt * 8);
     if (fly.on < 0) fly.at[i] = Math.max(i === 1 ? 0.3 : -lim, Math.min(i === 1 ? 70 : lim, fly.at[i] + fly.v[i] * dt));
   }
+  if (fly.on === COPTER && !g.copter) follow(1); // it has gone home, or been shot down
   const who = g.ents[fly.on];
   fly.gone = who?.dead && oneLife() ? fly.gone + dt : 0; // out for the round: on to somebody else
   if (fly.gone > 2) { fly.gone = 0; follow(1); }
@@ -1389,7 +1391,7 @@ $('gore').addEventListener('click', () => { setGore(!gory); store('cod-gore', go
 const keys = new Set();
 let scoped = false, zoom = 0; // looking down the Long cod's scope, and how far in we are, 0 to 1
 const look = (dx, dy, k) => {
-  k *= 1 - 0.78 * zoom;
+  k *= (1 - 0.78 * zoom) * (touch && before ? 1.9 : 1); // the firing thumb hasn't far to go
   input.yaw -= dx * k;
   input.pitch = Math.max(-1.3, Math.min(1.3, input.pitch - dy * k));
 };
@@ -1545,6 +1547,8 @@ function aimAt(me, fov) {
   const px = (angle) => (Math.tan(angle) * innerHeight) / 2 / Math.tan(fov / 2);
   const gap = [0, 6, 7, 8].includes(w) ? px(spreadOf(me)) : w === 3 ? px(input.deep ? 0.115 : 0.085) : w === 1 ? 26 * (me.charge > 0 ? me.charge / chargeOf(me) : 1) : 0;
   $('cross').style.setProperty('--gap', `${gap.toFixed(1)}px`);
+  const [a, b] = calm ? rocking() : [0, 0];
+  $('cross').style.translate = a || b ? `${(-px(a)).toFixed(1)}px ${(-px(b)).toFixed(1)}px` : '';
 }
 $('scope').innerHTML = `${[0, 90, 180, 270].map((a) => `<i style="--a:${a}deg">${codIcon('#0b1116', 'preserveAspectRatio="none"')}</i>`).join('')}<u></u>`;
 $('hp').innerHTML = `<i>${codIcon('#ff7a70')}</i>`.repeat(MAX_HP);
@@ -1561,9 +1565,9 @@ let shown = '';
 const clockFace = (s) => (s <= 0 ? 'next lead wins' : `${Math.floor(Math.ceil(s) / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`);
 /** What there is to say when watching: the score, and who we are following. */
 function hudWatch() {
-  const on = g.ents[fly.on], b = g.bomb, name = teamName;
-  $('whom').textContent = !on ? 'Flying free' : fly.eyes ? `${on.name}’s eyes` : `Behind ${on.name}`;
-  $('say').textContent = !on || g.winner ? '' : on.dead ? `${on.name} is codded` : `${WEAPONS[on.w ?? 0].name}, health ${on.hp} of ${MAX_HP}`;
+  const on = g.ents[fly.on], b = g.bomb, name = teamName, up = fly.on === COPTER && g.copter;
+  $('whom').textContent = up ? (fly.eyes ? 'The copter’s gun' : 'Behind the cod copter') : !on ? 'Flying free' : fly.eyes ? `${on.name}’s eyes` : `Behind ${on.name}`;
+  $('say').textContent = up && !g.winner ? `${g.ents[up.by].name}’s, for ${Math.max(0, Math.ceil(STAY - g.t + up.from))} s` : !on || g.winner ? '' : on.dead ? `${on.name} is codded` : `${WEAPONS[on.w ?? 0].name}, health ${on.hp} of ${MAX_HP}`;
   const best = folk(g).sort((p, q) => q.score - p.score), aim = b ? g.rules.rounds : g.flags.length ? g.rules.caps : g.rules.goal;
   $('score').innerHTML = `${g.wave ? waveSays() : g.teams ? [0, 1].map((t) => `<span class="team${t}">${name(t)} ${g.teams[t]}</span>`).join('') : best.slice(0, 2).map((e) => `<span>${safe(e.name)} ${e.score}</span>`).join('')}<small>${g.wave ? '' : partying() ? songLeft() : `${g.rules.time ? `${clockFace(g.rules.time * 60 - g.t)} · ` : ''}first to ${aim}`}</small>`;
   $('flags').textContent = g.winner ? '' : b ? (b.planted >= 0 && !b.over ? `The bomb cod is at ${'AB'[b.planted]}` : `${name(b.attack)} attacks`) : g.flags.filter((f) => f.out || f.by >= 0).map((f) => (f.by >= 0 ? `${g.ents[f.by].name} has ${name(f.team)}’s cod` : `${name(f.team)}’s cod is loose`)).join(' · ');
@@ -1592,6 +1596,9 @@ function gunner(me) {
   if (!on && before) { [input.yaw, input.pitch] = before; before = null; input.fire = false; }
   return on;
 }
+/** Where we are aiming, with the rocking of the copter if we are behind its gun. */
+const rocking = () => (before && g.copter ? sway(g.t - g.copter.from) : [0, 0]);
+const rocked = () => { const [a, b] = rocking(); return { yaw: input.yaw + a, pitch: input.pitch + b }; };
 const foesLeft = () => (net instanceof Guest ? g.wave.left : g.wave.left + g.wave.alive);
 const waveSays = () => (g.wave.n ? `<span>Wave ${g.wave.n}</span>${g.wave.rest > 0 || g.winner ? '' : `<span>${foesLeft()} left</span>`}` : '<span>Zombies</span>');
 const MIGHT = [0, 9, 5, 4, 7, 3, 6, 8, 2, 1]; // the weapons, weakest first: finding a better one puts it in your hands, unless you had it already
@@ -1640,7 +1647,7 @@ function hud(me) {
   $('strike').querySelector('small').textContent = ours ? 'Keep your distance' : pointing ? `${word} to put it off` : g.salvo ? 'The guns are busy' : me.dead ? 'When you’re back' : `${word} to pick a spot`;
   $('chop').classList.toggle('wait', busySky);
   $('chop').querySelector('b').textContent = mineUp ? `Cod copter: ${Math.max(0, Math.ceil(STAY - g.t + g.copter.from))} s` : 'Cod copter ready';
-  $('chop').querySelector('small').textContent = mineUp ? (g.copter.man ? `${key} to let go of the gun` : `${key} to aim its gun`) : busySky ? 'Wait for the other one to leave' : me.dead ? 'When you’re back' : `${key} to call it`;
+  $('chop').querySelector('small').textContent = mineUp ? (g.copter.man ? (touch ? 'Left thumb aims. Tap to let go' : `${key} to let go of the gun`) : `${key} to aim its gun`) : busySky ? 'Wait for the other one to leave' : me.dead ? 'When you’re back' : `${key} to call it`;
   [...$('bag').children].forEach((c, i) => c.classList.toggle('gone', i >= me.nades));
   $('grab').hidden = !lying;
   if (lying) $('grab').innerHTML = `${touch ? '' : '<kbd>E</kbd> '}Swap ${GUNS[kindOf(me.w)]} for ${GUNS[lying.kind]}`;
@@ -1754,10 +1761,14 @@ const spray = (n, x, y, z, power, tint, size, more) => {
     bits.push({ x, y, z, vx: Math.cos(a) * power * u, vy: power * (0.1 + Math.random() * 0.8), vz: Math.sin(a) * power * u, spin: Math.random() * TAU, life: 3, tint, size: size * (0.6 + Math.random() * 0.8), shape: [0.3, 0.3], ...more });
   }
 };
-/** One of the copter's shots going off: a small ball of hot cod and what it throws up. It swells and fades; it doesn't flash, since there are twenty a second. */
+/** One of the copter's shots going off: a small ball of hot cod and what it throws up. It swells and fades; it doesn't flash, since there are a hundred a second. */
+let popping = 0;
 function pops({ x, y, z }, near) {
-  for (let i = 0; i < 4; i++) { const a = Math.random() * TAU; bits.push({ x: x + Math.cos(a) * 0.12, y: y + 0.1, z: z + Math.sin(a) * 0.12, vx: Math.cos(a) * 1.6, vy: 1.6 + Math.random(), vz: Math.sin(a) * 1.6, spin: a, life: 0.2 + Math.random() * 0.14, tint: i % 2 ? [1, 0.42, 0.06] : [1, 0.72, 0.2], size: 0.95, plain: 1, flash: 0.12 }); }
+  for (let i = 0; i < 2; i++) { const a = Math.random() * TAU; bits.push({ x: x + Math.cos(a) * 0.12, y: y + 0.1, z: z + Math.sin(a) * 0.12, vx: Math.cos(a) * 1.6, vy: 1.6 + Math.random(), vz: Math.sin(a) * 1.6, spin: a, life: 0.16 + Math.random() * 0.1, tint: i % 2 ? [1, 0.42, 0.06] : [1, 0.72, 0.2], size: 0.95, plain: 1, flash: 0.12 }); }
+  if (clock - popping < 0.05) return; // the rest is for one in five
+  popping = clock;
   for (let i = 0; i < 3; i++) { const a = Math.random() * TAU; bits.push({ x, y, z, vx: Math.cos(a) * 5, vy: 3 + Math.random() * 3, vz: Math.sin(a) * 5, spin: a, life: 0.6, tint: i ? g.map.floor : [1, 0.55, 0.1], size: 0.24, plain: 1 }); }
+  if (g.copter) heatUp(x, y, z, 0.9, 3);
   sound.pop(near);
 }
 const blasts = [];
@@ -1944,7 +1955,7 @@ function react(events, playing) {
   for (const e of events) {
     const who = g.ents[e.id], by = g.ents[e.by];
     if (['shot', 'scatter', 'rail', 'snipe', 'zap', 'saw'].includes(e.type) && who) { const [fx, , fz] = heading(who.yaw); heatUp(who.x + fx * 1.2, who.y + 0.8, who.z + fz * 1.2, e.type === 'shot' && e.shot?.smg ? 0.5 : e.type === 'scatter' || e.type === 'snipe' ? 1.9 : 1.2, 0.16); } // a muzzle
-    if (e.type === 'splat' && e.id === -1 && g.copter) heatUp(e.x, e.y, e.z, 0.9, 3);
+    if (e.type === 'splat' && e.id === -1 && g.copter && !e.pop) heatUp(e.x, e.y, e.z, 0.9, 3);
     if (e.type === 'shot') {
       const { rocket, plate } = e.shot, loud = e.id === seat ? +playing : near(who.x, who.z) * 0.8;
       if (e.id === seat) recoil(...(e.shot.big ? [4.8, 0.17, 1, 'shake'] : rocket ? [3.2, 0.1, 0.8, 'jolt'] : plate ? [2.4, 0.03, 0, ''] : e.shot.mini ? [0.9, 0.0045, 0.6, ''] : e.shot.smg ? [0.7, 0.004, 0, ''] : [1.5, e.shot.tight ? 0.008 : 0.014, 0.7, '']));
@@ -2041,7 +2052,7 @@ function react(events, playing) {
     } else if (e.type === 'splat') {
       if (gory && who && e.hurt) {
         const by = g.ents[e.by], d = Math.hypot(who.x - by.x, who.z - by.z) || 1;
-        gore.hit(who, e.blast ? 'blast' : e.shot === -1 ? 'slap' : e.shot === -2 ? 'shell' : e.shot === -3 ? 'slap' : 'shot', e.x, e.y, e.z, (who.x - by.x) / d, (who.z - by.z) / d, tint(e.id), tint(e.by), Math.min(18, e.n > 0 ? e.n : 1));
+        gore.hit(who, e.blast ? 'blast' : e.shot === -1 ? 'slap' : e.shot === -2 ? 'shell' : e.shot === -3 ? 'slap' : 'shot', e.x, e.y, e.z, (who.x - by.x) / d, (who.z - by.z) / d, tint(e.id), tint(e.by), Math.min(18, e.n > 0 ? e.n : 1), e.pop ? [0.1, 0.12, 0.4] : by.zombie ? AMMO.spit : { 6: AMMO.mini, 7: AMMO.smg }[by.w] ?? AMMO.shot); // what is stuck in them is what hit them
         if (e.eye && e.hurt && !who.zombie) gore.eye(who, e.eye, [(who.x - by.x) / d, (who.z - by.z) / d]);
         if (playing && e.id !== seat && Math.hypot(who.x - me.x, who.z - me.z) < 3) splashScreen(2);
       } else if (!e.pop) burst(e.x, e.y, e.z, who ? 5 : 3, 2.4, tint(e.by));
@@ -2191,7 +2202,11 @@ function update(dt) {
   if (me.w === 8) asked.deep = input.deep = scoped;
   zoom += ((scoped ? 1 : 0) - zoom) * Math.min(1, dt * 14);
   if (playing) gunner(me);
-  if (before) Object.assign(asked, { yaw: input.yaw, pitch: input.pitch });
+  if (before && touch && playing) { // the left thumb aims too, faster the further it is pushed
+    input.yaw -= input.x * Math.hypot(input.x, input.z) * 1.7 * dt;
+    input.pitch = Math.max(-1.3, Math.min(1.3, input.pitch + input.z * Math.hypot(input.x, input.z) * 1.2 * dt));
+  }
+  if (before) Object.assign(asked, rocked());
   left = Math.min(0.1, left + dt);
   while (left >= DT) {
     const events = live ? net.step(asked, DT) : step(g, asked, DT).events.splice(0);
@@ -2203,7 +2218,7 @@ function update(dt) {
     }
     input.toss = input.slap = input.call = input.strike = input.grab = false;
     react(events, mode === 'play' || (live && mode === 'paused'));
-    asked = { ...asked, toss: false, slap: false, call: false, strike: false, grab: false, w: input.w, yaw: input.yaw, pitch: input.pitch };
+    asked = { ...asked, toss: false, slap: false, call: false, strike: false, grab: false, w: input.w, ...rocked() };
   }
   for (const p of g.map.pads) for (const e of g.ents) { // up they go
     if (e.dead || e.off || e.y <= e.py + 0.05 || Math.hypot(e.x - p.x, e.z - p.z) > 2.2 || clock - (sprung.get(p) ?? -9) < 0.7 || e.y - groundAt(g.map, p.x, p.z) > 2.6 || e.y - groundAt(g.map, p.x, p.z) < 0.25 || e.y - e.py < 7 * DT) continue;
@@ -2230,9 +2245,8 @@ const HALF_PI = Math.PI / 2;
 /** One of the copter's: a white-hot cod in an orange one, stretched along the way it goes. */
 function tracer(list, glassy, s, f) {
   const v = Math.hypot(s.vx, s.vy, s.vz), way = [s.vx / v, s.vy / v, s.vz / v], back = DT * (1 - f) * v, turn = [Math.atan2(-way[0], -way[2]), Math.asin(way[1]), s.spin], at = (d) => [s.x - way[0] * (back + d), s.y - way[1] * (back + d), s.z - way[2] * (back + d)];
-  put(list, at(0), turn, [0.26, 0.31, 2.6], [1, 0.8, 0.4], { plain: 1, flash: 0.95 });
-  put(list, at(2.1), turn, [0.17, 0.2, 3.4], [1, 0.42, 0.05], { plain: 1, flash: 0.35 });
-  put(glassy, at(1.5), turn, [0.6, 0.72, 5.6], [1, 0.34, 0.02], { plain: 1, flash: 0.1 });
+  put(list, at(0), turn, AMMO.copter, [1, 0.8, 0.4], { plain: 1, flash: 0.95 });
+  put(glassy, at(0.7), turn, [0.22, 0.26, 2.4], [1, 0.34, 0.02], { plain: 1, flash: 0.1 });
 }
 /** The glow round something straight out of a gun: see-through, orange, and longer behind. */
 function ember(glassy, [x, y, z], yaw, pitch, k) {
@@ -2292,6 +2306,20 @@ function draw() {
     eye = [Math.sin(a) * far, far / 2, Math.cos(a) * far];
     yaw = a;
     pitch = aspect > 1 ? -0.42 : -0.3;
+  } else if (fly?.on === COPTER && g.copter) { // with the copter: behind it, wherever we look, or looking where its gun does
+    const c = copterNow(g), { by, man, at } = g.copter, who = g.ents[by];
+    if (fly.eyes) {
+      eye = [c.x, c.y - 1.45, c.z];
+      const to = at ?? [0, groundAt(g.map, 0, 0), 0], want = man ? [who.yaw, who.pitch] : [Math.atan2(eye[0] - to[0], eye[2] - to[2]), Math.atan2(to[1] - eye[1], Math.hypot(to[0] - eye[0], to[2] - eye[2]))];
+      const k = fly.sight ? Math.min(1, (clock - fly.seen) * 7) : 1, was = fly.sight ?? want, turn = Math.atan2(Math.sin(want[0] - was[0]), Math.cos(want[0] - was[0]));
+      fly.sight = [was[0] + turn * k, was[1] + (want[1] - was[1]) * k];
+      fly.seen = clock;
+      [yaw, pitch] = fly.sight;
+    } else {
+      const d = heading(input.yaw, input.pitch);
+      [eye, yaw, pitch] = [[c.x - d[0] * 11, c.y + 1.5 - d[1] * 11, c.z - d[2] * 11], input.yaw, input.pitch];
+    }
+    fly.at = [...eye];
   } else if (fly && cam === me) {
     if (followed) { // behind them, wherever we look
       const d = heading(input.yaw, input.pitch), x = mix(followed.px, followed.x), y = mix(followed.py, followed.y) + 1.3, z = mix(followed.pz, followed.z);
@@ -2301,7 +2329,8 @@ function draw() {
     [eye, yaw, pitch] = [fly.at, input.yaw, input.pitch];
   } else if (!menu && !fly && gunning(g, me)) { // up in the cod copter, behind its gun
     const c = copterNow(g);
-    [eye, yaw, pitch] = [[c.x, c.y - 1.45, c.z], input.yaw, input.pitch];
+    const [a, b] = calm ? [0, 0] : rocking(); // with less motion the crosshair rocks and the view stays still
+    [eye, yaw, pitch] = [[c.x, c.y - 1.45, c.z], input.yaw + a, input.pitch + b];
   } else if (talking) {
     ({ eye, yaw, pitch } = shotOf(g.t, aspect));
   } else {
@@ -2317,7 +2346,7 @@ function draw() {
     if (cam !== me) fly.at = [...eye];
     [fly.yaw, fly.pitch, me.x, me.y, me.z] = [yaw, pitch, eye[0], eye[1], eye[2]];
   }
-  const aloftNow = !menu && !fly && gunning(g, me), light = aloftNow ? INFRARED : club;
+  const aloftNow = !menu && (fly ? fly.on === COPTER && fly.eyes && !!g.copter : gunning(g, me)), light = aloftNow ? INFRARED : club;
   photograph(w, h);
   gfx.begin(w, h, pitch, fov, light);
 
@@ -2388,6 +2417,7 @@ function draw() {
     else for (let i = 0; i < 3; i++) { const a = clock * 2.4 + i * 2.094; put(list, [s.x + Math.cos(a) * 0.62, up, s.z + Math.sin(a) * 0.62], [Math.PI - a, 0, 0], [0.28, 0.4, 0.95], c, { wiggle: 0.6, phase: i, flash: 0.2 }); }
   }
   for (const s of g.shots) {
+    if (s.wait > 0) continue;
     if (s.copter) { if (!aloftNow || Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]) > 5) tracer(list, glassy, s, f); continue; } // not just out of the barrel
     if (s.plate) { platter(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], clock * 17, 1, s.edge && Math.atan2(-s.vx, -s.vz)); continue; }
     const flat = Math.hypot(s.vx, s.vz);
@@ -2398,7 +2428,7 @@ function draw() {
       continue;
     }
     const done = !g.teams && !s.rocket && !s.mini && !s.smg && !s.spit ? finish(g.ents[s.by]) : null;
-    put(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], [Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), s.spin + clock * 14], s.rocket ? [0.5, 0.56, 1.15] : s.mini ? [0.085, 0.11, 0.3] : s.smg ? [0.065, 0.085, 0.24] : s.spit ? [0.3, 0.34, 0.5] : [0.11, 0.145, 0.38], s.spit ? [0.5, 0.85, 0.25] : done ? done[0] : tint(s.by), { skin: done ? null : paint(s.by), flash: s.rocket || s.spit ? done?.[1] ?? 0 : 0.3, wiggle: 0.8, phase: s.spin, speed: 40 });
+    put(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], [Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), s.spin + clock * 14], s.rocket ? [0.5, 0.56, 1.15] : s.mini ? AMMO.mini : s.smg ? AMMO.smg : s.spit ? AMMO.spit : AMMO.shot, s.spit ? [0.5, 0.85, 0.25] : done ? done[0] : tint(s.by), { skin: done ? null : paint(s.by), flash: s.rocket || s.spit ? done?.[1] ?? 0 : 0.3, wiggle: 0.8, phase: s.spin, speed: 40 });
     if (!s.rocket && !s.spit && !aloftNow) ember(glassy, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), s.mini || s.smg ? 0.7 : 1);
   }
   for (const b of bits) {
@@ -2428,7 +2458,7 @@ function draw() {
   }
   for (const p of pellets) { // small cod, going very fast
     const d = p.to.map((v, i) => v - p.from[i]), len = Math.hypot(...d) || 1, k = Math.min(1, ((clock - p.t + 0.02) * 95) / len);
-    put(list, p.from.map((v, i) => v + d[i] * k), [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), 0], [0.09, 0.115, 0.32], tint(p.by), { skin: paint(p.by), flash: 0.3, wiggle: 0.6, speed: 40 });
+    put(list, p.from.map((v, i) => v + d[i] * k), [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), 0], AMMO.pellet, tint(p.by), { skin: paint(p.by), flash: 0.3, wiggle: 0.6, speed: 40 });
     ember(glassy, p.from.map((v, i) => v + d[i] * k), Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), 0.7);
     if (k === 1) { p.done = true; if (Math.random() < 0.5) burst(...p.to, 1, 2, tint(p.by)); }
   }
