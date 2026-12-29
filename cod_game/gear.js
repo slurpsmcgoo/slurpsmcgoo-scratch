@@ -59,16 +59,17 @@ const PARTY = fit([
   ...Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * TAU, up = 0.03 + (i % 3) * 0.06, r = 0.062 - (i % 3) * 0.017; return { hat: true, at: [Math.sin(a) * r, HAT[1] + UP[1] * up - Math.cos(a) * r * 0.4, HAT[2] + UP[2] * up - Math.cos(a) * r], out: [Math.sin(a), 0.2, -Math.cos(a)], back: UP, size: [0.1, 0.1, 0.14], tint: [[1, 0.88, 0.3], [0.35, 0.85, 1], [1, 1, 1]][i % 3], plain: 1 }; }),
   ...Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * TAU; return { hat: true, at: [0, HAT[1] + UP[1] * 0.26, HAT[2] + UP[2] * 0.27], out: [0, 1, 0], back: [Math.cos(a), Math.sin(a) * 0.8, 0.3], size: [0.1, 0.1, 0.2], tint: [1, 0.88, 0.3], wiggle: 0.6, plain: 1 }; }),
 ]);
-const SHADES = fit([ // a lens over each eye, a bridge, and the arms
-  ...both((s) => [{ at: [s * 0.112, 0.074, -0.434], out: [s * 0.65, 0.1, -0.75], back: [s * 0.75, 0, 0.65], size: [1.05, 0.14, 0.36], tint: BLACK, plain: 1, hat: true }, { at: [s * 0.15, 0.085, -0.3], out: [s, 0, 0], back: [0, -0.1, 1], size: [0.09, 0.09, 0.5], tint: BLACK, plain: 1, hat: true }]),
-  { at: [0, 0.095, -0.47], out: [0, 1, 0], back: [1, 0, 0], size: [0.1, 0.1, 0.34], tint: BLACK, plain: 1, hat: true },
+const TOPHAT = fit([ // a brim, a stout one standing on its nose, and a band
+  ...Array.from({ length: 11 }, (_, i) => { const a = (i / 11) * TAU; return { hat: true, at: [Math.sin(a) * 0.092, HAT[1] - Math.cos(a) * 0.035 + 0.012, HAT[2] - Math.cos(a) * 0.105], out: [0, 1, 0.45], back: [Math.cos(a), 0, Math.sin(a)], size: [0.2, 0.1, 0.34], tint: BLACK, plain: 1 }; }),
+  ...Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * TAU; return { hat: true, at: [Math.sin(a) * 0.052, HAT[1] + UP[1] * 0.12 - Math.cos(a) * 0.022, HAT[2] + UP[2] * 0.13 - Math.cos(a) * 0.06], out: [Math.sin(a), 0, -Math.cos(a)], back: UP, size: [0.2, 0.15, 0.55], tint: BLACK, plain: 1 }; }),
+  ...Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * TAU; return { hat: true, at: [Math.sin(a) * 0.07, HAT[1] + UP[1] * 0.05 - Math.cos(a) * 0.028, HAT[2] + UP[2] * 0.05 - Math.cos(a) * 0.082], out: [Math.sin(a), 0, -Math.cos(a)], back: [Math.cos(a), 0, Math.sin(a)], size: [0.12, 0.1, 0.26], tint: RED, plain: 1 }; }),
 ]);
 const SCARF = fit([
   ...[0, 0.03].flatMap((z, k) => Array.from({ length: 10 }, (_, i) => { const a = ((i + k * 0.5) / 10) * TAU, [h, w] = girth(-0.23 + z); return { at: skinAt(-0.23 + z, a, 0.022), out: [Math.sin(a) / w, Math.cos(a) / h, 0], back: [Math.cos(a) * w, -Math.sin(a) * h, 0], size: [0.2, 0.2, 0.42], tint: i % 2 ? [0.95, 0.3, 0.25] : [1, 0.93, 0.8], plain: 1 }; })),
   ...[0, 1, 2].map((i) => ({ at: [0.15 + i * 0.012, -0.02 - i * 0.012, -0.12 + i * 0.1], out: [1, 0, 0], back: [0.12, -0.14, 1], size: [0.2, 0.1, 0.4], tint: i % 2 ? [1, 0.93, 0.8] : [0.95, 0.3, 0.25], wiggle: 0.8, plain: 1 })),
 ]);
 const HALO = fit(Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * TAU; return { hat: true, at: [Math.sin(a) * 0.115, 0.27 + Math.cos(a) * 0.02, -0.28 - Math.cos(a) * 0.12], out: [0, 1, 0.2], back: [Math.cos(a), 0, Math.sin(a)], size: [0.09, 0.09, 0.32], tint: [1, 0.9, 0.45], glow: 0.55, plain: 1 }; }));
-const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, SHADES, SCARF, HALO];
+const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO];
 
 /** Dress a cod in outfit number `gear`. at, turn, size: as given to put for the cod itself.
  *  team: a colour for the coat. bare: it has lost its hat. bend: how it is swimming, so the clothes

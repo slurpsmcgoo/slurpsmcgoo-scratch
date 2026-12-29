@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { Guest, VERSION } from '../online.js';
 import { RANKED, cleanRules } from '../rules.js';
-import { LEVELS, createGame, step } from '../sim.js';
+import { LEVELS, backIn, createGame, step } from '../sim.js';
 import { MAPS } from '../maps.js';
 import { openAccounts } from '../server/accounts.js';
 import { serve } from '../server/main.js';
@@ -139,4 +139,33 @@ test('every level of bot beats the one below', () => {
     }
     assert.ok(up > down * 1.1, `${names[i]}: ${up} to ${down}`);
   }
+});
+test('ranked: one of each weapon at a time, moving round, no sniper, and two plates', () => {
+  for (const { rules, maps } of Object.values(RANKED)) for (const map of maps) {
+    const g = createGame({ map, bots: 1, rules, seed: 3 }), me = g.ents[0], idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
+    g.ents[1].dead = 1e6;
+    const kinds = [...new Set(g.picks.map((p) => p.kind))].filter((k) => k !== 'armor');
+    assert.deepEqual(kinds.toSorted(), ['plate', 'rail', 'rocket', 'shell', 'smg']);
+    for (const kind of kinds) {
+      const all = g.picks.filter((p) => p.kind === kind), up = () => all.filter((p) => !p.wait);
+      assert.equal(up().length, 1, `${map} ${kind}`);
+      const [first] = up();
+      Object.assign(me, { x: first.x, z: first.z, y: first.y, vx: 0, vz: 0, hp: 5, dead: 0 });
+      g.events.length = 0;
+      step(g, idle, 1 / 60);
+      assert.equal(g.events.find((e) => e.type === 'pick' && e.kind === kind)?.had, undefined);
+      assert.equal(up().length, 0);
+      const next = all.filter((p) => p.wait < 99);
+      assert.ok(next.length === 1 && next[0] !== first && next[0].wait >= 29, `${map} ${kind}: ${next[0]?.wait}`);
+    }
+    assert.equal(me.plates, 2);
+    assert.ok(backIn(g, 'plate') === 60 && backIn(g, 'rail') === 60 && backIn(g, 'shell') === 30);
+  }
+});
+test('finding a weapon you have already says so', () => {
+  const g = createGame({ map: 'flats', bots: 1, seed: 3 }), me = g.ents[0], pad = g.picks.find((p) => p.kind === 'shell');
+  me.shells = 2;
+  Object.assign(me, { x: pad.x, z: pad.z, y: pad.y });
+  step(g, { x: 0, z: 0, yaw: 0, pitch: 0 }, 1 / 60);
+  assert.equal(g.events.find((e) => e.type === 'pick').had, true);
 });

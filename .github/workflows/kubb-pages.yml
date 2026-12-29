@@ -56,7 +56,7 @@ jobs:
         working-directory: cod_game
         run: |
           npm test
-          cp index.html usage.html *.js icon.png menu.mp3 ../site/
+          cp index.html usage.html *.js icon.png menu.mp3 dive.mp3 ../site/
           # The game shows this run's number in the corner of the screen as its version.
           sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}\1#g" ../site/index.html ../site/usage.html ../site/*.js
       - name: Keep old links working

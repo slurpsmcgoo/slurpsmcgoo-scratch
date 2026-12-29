@@ -40,34 +40,51 @@ let tries = 0; // taps spent asking a stopped sound to carry on
 let clips = null; // the announcer's lines and the slap, decoded
 /** On every tap: mend the sound if the phone has stopped it. */
 export function wake() { if (ctx && (stale || ctx.state !== 'running')) unlock(); }
-export function hidden() { stale = true; music(false); }
+export function hidden() { stale = true; music(null); }
 
 // ---------- menu music ----------
-const LOOP = 21; // seconds: eight phrases. The file is a little longer, so nothing is cut short.
-let song = null; // the recording, once it has loaded
-let tune = null; // it playing: { source, gain }
-/** Call as often as you like: starts, keeps going or fades away. */
-export function music(on) {
+// kicks: how hard the drum is hit at each quaver, 0 to 9, worked out from the recording beforehand; the first is `from` seconds in and
+// they are `step` apart. The title jumps to them. loop: from the end of the last phrase back to a like one in the middle, past the intro.
+const SONGS = {
+  dive: { file: './dive.mp3', gain: 0.52, loop: [0.0465 + 384 * 0.178513, 0.0465 + 896 * 0.178513], from: 0.0465, step: 0.178513, kicks: '30003000300030103000300030003000300030003000300030003000300030108232200090000041600000009090000092110000900000317000000090901020800000009000002090000000909000009101000090000000909000909090002081001000900000318100000090811000800000009000000090000020809110119000000080001010800000008080100090000000900010002010201010100010900000309090003061000030909000108000005080900030811010907070007161000030707000306000003070900010700000408080003060515150605010009000004070000030600000008090100080111031710110205011109061600171701000209020002061000000909010009011003090011000909000909090102090000000202000103100000020100000901000002010000030300030303000009000000030900020901000009090000090111000100000007080808090900000911000407080002040000030907000106000005080800030710000915260016080000050909000304110005080810020800000409090002080809090909001109310000290001051530000029090101091110002900000208111009171710110820000000000000000' },
+  old: { file: './menu.mp3', gain: 0.9, loop: [0, 21] }, // eight phrases. The file is a little longer, so nothing is cut short
+};
+let song = null; // { name, data }: the recording. data is null while it loads, and it is let go when the music stops, since it is big once unpacked
+let tune = null; // it playing: { source, gain, at, name }
+/** Call as often as you like: starts the song of that name, keeps it going, changes to it, or fades away with none. */
+export function music(name) {
   if (!ctx || ctx.state !== 'running') return;
-  if (!on) {
-    if (!tune) return;
+  if (tune && tune.name !== name) {
     tune.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
     tune.source.stop(ctx.currentTime + 0.7);
     tune = null;
-    return;
   }
+  if (!name) { song = null; return; }
   if (tune) return;
-  if (!song) {
-    song = 'coming';
-    fetch('./menu.mp3').then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)).then((a) => { song = a; }).catch(() => { song = 'missing'; });
+  if (song?.name !== name) {
+    const mine = song = { name, data: null };
+    fetch(SONGS[name].file).then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)).then((a) => { mine.data = a; }).catch(() => { /* no music, then */ });
   }
-  if (typeof song === 'string') return;
-  const source = ctx.createBufferSource(), gain = ctx.createGain();
-  Object.assign(source, { buffer: song, loop: true, loopStart: 0, loopEnd: Math.min(LOOP, song.duration) });
-  gain.gain.value = 0.9;
+  if (!song.data) return;
+  const source = ctx.createBufferSource(), gain = ctx.createGain(), { loop: [from, till], gain: volume } = SONGS[name];
+  Object.assign(source, { buffer: song.data, loop: true, loopStart: from, loopEnd: Math.min(till, song.data.duration) });
+  gain.gain.value = volume;
   source.connect(gain).connect(out);
   source.start();
-  tune = { source, gain };
+  tune = { source, gain, at: ctx.currentTime, name };
+}
+/** How hard the menu song is hitting right now, 0 to 1: up with each kick and gone again in a moment. */
+export function thump() {
+  if (!tune || !ctx || ctx.state !== 'running') return 0;
+  return thumpAt(tune.name, ctx.currentTime - tune.at - (ctx.outputLatency || 0)); // as it is heard, not as it is sent
+}
+/** The same for so many seconds after the song was started. */
+export function thumpAt(name, t) {
+  const { kicks, from, step, loop: [back, till] } = SONGS[name];
+  if (!kicks || t < from) return 0;
+  if (t >= till) t = back + ((t - back) % (till - back));
+  const n = Math.floor((t - from) / step), of = (i) => (+kicks[i] || 0) / 9 * Math.exp(-(t - from - i * step) * 11);
+  return Math.max(of(n), of(n - 1), of(n - 2));
 }
 export function mute(m) { muted = m; if (ctx) out.gain.value = m ? 0 : 0.6; }
 function tone(from, to, len, vol, type = 'sine', wait = 0) {

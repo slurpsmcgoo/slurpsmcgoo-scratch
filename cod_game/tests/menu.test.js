@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { thumpAt } from '../sound.js';
+
+test('the title jumps with the kicks, and goes on doing so once the song has gone round', () => {
+  const step = 0.178513, top = (t) => Math.max(...Array.from({ length: 80 }, (_, i) => thumpAt('dive', t + i * 0.01)));
+  assert.ok(top(1) > 0.1 && top(1) < 0.45, 'a little during the intro');
+  let hits = 0, was = 0;
+  for (let t = 20; t < 40; t += 0.005) { const v = thumpAt('dive', t); assert.ok(v >= 0 && v <= 1); if (v > was + 0.5) hits++; was = v; }
+  assert.ok(hits > 15 && hits < 40, `${hits} kicks in 20 seconds`);
+  const from = 0.0465 + 384 * step, long = 512 * step;
+  for (let t = from; t < from + 60; t += 0.37) assert.ok(Math.abs(thumpAt('dive', t) - thumpAt('dive', t + long * 3)) < 0.02 || t - from < 0.4);
+  assert.equal(thumpAt('old', 5), 0);
+});

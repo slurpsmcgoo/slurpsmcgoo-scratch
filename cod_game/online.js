@@ -363,7 +363,7 @@ export class Guest {
     if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.keg === undefined || Number.isInteger(e.keg));
     if (e.type === 'flag') return ['take', 'drop', 'home', 'score'].includes(e.what) && (e.team === 0 || e.team === 1) && (e.id === -1 || seat(e.id));
     if (e.type === 'bomb') return ['start', 'round', 'take', 'drop', 'plant', 'defuse', 'boom'].includes(e.what) && (e.id === -1 || seat(e.id)) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.site === undefined || e.site === 0 || e.site === 1);
-    if (e.type === 'pick') return seat(e.id) && isPick(e.kind);
+    if (e.type === 'pick') return seat(e.id) && isPick(e.kind) && [undefined, true].includes(e.had);
     return ['guard', 'gold', 'reload', 'win', 'charge', 'slap', 'break', 'rush', 'bite', 'saw', 'swell', 'slam', 'rear'].includes(e.type) && seat(e.id);
   }
 
@@ -470,7 +470,7 @@ export class Guest {
     if (e.type === 'zap' && e.to >= 0) Object.assign(g.ents[e.to], { heat: Math.max(0, Math.min(1, e.heat)), warm: 0.25 });
     if (e.type === 'gold' && mine) who.nades = Math.max(who.nades, g.rules.nades);
     if (e.type === 'streak' && mine) restock(g, who);
-    if (e.type === 'pick' && mine) give(who, e.kind);
+    if (e.type === 'pick' && mine) give(who, e.kind, g);
     if (e.type === 'streak') who.streak = e.n;
     if (e.type === 'splat') {
       g.shots = g.shots.filter((s) => s.by === this.seat || s.id !== e.shot);

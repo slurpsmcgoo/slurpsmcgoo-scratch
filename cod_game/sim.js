@@ -182,7 +182,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   rules = played(cleanRules(rules));
   const place = ownMap(mapById(rules.mode === 'party' ? 'club' : map));
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[rules.mode === 'zombies' ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies'].includes(rules.mode) ? null : [0, 0], won: null, bomb: null, copter: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[rules.mode === 'zombies' ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies'].includes(rules.mode) ? null : [0, 0], won: null, bomb: null, copter: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
@@ -200,11 +200,24 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   }
   if (flyable(g) && map !== YARD.id) { const at = middling(g.map); if (at) g.picks.push({ kind: 'copter', x: at[0], z: at[1], y: groundAt(place, ...at), wait: RARE.copter[0] }); }
   if (inRange(g) && map !== YARD.id) { const at = middling(g.map, middling(g.map) ?? [0, 0]); if (at) g.picks.push({ kind: 'salvo', x: at[0], z: at[1], y: groundAt(place, ...at), wait: RARE.salvo[0] }); }
+  deal(g);
   for (const e of g.ents) if (!e.off && !e.zombie) spawn(g, e);
   g.events.length = 0;
   return g;
 }
 
+// With few weapons about there is one of each, and when it is taken the next lies at the next of its places. Without the
+// sniper rifle, its places are the Railcod's.
+const moves = (g, kind) => g.rules.few && !g.wave && KINDS[kind];
+/** Lay out one of each to begin with. */
+function deal(g) {
+  for (const kind of new Set(g.picks.map((p) => p.kind))) if (moves(g, kind)) {
+    const all = g.picks.filter((p) => p.kind === kind), first = Math.floor(random(g) * all.length);
+    all.forEach((p, i) => { p.wait = i === first ? 0 : Infinity; });
+  }
+}
+/** How long this kind takes to come back. */
+export const backIn = (g, kind) => RARE[kind]?.[1] ?? g.rules.back * (g.rules.few && kind === 'plate' ? 2 : SCARCE[kind] ?? 1);
 /** Take a cod out of the game until someone sits down. */
 export function empty(e) {
   Object.assign(e, { off: true, bot: false, remote: false, hp: 0, dead: 1, shield: 0, hurt: 0, cool: 0, reload: 0, mag: MAG, x: 0, y: -50, z: 0, px: 0, py: -50, pz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, aim: null, score: 0, lost: 0, streak: 0, w: 0, charge: 0, slide: 0, low: 0, armor: 0 });
@@ -231,7 +244,7 @@ export function restock(g, e) {
 /** Things lying about: which number each one fills, and how full. */
 const PICKS = { rail: ['rails', SPECIALS], rocket: ['rockets', SPECIALS], shell: ['shells', SHELLS], plate: ['plates', PLATES], zap: ['watts', WATTS], mini: ['belt', BELT], smg: ['slugs', SLUGS], snipe: ['rounds', ROUNDS], saw: ['fuel', FUEL], armor: ['armor', ARMOR], copter: ['copter', 1], salvo: ['salvo', 1] };
 export const isPick = (kind) => Object.hasOwn(PICKS, kind);
-const wants = (e, kind) => (['copter', 'salvo'].includes(kind) ? !e[kind] : e[PICKS[kind][0]] < PICKS[kind][1]);
+const wants = (e, kind, g) => (['copter', 'salvo'].includes(kind) ? !e[kind] : e[PICKS[kind][0]] < loadOf(kind, g));
 const SCARCE = { rail: 2, rocket: 1.5, snipe: 1.5, plate: 1.5 }; // how much longer the strongest take to come back
 const RARE = { copter: [50, 110], salvo: [130, 200] }; // seconds until one first lies about, and until the next after somebody takes it
 /** Where: in the middle, or as near as there is room. It depends on the arena alone, so guests know too. */
@@ -239,7 +252,8 @@ function middling(map, ...more) {
   const taken = [...more, ...map.picks.map((p) => p.slice(1)), ...map.golds, ...(map.bases ?? [])];
   return clearings(map).filter(([x, z]) => !taken.some(([a, b]) => Math.hypot(a - x, b - z) < 3)).sort((p, q) => Math.hypot(...p) - Math.hypot(...q) || p[0] - q[0] || p[1] - q[1])[0];
 }
-export const give = (e, kind) => { const [n, full] = PICKS[kind]; e[n] = full; };
+const loadOf = (kind, g) => (kind === 'plate' && g?.rules.few ? 2 : PICKS[kind][1]);
+export const give = (e, kind, g) => { e[PICKS[kind][0]] = Math.max(+e[PICKS[kind][0]] || 0, loadOf(kind, g)); };
 
 const EARN = 2; // kills in one life for each weapon, when that is how you get them
 const PRIZES = ['smg', 'plate', 'saw', 'shell', 'zap', 'snipe', 'mini', 'rocket', 'rail'];
@@ -787,6 +801,7 @@ function newRound(g) {
   g.shots = [];
   g.nades = [];
   for (const s of [...g.golds, ...g.picks]) s.wait = 0;
+  deal(g);
   for (const k of g.map.kegs) Object.assign(k, { hp: KEG, wait: 0, fuse: 0, heat: 0 });
   for (const e of g.ents) if (!e.off) { if (b.round || e.dead) spawn(g, e); }
   b.round++;
@@ -1251,10 +1266,10 @@ function runBot(g, e, dt) {
       if (e.only !== undefined) e.w = usable(g, e, e.only) && (!best || near < ({ 3: 13, 4: 14, 5: 10, 7: 17, 9: 14 }[e.only] ?? 60)) ? e.only : 0; // for tests/balance.mjs: this weapon, whenever it could work
     }
     const gold = e.hp <= 2 && g.golds.filter((s) => !s.wait).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
-    const find = g.picks.filter((s) => !s.wait && wants(e, s.kind)).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
+    const find = g.picks.filter((s) => !s.wait && wants(e, s.kind, g)).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
     // Worth fetching: near, wanted, and there by the time we are.
     const VALUE = { rail: 3, rocket: 3, snipe: 2, mini: 2, armor: 2.2, shell: 1.6, zap: 1, smg: 1.2, plate: 1, saw: 1, copter: 4, salvo: 4 };
-    const prize = wits > 1 && !roaming && g.picks.filter((s) => wants(e, s.kind) && s.wait < Math.hypot(s.x - e.x, s.z - e.z) / 5 + 2).map((s) => [s, (VALUE[s.kind] ?? 1) / (Math.hypot(s.x - e.x, s.z - e.z) + 5)]).sort((p, q) => q[1] - p[1])[0]?.[0];
+    const prize = wits > 1 && !roaming && g.picks.filter((s) => wants(e, s.kind, g) && s.wait < Math.hypot(s.x - e.x, s.z - e.z) / 5 + 2).map((s) => [s, (VALUE[s.kind] ?? 1) / (Math.hypot(s.x - e.x, s.z - e.z) + 5)]).sort((p, q) => q[1] - p[1])[0]?.[0];
     const duck = wits > 1 && best && e.reload > 0.5 && near > 5 ? shelter(g, e, best, 6) : null; // out of the way until it is loaded
     e.duck = duck ? g.t + 0.8 : e.duck > g.t && e.reload > 0 ? e.duck : 0;
     const order = roaming ? null : orders(g, e);
@@ -1739,10 +1754,13 @@ export function step(g, input, dt) {
     else e.charge = Math.max(0, e.charge - dt); // online.js fires for them
     const topped = e.hp >= MAX_HP && e.nades >= g.rules.nades;
     const over = (s) => !s.wait && Math.hypot(s.x - e.x, s.z - e.z) < 1.2 && Math.abs(e.y - (s.y = floorAt(g.map, s.x, s.z, s.y))) < 1.2;
-    for (const s of g.picks) if (over(s) && wants(e, s.kind)) {
-      s.wait = RARE[s.kind]?.[1] ?? g.rules.back * (SCARCE[s.kind] ?? 1);
-      give(e, s.kind);
-      g.events.push({ type: 'pick', id: e.id, kind: s.kind });
+    for (const s of g.picks) if (over(s) && wants(e, s.kind, g)) {
+      const all = moves(g, s.kind) ? g.picks.filter((p) => p.kind === s.kind) : [s];
+      s.wait = Infinity;
+      all[(all.indexOf(s) + 1) % all.length].wait = backIn(g, s.kind);
+      const had = e[PICKS[s.kind][0]] > 0;
+      give(e, s.kind, g);
+      g.events.push({ type: 'pick', id: e.id, kind: s.kind, ...(had ? { had } : {}) });
     }
     for (const s of g.golds)
       if (!topped && over(s)) {

@@ -10,7 +10,7 @@ import { count, newTally, reckon } from './stats.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
-import { floorAt } from './dig.js';
+import { floorAt, ownMap } from './dig.js';
 import { createGore } from './gore.js';
 import { MAPS, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
@@ -20,7 +20,7 @@ import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY } from './copter.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
-import { LEVELS as SKILL, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, carrying, chargeOf, copterNow, costOf, gunning, spotted, topAt, folk, ladderAt, createGame, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
+import { LEVELS as SKILL, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, costOf, gunning, spotted, topAt, folk, ladderAt, createGame, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -127,7 +127,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'sizes', 'account-too', 'leave', 'back'];
+const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'sizes', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   unpeek();
@@ -442,10 +442,12 @@ const flip = (id, name, get, set) => $(id).addEventListener('click', () => {
 flip('auto', 'Auto-fire', () => auto, (v) => { auto = v; });
 let loud = true;
 flip('mute', 'Sound', () => loud, (v) => { loud = v; sound.mute(!v); });
-let tuneful = true; // the menu music
+let tuneful = 'dive'; // the menu song, or none
 let named = true; // team mates' names over their heads
 flip('mates', 'Team mates’ names', () => named, (v) => { named = v; store('cod-mates', v ? '' : 'off'); });
-flip('music', 'Menu music', () => tuneful, (v) => { tuneful = v; store('cod-music', v ? '' : 'off'); sound.music(v && demo()); });
+const TUNES = [['dive', 'Dive'], ['old', 'original'], ['', 'off']];
+function setTune(name) { tuneful = name; store('cod-music', { dive: '', '': 'off' }[name] ?? name); $('music').textContent = `Menu music: ${TUNES.find(([n]) => n === name)[1]}`; }
+$('music').addEventListener('click', () => { setTune(TUNES[(TUNES.findIndex(([n]) => n === tuneful) + 1) % TUNES.length][0]); sound.music(demo() ? tuneful : null); });
 $('auto').textContent = `Auto-fire: ${auto ? 'on' : 'off'}`;
 $('auto').setAttribute('aria-checked', auto);
 
@@ -1207,23 +1209,71 @@ let popped = -9; // when a kill effect was last picked, to show it off
 
 // ---------- arena ----------
 const vast = (m) => m.size > 50;
-const KINDS = [['Huge: best with 16 or more', vast], ['Close quarters', (m) => m.size <= 26 && !m.height && !m.inside && !m.levels], ['Hills and trenches', (m) => m.height && !vast(m)], ['Big and flat', (m) => m.size > 26 && !m.height && !m.levels], ['Indoors', (m) => m.inside], ['Several levels', (m) => m.levels && !m.inside && !vast(m)]];
+const KINDS = [['Huge', vast], ['Close quarters', (m) => m.size <= 26 && !m.height && !m.inside && !m.levels], ['Hills and trenches', (m) => m.height && !vast(m)], ['Big and flat', (m) => m.size > 26 && !m.height && !m.levels], ['Indoors', (m) => m.inside], ['Several levels', (m) => m.levels && !m.inside && !vast(m)]];
 const showMap = () => {
   const songs = rules.mode === 'party';
-  $('arena').parentElement.firstChild.data = songs ? 'Song' : 'Arena';
-  $('arena').innerHTML = songs ? SONGS.map((q) => `<option value="${q.id}"${q.id === rules.song ? ' selected' : ''}>${q.name}</option>`).join('') : KINDS.map(([name, fits]) => `<optgroup label="${name}">${MAPS.filter(fits).map((m) => `<option value="${m.id}"${m.id === arenaId() ? ' selected' : ''}>${m.name.replace('The ', '')}${m.size > 30 && !vast(m) ? ' (big)' : ''}</option>`).join('')}</optgroup>`).join('');
+  $('arena').parentElement.hidden = !songs;
+  $('arena-open').hidden = songs;
+  if (!songs) { const m = mapById(arenaId()); $('arena-open').innerHTML = `<span>Arena<b>${m.name}</b></span>`; $('arena-open').prepend(pictured(m.id)); }
+  if (songs) $('arena').innerHTML = SONGS.map((q) => `<option value="${q.id}"${q.id === rules.song ? ' selected' : ''}>${q.name}</option>`).join('');
   for (const b of $('levels').children) b.hidden = rules.mode === 'zombies' && ['expert', 'master'].includes(b.dataset.l); // zombies have three
   showFar();
   $('mode').innerHTML = OPTIONS[0].choices.map(([v, n]) => `<option value="${v}"${v === rules.mode ? ' selected' : ''}>${n}</option>`).join('');
 };
-$('arena').addEventListener('change', () => {
-  if (rules.mode === 'party') return setRules({ ...rules, song: $('arena').value });
-  mapId = $('arena').value;
+$('arena').addEventListener('change', () => setRules({ ...rules, song: $('arena').value }));
+// Pictures of the arenas, taken by the game itself, one at a time while a page wants them, so they always match.
+const pictures = new Map(), wanting = []; // arena → its canvas; and those still to take
+let studio = null, taken = 0;
+/** A picture of an arena: at once if there is one, and otherwise as soon as it is taken. */
+function pictured(id) {
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [PICTURE.w, PICTURE.h];
+  c.setAttribute('aria-hidden', 'true');
+  if (pictures.has(id)) c.getContext('2d').drawImage(pictures.get(id), 0, 0); else wanting.push([id, c]);
+  return c;
+}
+const PICTURE = { w: 320, h: 200 };
+/** Take the next one. It is drawn where the game is about to be drawn, copied off, and painted over. */
+function photograph(w, h) {
+  while (wanting.length && (pictures.has(wanting[0][0]) || (taken && !wanting[0][1].isConnected))) { const [id, c] = wanting.shift(); if (pictures.has(id)) c.getContext('2d').drawImage(pictures.get(id), 0, 0); }
+  if (!wanting.length || clock - taken < 0.06 || mode === 'play') return;
+  const [id, c] = wanting.shift(), map = ownMap(mapById(id)), a = buildArena(map), eyeFar = map.size * (map.size > 50 ? 1.2 : 1.32) + 4, turn = 0.6, crop = Math.min(w / PICTURE.w, h / PICTURE.h), aspect = w / h;
+  studio ??= [gfx.rough(false), gfx.rough()];
+  studio[0].set(a.floor, true);
+  studio[1].set(a.solid, true);
+  const eye = [Math.sin(turn) * eyeFar, eyeFar * 0.72, Math.cos(turn) * eyeFar], vp = viewProjection(eye, turn, -0.66, 0, 2 * Math.atan((0.46 * h) / (crop * PICTURE.h)), aspect, 0.5, 400), light = map.night ? [1, 0.6, 0, 0] : null;
+  gfx.begin(w, h, 0.2, 1, light);
+  gfx.draw(vp, eye, 0, { plain: [studio[0]], inked: [studio[1]], fog: 0.12, club: light, ink: 0.002 });
+  c.getContext('2d').drawImage(canvas, (w - crop * PICTURE.w) / 2, (h - crop * PICTURE.h) / 2, crop * PICTURE.w, crop * PICTURE.h, 0, 0, PICTURE.w, PICTURE.h);
+  const keep = document.createElement('canvas');
+  [keep.width, keep.height] = [PICTURE.w, PICTURE.h];
+  keep.getContext('2d').drawImage(c, 0, 0);
+  pictures.set(id, keep);
+  taken = clock;
+}
+const SIZES = [[27, 'Small: up to 8 cod'], [50, 'Big: 8 to 16 cod'], [99, 'Huge: 16 cod or more']];
+$('arena-open').addEventListener('click', () => {
+  const [was, over] = [mode, mode === 'over'];
+  backTo = net ? () => lobby(over) : openSolo;
+  showMenu('Pick an arena', '', 'arenas', 'back');
+  mode = net ? was : 'menu';
+  if (over && !net) { seat = 0; watch(); }
+  wanting.length = 0;
+  const box = $('arenas');
+  box.innerHTML = KINDS.map(([name]) => `<h2>${name}</h2><div>${MAPS.filter((m) => KINDS.find(([, fits]) => fits(m))[0] === name).map((m) => { const [, word] = SIZES.find(([n]) => m.size <= n); return `<button type="button" data-a="${m.id}" aria-current="${m.id === arenaId()}"><b>${m.name}</b><small>${word}</small></button>`; }).join('')}</div>`).join('');
+  for (const b of box.querySelectorAll('[data-a]')) b.prepend(pictured(b.dataset.a));
+  box.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'center' });
+});
+$('arenas').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-a]')?.dataset.a;
+  if (!id) return;
+  mapId = id;
   setup = null;
   store('cod-map', mapId);
-  showFar();
   if (leading()) plan();
   else if (demo()) watch(); // show it off behind the menu
+  backTo();
+  showMap();
 });
 $('mode').addEventListener('change', () => { const was = arenaId(); setRules({ ...rules, mode: $('mode').value }); if (demo() && !net && arenaId() !== was) watch(); });
 
@@ -1427,6 +1477,7 @@ function gunner(me) {
 }
 const foesLeft = () => (net instanceof Guest ? g.wave.left : g.wave.left + g.wave.alive);
 const waveSays = () => (g.wave.n ? `<span>Wave ${g.wave.n}</span>${g.wave.rest > 0 || g.winner ? '' : `<span>${foesLeft()} left</span>`}` : '<span>Zombies</span>');
+const MIGHT = [0, 9, 5, 4, 7, 3, 6, 8, 2, 1]; // the weapons, weakest first: finding a better one puts it in your hands, unless you had it already
 const GUNS = { smg: 'silenced SMG', plate: 'plates', saw: 'chainsaw', shell: 'shotgun', zap: 'microwave', snipe: 'sniper rifle', mini: 'minigun', rocket: 'rockets', rail: 'Railcod' };
 function waveNews({ what, n }) {
   if (what === 'start') {
@@ -1524,7 +1575,10 @@ function mark(vp, eye, mix, from) {
   for (const s of g.picks) if (s.kind === 'salvo' && !s.wait && mode === 'play' && !self().salvo) on.push([s.x, s.y + 2.2, s.z, 'Artillery', '']);
   if (g.salvo && mode === 'play') on.push([g.salvo.x, topAt(g.map, g.salvo.x, g.salvo.z) + 2.5, g.salvo.z, 'Artillery', 'hot']);
   for (const e of g.ents) if (e.zombie && !e.dead && e.score === BOSS && mode === 'play') on.push([mix(e.px, e.x), mix(e.py, e.y) + 4.6, mix(e.pz, e.z), e.name, 'hot']);
-  if ((line || contest) && mode === 'play') for (const s of g.picks) if (['rail', 'rocket', 'snipe'].includes(s.kind) && s.wait > 0 && s.wait <= 8) on.push([s.x, s.y + 1.6, s.z, `${{ rail: 'Railcod', rocket: 'Rockets', snipe: 'Sniper' }[s.kind]} ${Math.ceil(s.wait)}`, '']); // when the good ones are back is worth knowing
+  if (mode === 'play' && !fly) for (const s of g.picks) if (s.wait > 0 && s.wait < 99) { // on its way back: a faint clock where it will be, for whoever is near and can see the place
+    const d = [s.x - eye[0], s.y + 1 - eye[1], s.z - eye[2]], far = Math.hypot(...d);
+    if (far < 15 && (far < 1 || rayWorld(g.map, ...eye, ...d.map((v) => v / far), far) > far - 0.4)) on.push([s.x, s.y + 1, s.z, String(Math.ceil(s.wait)), 'name soon', s]);
+  }
   if (g.wave && mode === 'play' && !g.wave.rest && foesLeft() <= 3) for (const e of g.ents) if (e.zombie && !e.dead && e.score !== BOSS) on.push([mix(e.px, e.x), mix(e.py, e.y) + 2.1, mix(e.pz, e.z), e.name, '']); // the last few, so that nobody has to look for them
   if (fly && mode === 'play') for (const e of g.ents) if (!e.off && !e.zombie && !e.dead && !(e.id === fly.on && fly.eyes)) on.push([e.x, e.y + 2, e.z, e.name, `name team${g.teams ? e.team : ''}`]);
   const me = self();
@@ -1532,7 +1586,7 @@ function mark(vp, eye, mix, from) {
   const box = $('marks');
   while (box.children.length > on.length) box.lastChild.remove();
   while (box.children.length < on.length) box.append(document.createElement('b'));
-  on.forEach(([x, y, z, text, kind], i) => {
+  on.forEach(([x, y, z, text, kind, pad], i) => {
     const at = (k) => vp[k] * x + vp[4 + k] * y + vp[8 + k] * z + vp[12 + k], w = at(3);
     let u = at(0) / Math.abs(w), v = at(1) / Math.abs(w);
     if (w < 0) { u = u < 0 ? -1 : 1; v = -0.2; } // behind us
@@ -1542,7 +1596,11 @@ function mark(vp, eye, mix, from) {
     el.hidden = plain && (w < 0 || Math.abs(u) > 1 || Math.abs(v) > 1 || far > (kind.includes('mate') ? 80 : 45));
     // Team mates: fainter further off, and more so when they are where we aim.
     el.style.opacity = kind.includes('mate') ? Math.max(0.6, 1 - far / 120) * (Math.hypot(u * innerWidth, v * innerHeight) < 80 ? 0.5 : 1) : '';
-    if (el.textContent !== words) el.textContent = words;
+    if (pad) {
+      if (el.dataset.of !== pad.kind || !el.firstElementChild) { el.dataset.of = pad.kind; el.innerHTML = `${codIcon(css(PICKED[pad.kind]))}<i></i>`; }
+      el.style.setProperty('--gone', `${Math.round(100 * (1 - Math.min(1, pad.wait / backIn(g, pad.kind))))}%`);
+      if (el.lastElementChild.textContent !== words) el.lastElementChild.textContent = words;
+    } else if (el.textContent !== words || el.firstElementChild) el.textContent = words;
     el.style.transform = `translate(${px.toFixed(1)}px,${(plain ? (0.5 - v / 2) * innerHeight : py).toFixed(1)}px) translate(-50%,-50%)`;
   });
 }
@@ -1890,7 +1948,7 @@ function react(events, playing) {
       if (e.id === seat && playing && e.earned && !(e.full && g.t - refilled < 1)) { refilled = e.full ? g.t : -9; tell(e.full ? 'Everything refilled' : `Earned: ${WEAPONS[{ rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]].name}`); }
       if (e.id === seat && playing && e.kind === 'salvo') banner('Artillery ready!', `${touch ? 'Tap the red badge' : 'Press B'}, point, and fire`);
       if (e.id === seat && playing && e.kind === 'copter') banner('Cod copter ready!', `${touch ? 'Tap the gold badge' : 'Press H'} to call it`);
-      if (e.id === seat && playing) { sound.pick(); const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]; if (w && w !== input.w) take(w); }
+      if (e.id === seat && playing) { sound.pick(); const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]; if (w && !e.had && MIGHT.indexOf(w) > MIGHT.indexOf(input.w)) take(w); }
     } else if (e.type === 'bomb') {
       if (playing) bombNews(e, who);
     } else if (e.type === 'flag') {
@@ -1951,7 +2009,7 @@ function update(dt) {
   kick = Math.max(0, kick - dt * 8);
   punch *= Math.exp(-dt * 9);
   flare = Math.max(0, flare - dt * 11);
-  sound.music(tuneful && demo());
+  sound.music(demo() ? tuneful : null);
   const live = !!net?.playing && mode !== 'menu' && mode !== 'lobby'; // an online match never stops
   const stage = live ? net.g : g; // the one in a party, not the menu's
   sound.dance(!demo() && stage.song && !stage.winner && (mode !== 'paused' || live) ? stage.t : null, stage.ents[seat]?.w ?? 0, stage.song);
@@ -2096,6 +2154,7 @@ function draw() {
     [fly.yaw, fly.pitch, me.x, me.y, me.z] = [yaw, pitch, eye[0], eye[1], eye[2]];
   }
   const aloftNow = !menu && !fly && gunning(g, me), light = aloftNow ? INFRARED : club;
+  photograph(w, h);
   gfx.begin(w, h, pitch, fov, light);
 
   const list = [], sky = [], worn = [];
@@ -2141,6 +2200,7 @@ function draw() {
     for (let i = 0; i < n; i++) { const a = clock * 3.4 + (i / n) * TAU, [x, y, z] = [mix(e.px, e.x), mix(e.py, e.y), mix(e.pz, e.z)]; put(list, [x + Math.cos(a) * 1.35, y + middle(e) + 0.1 + Math.sin(a * 2 + i) * 0.14, z + Math.sin(a) * 1.35], [Math.PI - a, 0, 0], [0.28, 0.4, 0.95], SLAPPER, { wiggle: 0.7, phase: i, speed: 14, flash: 0.18 }); }
   }
   for (const s of g.picks) { // each on a flat cod, with a tall thin one to be seen from afar
+    if (g.rules.few && s.wait >= 99) continue; // nothing is due here
     const y = floorAt(g.map, s.x, s.z, s.y), c = PICKED[s.kind], up = y + 0.95 + Math.sin(clock * 2.4 + s.x) * 0.12;
     put(list, [s.x, y + 0.06, s.z], lie(...slopeAt(g.map, s.x, s.z), 0.8), [1.3, 0.12, 2], c.map((v) => v * (s.wait ? 0.35 : 0.8)), { plain: 1 });
     if (s.wait) continue;
@@ -2315,11 +2375,11 @@ function draw() {
     const since = clock - popped, [, hues, how] = BURSTS[s?.burst ?? 0];
     if (hues && since < 1.5) for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 0.5 + ((i * 7) % 10) / 20, up = how.power * (0.25 + ((i * 3) % 8) / 10); put(one, [Math.cos(a) * how.power * u * since * 0.5, (up * since - (13 - (how.lift ?? 0)) * since * since / 2) * 0.5, Math.sin(a) * how.power * u * since * 0.3], [i + since * 6, i, 0], [0.09, 0.12, 0.27].map((v) => v * Math.min(1, (1.5 - since) * 3)), rgb(hues[i % hues.length]), { plain: 1, flash: how.flash ? 0.5 : 0 }); }
     title.set(one);
-    const far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * innerHeight) / (2 * half * room) : 2.4) + ([6, 9].includes(s?.gear) ? 1.9 : 0.9), from = [0, -half * far * (room > 50 ? 1 - room / innerHeight : 0), far];
+    const far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * innerHeight) / (2 * half * room) : 2.4) + ([6, 7, 9].includes(s?.gear) ? 1.9 : 0.9), from = [0, -half * far * (room > 50 ? 1 - room / innerHeight : 0), far];
     gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.1, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
   } else if (menu) {
     const t = [];
-    writeTitle(t, clock);
+    writeTitle(t, clock, calm ? 0 : sound.thump());
     title.set(t);
     const half = Math.tan(0.5);
     let far = Math.max(4.4 / (half * aspect), aspect > 1 ? 5.4 : 0) * 1.08;
@@ -2429,7 +2489,7 @@ if (gfx) {
   if (saved('cod-pending')?.facts) add(saved('cod-pending'));
   mineFar = saved('cod-waves') ?? {};
   beaten = Math.max(+store('cod-beaten') || 0, ...Object.values(mineFar).flatMap((m) => Object.values(m)).map((n) => n - 1));
-  if (store('cod-music') === 'off') $('music').click();
+  setTune({ off: '', old: 'old' }[store('cod-music')] ?? 'dive');
   if (store('cod-mates') === 'off') $('mates').click();
   setGore((store('cod-gore') ?? '1') === '1');
   document.body.classList.toggle('touch', touch);
