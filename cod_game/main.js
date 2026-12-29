@@ -14,6 +14,8 @@ import { floorAt, ownMap } from './dig.js';
 import { AMMO, createGore } from './gore.js';
 import { drawOwnWard, drawPad, drawWard, rifle } from './props.js';
 import { fought } from './fights.js';
+import { begin, createEditor } from './editor.js';
+import { cleanMade, openMade } from './made.js';
 import { MAPS, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
 import { ALPHA, SERVER, ask, askPatiently, dial, serverVersion } from './live.js';
@@ -130,7 +132,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lineup', 'lobby', 'extras', 'row', 'sizes', 'account-too', 'leave', 'back'];
+const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lineup', 'lobby', 'extras', 'row', 'sizes', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   unpeek();
@@ -140,7 +142,7 @@ function showMenu(head, help, ...parts) {
   $('help').textContent = help;
   for (const p of PARTS) $(p).hidden = !parts.includes(p);
   $('note').textContent = '';
-  $('leave').textContent = line ? 'Stop looking' : contest && net && g && !g.winner ? 'Give up. It counts as a loss' : net ? 'Leave match' : parts.includes('board') || parts.includes('resume') ? 'Main menu' : 'Back';
+  $('leave').textContent = trying && !net ? 'Back to the editor' : line ? 'Stop looking' : contest && net && g && !g.winner ? 'Give up. It counts as a loss' : net ? 'Leave match' : parts.includes('board') || parts.includes('resume') ? 'Main menu' : 'Back';
   if (parts.includes('board')) $('board').innerHTML = folk(g).sort((a, b) => (g.teams ? (a.team === g.won ? 0 : 1) - (b.team === g.won ? 0 : 1) : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}</span><span>${e.score}</span></div>`).join('');
   $('menu').hidden = false;
   dressing = parts.includes('skin');
@@ -165,6 +167,7 @@ const goHome = (note = '') => {
   stopLine();
   contest = null;
   bank(false);
+  if (trying) { trying = false; seat = 0; if (editing) return edit(); }
   mode = 'menu';
   seat = 0;
   watch();
@@ -273,7 +276,7 @@ function enter(game, mine, watching = false) {
 let fly = null;
 const COPTER = 1000; // what fly.on is while we follow the cod copter
 let level = 'medium'; // the last one picked
-const begin = (l) => { level = l; store('cod-level', l); const game = createGame({ level: l, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules }); game.ents[0].skin = skin; enter(game, 0); };
+const against = (l) => { level = l; store('cod-level', l); const game = createGame({ level: l, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules }); game.ents[0].skin = skin; enter(game, 0); };
 let viewing = false; // is a difficulty being picked for watching, not for playing?
 $('watch').addEventListener('click', () => {
   backTo = openSolo;
@@ -340,16 +343,16 @@ let beaten = 0;
 const know = (n) => { if (n > beaten) { beaten = n; store('cod-beaten', String(n)); return true; } return false; };
 /** A wave has been beaten: is there a skin for it? Changed rules don't count for these either. */
 function won(n) {
-  if (fly || !standard(g.rules)) return null;
+  if (fly || !standard(g.rules) || g.map.doc) return null;
   const next = nextTrophy(beaten);
   know(n);
   return next && n >= next[0] ? next : null;
 }
 /** How far to the next one, in a few words. */
-const toNext = () => { const next = nextTrophy(beaten); return !next || !standard(g.rules) ? '' : `${next[1]} skin in ${next[0] - Math.max(0, g.wave.rest > 0 ? g.wave.n : g.wave.n - 1)}`; };
+const toNext = () => { const next = nextTrophy(beaten); return !next || !standard(g.rules) || g.map.doc ? '' : `${next[1]} skin in ${next[0] - Math.max(0, g.wave.rest > 0 ? g.wave.n : g.wave.n - 1)}`; };
 /** Another wave has begun. Changed rules don't count: some make it far easier. */
 function gotTo(n) {
-  if (fly || !standard(g.rules)) return;
+  if (fly || !standard(g.rules) || g.map.doc) return; // nor do arenas people made
   const at = (mineFar[g.map.id] ??= {}), l = GRADES[g.grade];
   if (n <= (at[l] ?? 0)) return;
   fresh ||= !!at[l];
@@ -444,7 +447,7 @@ const triumph = () => !!fly || (g.wave ? !!fresh : g.won !== null ? self().team 
 const FLYING = touch ? 'Left thumb flies where you look, right thumb looks. The arrows follow a cod, and its name switches between behind it and its eyes.' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click or E for the next cod, Q for the last, right-click or R for its eyes.';
 const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, 1 to 0 or wheel to switch guns, F to slap, G to throw, E to swap the gun you hold for one on the ground, H to call the cod copter when you have one, and again to aim its gun, B to point the big guns. Right-click fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1, 3, 2][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
-$('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (!b) return; const l = b.dataset.l; if (mode === 'paused' && fly) regrade(l); else if (viewing) startWatching(l); else begin(l); });
+$('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (!b) return; const l = b.dataset.l; if (mode === 'paused' && fly) regrade(l); else if (viewing) startWatching(l); else against(l); });
 $('resume').addEventListener('click', play);
 function pause() {
   if (mode !== 'play') return;
@@ -817,7 +820,7 @@ function lobby(board = false) {
   $('ticket').hidden = $('set').hidden = !hosting;
   $('map').hidden = $('tune').hidden = !hosting;
   $('find').hidden = !hosting || !SERVER;
-  if (board) showRate(net?.setup ?? (net ? null : setup));
+  if (board) showRate(net?.setup ?? (net ? null : setup ?? made));
   $('mycode').textContent = matchCode();
   $('open').hidden = !hosting || !net.code;
   $('open').textContent = `Listed for anyone to join: ${net.open === false ? 'off' : 'on'}`;
@@ -842,7 +845,7 @@ function people() {
 const leading = () => net instanceof Host || (!!net && net.boss >= 0 && net.boss === net.seat);
 const matchCode = () => room?.code || net?.code || '';
 /** Tell the match what we are setting up. */
-const plan = () => { if (net instanceof Host) net.plan(rules, arenaId()); else if (leading()) net.link.send({ k: 'plan', rules, map: arenaId() }); };
+const plan = () => { bring(); if (net instanceof Host) net.plan(rules, arenaId()); else if (leading()) net.link.send({ k: 'plan', rules, map: arenaId() }); };
 const busy = (on, note = '') => { for (const b of [$('host'), $('join').querySelector('button')]) b.disabled = on; $('note').textContent = note; };
 
 $('test').addEventListener('click', async () => {
@@ -932,7 +935,7 @@ async function joinMatch(typed) {
 }
 
 // ---------- open matches ----------
-const about = (m) => `${m.setup ? `${m.setup}: ` : ''}${OPTIONS[0].choices.find(([v]) => v === m.mode)?.[1] ?? 'Match'}, ${mapById(m.map).name}`;
+const about = (m) => `${m.setup ? `${m.setup}: ` : ''}${OPTIONS[0].choices.find(([v]) => v === m.mode)?.[1] ?? 'Match'}, ${typeof m.made === 'string' ? m.made.slice(0, 24) : mapById(m.map).name}`;
 let looking = false;
 /** The matches on the server that anyone may join. */
 async function findMatches() {
@@ -1090,6 +1093,7 @@ if (account) ask('me', null, account.token).then(({ me }) => { if (!me) keep(nul
 $('who').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; if (net instanceof Host) net.swap(+b.dataset.s); else net.link.send({ k: 'swap', seat: +b.dataset.s }); });
 $('bots').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { botLevel = b.dataset.b; for (const o of $('bots').children) o.setAttribute('aria-checked', o === b); } });
 $('start').addEventListener('click', () => {
+  bring();
   if (net instanceof Host) { net.start(botLevel || 'medium', !!botLevel, arenaId(), rules); enter(net.g, 0); } else net.link.send({ k: 'start', level: botLevel || 'medium', bots: !!botLevel, map: arenaId(), rules, setup: setup?.id });
 });
 $('share').addEventListener('click', async () => {
@@ -1196,6 +1200,7 @@ $('setups').addEventListener('click', async (e) => {
     const s = find(d.use);
     if (!s) return;
     mapId = mapById(s.map).id;
+    made = null;
     store('cod-map', mapId);
     setRules(s.rules, { id: s.id, name: s.name, by: s.by, shared: s.shared !== false, mine: s.mine });
     if (demo() && !net) watch();
@@ -1211,7 +1216,7 @@ $('setups').addEventListener('click', async (e) => {
 /** Tapping the same one again takes it back. */
 async function vote(s, v) {
   if (!s) return;
-  try { Object.assign(s, await ask('rate', { id: s.id, vote: s.vote === v ? 0 : v }, account?.token)); } catch (err) { $('note').textContent = err.message; }
+  try { Object.assign(s, await ask(s.made ? 'ratemade' : 'rate', { id: s.id, vote: s.vote === v ? 0 : v }, account?.token)); } catch (err) { $('note').textContent = err.message; }
 }
 let rating = null;
 /** After a match with saved settings: were they any good? */
@@ -1315,7 +1320,7 @@ const showMap = () => {
   const songs = rules.mode === 'party';
   $('arena').parentElement.hidden = !songs;
   $('arena-open').hidden = songs;
-  if (!songs) { const m = mapById(arenaId()); $('arena-open').innerHTML = `<span>Arena<b>${m.name}</b></span>`; $('arena-open').prepend(pictured(m.id)); }
+  if (!songs) { const m = mapById(arenaId()); $('arena-open').innerHTML = `<span>Arena<b>${safe(m.name)}</b></span>`; $('arena-open').prepend(pictured(m.id)); }
   if (songs) $('arena').innerHTML = SONGS.map((q) => `<option value="${q.id}"${q.id === rules.song ? ' selected' : ''}>${q.name}</option>`).join('');
   for (const b of $('levels').children) b.hidden = rules.mode === 'zombies' && ['expert', 'master'].includes(b.dataset.l); // zombies have three
   showFar();
@@ -1361,15 +1366,16 @@ $('arena-open').addEventListener('click', () => {
   if (over && !net) { seat = 0; watch(); }
   wanting.length = 0;
   const box = $('arenas');
-  box.innerHTML = KINDS.map(([name]) => `<h2>${name}</h2><div>${MAPS.filter((m) => KINDS.find(([, fits]) => fits(m))[0] === name).map((m) => { const [, word] = SIZES.find(([n]) => m.size <= n); return `<button type="button" data-a="${m.id}" aria-current="${m.id === arenaId()}"><b>${m.name}</b><small>${word}</small></button>`; }).join('')}</div>`).join('');
+  box.innerHTML = `<button type="button" id="to-made"><b>Made by cod</b><small>Arenas people have made. Make your own</small></button>` + KINDS.map(([name]) => `<h2>${name}</h2><div>${MAPS.filter((m) => KINDS.find(([, fits]) => fits(m))[0] === name).map((m) => { const [, word] = SIZES.find(([n]) => m.size <= n); return `<button type="button" data-a="${m.id}" aria-current="${m.id === arenaId()}"><b>${m.name}</b><small>${word}</small></button>`; }).join('')}</div>`).join('');
   for (const b of box.querySelectorAll('[data-a]')) b.prepend(pictured(b.dataset.a));
   box.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'center' });
 });
 $('arenas').addEventListener('click', (e) => {
+  if (e.target.closest('#to-made')) { homeward = false; return openMades(); }
   const id = e.target.closest('[data-a]')?.dataset.a;
   if (!id) return;
   mapId = id;
-  setup = null;
+  setup = made = null;
   store('cod-map', mapId);
   if (leading()) plan();
   else if (demo()) watch(); // show it off behind the menu
@@ -1377,6 +1383,185 @@ $('arenas').addEventListener('click', (e) => {
   showMap();
 });
 $('mode').addEventListener('change', () => { const was = arenaId(); setRules({ ...rules, mode: $('mode').value }); if (demo() && !net && arenaId() !== was) watch(); });
+
+// ---------- arenas people make ----------
+// On this device in `cod-made`: { key, doc, at, sid (its number on the server), shared }. The server keeps those that are shared, or saved to an account.
+let drafts = (saved('cod-made') ?? []).map?.((d) => ({ ...d, doc: cleanMade(d?.doc) })).filter((d) => d.doc && typeof d.key === 'string') ?? [];
+const heldMaps = new Map(); // arenas that may be wanted here, by number
+let mades = null; // the server's last answer
+let madeBy = 'best', many = 12;
+let made = null; // where the arena we picked came from: { id, name, by, shared, mine, made: true }
+let editing = null; // the draft in the editor
+let trying = false; // is this match a try at what is in the editor?
+let sharing = null; // the draft being shared
+let linked = null; // the one a link led to
+const fromServer = new Map(); // its number there → { doc, map }
+/** Hold on to an arena, so that mapById knows it. */
+function holdMap(doc) {
+  const map = openMade(doc);
+  if (map) { heldMaps.delete(map.id); heldMaps.set(map.id, map); for (const id of heldMaps.keys()) if (heldMaps.size > 60 && id !== mapId) heldMaps.delete(id); }
+  return map;
+}
+const keepDrafts = () => store('cod-made', JSON.stringify(drafts));
+const editor = gfx && createEditor({ root: $('editor'), canvas, gfx, touch, calm, on: {
+  get picked() { return PICKED; },
+  leave: () => { editing = null; editor.close(); mode = 'menu'; openMades('mine'); watch(); },
+  save(doc) { if (!editing) return; Object.assign(editing, { doc, at: Date.now() }); if (!drafts.includes(editing)) drafts.unshift(editing); keepDrafts(); },
+  share: () => { sharing = editing; editing = null; editor.close(); mode = 'menu'; openMades('mine'); watch(); },
+  test(doc) {
+    const map = holdMap(doc);
+    if (!map) return;
+    trying = true;
+    editor.close();
+    const game = createGame({ level, seed: (Date.now() % 1e9) | 0, map: map.id, rules: rules.mode === 'party' ? { ...rules, mode: 'solo' } : rules });
+    game.ents[0].skin = skin;
+    enter(game, 0);
+  },
+} });
+/** Open the editor: on a draft, or where we left off after a try. */
+function edit(draft) {
+  if (draft) editing = draft;
+  mode = 'edit';
+  $('menu').hidden = $('hud').hidden = $('touch').hidden = true;
+  document.body.classList.remove('front', 'champ');
+  if (document.pointerLockElement) document.exitPointerLock();
+  editor.open(editing.doc, !!draft);
+}
+const newDraft = (doc) => ({ key: Math.random().toString(36).slice(2, 10), doc, at: Date.now() });
+/** The page of arenas people have made. */
+let homeward = false; // did we come here from the front page, not from picking an arena?
+function openMades(by = madeBy) {
+  const [was, over] = [mode, mode === 'over'];
+  madeBy = by;
+  backTo = net ? () => lobby(over) : homeward ? () => goHome() : openSolo;
+  showMenu('Made by cod', '', 'mades', 'back');
+  mode = net ? was : 'menu';
+  if (over && !net) { seat = 0; watch(); }
+  many = 12;
+  showMades();
+  $('menu').scrollTop = 0;
+  fetchMades();
+}
+async function fetchMades() {
+  if (SERVER) try { mades = await ask('made', null, account?.token); } catch (err) { if (!$('mades').hidden) $('note').textContent = err.message; }
+  mades = { owner: !!mades?.owner, made: Array.isArray(mades?.made) ? mades.made.filter((m) => typeof m?.id === 'string' && typeof m.name === 'string') : [] };
+  const mine = new Set(mades.made.filter((m) => m.mine).map((m) => m.id));
+  if (account && SERVER) { let lost = false; for (const d of drafts) if (d.sid && d.by === account.id && !mine.has(d.sid)) { delete d.sid; lost = true; } if (lost) keepDrafts(); } // removed since
+  if (!$('mades').hidden) showMades();
+}
+/** One from the server, whole. */
+async function fetchMade(id) {
+  if (fromServer.has(id)) return fromServer.get(id);
+  const got = await ask(`arena?id=${encodeURIComponent(id)}`, null, account?.token), doc = cleanMade(got.doc), map = doc && holdMap(doc);
+  if (!map) throw new Error('That arena doesn’t work in this version.');
+  const one = { ...got, name: doc.name, doc, map };
+  fromServer.set(id, one);
+  return one;
+}
+function showMades() {
+  const list = [], box = $('mades'), mine = madeBy === 'mine';
+  if (mine) {
+    for (const d of drafts) list.push({ draft: d, name: d.doc.name, size: d.doc.size, at: d.at, ...(mades?.made.find((m) => m.id === d.sid) ?? {}), key: d.key });
+    for (const m of mades?.made ?? []) if (m.mine && !drafts.some((d) => d.sid === m.id)) list.push({ ...m, at: m.made });
+    list.sort((a, b) => b.at - a.at);
+  } else list.push(...[...(mades?.made ?? [])].filter((m) => !m.mine || m.shared).sort(ORDERS[madeBy][1]));
+  if (linked) { const i = list.findIndex((m) => m.id === linked.id); if (i >= 0) linked = { ...list.splice(i, 1)[0], sent: true }; list.unshift({ ...linked, sent: true }); }
+  const say = (m) => (m.draft && !m.id ? 'Only on this device' : `by ${safe(m.by)}${m.mine && !m.shared ? ', only you see this' : ''} · ${liked(m)} · played ${+m.plays}×`);
+  const card = (m, i) => `<li data-i="${i}"><i></i><div><b>${safe(m.name)}</b>${m.sent ? '<small>The one you were sent</small>' : ''}<small>${+m.size * 2 || '?'} m · ${say(m)}</small><p><button type="button" class="yes" data-m="play">${net ? 'Use' : 'Play'}</button>${net ? '' : `<button type="button" data-m="edit">${m.draft || m.mine ? 'Edit' : 'Edit a copy'}</button>`}${m.draft && !net ? `<button type="button" data-m="share">${m.id ? 'Update' : 'Share'}</button>` : ''}${m.id && (!m.mine || m.shared) ? '<button type="button" data-m="link">Link</button>' : ''}${account && !ALPHA && m.id && !m.mine ? [[1, '👍'], [-1, '👎']].map(([v, sign]) => `<button type="button" data-m="${v}" aria-pressed="${m.vote === v}" aria-label="${v > 0 ? 'Like' : 'Dislike'}">${sign} ${v > 0 ? +m.up : +m.down}</button>`).join('') : ''}${m.draft || m.mine || (mades?.owner && m.id) ? '<button type="button" data-m="drop">Remove</button>' : ''}</p></div></li>`;
+  const s = sharing;
+  box.innerHTML = `${net ? '' : '<button type="button" class="big" data-m="new">Make an arena</button>'}
+    ${s ? `<form><b>${s.sid ? 'Update' : 'Share'} your arena</b>${ALPHA ? '<small>This is a test build, so it can’t share. It is safe on this device.</small>' : account ? `<input name="name" minlength="3" maxlength="24" aria-label="Name" autocomplete="off" required><label><input type="checkbox" name="open"${s.shared === false ? '' : ' checked'}>Everyone can find and play it</label><button class="big">${s.sid ? 'Update it' : 'Share it'}</button>` : '<small>An account keeps your arenas, and lets others find them. It is free, and needs no email.</small><button type="button" class="big" data-m="in">Sign in or sign up</button>'}<button type="button" data-m="later">Not now</button></form>` : ''}
+    <div class="orders" role="radiogroup" aria-label="Which">${Object.entries(ORDERS).map(([k, [n]]) => `<button type="button" role="radio" data-o="${k}" aria-checked="${k === madeBy}">${n}</button>`).join('')}</div>
+    ${!mades && !list.length ? '<p>Fetching…</p>' : list.length ? `<ul>${list.slice(0, many).map(card).join('')}</ul>${list.length > many ? '<button type="button" data-m="more">Show more</button>' : ''}` : `<p>${mine ? 'You haven’t made any yet.' : 'Nobody has shared one yet. Yours could be the first.'}</p>`}`;
+  if (s && account && !ALPHA) box.querySelector('[name=name]').value = s.doc.name;
+  showMades.list = list;
+  wanting.length = 0;
+  picturesFor([...box.querySelectorAll('li')].map((li) => [li, list[+li.dataset.i]]));
+}
+/** Pictures of them, one after another, since each has to be fetched and built first. */
+async function picturesFor(all) {
+  const mine = (picturesFor.n = (picturesFor.n ?? 0) + 1);
+  for (const [li, m] of all) {
+    try { const map = m.draft ? holdMap(m.draft.doc) : (await fetchMade(m.id)).map; if (map && li.isConnected) li.querySelector('i').replaceChildren(pictured(map.id)); } catch { /* it has no picture, then */ }
+    await new Promise((ok) => setTimeout(ok, 60));
+    if (picturesFor.n !== mine || $('mades').hidden) return;
+  }
+}
+/** Play on one from now on. */
+function pick(doc, from = null) {
+  const map = holdMap(doc);
+  if (!map) { $('note').textContent = 'There is no room to swim in that arena yet.'; return false; }
+  mapId = map.id;
+  setup = null;
+  made = from;
+  store('cod-map', map.id);
+  store('cod-map-doc', JSON.stringify(map.doc));
+  if (rules.mode === 'party') setRules({ ...rules, mode: 'solo' });
+  if (leading()) plan(); else if (demo() && !net) watch();
+  return true;
+}
+/** Before anyone hears of an arena somebody made, whoever runs the match has to have it. */
+function bring() {
+  const { id, doc } = mapById(arenaId());
+  if (!doc || !net || net instanceof Host || net.brought === id) return;
+  net.brought = id;
+  net.link.send({ k: 'map', doc });
+}
+const madeLink = (id) => `${location.origin}${location.pathname}#arena=${id}`;
+$('makers').addEventListener('click', () => { homeward = true; openMades(drafts.length ? 'mine' : 'best'); });
+$('mades').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'), d = b?.dataset, m = showMades.list?.[+b?.closest('li')?.dataset.i];
+  if (!d) return;
+  $('note').textContent = '';
+  if (d.o) return openMades(d.o);
+  if (d.m === 'new') return edit(newDraft({ ...begin('flat', 26, 0), name: `${account?.name ? `${account.name}’s arena`.replace('’', "'") : 'My arena'}`.slice(0, 24) }));
+  if (d.m === 'more') { many += 12; return showMades(); }
+  if (d.m === 'in') { afterSignIn = () => openMades('mine'); return accountForm('in'); }
+  if (d.m === 'later') { sharing = null; return showMades(); }
+  if (!m) return;
+  try {
+    if (d.m === 'play') { const one = m.draft ? { doc: m.draft.doc } : await fetchMade(m.id); if (pick(one.doc, m.id ? { id: m.id, name: m.name, by: m.by, shared: m.shared !== false, mine: m.mine, made: true } : null)) { if (homeward && !net) openSolo(); else backTo(); showMap(); } }
+    if (d.m === 'edit') { if (m.draft) return edit(m.draft); const { doc } = await fetchMade(m.id); edit(newDraft(doc)); if (m.mine) Object.assign(editing, { sid: m.id, by: account.id, shared: m.shared }); }
+    if (d.m === 'share') { sharing = m.draft; showMades(); $('menu').scrollTop = 0; }
+    if (d.m === 'link') await passOn(madeLink(m.id), `Play ${m.name} in Cod`);
+    if (+d.m) { await vote(Object.assign(m, { made: true }), +d.m); const same = mades?.made.find((q) => q.id === m.id); if (same) Object.assign(same, { up: m.up, down: m.down, vote: m.vote }); showMades(); }
+    if (d.m === 'drop') {
+      if (d.sure === undefined) { d.sure = ''; b.textContent = m.id && m.draft ? 'Remove for everyone?' : 'Remove?'; return; }
+      if (m.id && !ALPHA) await ask('unmade', { id: m.id }, account?.token);
+      if (m.draft) { drafts = drafts.filter((q) => q !== m.draft); keepDrafts(); }
+      fetchMades();
+    }
+  } catch (err) { $('note').textContent = err.message; }
+});
+$('mades').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target.elements, d = sharing;
+  $('note').textContent = '';
+  try {
+    const doc = cleanMade({ ...d.doc, name: f.name.value }), again = d.sid && d.by === account.id;
+    const { id } = await ask('made', { ...(again ? { id: d.sid } : {}), doc, shared: f.open.checked }, account.token);
+    Object.assign(d, { doc, sid: id, by: account.id, shared: f.open.checked });
+    if (!drafts.includes(d)) drafts.unshift(d);
+    keepDrafts();
+    fromServer.delete(id);
+    sharing = null;
+    $('note').textContent = f.open.checked ? 'Shared. Tap Link to send it to somebody.' : 'Saved to your account.';
+    await fetchMades();
+  } catch (err) { $('note').textContent = err.message; }
+});
+/** Give somebody a link, however this device does that. */
+async function passOn(url, text) {
+  try {
+    if (navigator.share && touch) await navigator.share({ title: 'Cod', text, url });
+    else { await navigator.clipboard.writeText(url); $('note').textContent = 'Link copied.'; }
+  } catch (err) { if (err.name !== 'AbortError') $('note').textContent = url; }
+}
+/** Somebody followed a link to an arena. */
+async function visitMade(id) {
+  openMades('best');
+  $('note').textContent = 'Fetching the arena…';
+  try { const one = await fetchMade(id); linked = { ...one, size: one.doc.size }; $('note').textContent = ''; if (!$('mades').hidden) showMades(); } catch (err) { $('note').textContent = err.message; }
+}
 
 // ---------- gore ----------
 function setGore(on) {
@@ -2119,8 +2304,9 @@ function react(events, playing) {
         if (mode !== 'over') return;
         if (line) return rest();
         if (contest) return contestOver();
+        if (trying && !net) return showMenu(verdict(), '', 'board', 'leave');
         if (net) lobby(true);
-        else { showMenu(verdict(), levelNews || 'Go again?', 'board', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave'); showRate(setup); }
+        else { showMenu(verdict(), levelNews || 'Go again?', 'board', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave'); showRate(trying ? null : setup ?? made); }
       }, 1200);
     }
   }
@@ -2131,6 +2317,7 @@ let beeped = 0;
 let slid = false;
 function update(dt) {
   clock += dt;
+  if (mode === 'edit') { sound.music(tuneful); return editor.tick(dt); }
   for (const b of bits) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vy -= (13 - (b.lift ?? 0)) * dt; b.spin += dt * (b.still ? 0 : 9); b.life -= dt;
     if (b.y > 7) continue;
@@ -2226,7 +2413,7 @@ function update(dt) {
     const events = live ? net.step(asked, DT) : step(g, asked, DT).events.splice(0);
     left -= DT;
     if (run?.game === g) {
-      count(new Map([[run.seat, run.tally]]), events, g.ents, g.teams, standard(g.rules));
+      count(new Map([[run.seat, run.tally]]), events, g.ents, g.teams, standard(g.rules) && !g.map.doc);
       if (!net) fought(run.fights, events, g);
       if (events.some((e) => e.type === 'win')) bank(true);
     }
@@ -2303,6 +2490,7 @@ function heatMap() {
   return out;
 }
 function draw() {
+  if (mode === 'edit') { canvas.classList.remove('tall'); return editor.frame(Math.round(innerWidth * quality), Math.round(innerHeight * quality)); }
   canvas.classList.toggle('tall', demo());
   const tall = demo() ? canvas.clientHeight || innerHeight : innerHeight, notch = demo() ? parseFloat(getComputedStyle(canvas).scrollMarginTop) || 0 : 0; // an iPhone's home-screen apps are told they are shorter than the screen: behind a menu, fill it anyway
   const w = Math.round(innerWidth * quality), h = Math.round(tall * quality);
@@ -2740,7 +2928,7 @@ function frame(now) {
   if (slow > 45 && quality > 0.8) { quality *= 0.82; slow = 0; } else if (slow > 45 && gfx.detail > 0.45) { gfx.detail *= 0.8; slow = 0; } // then what is far off gets simpler, sooner
 }
 if (gfx) {
-  mapId = (MAPS.find((m) => m.id === store('cod-map')) ?? MAPS[0]).id;
+  mapId = (MAPS.find((m) => m.id === store('cod-map')) ?? (store('cod-map')?.startsWith('m') && saved('cod-map-doc') && holdMap(saved('cod-map-doc'))) ?? MAPS[0])?.id ?? 'flats';
   level = LEVELS.find(([l]) => l === store('cod-level'))?.[0] ?? level;
   try { rules = keptRules(JSON.parse(store('cod-rules'))); } catch { /* keep the normal ones */ }
   showTune();
@@ -2759,12 +2947,14 @@ if (gfx) {
   document.body.classList.toggle('touch', touch);
   showAccount();
   goHome();
-  const invited = tidyCode(location.hash.slice(1));
+  const shown = /^#arena=([\w-]{6,20})$/.exec(location.hash)?.[1], invited = shown ? '' : tidyCode(location.hash.slice(1));
+  if (shown) visitMade(shown);
   if (invited.length === 5) meet(invited);
   arrive();
+  if (tuneful && !sound.isMuted()) sound.unlock(); // most browsers wait for a tap, but not all, and it can be fetched meanwhile
   requestAnimationFrame(frame);
 } else {
   watch();
   showMenu('This browser can’t show 3D', 'Cod needs WebGL 2. Try a newer browser.');
 }
-window.__cod = { get fly() { return fly; }, get rig() { return rig; }, game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality }; // for automated checks
+window.__cod = { get fly() { return fly; }, get rig() { return rig; }, game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality, editor }; // for automated checks

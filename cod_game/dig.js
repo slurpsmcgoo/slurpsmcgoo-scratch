@@ -10,7 +10,7 @@ const BRICK = 0.8; // about how wide the bricks of a broken wall are
 const SPAN = [3, 6]; // how many bricks can stick out from what holds them up: in a wall, and in a floor
 
 /** A match's own copy of an arena, so that breaking it doesn't spoil the next match. */
-export const ownMap = (map) => ({ ...map, land: map.height, boxes: map.boxes.map((b, of) => ({ ...b, of })), digs: [], dents: null, walls: [], cells: null });
+export const ownMap = (map) => ({ ...map, whole: map, land: map.height, boxes: map.boxes.map((b, of) => ({ ...b, of })), digs: [], dents: null, walls: [], cells: null });
 
 // ---------- finding boxes ----------
 const CELL = 4, REACH = 1; // buckets of boxes, each holding whatever is within REACH of it

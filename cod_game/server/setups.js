@@ -1,13 +1,13 @@
 // Match settings people have saved under a name, and what others think of them.
 // Everything about them comes from pages, so it is cleaned on the way in and again on the way out.
 import { randomBytes } from 'node:crypto';
+import { cleanTitle } from '../made.js';
 import { MAPS } from '../maps.js';
 import { briefRules, keptRules, toKeep } from '../rules.js';
 import { Refusal } from './accounts.js';
 
 const MOST = 20; // each person may keep this many
 const SHOWN = 80, FRESH = 20; // the best, and the newest, so that new ones get a chance
-export const cleanTitle = (s) => String(s ?? '').normalize('NFKC').replace(/[^\p{L}\p{N} '!?&+._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
 /** Good and popular, not just lucky: one happy vote counts for less than forty out of forty-five. */
 export const merit = (up, down) => (up + 2) / (up + down + 4);
 
@@ -41,6 +41,7 @@ export function openSetups(db, now = Date.now) {
     save(me, { name, map, rules, shared }) {
       const title = cleanTitle(name);
       if (title.length < 3) throw new Refusal(400, 'Give it a name of 3 to 24 letters.');
+      if (typeof map === 'string' && /^m[0-9a-z]{9,}$/.test(map)) throw new Refusal(400, 'Settings can only be saved with one of the game’s own arenas.');
       if (!MAPS.some((m) => m.id === map) || !rules || typeof rules !== 'object') throw new Refusal(400, 'Those settings didn’t make sense.');
       const text = written(rules), old = named.get(me, title), open = +(shared !== false);
       const same = open && like.get(map, text, old?.id ?? '');

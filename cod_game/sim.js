@@ -370,18 +370,19 @@ function earn(g, e) {
   }
 }
 /** Anywhere on the ground that can be swum to from a spawn, with a little room round it. */
-const open = new Map();
+const open = new WeakMap();
 function clearings(map) {
-  if (!open.has(map.id)) {
-    const whole = mapById(map.id), N = whole.size * 2, { L } = levels(whole), from = flood(whole, ...whole.spawns[0]), list = [];
+  const whole = map.whole ?? map;
+  if (!open.has(whole)) {
+    const N = whole.size * 2, { L } = levels(whole), from = flood(whole, ...whole.spawns[0]), list = [];
     const ok = (i, j) => i >= 0 && j >= 0 && i < N && j < N && from[(j * N + i) * L] >= 0;
     for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
       const x = i + 0.5 - whole.size, z = j + 0.5 - whole.size;
       if (ok(i, j) && ok(i + 1, j) && ok(i - 1, j) && ok(i, j + 1) && ok(i, j - 1) && !(whole.kegs ?? []).some(([a, b]) => Math.hypot(a - x, b - z) < 1.6)) list.push([x, z]);
     }
-    open.set(map.id, list);
+    open.set(whole, list);
   }
-  return open.get(map.id);
+  return open.get(whole);
 }
 const CROWD = 12; // with more than this, the eight usual places aren't enough
 export function spawn(g, e) {
@@ -882,24 +883,25 @@ function win(g, e) {
 // defuses it. One life a round, and the sides change over at half time.
 export const ROUND = 100, BOMB = 35, SITE = 2.6; // seconds to plant it in, seconds until it goes off, and how wide a site is
 const PLANT = 3, DEFUSE = 5, REST = 4.5;
-const sites = new Map();
+const sites = new WeakMap();
 /** Where A and B are when `team` defends. Found from the unbroken arena, so everyone agrees. */
 export function sitesOf(map, team) {
-  if (!sites.has(map.id)) {
-    const whole = mapById(map.id), solid = openWater(whole), N = whole.size * 2, s = whole.size, { L } = levels(whole), from = flood(whole, ...whole.spawns[1]);
-    sites.set(map.id, whole.sites ?? [-1, 1].map((side) => {
+  const whole = map.whole ?? map;
+  if (!sites.has(whole)) {
+    const solid = openWater(whole), N = whole.size * 2, s = whole.size, { L } = levels(whole), from = flood(whole, ...whole.spawns[1]);
+    sites.set(whole, whole.sites ?? [-1, 1].map((side) => {
       let best = null, least = Infinity;
-      for (let x = 4 - s; x <= s - 4; x++) for (let z = 3; z <= s - 4; z++) {
-        if (x * side < s * 0.25) continue;
+      for (const half of whole.doc ? [3, 2, 1] : [3]) for (let x = 4 - s; x <= s - 4; x++) for (let z = 3; z <= s - 4; z++) { // a made arena may have less room
+        if (x * side < s * 0.25 || (best && half < best[2])) continue;
         let free = true;
-        for (let i = -3; i < 3 && free; i++) for (let j = -3; j < 3; j++) { const k = (z + j + s) * N + x + i + s; if (solid[k] || from[k * L] < 0) { free = false; break; } }
+        for (let i = -half; i < half && free; i++) for (let j = -half; j < half; j++) { const k = (z + j + s) * N + x + i + s; if (solid[k] || from[k * L] < 0) { free = false; break; } }
         const [a, b] = free ? slopeAt(whole, x, z) : [9, 9], off = Math.hypot(x - side * s * 0.55, z - s * 0.38) + Math.hypot(a, b) * 8;
-        if (free && off < least) [least, best] = [off, [x, z]];
+        if (free && off < least) [least, best] = [off, [x, z, half]];
       }
-      return best ?? [side * s * 0.5, s * 0.4];
+      return best?.slice(0, 2) ?? [side * s * 0.5, s * 0.4];
     }));
   }
-  return sites.get(map.id).map(([x, z]) => (team ? [x, z] : [-x, -z]));
+  return sites.get(whole).map(([x, z]) => (team ? [x, z] : [-x, -z]));
 }
 const bombEvent = (g, what, id = -1, more = {}) => g.events.push({ type: 'bomb', what, id, ...more });
 const alive = (g, team) => g.ents.filter((e) => !e.off && !e.dead && e.team === team);
@@ -1127,7 +1129,7 @@ export function blow(g, x, y, z, big = false, k = 1) {
   const N = g.map.size * 2, reach = (g.map.levels ? 11 : 5) + (big || k > 1.2 ? 4 : 0);
   for (let j = cell(g.map, z - reach); j <= cell(g.map, z + reach); j++) for (let i = cell(g.map, x - reach); i <= cell(g.map, x + reach); i++) {
     const c = j * N + i;
-    survey(g.map, c, known.h, known.L);
+    survey(g.map, c, known.h, known.L, known.cliff);
     known.shut[c] = +Number.isNaN(known.h[c * known.L]);
   }
 }
@@ -1146,6 +1148,18 @@ function spring(g, e, p) {
 const CLIMB = 4.4; // metres a second
 /** The ladder within reach, if what it leans on is still there. */
 export const ladderAt = (map, e) => map.ladders.find((l) => { const x = e.x - l.x, z = e.z - l.z; return e.y < l.top && Math.abs(x * l.dz + z * l.dx) < 0.75 && x * l.dx + z * l.dz > -0.6 && x * l.dx + z * l.dz < 1.3 && holds(map, l, Math.min(e.y + 0.3, l.top - 0.3)); }) ?? null;
+/** Is the ground here too steep to swim up? Only arenas with a `steep` have cliffs: metres up for each metre along. */
+export const tooSteep = (map, x, z) => { // as it was built, too: nobody gets stuck in a crater
+  const over = ([a, b]) => a * a + b * b > map.steep * map.steep;
+  return over(slopeAt(map, x, z)) && (!map.land || over(slopeAt({ height: map.land }, x, z)));
+};
+/** On a cliff you can go along or down it, and slip if you stay. */
+function cling(map, e, x, z, dt) {
+  if (e.y > groundAt(map, e.x, e.z) + 0.05 || !tooSteep(map, e.x, e.z)) return; // above it, or no cliff
+  const [a, b] = slopeAt(map, e.x, e.z), l = Math.hypot(a, b), up = Math.max(0, ((e.x - x) * a + (e.z - z) * b) / l) + 2.5 * dt;
+  e.x -= (a / l) * up;
+  e.z -= (b / l) * up;
+}
 /** Walk, jump, slide on your belly, and follow the ground. mx, mz is the wanted velocity 0..1. */
 export function move(g, e, mx, mz, jump, dt, slide = false) {
   const { map, rules } = g;
@@ -1177,8 +1191,10 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
     e.vx += (mx * k - e.vx) * grip;
     e.vz += (mz * k - e.vz) * grip;
   }
+  const [fromX, fromZ] = [e.x, e.z];
   e.x += e.vx * dt;
   e.z += e.vz * dt;
+  if (map.steep && !(e.fly > 0)) cling(map, e, fromX, fromZ, dt);
   const lim = map.size - RADIUS;
   e.x = Math.max(-lim, Math.min(lim, e.x));
   e.z = Math.max(-lim, Math.min(lim, e.z));
@@ -1225,7 +1241,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   }
   // On the ground, or close enough above it to follow a slope down.
   const on = e.vy <= 0 && (e.y <= floor + 0.02 || (e.grounded && e.y - floor < (map.levels ? STEP : 0.4)));
-  if (on && !jump) {
+  if (on && (!jump || (map.steep && floor === groundAt(map, e.x, e.z) && tooSteep(map, e.x, e.z)))) { // there is nothing to jump off on a cliff
     e.y = floor;
     e.vy = 0;
     e.grounded = true;
@@ -1256,18 +1272,19 @@ const grids = new WeakMap();
 const roomAt = (map, x, y, z) => !around(map, x, z).some((b) => b.h > y + STEP && (b.under ?? -99) < y + TALL && Math.abs(x - b.x) < b.w + RADIUS + 0.05 && Math.abs(z - b.z) < b.d + RADIUS + 0.05);
 /** Where one can swim, by square metre: the height of the ground, and on maps with several levels, of up to
  *  two things to stand on above it. NaN where there is no room. Square c, level l is number c * L + l. */
-function survey(map, c, h, L) {
+function survey(map, c, h, L, cliff) {
   const N = map.size * 2, x = (c % N) + 0.5 - map.size, z = ((c / N) | 0) + 0.5 - map.size, low = groundAt(map, x, z);
   h[c * L] = roomAt(map, x, low, z) ? low : NaN;
+  if (cliff) cliff[c] = +tooSteep(map, x, z);
   if (L < 2) return;
   const tops = [...new Set(around(map, x, z).filter((b) => !b.roof && !b.rock && b.h > low + 0.2 && Math.abs(x - b.x) <= b.w && Math.abs(z - b.z) <= b.d && roomAt(map, x, b.h, z)).map((b) => b.h))].sort((a, b) => a - b);
   for (let l = 1; l < L; l++) h[c * L + l] = tops[l - 1] ?? NaN;
 }
 export function levels(map) {
   if (!grids.has(map)) {
-    const N = map.size * 2, L = map.levels ? 3 : 1, h = new Float32Array(N * N * L);
-    for (let c = 0; c < N * N; c++) survey(map, c, h, L);
-    grids.set(map, { L, h, shut: Uint8Array.from({ length: N * N }, (_, c) => +Number.isNaN(h[c * L])) });
+    const N = map.size * 2, L = map.levels ? 3 : 1, h = new Float32Array(N * N * L), cliff = map.steep ? new Uint8Array(N * N) : null;
+    for (let c = 0; c < N * N; c++) survey(map, c, h, L, cliff);
+    grids.set(map, { L, h, cliff, shut: Uint8Array.from({ length: N * N }, (_, c) => +Number.isNaN(h[c * L])) });
   }
   return grids.get(map);
 }
@@ -1299,7 +1316,7 @@ function padSquares(map) {
 let trail = new Int32Array(0); // squares still to look at: kept, since a new one for every way found is what takes the time
 /** How many steps from everywhere to a point, or -1. You can drop down, but only climb steps. */
 export function flood(map, x, z, y) {
-  const N = map.size * 2, { L, h, shut } = levels(map), field = new Int16Array(N * N * L).fill(-1);
+  const N = map.size * 2, { L, h, shut, cliff } = levels(map), field = new Int16Array(N * N * L).fill(-1);
   if (trail.length < N * N * L) trail = new Int32Array(N * N * L);
   const queue = trail;
   let end = 1;
@@ -1322,6 +1339,7 @@ export function flood(map, x, z, y) {
         if (field[o] >= 0) continue;
         const from = h[o];
         if (from !== from || (high - from > STEP && (l || up)) || (from - high > 0.8 && !drop(map, i, j, from))) continue; // NaN is the only thing that isn't itself
+        if (cliff && high > from && !l && !up && (cliff[k] || cliff[c])) continue;
         field[o] = on;
         queue[end++] = o;
       }
@@ -1383,10 +1401,10 @@ function shelter(g, e, foe, far) {
 }
 // Plans: what a bot is up to until it is codded or changes its mind. Some take a high place with a long view and shoot from there,
 // some go round and come at people from the side, out of sight on the way, and the rest just get on with it.
-const views = new Map();
+const views = new WeakMap();
 /** Everywhere that can be got to from a place: flood says how to get to it, which isn't the same, since you can drop but not climb. */
 export function reached(map, x, z) {
-  const N = map.size * 2, { L, h } = levels(map), got = new Uint8Array(N * N * L), queue = [placeAt(map, x, z)];
+  const N = map.size * 2, { L, h, cliff } = levels(map), got = new Uint8Array(N * N * L), queue = [placeAt(map, x, z)];
   got[queue[0]] = 1;
   for (let n = 0; n < queue.length; n++) {
     const o = queue[n], c = (o / L) | 0, i = c % N, j = (c / N) | 0;
@@ -1395,7 +1413,7 @@ export function reached(map, x, z) {
       if (a < 0 || b < 0 || a >= N || b >= N) continue;
       for (let l = 0; l < L; l++) {
         const q = (b * N + a) * L + l;
-        if (got[q] || Number.isNaN(h[q]) || (h[q] - h[o] > STEP && (l || o % L)) || (h[o] - h[q] > 0.8 && !drop(map, a, b, h[o]))) continue;
+        if (got[q] || Number.isNaN(h[q]) || (h[q] - h[o] > STEP && (l || o % L)) || (h[o] - h[q] > 0.8 && !drop(map, a, b, h[o])) || (cliff && h[q] > h[o] && !l && !(o % L) && (cliff[c] || cliff[b * N + a]))) continue;
         got[q] = 1;
         queue.push(q);
       }
@@ -1405,7 +1423,7 @@ export function reached(map, x, z) {
 }
 /** Good places to shoot from on an arena: high up, with a long view one way and something behind. [x, z, y, yaw], the best first. */
 export function perchesOf(map) {
-  if (views.has(map.id)) return views.get(map.id);
+  if (views.has(map.whole ?? map)) return views.get(map.whole ?? map);
   const N = map.size * 2, { L, h } = levels(map), home = flood(map, ...map.spawns[0]), got = reached(map, ...map.spawns[0]), high = [], out = [];
   for (let q = 0; q < h.length; q++) {
     const c = (q / L) | 0, x = (c % N) + 0.5 - map.size, z = ((c / N) | 0) + 0.5 - map.size;
@@ -1427,12 +1445,12 @@ export function perchesOf(map) {
   out.sort((p, q) => q[4] - p[4]);
   const best = [];
   for (const p of out) if (best.length < 28 && best.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1], (q[2] - p[2]) * 2) > 6)) best.push(p);
-  views.set(map.id, best);
+  views.set(map.whole ?? map, best);
   return best;
 }
 /** Like flood, but keeping out of someone's sight is worth a detour. */
 function sneak(map, to, foe, dodge, by) {
-  const N = map.size * 2, W = N >> 1, { L, h } = levels(map), field = new Int16Array(N * N * L).fill(-1), start = placeAt(map, ...to), goal = placeAt(map, by.x, by.z, by.y), rows = [[start]], seen = new Int8Array((W + 1) * (W + 1) * L);
+  const N = map.size * 2, W = N >> 1, { L, h, cliff } = levels(map), field = new Int16Array(N * N * L).fill(-1), start = placeAt(map, ...to), goal = placeAt(map, by.x, by.z, by.y), rows = [[start]], seen = new Int8Array((W + 1) * (W + 1) * L);
   const dear = (q, i, j, l) => { // what a square costs: more where they can see it. Four squares at a time, since looking is slow
     const k = ((j >> 1) * W + (i >> 1)) * L + l;
     if (!seen[k]) { const x = (i | 1) - map.size, z = (j | 1) - map.size; seen[k] = Math.hypot(x - foe.x, z - foe.z) < 26 && sees(map, foe, { x, y: h[q] + 0.8, z }) ? dodge : 1; }
@@ -1447,7 +1465,7 @@ function sneak(map, to, foe, dodge, by) {
       const k = c + (way === 0 ? 1 : way === 1 ? -1 : way === 2 ? N : -N);
       for (let l = 0; l < L; l++) {
         const o = k * L + l, from = h[o];
-        if (field[o] >= 0 || from !== from || (L > 1 && ((high - from > STEP && (l || up)) || (from - high > 0.8 && !drop(map, i, j, from))))) continue;
+        if (field[o] >= 0 || from !== from || (L > 1 && ((high - from > STEP && (l || up)) || (from - high > 0.8 && !drop(map, i, j, from)))) || (cliff && high > from && !l && !up && (cliff[k] || cliff[c]))) continue;
         (rows[n + dear(o, k % N, (k / N) | 0, l)] ??= []).push(o);
       }
     }

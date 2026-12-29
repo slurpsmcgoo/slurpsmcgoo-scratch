@@ -186,8 +186,7 @@ export const MAPS = [
 ];
 
 /** Hills are worked out once, on a grid, then read between its points. */
-const STEP = 0.25;
-function onGrid(height, size) {
+function onGrid(height, size, STEP = 0.25) {
   const n = (size * 2) / STEP + 1;
   let grid = null;
   return (x, z) => {
@@ -846,13 +845,13 @@ const JUMPS = {
   city: [[-36.5, 55.5, 3.5, 13.5, 2.23], [5.5, 55.5, -26.5, 7.5, 2.3]],
   forest: [[25.5, 41.5, -8.5, 5.5, 2.7], [-32.5, 41.5, 5.5, 9.5, 2.7]],
 };
-for (const m of [...MAPS, RANGE]) {
-  m.jumps = (JUMPS[m.id] ?? []).flatMap(([x, z, tx, tz, time]) => [[x, z, tx, tz, time], [-x, -z, -tx, -tz, time]]);
+/** The last touches to any arena: what it doesn't say, and its boxes measured from the ground. */
+export function finish(m, step) {
   m.size ??= 22;
   m.rim ??= 0;
   m.beds ??= [];
   m.ladders ??= [];
-  if (m.height) m.height = onGrid(m.height, m.size);
+  if (m.height) m.height = onGrid(m.height, m.size, step);
   const s = m.size - 3;
   m.spawns ??= [[-s, -s], [s, s], [-s, s], [s, -s], [0, -s], [0, s], [-s, 0], [s, 0]];
   m.bases ??= [[0, -s], [0, s]]; // where each team's cod lives
@@ -864,6 +863,22 @@ for (const m of [...MAPS, RANGE]) {
     if (b.under !== undefined) { b.under += Math.max(...feet); continue; }
     b.base = Math.max(0, Math.min(...feet) - 0.3);
   }
+  return m;
+}
+for (const m of [...MAPS, RANGE]) {
+  m.jumps = (JUMPS[m.id] ?? []).flatMap(([x, z, tx, tz, time]) => [[x, z, tx, tz, time], [-x, -z, -tx, -tz, time]]);
+  finish(m);
 }
 RANGE.spawns = [[0, 24]];
-export const mapById = (id) => [...MAPS, RANGE].find((m) => m.id === id) ?? MAPS[0];
+// Arenas people have made (made.js), by a number worked out from what is in them. They are let go of when no match, page or room has one.
+const made = new Map();
+export function keepMap(map) {
+  for (const [id, ref] of made) if (!ref.deref()) made.delete(id);
+  made.set(map.id, new WeakRef(map));
+  return map;
+}
+export const mapById = (id) => MAPS.find((m) => m.id === id) ?? (id === RANGE.id ? RANGE : null) ?? made.get(id)?.deref() ?? MAPS[0];
+/** Is there an arena of that name here? */
+export const hasMap = (id) => typeof id === 'string' && mapById(id).id === id;
+/** For made.js. */
+export const BUILD = { wall, front, deck, stairs, post, house, hall, lookout, tower, tree, hedge, log, boulder, car, outline, ease, GLASS };

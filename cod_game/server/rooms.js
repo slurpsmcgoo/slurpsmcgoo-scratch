@@ -1,13 +1,14 @@
 // Matches run on the server. A room is the same Host that a player's device would run,
 // but with nobody playing on it: everyone is a guest, and one of them is in charge.
 import { randomInt } from 'node:crypto';
-import { MAPS } from '../maps.js';
+import { MAPS, mapById } from '../maps.js';
 import { Host, SEATS, cleanName } from '../online.js';
 import { RANKED, standard } from '../rules.js';
 import { LEVELS, conclude } from '../sim.js';
 import { fought } from '../fights.js';
 import { unhallowed } from '../skin.js';
 import { codOf, count, newTally, reckon } from '../stats.js';
+import { isMade, openMade } from '../made.js';
 import { arenaFor } from './ranked.js';
 
 const DT = 1 / 60;
@@ -15,18 +16,18 @@ const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0 };
 const NEVER_USED = 10e3; // how long a room nobody has sat down in is kept
 const EMPTY_FOR = 120e3; // an empty room is kept this long, so people can come back
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ23456789';
-const CHATTY = ['wear', 'swap', 'plan', 'open', 'start'];
+const CHATTY = ['wear', 'swap', 'plan', 'open', 'start', 'map'];
 const FASTEST = 40; // metres a second: more than any slide or rocket gives
 
 export class Room extends Host {
-  constructor(code, accounts, setups = null, records = null) {
+  constructor(code, accounts, setups = null, records = null, mades = null) {
     super({ name: '', bots: true, level: 'medium', headless: true });
-    Object.assign(this, { code, accounts, setups, records, setup: null, left: 0, empty: Date.now(), used: false, open: true, tallies: new Map(), fights: new Map(), noted: 0 });
+    Object.assign(this, { code, accounts, setups, records, mades, brought: null, setup: null, left: 0, empty: Date.now(), used: false, open: true, tallies: new Map(), fights: new Map(), noted: 0 });
   }
   /** For the list of matches: nothing that isn't on everyone's screen in there. */
   about() {
     const { rules, map } = this.playing && !this.g.winner ? this : { rules: this.next?.rules ?? this.rules, map: this.next?.map ?? this.map };
-    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, ...(this.kind ? { ranked: this.kind } : {}), people: this.guests.size, most: SEATS, playing: this.playing && !this.g.winner, ...(this.playing && !this.g.winner && this.setup?.shared ? { setup: this.setup.name } : {}) };
+    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, ...(isMade(map) ? { made: mapById(map).name } : {}), ...(this.kind ? { ranked: this.kind } : {}), people: this.guests.size, most: SEATS, playing: this.playing && !this.g.winner, ...(this.playing && !this.g.winner && this.setup?.shared && !this.setup.made ? { setup: this.setup.name } : {}) };
   }
   admit(m, link) {
     const me = this.accounts.whose(m.token);
@@ -39,6 +40,8 @@ export class Room extends Host {
   begin(setup, ...how) {
     this.start(...how);
     try { this.setup = this.setups?.played(setup, this.map, this.rules, this.guests.size, this.guests.get(this.boss)?.id) ?? null; } catch (err) { this.setup = null; console.error('setup', err); }
+    const { doc } = this.g.map;
+    if (doc) try { this.setup = this.mades?.played(doc, this.guests.size, this.guests.get(this.boss)?.id) ?? null; } catch (err) { console.error('made', err); }
     if (this.setup) this.tell({ k: 'setup', ...this.setup });
   }
   /** The halo is for the owner's account alone. */
@@ -54,8 +57,15 @@ export class Room extends Host {
     }
     if (m.k === 'open' && seat === this.boss) { this.open = !!m.open; return this.tell(this.everyone()); }
     if (seat === this.boss && (!this.playing || this.g.winner)) {
-      if (m.k === 'start') return this.begin(m.setup, typeof m.level === 'string' && Object.hasOwn(LEVELS, m.level) ? m.level : 'medium', !!m.bots, MAPS.some((q) => q.id === m.map) ? m.map : 'flats', m.rules);
-      if (m.k === 'plan') return this.plan(m.rules, MAPS.some((q) => q.id === m.map) ? m.map : 'flats');
+      const map = MAPS.some((q) => q.id === m.map) || (this.brought && this.brought.id === m.map) ? m.map : 'flats';
+      if (m.k === 'start') return this.begin(m.setup, typeof m.level === 'string' && Object.hasOwn(LEVELS, m.level) ? m.level : 'medium', !!m.bots, map, m.rules);
+      if (m.k === 'plan') return this.plan(m.rules, map);
+      if (m.k === 'map') { // an arena somebody made: built here, so that it is what everybody plays on. It takes a moment, so not many at once
+        const p = this.guests.get(seat);
+        if ((p.say -= 9) < 0) return;
+        try { this.brought = openMade(m.doc) ?? this.brought; } catch (err) { console.error('map', err); }
+        return;
+      }
     }
     if (typeof m.x === 'number') { // nobody can be somewhere they couldn't have reached
       const p = this.guests.get(seat), e = this.g.ents[seat], now = Date.now();
@@ -91,8 +101,8 @@ export class Room extends Host {
   }
   step(input, dt) {
     const was = this.g.winner, ev = super.step(input, dt);
-    for (const e of ev) if (e.type === 'wave' && e.what === 'start' && standard(this.g.rules)) this.reached(e.n);
-    if (!was) count(this.tallies, ev, this.g.ents, this.g.teams, standard(this.g.rules));
+    for (const e of ev) if (e.type === 'wave' && e.what === 'start' && standard(this.g.rules) && !this.g.map.doc) this.reached(e.n);
+    if (!was) count(this.tallies, ev, this.g.ents, this.g.teams, standard(this.g.rules) && !this.g.map.doc);
     if (!was) fought(this.fights, ev, this.g);
     if (this.fights.size && ((!was && this.g.winner) || ++this.noted > 3600)) this.note();
     if (!was && this.g.winner) for (const seat of [...this.tallies.keys()]) this.bank(seat, true);
@@ -137,7 +147,7 @@ export class RankedRoom extends Room {
   }
   hear(seat, m) {
     if (m.k === 'ready') { if (this.met && !this.playing) this.eager.add(seat); return; }
-    if (!['swap', 'plan', 'open', 'start'].includes(m.k)) super.hear(seat, m);
+    if (!['swap', 'plan', 'open', 'start', 'map'].includes(m.k)) super.hear(seat, m);
   }
   /** Everyone sees who else is here, and says when they are ready. Then it starts. Leaving before that costs nothing. Returns false once the room has done its work. */
   tend(now = Date.now()) {
@@ -194,7 +204,7 @@ export class RankedRoom extends Room {
   }
 }
 
-export function openRooms(accounts, { most = 30, setups = null, records = null, ranked = null } = {}) {
+export function openRooms(accounts, { most = 30, setups = null, records = null, ranked = null, mades = null } = {}) {
   const rooms = new Map();
   let last = performance.now();
   let worst = [0, 0], minute = 0, busy = 0, load = 0; // for /health: the longest gap between steps, and how hard it is working
@@ -232,7 +242,7 @@ export function openRooms(accounts, { most = 30, setups = null, records = null, 
     create(by = '', each = Infinity) {
       if (rooms.size >= most || [...rooms.values()].filter((r) => r.by === by).length >= each) return null;
       const code = newCode();
-      const room = new Room(code, accounts, setups, records);
+      const room = new Room(code, accounts, setups, records, mades);
       room.by = by;
       rooms.set(code, room);
       return room;
