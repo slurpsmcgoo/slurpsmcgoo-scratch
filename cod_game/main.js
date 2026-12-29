@@ -5,14 +5,14 @@ import { codIcon, copterIcon, salvoIcon } from './cod.js';
 import { BAND, SONGS } from './party.js';
 import { BOSS, KINDS as BREEDS, RISE, TIERS } from './zombies.js';
 import { creature } from './creatures.js';
-import { REWARDS, nextReward, levelOf, together } from './levels.js';
+import { REWARDS, nextReward, levelOf, titleAt, together } from './levels.js';
 import { count, newTally, reckon, POUNDS, codOf } from './stats.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
 import { floorAt, ownMap } from './dig.js';
 import { createGore } from './gore.js';
-import { drawOwnWard, drawPad, drawWard } from './props.js';
+import { drawOwnWard, drawPad, drawWard, rifle } from './props.js';
 import { fought } from './fights.js';
 import { MAPS, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
@@ -129,7 +129,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'sizes', 'account-too', 'leave', 'back'];
+const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lineup', 'lobby', 'extras', 'row', 'sizes', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   unpeek();
@@ -143,18 +143,20 @@ function showMenu(head, help, ...parts) {
   if (parts.includes('board')) $('board').innerHTML = folk(g).sort((a, b) => (g.teams ? (a.team === g.won ? 0 : 1) - (b.team === g.won ? 0 : 1) : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}</span><span>${e.score}</span></div>`).join('');
   $('menu').hidden = false;
   dressing = parts.includes('skin');
+  if (!parts.includes('lineup')) lineup = null;
   crown(null);
   document.body.classList.toggle('front', parts.includes('nav'));
   $('hud').hidden = $('touch').hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
 }
 let dressing = false; // is the skin editor open?
+let lineup = null; // everyone about to play, while they get ready: see muster
 let champion = null; // whoever won, to show off beside the result: { skin, tint }
 function crown(e) { champion = e && { skin: e.skin ?? null, tint: tint(e.id) }; document.body.classList.toggle('champ', !!e); }
 /** Seven bots, to look at behind the menu. */
-function watch() {
+function watch(map = arenaId()) {
   fly = null;
-  g = createGame({ level: 'easy', seed: (clock * 1000) | 0, map: arenaId() });
+  g = createGame({ level: 'easy', seed: (clock * 1000) | 0, map });
   Object.assign(g.ents[0], { bot: true, name: 'Codbert' });
 }
 const demo = () => mode === 'menu' || mode === 'lobby';
@@ -255,6 +257,7 @@ function enter(game, mine, watching = false) {
   fallen = left = 0;
   rankNews = '';
   $('feed').textContent = '';
+  for (const id of ['shout', 'killed']) $(id).classList.remove('on'); // or the last match's news would be shown again
   shown = '';
   play();
   document.body.classList.toggle('party', partying());
@@ -643,20 +646,41 @@ function nextMap(k, maps) {
   return id;
 }
 /** A match against bots with the ranked rules. */
-function practise() {
+function practise(note = '') {
   const k = line.kind === 'dm' ? 'dm' : 'duel', { rules: strict, maps } = RANKED[k];
   const game = createGame({ level: LEVELS[spar][0], seed: (Date.now() % 1e9) | 0, map: nextMap(k, maps), rules: strict, bots: k === 'dm' ? 5 : 1 });
   game.ents[0].skin = skin;
-  enter(game, 0);
+  mode = 'menu';
+  seat = 0;
+  watch(game.map.id);
+  const { level } = levelOf(allPoints());
+  muster({ kind: k, map: game.map.id, note, cods: game.ents.map((e, i) => ({ name: i ? e.name : account?.name ?? myName(), skin: e.skin, tint: TINTS[i % TINTS.length], me: !i, level: i ? 0 : level, rating: i ? `Bot, ${LEVELS[spar][0]}` : '', ready: !!i })), go: () => enter(game, 0) });
 }
+/** Who is about to play, side by side, so that everyone can see everyone. It starts when all are ready. go: what the button does. */
+function muster({ kind: k, map, cods, note = '', until = 0, go }) {
+  const said = !!until && !!lineup?.until && lineup.said; // for this very match we may have pressed it already
+  showMenu(rankedName(k) === 'duel' ? 'Duel' : 'Deathmatch', `${mapById(map).name}. ${RANKED[k].says}`, 'lineup', 'leave');
+  lineup = { cods, until, go, note, said };
+  if (!line) $('leave').textContent = 'Leave';
+  $('lineup').style.setProperty('--n', cods.length > 6 ? Math.ceil(cods.length / 2) : cods.length);
+  $('lineup').innerHTML = `<ol class="${cods.length > 6 ? 'many' : cods.length > 2 ? '' : 'two'}">${cods.map((c) => `<li class="${c.me ? 'me ' : ''}${c.ready ? 'set' : ''}"><i class="stage"></i><b>${safe(c.name)}${c.me ? ' (you)' : ''}</b><small>${c.level ? `Level ${c.level}, ${titleAt(c.level)}` : ''}${c.level && c.rating ? '<br>' : ''}${c.rating}</small><span>${c.ready ? 'Ready' : 'Getting ready…'}</span></li>`).join('')}</ol><button type="button" class="big" id="ready"${said ? ' disabled' : ''}>${said ? 'Waiting for the others…' : 'Ready'}</button>`;
+  $('note').textContent = note;
+  if (!said) $('ready').focus({ preventScroll: true });
+}
+$('lineup').addEventListener('click', (e) => {
+  if (e.target.id !== 'ready' || !lineup || lineup.said) return;
+  lineup.said = true;
+  sound.unlock();
+  Object.assign(e.target, { disabled: true, textContent: 'Waiting for the others…' });
+  lineup.go();
+});
 /** A practice match is over: the bots get better or worse with us, and on with the next. */
 function rest() {
   const won = g.winner?.id === seat;
   spar = Math.max(0, Math.min(LEVELS.length - 1, spar + (won ? 1 : -1)));
   store('cod-spar', String(spar));
   if (line.found) return;
-  practise();
-  tell(`${won ? 'You won.' : 'Lost that one.'} Next: ${LEVELS[spar][2].split('.')[0].toLowerCase()}`);
+  practise(`${won ? 'You won.' : 'Lost that one.'} Next: ${LEVELS[spar][2].split('.')[0].toLowerCase()}`);
 }
 function seek(k) {
   if (!SERVER) return;
@@ -718,6 +742,13 @@ async function joinContest(code, k) {
 /** What the server says about the match we are in. */
 function contestNews(m) {
   if (!contest) return;
+  if (m.k === 'meet' && Array.isArray(m.who) && net) {
+    const ready = Array.isArray(m.ready) ? m.ready : [], cods = m.who.filter((p) => Number.isInteger(p?.seat) && Number.isFinite(p.rating) && net.g.ents[p.seat]).map((p) => { const e = net.g.ents[p.seat]; return { name: e.name, skin: e.skin, tint: TINTS[p.seat % TINTS.length], me: p.seat === net.seat, level: Number.isInteger(p.level) ? p.level : 1, rating: `Rated ${Math.round(p.rating)}, ${titleOf(p.rating)}${p.games ? '' : ', first match'}${p.touch ? ', on a phone' : ''}`, ready: ready.includes(p.seat) }; });
+    muster({ kind: contest.kind, map: mapById(m.map).id, cods, until: clock + (Number.isFinite(m.left) ? m.left : 30), go: () => net?.link.send({ k: 'ready' }) });
+    if (cods.every((c) => !c.ready) && !lineup.said) navigator.vibrate?.(200);
+    return;
+  }
+  if (m.k === 'off' && m.why === 'slow') { const old = net; net = null; attempt++; contest = null; old?.close(); return goHome('You weren’t ready in time, so the match went ahead without you. It didn’t count.'); }
   if (m.k === 'off') { const old = net; net = null; attempt++; contest = null; old?.close(); seek(kind); return tell('They didn’t turn up. Looking again'); }
   if (m.k === 'versus' && Array.isArray(m.who)) {
     contest.who = m.who.filter((p) => Number.isInteger(p?.seat) && Number.isFinite(p.rating));
@@ -845,7 +876,7 @@ async function serverState() {
   return theirs === null ? 'no' : theirs === VERSION ? 'yes' : theirs < VERSION ? 'behind' : 'ahead';
 }
 const OLD_PAGE = 'There’s a newer version of Cod. Refresh the page to get it.';
-const forServer = () => ({ name: account?.name ?? myName(), token: account?.token, skin });
+const forServer = () => ({ name: account?.name ?? myName(), token: account?.token, level: levelOf(allPoints()).level, skin });
 $('host').addEventListener('click', async () => {
   sound.unlock();
   const mine = ++attempt;
@@ -1810,6 +1841,7 @@ function banner(big, small) {
   void $('shout').offsetWidth;
   $('shout').classList.add('on');
 }
+for (const id of ['shout', 'killed']) $(id).addEventListener('animationend', () => $(id).classList.remove('on')); // else it runs again whenever the screen comes back
 /** Blood on the visor: small red cod, sliding down. */
 function splashScreen(n) {
   for (let i = 0; i < n; i++) {
@@ -2300,6 +2332,7 @@ function draw() {
     const cutting = clock - (saws.get(e.id) ?? -9) < 0.2;
     if (e.w === 8 && e.deep) put(list, [x + fx * 1.2 - fz * 0.42, y + 0.12, z + fz * 1.2 + fx * 0.42], [clock * 2, 0, 0], [0.16, 0.16, 0.2], [1, 1, 1], { flash: 1, plain: 1 }); // the scope catches the light
     if (e.w === 9) chainsaw(list, [x + fx * 0.8 - fz * 0.42, y - 0.12, z + fz * 0.8 + fx * 0.42], e.yaw, e.pitch, 1, clock * (cutting ? 3 : 0.4), { flash: 0 });
+    else if (!e.w && !slapping(g, e)) rifle(list, [x + fx * 0.72 - fz * 0.44, y - 0.1, z + fz * 0.72 + fx * 0.44], e.yaw, e.pitch, 0.9, finish(e)?.[0] ?? HELD[0][1], { flash: finish(e)?.[1] || 0, mag: e.reload > 0 ? Math.sin((1 - e.reload / 1.1) * Math.PI) : 0 });
     else put(list, [x + fx * 0.75 - fz * 0.42, y - 0.12, z + fz * 0.75 + fx * 0.42], [e.yaw, e.pitch, 0], HELD[e.w ?? 0][0], e.w === 1 && e.deep && e.charge > 0 ? DEEPLY : (!e.w && finish(e)?.[0]) || HELD[e.w ?? 0][1], { flash: e.charge > 0 ? 0.5 + 0.4 * Math.sin(clock * 40) : (!e.w && finish(e)?.[1]) || 0 });
     if (e.w === 3) put(list, [x + fx * 0.75 - fz * 0.6, y - 0.12, z + fz * 0.75 + fx * 0.6], [e.yaw, e.pitch, 0], ...HELD[3]); // the other barrel
     const s = (clock - (slaps.get(e.id) ?? -9)) / 0.35;
@@ -2317,7 +2350,7 @@ function draw() {
     if (s.wait) continue;
     const high = g.map.levels || g.map.inside ? 1.1 : 4.6; // no taller than a room
     if (!lain) put(list, [s.x, y + (high < 2 ? 2 : high), s.z], [clock, HALF_PI, 0], [0.16, 0.2, high], c, { flash: 0.5 + 0.2 * Math.sin(clock * 4), wiggle: 0.15, speed: 5 });
-    if (s.kind === 'gun') put(list, [s.x, up, s.z], [clock * 1.8, 0.1, 0], [0.4, 0.5, 1.1], c, { flash: 0.12 });
+    if (s.kind === 'gun') rifle(list, [s.x, up, s.z], clock * 1.8, 0.1, 1, c, { flash: 0.12 });
     else if (s.kind === 'rail') put(list, [s.x, up, s.z], [clock * 1.8, 0.25, 0], [0.24, 0.32, 2.1], c, { flash: 0.3 });
     else if (s.kind === 'rocket') put(list, [s.x, up, s.z], [clock * 1.8, 0.25, 0], [0.55, 0.62, 1.4], c, { flash: 0.12 });
     else if (s.kind === 'plate') platter(list, [s.x, up, s.z], clock * 1.8, 1, false);
@@ -2490,13 +2523,29 @@ function draw() {
     const pose = [[0, 0, 0], [champion ? 2 + (calm ? 0 : Math.sin(clock * 0.7) * 0.5) : 1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
     if (s?.gear) dress(one, s.gear, ...pose, { bend: [0.5, 6, 0, clock] });
     put(one, ...pose, s ? rgb(s.body) : champion?.tint ?? TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
-    if (s?.gun || champion) { const [c, glow] = finish({ skin: s }) ?? [[0.96, 0.78, 0.38], 0]; put(one, [0.62, -0.78, 0.45], [1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 0.4), 0.1, 0], [0.24, 0.32, 1.05], c, { flash: glow, wiggle: 0.3, speed: 6 }); } // and its gun
+    if (s?.gun || champion) { const [c, glow] = finish({ skin: s }) ?? [[0.96, 0.78, 0.38], 0]; rifle(one, [0.62, -0.78, 0.45], 1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 0.4), 0.1, 0.85, c, { flash: glow }); } // and its gun
     const since = champion ? (calm ? 9 : clock % 3) : clock - popped, [, hues, how] = BURSTS[s?.burst ?? 0];
     if (hues && since < 1.5) for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 0.5 + ((i * 7) % 10) / 20, up = how.power * (0.25 + ((i * 3) % 8) / 10); put(one, [Math.cos(a) * how.power * u * since * 0.5, (up * since - (13 - (how.lift ?? 0)) * since * since / 2) * 0.5, Math.sin(a) * how.power * u * since * 0.3], [i + since * 6, i, 0], [0.09, 0.12, 0.27].map((v) => v * Math.min(1, (1.5 - since) * 3)), rgb(hues[i % hues.length]), { plain: 1, flash: how.flash ? 0.5 : 0 }); }
     title.set(one);
     let far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * tall) / (2 * half * room) : 2.4) + ([6, 7, 9, 10].includes(s?.gear) ? 1.9 : 0.9);
     const from = beside ? [half * (far = Math.max(3.1, 3 / (half * aspect))) * aspect * 0.5, 0, far] : [0, ([6, 7, 9, 10].includes(s?.gear) ? 0.25 : 0) - half * far * (room > 50 ? 1 - (low + notch) / tall : 0), far]; // a tall hat needs room too
     gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.1, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
+  } else if (lineup) { // everyone about to play, each in their own place on the page, seen from far off so that none is bent
+    const all = [], half = Math.tan(0.15), far = 20, high = 2 * half * far, stages = document.querySelectorAll('#lineup .stage');
+    lineup.cods.forEach((c, i) => {
+      const r = stages[i]?.getBoundingClientRect();
+      if (!r?.width) return;
+      const s = c.skin, [, bw, bh, bl] = BUILDS[s?.build ?? 0], hat = [6, 7, 9, 10].includes(s?.gear), k = Math.min((r.width / innerWidth) * high * aspect / 2.3, (r.height / tall) * high / (hat ? 1.75 : 1.35));
+      const at = [((r.left + r.width / 2) / innerWidth - 0.5) * high * aspect, (0.5 - (r.top + r.height / 2) / tall) * high - (hat ? 0.3 * k : 0.05 * k), 0], left = i % 2 ? 1 : -1; // the first looks right, the next left
+      const pose = [at, [left * (2.05 + (calm ? 0 : Math.sin(clock * 0.8 + i) * 0.18)), 0.06, 0], [0.72 * bw * k, 0.95 * bh * k, 2.1 * bl * k]], [tint, glow] = finish({ skin: s }) ?? [[0.96, 0.78, 0.38], 0];
+      if (s?.gear) dress(all, s.gear, ...pose, { bend: [0.4, 5, i, clock] });
+      put(all, ...pose, s ? rgb(s.body) : c.tint, { skin: packSkin(s), wiggle: 0.4, speed: 5, phase: i });
+      rifle(all, [at[0] - left * 0.28 * k, at[1] - 0.42 * k, 0.75 * k], left * 1.85, 0.06, 0.62 * k, tint, { flash: glow });
+    });
+    title.set(all);
+    gfx.draw(viewProjection([0, 0, far], 0, 0, 0, 0.3, aspect, 0.5, 60), [0, 0, far], clock, { inked: [title], onTop: true, fog: 0, ink: 0.003 });
+    const secs = lineup.until ? Math.max(0, Math.ceil(lineup.until - clock)) : 0, says = lineup.until ? `Starts when everyone is ready. ${secs} s left` : line?.found ? 'Match found!' : line ? `${lineup.note ? `${lineup.note}. ` : ''}Practice, while we look for somebody` : lineup.note;
+    if ($('note').textContent !== says) $('note').textContent = says;
   } else if (menu) {
     const t = [];
     writeTitle(t, clock, calm ? 0 : sound.thump());
@@ -2569,12 +2618,12 @@ function draw() {
       put(gun, [door, gy - 0.01 + shake, -0.76 + ajar * 0.12], [0.2 + ajar * 1.4, 0, -0.1], [0.03, 0.3, 0.46], on ? [1, 0.72, 0.22] : [0.16, 0.17, 0.2], { plain: 1, flash: on ? 0.25 + 0.1 * Math.sin(clock * 50) : 0 });
       put(gun, [door - 0.03, gy - 0.01 + shake, -0.77], [clock * (on ? 6 : 0.7), 0, 0], [0.05, 0.075, 0.2], on ? [0.9, 0.45, 0.15] : [0.62, 0.55, 0.45], { wiggle: 0.4 });
       for (let i = 0; i < 6; i++) put(gun, [gx + 0.2, gy + 0.09 - i * 0.022, -0.74], [HALF_PI + 0.4, 0, 0], [0.012, 0.018, 0.07], i < Math.ceil(me.watts / 10) ? [0.45, 1, 0.4] : [0.2, 0.25, 0.22], { flash: i < me.watts / 10 ? 0.25 : 0, plain: 1 }); // what is left in it
-    } else put(gun, [gx, gy + kick * 0.012, -0.72 + kick * 0.09], [0.09, 0.05 + kick * 0.11 + dip * 0.5, -0.12], [0.225, 0.3, 0.92], slapping(g, me) ? SLAPPER : finish(me)?.[0] ?? [0.96, 0.78, 0.38], { flash: (!slapping(g, me) && finish(me)?.[1]) || 0, wiggle: 0.12 + kick * 0.9, speed: kick ? 40 : 5, wounds: hurt });
+    } else if (slapping(g, me)) put(gun, [gx, gy, -0.72], [0.09, 0.05, -0.12], [0.225, 0.3, 0.92], SLAPPER, { wiggle: 0.12, speed: 5, wounds: hurt });
+    else rifle(gun, [gx - 0.01, gy + 0.01 + kick * 0.01, -0.68 + kick * 0.07], 0.2, 0.12 + kick * 0.06 + dip * 0.2, 0.8, finish(me)?.[0] ?? [0.96, 0.78, 0.38], { flash: finish(me)?.[1] || 0, wounds: hurt, kick, mag: load < 1 ? Math.min(1, Math.sin(load * Math.PI) * 1.25) : 0, wiggle: kick * 0.2 });
     if (flare > 0 && ![4, 5, 7, 9].includes(w)) { // a star of burning cod
-      const [mx, my, mz, size] = [[-0.09, 0.07, -1.24, 0.7], [-0.13, 0.08, -1.7, 1], [-0.05, 0.06, -1.3, 0.95], [-0.04, 0.09, -1.42, 1], 0, 0, [0, 0.04, -1.5, 0.8], 0, [-0.06, 0.05, -1.75, 0.9]][w], hues = w === 1 ? [[0.8, 1, 1], [0.45, 0.9, 1], me.deep ? DEEPLY : [0.3, 0.7, 1]] : [[1, 0.93, 0.5], [1, 0.62, 0.12], [1, 0.36, 0.08]];
+      const [mx, my, mz, size] = [[-0.18, 0.14, -1.55, 0.75], [-0.13, 0.08, -1.7, 1], [-0.05, 0.06, -1.3, 0.95], [-0.04, 0.09, -1.42, 1], 0, 0, [0, 0.04, -1.5, 0.8], 0, [-0.06, 0.05, -1.75, 0.9]][w], hues = w === 1 ? [[0.8, 1, 1], [0.45, 0.9, 1], me.deep ? DEEPLY : [0.3, 0.7, 1]] : [[1, 0.93, 0.5], [1, 0.62, 0.12], [1, 0.36, 0.08]];
       for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 50, r = (0.1 + (i % 3) * 0.05) * size, k = flare * size; put(gun, [gx + mx + Math.cos(a) * r, gy + my + Math.sin(a) * r, mz - (i % 2) * 0.1], [Math.cos(a) * 1.1, -Math.sin(a) * 1.1, a], [0.17 * k, 0.21 * k, 0.8 * k], hues[i % 3], { flash: 0.12, plain: 1 }); }
     }
-    if (dip && load < 0.75) { const d = load / 0.75; put(gun, [gx - 0.03, gy + 0.62 - d * 0.42, -1.12 + d * 0.06], [0, -1.3, 0], [0.09, 0.12, 0.34], TINTS[0], { wiggle: 1, speed: 26 }); }
     if (swing > 0) { // a wet fish, held by the tail, from right to left
       const s = 1 - swing, a = 1 - 2.3 * Math.min(1, s * 1.7), reach = aspect > 1 ? 0.5 : 0.3;
       put(gun, [Math.sin(a) * reach, -0.1 - Math.max(0, s - 0.6) * 1.2, -0.85], [-a * 1.1, 0.35, 1.1], [0.2, 0.3, 0.85], SLAPPER, { wiggle: 1.3, speed: 30, wounds: gory ? 0.3 : 0 });

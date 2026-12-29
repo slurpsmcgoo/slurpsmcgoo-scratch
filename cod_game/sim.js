@@ -24,7 +24,7 @@ const SHOT_LIFE = 1.3;
 // On its edge it is quicker and hops along, and has to be on target: it is only as wide as it is thick.
 const PLATE_SPEED = 27, ROLL_SPEED = 36, SAG = 8, FADE = 2.6; // metres a second, how fast a level one drops, and how sharply it swerves
 const DISH = 0.75, RIM = 0.48, SQUARE = 0.5, NEAT = 0.3; // how near each has to pass to cut, and to cut right through, if it hasn't bounced
-export const BOUNCES = 4; // walls a plate survives; the next one breaks it
+export const BOUNCES = 1; // a plate bounces once; the next thing it hits breaks it. One on its edge may hop along the ground as well
 const RELOAD = 1.1;
 const SHIELD = 1.3; // seconds of safety after a respawn
 /** Hits a cod shield takes for you. */

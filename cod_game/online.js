@@ -11,7 +11,7 @@ import { cleanSkin } from './skin.js';
 import { HOLE } from './salvo.js';
 import { BOUNCES, CHUNK, NAMES, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike } from './sim.js';
 
-export const VERSION = 32; // raise when the messages change
+export const VERSION = 33; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -320,7 +320,7 @@ export class Guest {
     else if (m.k === 'pong') { if (num(m.at, 0, this.now) !== null) this.ping = this.ping ? this.ping * 0.7 + (this.now - m.at) * 0.3 : this.now - m.at; }
     else if (m.k === 'ranks') this.on.ranked?.(cleanBoard(m.board, cleanName), m.change && typeof m.change === 'object' ? Object.fromEntries(Object.entries(m.change).filter(([id, n]) => isId(id) && Number.isInteger(n))) : null);
     else if (m.k === 'earned') { if (num(m.points, 0, 1e6) !== null && num(m.total, 0, 1e9) !== null) this.on.earned?.(m.points, m.total); }
-    else if (['versus', 'rated', 'off'].includes(m.k)) this.on.contest?.(m);
+    else if (['meet', 'versus', 'rated', 'off'].includes(m.k)) this.on.contest?.(m);
     else if (m.k === 'setup') this.setup = cleanSetup(m);
     else if (m.k === 'plan') this.on.plan?.(cleanRules(m.rules), mapById(m.map).id);
     else if (this.seat < 0) return;

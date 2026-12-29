@@ -33,3 +33,23 @@ export function drawPad(list, p, y, time, since) {
     put(list, [p.x - Math.sin(way) * far, y + 0.35 + t * 1.7, p.z - Math.cos(way) * far], [way, 0.75, 0], [0.26 * k, 0.34 * k, 0.8 * k], [0.4, 1, 0.8], { plain: 0.4, flash: 0.35, wiggle: 0.6, speed: 12 });
   }
 }
+const IRON = [0.17, 0.18, 0.22];
+/** The cod gun: an assault rifle, all of it cod. A stout one for the body, thin dark ones for the barrel, a flat one for the
+ *  stock, and a curved magazine with a live one looking out. at: the middle of its body. k: how big. mag: how far out the magazine
+ *  is, 0 to 1. kick: how hard it has just fired. */
+export function rifle(list, [x, y, z], yaw, pitch, k, tint, { mag = 0, kick = 0, flash = 0, wounds = 0, wiggle = 0 } = {}) {
+  const [f, r] = [[-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], [Math.cos(yaw), 0, -Math.sin(yaw)]];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const piece = (ahead, up, tilt, size, c, more = {}) => put(list, [0, 1, 2].map((i) => [x, y, z][i] + (f[i] * ahead + u[i] * up) * k), [yaw, pitch + tilt, 0], size.map((v) => v * k), c, { flash, ...more });
+  const dark = tint.map((v) => v * 0.6);
+  piece(0, 0, 0, [0.17, 0.24, 0.72], tint, { wounds, wiggle: 0.03 + wiggle, speed: 9 }); // the body, mouth to the front
+  piece(0.42, 0.025, 0, [0.15, 0.17, 0.56], dark, { plain: 0.6 }); // what the front hand would hold
+  piece(0.8 - kick * 0.05, 0.035, 0, [0.075, 0.085, 0.6], IRON, { plain: 1 }); // the barrel
+  piece(1.04 - kick * 0.05, 0.035, 0, [0.12, 0.13, 0.2], IRON, { plain: 1 }); // and the end of it
+  piece(0.06, 0.135, 0, [0.055, 0.05, 0.42], IRON, { plain: 1 }); // the rail along the top, and a sight at each end
+  piece(0.72, 0.115, Math.PI / 2, [0.05, 0.05, 0.17], IRON, { plain: 1 });
+  piece(-0.1, 0.165, Math.PI / 2, [0.05, 0.03, 0.08], IRON, { plain: 1 });
+  piece(-0.52, -0.02, 0.05, [0.12, 0.24, 0.5], dark, { plain: 0.6 }); // the stock
+  piece(-0.22, -0.18, 1.15, [0.1, 0.12, 0.3], IRON, { plain: 1 }); // the grip
+  if (mag < 1) for (const [ahead, up, tilt, c] of [[0.13, -0.17, 1.42, [1, 0.62, 0.3]], [0.19, -0.33, 1.12, IRON]]) piece(ahead + mag * 0.1, up - mag * 0.75, tilt + mag * 0.5, [0.1, 0.15, 0.3], c, { plain: c === IRON ? 1 : 0 }); // the magazine, curving forward
+}

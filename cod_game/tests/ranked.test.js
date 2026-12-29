@@ -32,9 +32,9 @@ async function seek(me, more = {}) {
   return s;
 }
 /** Take a seat in a match and keep playing. */
-async function sit(code, me) {
+async function sit(code, me, ready = true) {
   const link = await dial(`?code=${code}`), p = { link, said: [] };
-  p.guest = new Guest(link, me.me.name, { joined() {}, go() { p.on = true; }, who() {}, gone: (why) => { p.gone = why; }, ranked: () => { p.casual = true; }, contest: (m) => p.said.push(m) }, { token: me.token });
+  p.guest = new Guest(link, me.me.name, { joined() {}, go() { p.on = true; }, who() {}, gone: (why) => { p.gone = why; }, ranked: () => { p.casual = true; }, contest: (m) => { p.said.push(m); if (m.k === 'meet' && ready && !m.ready.includes(p.guest.seat)) link.send({ k: 'ready' }); } }, { token: me.token, level: 7 });
   const timer = setInterval(() => { if (p.guest.playing) p.guest.step(idle, 1 / 60); }, 1000 / 60);
   p.stop = () => { clearInterval(timer); link.close(); };
   open.push(p.stop);
@@ -106,6 +106,32 @@ test('a duel from the line to the ratings, and leaving is losing', async () => {
   const back = await sit(a.found.code, two).catch(() => ({ gone: 'x' }));
   await until(() => back.gone, 'no way back in');
   p.stop(); nosy.stop();
+});
+test('nothing starts until everyone is ready, and they see each other meanwhile', async () => {
+  const [one, two] = await Promise.all(['Eager', 'Slow'].map((n) => app.accounts.signUp(n, 'a password')));
+  const [a, b] = [await seek(one), await seek(two)];
+  await until(() => a.found && b.found, 'a match');
+  const [p, q] = [await sit(a.found.code, one), await sit(a.found.code, two, false)], room = app.rooms.get(a.found.code), last = (s) => s.said.filter((m) => m.k === 'meet').at(-1);
+  await until(() => last(q)?.ready.length === 1, 'one is ready');
+  assert.deepEqual([last(q).ready, last(q).who.map((w) => [w.level, w.rating, w.games]), last(q).map === room.arena, last(q).left > 20], [[p.guest.seat], [[7, 1000, 0], [7, 1000, 0]], true, true]);
+  await wait(300);
+  assert.ok(!room.playing && !p.on);
+  q.link.send({ k: 'ready' });
+  await until(() => p.on && q.on, 'and then it starts');
+  assert.equal(room.g.map.id, last(p).map);
+  p.stop(); q.stop();
+});
+test('whoever isn’t ready in time goes, at no cost, and the other looks again', async () => {
+  const [one, two] = await Promise.all(['Prompt', 'Asleep'].map((n) => app.accounts.signUp(n, 'a password')));
+  const [a, b] = [await seek(one), await seek(two)];
+  await until(() => a.found && b.found, 'a match');
+  const [p, q] = [await sit(a.found.code, one), await sit(a.found.code, two, false)], room = app.rooms.get(a.found.code);
+  await until(() => room.eager.size === 1, 'one is ready');
+  room.met -= 31e3;
+  await until(() => p.heard('off') && q.heard('off'), 'called off');
+  assert.deepEqual([p.heard('off').why, q.heard('off').why, room.playing], [undefined, 'slow', false]);
+  assert.ok(!(await ask('/api/ranked')).duel.mouse.some((r) => ['Prompt', 'Asleep'].includes(r.name)), 'nobody is rated for it');
+  p.stop(); q.stop();
 });
 test('if the other never comes, the match is off', async () => {
   const [one, two] = await Promise.all(['Early', 'Never'].map((n) => app.accounts.signUp(n, 'a password')));

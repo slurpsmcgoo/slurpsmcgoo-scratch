@@ -122,35 +122,58 @@ export class Room extends Host {
 }
 
 const GATHER = 12e3; // how long to wait for everyone who was called
+const READY = 30e3; // how long everybody has to say they are ready
 const AFTER = 30e3; // and how long people may look at the result
 /** A ranked match. Only those it was made for get in, it starts by itself, and leaving early is losing. */
 export class RankedRoom extends Room {
   constructor(code, accounts, ranked, kind, who) {
     super(code, accounts);
-    Object.assign(this, { ranked, kind, called: new Map(who.map((p) => [p.id, p])), quit: [], made: Date.now(), over: 0, open: false, bots: false });
+    Object.assign(this, { ranked, kind, called: new Map(who.map((p) => [p.id, p])), quit: [], made: Date.now(), over: 0, open: false, bots: false, met: 0, eager: new Set(), said: '' });
   }
   admit(m, link) {
     const me = this.accounts.whose(m.token);
     if (!me || !this.called.has(me.id) || this.playing || [...this.guests.values()].some((p) => p.id === me.id)) return null;
-    return { link, name: me.name, id: me.id };
+    return { link, name: me.name, id: me.id, level: Number.isInteger(m.level) ? Math.max(1, Math.min(999, m.level)) : 1 }; // the level is only shown
   }
-  hear(seat, m) { if (!['swap', 'plan', 'open', 'start'].includes(m.k)) super.hear(seat, m); }
-  /** Start when all are here. Returns false once the room has done its work. */
+  hear(seat, m) {
+    if (m.k === 'ready') { if (this.met && !this.playing) this.eager.add(seat); return; }
+    if (!['swap', 'plan', 'open', 'start'].includes(m.k)) super.hear(seat, m);
+  }
+  /** Everyone sees who else is here, and says when they are ready. Then it starts. Leaving before that costs nothing. Returns false once the room has done its work. */
   tend(now = Date.now()) {
     if (this.playing) {
       if (this.g.winner) this.over ||= now;
       return !this.over || (now - this.over < AFTER && this.guests.size > 0);
     }
+    if (this.met) return this.muster(now);
     const here = this.guests.size, late = now - this.made > GATHER;
-    if (here === this.called.size || (late && here >= Math.max(2, RANKED[this.kind].least))) this.go();
+    if (here === this.called.size || (late && here >= Math.max(2, RANKED[this.kind].least))) { Object.assign(this, { met: now, arena: arenaFor(this.kind) }); this.muster(now); }
     else if (late) { this.tell({ k: 'off' }); return false; } // somebody didn't come: the rest look again
     return true;
   }
+  /** Wait until all who are here are ready. Those who aren't in time have to go. */
+  muster(now) {
+    const seats = [...this.guests.keys()], set = (list) => list.filter((s) => this.eager.has(s));
+    for (const s of this.eager) if (!this.guests.has(s)) this.eager.delete(s);
+    if (seats.length < 2) { this.tell({ k: 'off' }); return false; }
+    if (set(seats).length === seats.length) { this.go(); return true; }
+    if (now - this.met > READY) {
+      for (const s of seats) if (!this.eager.has(s)) { const { link } = this.guests.get(s); link.send({ k: 'off', why: 'slow' }); link.close(); }
+      if (set(seats).length >= 2) { if (this.guests.size === set(seats).length) this.go(); return now - this.met < READY + 5e3 || this.playing; }
+      this.tell({ k: 'off' });
+      return false;
+    }
+    const said = `${seats} ${set(seats)}`;
+    if (said !== this.said) { this.said = said; this.tell({ k: 'meet', kind: this.kind, map: this.arena, left: Math.ceil((READY - now + this.met) / 1000), ready: set(seats), who: this.cards() }); }
+    return true;
+  }
+  /** What to show of each: how they play, their rating and their level. */
+  cards() { return [...this.guests].map(([seat, p]) => { const { touch } = this.called.get(p.id), r = this.ranked.of(p.id, this.kind, touch); return { seat, touch, rating: Math.round(r.rating), games: r.games, level: p.level }; }); }
   go() {
     const { rules } = RANKED[this.kind];
-    this.start('hard', false, arenaFor(this.kind), rules);
+    this.start('hard', false, this.arena, rules);
     for (const seat of this.guests.keys()) this.g.ents[seat].shield = 3;
-    this.tell({ k: 'versus', kind: this.kind, who: [...this.guests].map(([seat, p]) => { const { touch } = this.called.get(p.id), r = this.ranked.of(p.id, this.kind, touch); return { seat, touch, rating: Math.round(r.rating), games: r.games }; }) });
+    this.tell({ k: 'versus', kind: this.kind, who: this.cards() });
   }
   vacate(seat) {
     const id = this.tallies?.get(seat)?.id, e = this.g?.ents[seat], left = this.playing && this.g.t > 0 && !this.g.winner && id && !this.guests.has(seat);
