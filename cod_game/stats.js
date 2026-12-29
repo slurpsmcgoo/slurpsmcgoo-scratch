@@ -28,6 +28,9 @@ export function count(tallies, events, ents, teams, fair = true) { // fair: with
     else if (e.type === 'bomb' && ['plant', 'defuse'].includes(e.what)) add(mine, `${e.what}s`);
   }
 }
+export const POUNDS = 10; // what a cod weighs, near enough: a grown one is 5 to 15
+/** Everyone somebody has codded, however they did it: people, bots and zombies. */
+export const codOf = (facts) => ['people', 'bots', 'zombies'].reduce((n, k) => n + (Number(facts?.[`kills.${k}`]) || 0), 0);
 /** The facts of a match to keep, and the points for it. ended: it was played to the end. */
 export function reckon(tally, seconds, ended, won) {
   const f = tally.facts, n = (name) => f[name] ?? 0, stayed = ended && seconds >= PLAYED;

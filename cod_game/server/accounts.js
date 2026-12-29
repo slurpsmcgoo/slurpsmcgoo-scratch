@@ -55,6 +55,7 @@ export function openAccounts(file, now = Date.now, mail = null) {
   const asks = q('SELECT p.id, p.name, p.rating FROM friends f JOIN people p ON p.id = f.friend WHERE f.person = ? ORDER BY p.name'), askers = q('SELECT p.id, p.name, p.rating FROM friends f JOIN people p ON p.id = f.person WHERE f.friend = ? ORDER BY p.name');
   const addStat = q('INSERT INTO stats VALUES (?, ?, ?) ON CONFLICT (person, name) DO UPDATE SET value = value + excluded.value'), bestStat = q('INSERT INTO stats VALUES (?, ?, ?) ON CONFLICT (person, name) DO UPDATE SET value = max(value, excluded.value)');
   const getStats = q('SELECT name, value FROM stats WHERE person = ? ORDER BY name'), addPoints = q('INSERT INTO ledger (person, at, points, why) VALUES (?, ?, ?, ?)');
+  const cooks = q("SELECT p.id, p.name, sum(s.value) AS cod FROM stats s JOIN people p ON p.id = s.person WHERE s.name IN ('kills.people', 'kills.bots', 'kills.zombies') GROUP BY p.id HAVING cod > 0 ORDER BY cod DESC, p.made");
   const purse = q('SELECT coalesce(sum(points), 0) AS points, coalesce(sum(max(points, 0)), 0) AS earned FROM ledger WHERE person = ?');
   const getEmail = q('SELECT address FROM emails WHERE person = ?'), setEmail = q('INSERT INTO emails VALUES (?, ?) ON CONFLICT (person) DO UPDATE SET address = excluded.address'), dropEmail = q('DELETE FROM emails WHERE person = ?');
   const recode = q('UPDATE people SET recovery = ? WHERE id = ?');
@@ -245,6 +246,8 @@ export function openAccounts(file, now = Date.now, mail = null) {
       } catch (err) { db.exec('ROLLBACK'); throw err; }
       return purse.get(id).points;
     },
+    /** Who has codded the most in matches here, best first: [{ id, name, cod }]. */
+    cooks: () => cooks.all(),
     /** points: what they have. earned: all they ever got, whatever is spent later. */
     stats: (id) => ({ ...purse.get(id), stats: Object.fromEntries(getStats.all(id).map((s) => [s.name, s.value])) }),
     /** Bytes sent this month, after adding some. */
