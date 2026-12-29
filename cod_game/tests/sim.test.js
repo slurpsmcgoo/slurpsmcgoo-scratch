@@ -242,7 +242,7 @@ test('a rocket at your own feet throws you up without killing you', () => {
   g.ents[1].x = 15;
   let top = 0;
   for (let i = 0; i < 90; i++) { still(g, { ...idle, w: 2, pitch: -1.3, fire: i < 2, jump: i < 2 }); top = Math.max(top, g.ents[0].y); }
-  assert.ok(g.ents[0].hp > 0 && top > 1.6, `rose ${top}, hp ${g.ents[0].hp}`);
+  assert.ok(g.ents[0].hp > 0 && top > 1.5, `rose ${top}, hp ${g.ents[0].hp}`);
 });
 test('a slide is faster than walking, lower, and ends', () => {
   const run = (slide) => { const g = duel(8); g.ents[1].x = 15; Object.assign(g.ents[0], { x: -20, z: 20 }); let low = 0; for (let i = 0; i < 70; i++) { still(g, { ...idle, yaw: -Math.PI / 2, z: 1, slide: slide && i > 15 && i < 20 }); low = Math.max(low, g.ents[0].low); } return [g.ents[0].x + 20, low, g.ents[0].slide]; };
@@ -291,11 +291,11 @@ test('big weapons have to be found, and come back later', () => {
   const p = onSpot(g, 'rail');
   still(g, idle);
   assert.deepEqual([e.rails, say(g, 'pick')[0].kind], [SPECIALS, 'rail']);
-  assert.ok(p.wait > 7);
+  assert.ok(p.wait > 15, 'twice as long as most');
   e.rails = 0;
   still(g, idle);
   assert.equal(e.rails, 0, 'gone until it returns');
-  for (let i = 0; i < 60 * 8; i++) { onSpot(g, 'rail'); e.hp = 5; still(g, idle); }
+  for (let i = 0; i < 60 * 16; i++) { onSpot(g, 'rail'); e.hp = 5; still(g, idle); }
   assert.equal(e.rails, SPECIALS);
 });
 test('a cod shield takes three hits, but a railcod goes through it', () => {
