@@ -11,7 +11,7 @@ import { cleanSkin } from './skin.js';
 import { HOLE } from './salvo.js';
 import { BOUNCES, CHUNK, NAMES, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kit, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike } from './sim.js';
 
-export const VERSION = 25; // raise when the messages change
+export const VERSION = 26; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -143,8 +143,10 @@ export class Host {
       if (m.k === 'hello' && seat < 0) {
         const free = Array.from({ length: this.headless ? SEATS : MOST_GUESTS }, (_, i) => i + (this.headless ? 0 : 1)).find((i) => !this.guests.has(i));
         if (m.v !== VERSION || free === undefined) { link.send({ k: 'no', why: m.v !== VERSION ? 'version' : 'full' }); setTimeout(() => link.close(), 500); return; }
+        const who = this.admit(m, link);
+        if (!who) { link.send({ k: 'no', why: 'nobody' }); setTimeout(() => link.close(), 500); return; }
         seat = free;
-        const p = { ...this.admit(m, link), skin: cleanSkin(m.skin) };
+        const p = { ...who, skin: cleanSkin(m.skin) };
         this.guests.set(seat, p);
         this.sit(seat, p);
         const news = this.everyone();
@@ -243,7 +245,7 @@ export class Host {
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait += g.winner && this.headless ? 1 : SEND_EVERY; // nothing much to say once it is over
-      this.tell({ k: 'now', n: ++this.tick, t: g.t, e: packAll(g.ents), gold: g.golds.map((s) => +(s.wait > 0)), picks: g.picks.map((s) => +(s.wait > 0)), kegs: g.map.kegs.map((k) => (k.hp > 0 ? (k.fuse > 0 ? 1 : 2) : 0)), cop: g.copter ? [g.copter.by, r2(g.copter.from), g.copter.turn, +g.copter.man] : 0, sal: g.salvo ? [g.salvo.by, r2(g.salvo.from), g.salvo.seed, g.salvo.x, g.salvo.y, g.salvo.z] : 0, wave: g.wave ? [g.wave.n, g.wave.left + g.wave.alive, r2(g.wave.rest)] : 0, teams: g.teams, flags: g.flags.map((f) => [f.by, +f.out, r2(f.x), r2(f.y), r2(f.z)]), bomb: g.bomb ? [g.bomb.round, g.bomb.attack, r2(g.bomb.over), g.bomb.by, r2(g.bomb.x), r2(g.bomb.y), r2(g.bomb.z), g.bomb.planted, r2(g.bomb.fuse), r2(g.bomb.left), g.bomb.who, r2(g.bomb.work), +g.bomb.idle] : 0 }, true);
+      this.tell({ k: 'now', n: ++this.tick, t: g.t, e: packAll(g.ents), gold: g.golds.map((s) => +(s.wait > 0)), picks: g.picks.map((s) => Math.ceil(Math.min(99, s.wait))), kegs: g.map.kegs.map((k) => (k.hp > 0 ? (k.fuse > 0 ? 1 : 2) : 0)), cop: g.copter ? [g.copter.by, r2(g.copter.from), g.copter.turn, +g.copter.man] : 0, sal: g.salvo ? [g.salvo.by, r2(g.salvo.from), g.salvo.seed, g.salvo.x, g.salvo.y, g.salvo.z] : 0, wave: g.wave ? [g.wave.n, g.wave.left + g.wave.alive, r2(g.wave.rest)] : 0, teams: g.teams, flags: g.flags.map((f) => [f.by, +f.out, r2(f.x), r2(f.y), r2(f.z)]), bomb: g.bomb ? [g.bomb.round, g.bomb.attack, r2(g.bomb.over), g.bomb.by, r2(g.bomb.x), r2(g.bomb.y), r2(g.bomb.z), g.bomb.planted, r2(g.bomb.fuse), r2(g.bomb.left), g.bomb.who, r2(g.bomb.work), +g.bomb.idle] : 0 }, true);
     }
     return ev;
   }
@@ -315,6 +317,7 @@ export class Guest {
     else if (m.k === 'pong') { if (num(m.at, 0, this.now) !== null) this.ping = this.ping ? this.ping * 0.7 + (this.now - m.at) * 0.3 : this.now - m.at; }
     else if (m.k === 'ranks') this.on.ranked?.(cleanBoard(m.board, cleanName), m.change && typeof m.change === 'object' ? Object.fromEntries(Object.entries(m.change).filter(([id, n]) => isId(id) && Number.isInteger(n))) : null);
     else if (m.k === 'earned') { if (num(m.points, 0, 1e6) !== null && num(m.total, 0, 1e9) !== null) this.on.earned?.(m.points, m.total); }
+    else if (['versus', 'rated', 'off'].includes(m.k)) this.on.contest?.(m);
     else if (m.k === 'setup') this.setup = cleanSetup(m);
     else if (m.k === 'plan') this.on.plan?.(cleanRules(m.rules), mapById(m.map).id);
     else if (this.seat < 0) return;
@@ -428,7 +431,7 @@ export class Guest {
       Object.assign(e, { x, y, z, yaw: from[3] + Math.atan2(Math.sin(q[3] - from[3]), Math.cos(q[3] - from[3])) * k, pitch: mix(4), vx: same && dt ? (q[0] - p[0]) / dt : 0, vz: same && dt ? (q[2] - p[2]) / dt : 0 });
     });
     g.golds.forEach((s, i) => { s.wait = a.gold?.[i] ? 1 : 0; });
-    g.picks.forEach((s, i) => { s.wait = a.picks?.[i] ? 1 : 0; });
+    g.picks.forEach((s, i) => { s.wait = num(a.picks?.[i], 0, 99) ?? 0; });
     g.map.kegs.forEach((k, i) => { k.hp = [0, 1, 2].includes(a.kegs?.[i]) ? a.kegs[i] : 2; });
     if (g.teams && Array.isArray(a.teams) && a.teams.slice(0, 2).every(Number.isInteger)) g.teams = a.teams.slice(0, 2);
     g.salvo = Array.isArray(a.sal) && a.sal.length === 6 && a.sal.every(Number.isFinite) && g.ents[a.sal[0]] ? { by: a.sal[0], from: a.sal[1], seed: a.sal[2], x: a.sal[3], y: a.sal[4], z: a.sal[5] } : null;

@@ -65,10 +65,15 @@ const SLIDE = 0.75;
 /** What the announcer shouts at this many codded in one life. */
 export const STREAKS = { 3: 'Oh my cod', 4: 'In cod we trust', 5: 'Codtastrophe', 6: 'Cod complex', 7: 'Act of cod', 8: 'Wrath of cod', 10: 'The Codfather', 12: 'Cod almighty' };
 
+/** How good bots are. wits: 1 they know which weapon is for which distance, go after someone who gets
+ *  away, and don't stand still; 2 they also know when the good weapons are back, hear shots, dodge, and reload behind
+ *  something; 3 they also throw things round the corner you went round. Lower ones have none: they wander and shoot. */
 export const LEVELS = {
   easy: { reaction: 1.1, error: 0.2, every: 1.15, turn: 3, lead: 0, toss: 0.02, fancy: 0.12, onPlayer: 1 },
   medium: { reaction: 0.7, error: 0.12, every: 0.85, turn: 5, lead: 0.5, toss: 0.07, fancy: 0.3, onPlayer: 2 },
-  hard: { reaction: 0.35, error: 0.05, every: 0.6, turn: 8, lead: 0.95, toss: 0.13, fancy: 0.5, onPlayer: 3 },
+  hard: { reaction: 0.35, error: 0.05, every: 0.6, turn: 8, lead: 0.95, toss: 0.13, fancy: 0.5, onPlayer: 3, wits: 1, pace: 0.85 },
+  expert: { reaction: 0.24, error: 0.036, every: 0.42, turn: 11, lead: 1, toss: 0.25, fancy: 0.75, onPlayer: 4, wits: 2, pace: 0.94 },
+  master: { reaction: 0.16, error: 0.024, every: 0.3, turn: 15, lead: 1, toss: 0.4, fancy: 0.95, onPlayer: 6, wits: 3, pace: 1 },
 };
 export const NAMES = ['Codrick', 'Codette', 'Codwin', 'Codelia', 'Codney', 'Codimir', 'Codrey', 'Codfrey', 'Codwina', 'Coddington', 'Codrum', 'Codsworth', 'Codbury', 'Codrina', 'Codstance', 'Codmund', 'Codabel', 'Codolph', 'Codbeard', 'Codzilla', 'Codina', 'Codlet', 'Codston', 'Codwyn', 'Codeline', 'Codthony', 'Codith', 'Codgar', 'Codessa', 'Codvin', 'Codley', 'Codmilla'];
 
@@ -177,7 +182,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   rules = played(cleanRules(rules));
   const place = ownMap(mapById(rules.mode === 'party' ? 'club' : map));
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[rules.mode === 'zombies' ? 'medium' : level], grade: { easy: 0, hard: 2 }[level] ?? 1, ents: [], shots: [], events: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies'].includes(rules.mode) ? null : [0, 0], won: null, bomb: null, copter: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[rules.mode === 'zombies' ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies'].includes(rules.mode) ? null : [0, 0], won: null, bomb: null, copter: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
@@ -358,6 +363,7 @@ export function fire(g, e, dir, ago = 0) {
     return null;
   }
   if (!special && e.reload > 0) return null;
+  if (e.w !== 7) e.loud = g.t; // others may hear where that was
   e.shield = 0;
   if (e.w === 1) {
     if (!endless(g) && e.rails < costOf(e)) { e.cool = 0.4; g.events.push({ type: 'short', id: e.id }); return null; }
@@ -429,7 +435,7 @@ export function fire(g, e, dir, ago = 0) {
   }
   if (e.burst > 0) e.burst--;
   else if (e.deep && !e.bot) e.burst = 2;
-  e.cool = e.bot ? g.level.every * (0.8 + random(g) * 0.5) : e.burst > 0 ? 0.06 : e.deep ? 0.4 : 0.15;
+  e.cool = e.bot ? (e.level ?? g.level).every * (0.8 + random(g) * 0.5) : e.burst > 0 ? 0.06 : e.deep ? 0.4 : 0.15;
   if (!e.bot) dir = stray(e, dir);
   if (g.rules.ammo === 'normal') e.mag--;
   if (e.mag <= 0) {
@@ -728,6 +734,8 @@ function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   if (g.rules.mode === 'teams') g.teams[who.team]++;
   if (['solo', 'teams'].includes(g.rules.mode) && (g.teams ? g.teams[who.team] : who.score) >= g.rules.goal) win(g, who);
 }
+/** Somebody has given up, and only e is left. */
+export const conclude = (g, e) => win(g, e);
 /** The match is over. With teams, e's whole team has won. */
 function win(g, e) {
   if (g.winner) return;
@@ -1171,8 +1179,40 @@ function downhill(map, field, e) {
   return to;
 }
 
+const IDEAL = [11, 20, 11, 3, 9, 4, 10, 8, 26, 1]; // metres each weapon is best at, in the order of WEAPONS
+/** The best thing to hold at a distance, for bots that know. */
+function choose(e, d) {
+  const best = d < 4 ? [3, 9, 5, 6, 7] : d < 9 ? [3, 1, 6, 2, 5, 7] : d < 18 ? [1, 2, 6, 8, 7, 4] : [1, 8, 6];
+  const got = [1, e.rails, e.rockets, e.shells, e.plates, e.watts, e.belt, e.slugs, e.rounds, e.fuel];
+  return best.find((w) => got[w] > 0 && !(w === 7 && d > 13) && !(w === 2 && d < 5)) ?? 0;
+}
+/** Somewhere near, out of sight of foe, to get to and be hidden. */
+function shelter(g, e, foe, far) {
+  let best = null, least = Infinity;
+  for (let i = 0; i < 12; i++) {
+    const a = random(g) * 6.283, r = 2 + random(g) * far, x = e.x + Math.cos(a) * r, z = e.z + Math.sin(a) * r;
+    if (Math.max(Math.abs(x), Math.abs(z)) > g.map.size - 1) continue;
+    const y = floorAt(g.map, x, z, e.y + 0.6), at = { x, y, z };
+    if (r < least && !sees(g.map, foe, at) && sees(g.map, e, at)) [best, least] = [[x, z, y], r];
+  }
+  return best;
+}
+/** Something about to go off or land here: which way is out? */
+function danger(g, e) {
+  for (const n of g.nades) if (Math.hypot(n.x - e.x, n.z - e.z) < 4.5 && Math.abs(n.y - e.y) < 3 && n.by !== undefined) { const dx = e.x - n.x, dz = e.z - n.z, d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; }
+  for (const s of g.shots) {
+    if (!s.rocket || s.by === e.id || (g.teams && !g.rules.friendly && g.ents[s.by]?.team === e.team)) continue;
+    const dx = e.x - s.x, dz = e.z - s.z, v = Math.hypot(s.vx, s.vz) || 1, on = (dx * s.vx + dz * s.vz) / v;
+    if (on < 0 || on > 16) continue;
+    const off = (dx * -s.vz + dz * s.vx) / v; // which side of its path we are on
+    if (Math.abs(off) < 3) return [(-s.vz / v) * (off < 0 ? -1 : 1), (s.vx / v) * (off < 0 ? -1 : 1)];
+  }
+  const v = g.salvo;
+  if (v && Math.hypot(v.x - e.x, v.z - e.z) < 14) { const dx = e.x - v.x, dz = e.z - v.z, d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; }
+  return null;
+}
 function runBot(g, e, dt) {
-  const L = g.level, N = g.map.size * 2;
+  const L = e.level ?? g.level, N = g.map.size * 2, wits = L.wits ?? 0;
   const slaps = slapping(g, e);
   // Getting nowhere for two seconds: forget that goal, and wander until we are free.
   if (!e.rest || e.aim || g.bomb || Math.hypot(e.x - e.rest[0], e.z - e.rest[1]) > 0.6) e.rest = [e.x, e.z, g.t];
@@ -1190,21 +1230,36 @@ function runBot(g, e, dt) {
       const d = Math.hypot(o.x - e.x, o.z - e.z) - (e.aim?.id === o.id ? 4 : 0);
       if (d < near && !(d > 6 && hidden(g, o)) && sees(g.map, e, o)) [near, best] = [d, o];
     }
-    if (best && e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction * (0.7 + random(g) * 0.6) };
+    if (best && e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction * (0.7 + random(g) * 0.6) * (wits && e.mem?.id === best.id ? 0.4 : 1) }; // quicker with someone they were expecting
     if (!best) e.aim = null;
+    if (best) e.mem = { id: best.id, x: best.x, y: best.y, z: best.z, t: g.t };
+    else if (e.mem && (g.t - e.mem.t > 5 || g.ents[e.mem.id].dead || Math.hypot(e.mem.x - e.x, e.mem.z - e.z) < 1.5)) e.mem = null;
+    if (wits > 1 && !best && !e.mem) { // that came from over there
+      const o = g.ents.filter((q) => q !== e && !q.dead && !allies(g, q, e) && g.t - (q.loud ?? -9) < 1.2 && Math.hypot(q.x - e.x, q.z - e.z) < 34).sort((p, q) => Math.hypot(p.x - e.x, p.z - e.z) - Math.hypot(q.x - e.x, q.z - e.z))[0];
+      if (o) e.mem = { id: o.id, x: o.x + (random(g) - 0.5) * 5, y: o.y, z: o.z + (random(g) - 0.5) * 5, t: g.t };
+    }
     if (random(g) < 0.35) e.side = -e.side;
     if (party(g)) { const now = g.song.playing(g.song.stepAt(g.t)); if (!(e.charge > 0) && (e.tune !== e.life || !now.includes(e.w) || random(g) < 0.06)) [e.tune, e.w] = [e.life, now[Math.floor(random(g) * now.length)]]; } else if (!(e.charge > 0)) { // now and then, reach for something bigger
       const big = best && random(g) < L.fancy;
       e.w = (e.fuel && near < 4.5 ? 9 : e.rounds && near > 15 && (big || e.w === 8) ? 8 : big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : e.watts && near < 7 && (big || e.w === 5) ? 5 : big && near > 3 && near < 16 && e.plates ? 4 : e.belt && near > 3 && near < 22 && (big || e.w === 6) ? 6 : e.slugs && near < 13 ? 7 : 0);
+      if (wits && best) { const w = choose(e, near); if (allows(g, w)) e.w = w; }
       if (!e.w && !allows(g, 0)) e.w = [near < 5 && e.fuel && 9, near > 12 && e.rounds && 8, near < 7 && e.shells && 3, near < 7 && e.watts && 5, near > 5 && e.rockets && 2, near < 13 && e.slugs && 7, near < 22 && e.belt && 6, e.plates && 4, e.rails && 1, loaded(e)].find((w) => w > 0) ?? 0; // no cod gun to fall back on
       e.deep = false;
     }
     const gold = e.hp <= 2 && g.golds.filter((s) => !s.wait).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
     const find = g.picks.filter((s) => !s.wait && wants(e, s.kind)).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
+    // Worth fetching: near, wanted, and there by the time we are.
+    const VALUE = { rail: 3, rocket: 3, snipe: 2, mini: 2, armor: 2.2, shell: 1.6, zap: 1, smg: 1.2, plate: 1, saw: 1, copter: 4, salvo: 4 };
+    const prize = wits > 1 && !roaming && g.picks.filter((s) => wants(e, s.kind) && s.wait < Math.hypot(s.x - e.x, s.z - e.z) / 5 + 2).map((s) => [s, (VALUE[s.kind] ?? 1) / (Math.hypot(s.x - e.x, s.z - e.z) + 5)]).sort((p, q) => q[1] - p[1])[0]?.[0];
+    const duck = wits > 1 && best && e.reload > 0.5 && near > 5 ? shelter(g, e, best, 6) : null; // out of the way until it is loaded
+    e.duck = duck ? g.t + 0.8 : e.duck > g.t && e.reload > 0 ? e.duck : 0;
     const order = roaming ? null : orders(g, e);
     e.busy = !!order && (Math.hypot(order[0] - e.x, order[1] - e.z) > 3 || g.bomb?.who === e.id);
     if (order && !(gold && !carrying(g, e) && ![g.bomb?.by, g.bomb?.who].includes(e.id) && Math.hypot(gold.x - e.x, gold.z - e.z) < 10)) e.goal = [...order];
+    else if (duck) e.goal = duck;
     else if (gold && !roaming) e.goal = [gold.x, gold.z, gold.y];
+    else if (wits && !best && e.mem && !roaming && e.hp > 2) e.goal = [e.mem.x, e.mem.z, e.mem.y]; // after them
+    else if (prize && !best) e.goal = [prize.x, prize.z, prize.y];
     else if (find && !roaming && (Math.hypot(find.x - e.x, find.z - e.z) < 12 || (!e.goal && random(g) < 0.5))) e.goal = [find.x, find.z, find.y];
     else if (!e.goal || (Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 2 && Math.abs((e.goal[2] ?? e.y) - e.y) < 1.5) || random(g) < 0.04) {
       const { L, h } = levels(g.map);
@@ -1221,11 +1276,12 @@ function runBot(g, e, dt) {
   let mx = 0;
   let mz = 0;
   let want = e.yaw;
-  const passing = e.busy && !slaps; // on an errand: shoot, but keep swimming
+  const passing = (e.busy || e.duck > g.t) && !slaps; // on an errand: shoot, but keep swimming
   if (foe && !foe.dead && !passing && !(e.hp <= 2 && g.golds.some((s) => !s.wait))) {
     const dx = foe.x - e.x, dz = foe.z - e.z;
     const d = Math.hypot(dx, dz) || 1;
-    const push = slaps || e.w === 9 ? 1 : d > ([3, 5].includes(e.w) ? 4 : 12) ? 0.8 : d < 6 && ![3, 5].includes(e.w) ? -0.8 : 0;
+    if (wits && g.t > (e.flip ?? 0)) { e.side = -e.side; e.flip = g.t + 0.35 + random(g) * (wits > 1 ? 0.8 : 1.4); } // hard to follow
+    const push = wits > 1 && !slaps ? Math.max(-0.9, Math.min(1, (d - IDEAL[e.w]) / 4)) : slaps || e.w === 9 ? 1 : d > ([3, 5].includes(e.w) ? 4 : 12) ? 0.8 : d < 6 && ![3, 5].includes(e.w) ? -0.8 : 0;
     mx = (dx / d) * push - (dz / d) * e.side * (slaps ? 0.3 : 0.75);
     mz = (dz / d) * push + (dx / d) * e.side * 0.75;
   } else if (e.field) {
@@ -1236,6 +1292,13 @@ function runBot(g, e, dt) {
       mz = to[1] / d;
       want = Math.atan2(-mx, -mz);
     }
+  }
+  const out = wits > 1 ? danger(g, e) : null;
+  if (out) [mx, mz] = [out[0] * 1.1, out[1] * 1.1];
+  if (wits && !foe && e.mem) { // watch where they went, and the best send something round the corner
+    const dx = e.mem.x - e.x, dz = e.mem.z - e.z, d = Math.hypot(dx, dz);
+    if (d < 16) want = Math.atan2(-dx, -dz);
+    if (wits > 2 && e.nades && d > 6 && d < 15 && g.t - e.mem.t > 0.5 && g.t - e.mem.t < 3 && !e.mem.lobbed && Math.abs(turnTo(e.yaw, want)) < 0.2 && random(g) < dt * 2) { e.mem.lobbed = true; toss(g, e, heading(want, 0.3), d * 0.95); }
   }
   if (foe && !foe.dead) {
     e.aim.wait -= dt;
@@ -1251,7 +1314,8 @@ function runBot(g, e, dt) {
     const off = turnTo(e.yaw, want);
     if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slaps && !party(g) && sees(g.map, e, foe)) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt) toss(g, e, heading(want, 0.1), d * 0.95);
-      const wobble = () => (random(g) + random(g) - 1) * L.error;
+      const across = wits ? Math.min(1, Math.abs((foe.vx - e.vx) * -(foe.z - e.z) + (foe.vz - e.vz) * (foe.x - e.x)) / d / 9) : 0; // harder to hit when they cut across
+      const wobble = () => (random(g) + random(g) - 1) * L.error * (1 + across * 0.8);
       if (e.w === 3) e.deep = d < 4;
       if (e.w === 4 && e.cool <= 0) e.deep = random(g) < 0.4;
       if (e.w === 2 && e.cool <= 0) { // the big one, now and then, with room to get clear
@@ -1265,7 +1329,8 @@ function runBot(g, e, dt) {
   e.yaw += Math.max(-L.turn * dt, Math.min(L.turn * dt, off));
   if (party(g) && !(e.charge > 0)) perform(g, e, heading(e.yaw + (random(g) + random(g) - 1) * L.error, e.pitch + (random(g) + random(g) - 1) * L.error * 0.7));
   if (e.charge > 0 && (e.charge -= dt) <= 0) rail(g, e, heading(e.yaw + (random(g) + random(g) - 1) * L.error * 0.4, e.pitch));
-  move(g, e, mx * 0.8, mz * 0.8, (!!foe && random(g) < 0.004) || (roaming && random(g) < 0.03), dt, random(g) < 0.12 * dt);
+  const pace = L.pace ?? 0.8;
+  move(g, e, mx * pace, mz * pace, (!!foe && random(g) < (wits > 2 ? 0.012 : 0.004)) || (!!out && random(g) < 0.05) || (roaming && random(g) < 0.03), dt, random(g) < 0.12 * dt);
 }
 
 /** Keep the timers of one cod. */

@@ -8,6 +8,7 @@ import { Refusal, openAccounts } from './accounts.js';
 import { openUsage } from './usage.js';
 import { openSetups } from './setups.js';
 import { openRecords } from './records.js';
+import { openLine, openRanked } from './ranked.js';
 import { openMail } from './mail.js';
 import { openRooms } from './rooms.js';
 import { upgrade } from './ws.js';
@@ -25,7 +26,10 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
   const accounts = openAccounts(data, Date.now, mail);
   const setups = openSetups(accounts.db);
   const records = openRecords(accounts.db);
-  const rooms = openRooms(accounts, { most, setups, records });
+  const ranked = openRanked(accounts.db);
+  const rooms = openRooms(accounts, { most, setups, records, ranked });
+  const line = openLine({ accounts, ranked, version: VERSION, ready: (kind, who) => (spent() ? null : rooms.match(kind, who)) });
+  const pairing = setInterval(() => { try { line.tend(); } catch (err) { console.error('line', err); } }, 500);
   const usage = openUsage(accounts.db);
   let sent = 0; // bytes not yet written down
   const count = (n) => { sent += n; };
@@ -73,6 +77,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/noemail': async (req) => accounts.dropEmail(token(req)),
     'POST /api/skin': async (req) => { const b = await body(req); return { skin: accounts.wear(known(req).id, b.skin) }; },
     'GET /api/rooms': async () => ({ rooms: rooms.listed() }),
+    'GET /api/ranked': async () => ({ ...ranked.list(), waiting: line.size, people: rooms.people }),
     'GET /api/setups': async (req) => { const me = accounts.whose(token(req)); return { setups: setups.list(me?.id), ...(me && accounts.owns(me.id, owner) ? { owner: true } : {}) }; },
     'POST /api/setup': async (req) => { const b = await body(req), { id } = known(req); if (often(`setup ${id}`, 10)) throw new Refusal(429, 'Slow down a little, then try again.'); return setups.save(id, b); },
     'POST /api/rate': async (req) => { const b = await body(req), { id } = known(req); if (often(`rate ${id}`, 40)) throw new Refusal(429, 'Slow down a little, then try again.'); return setups.rate(id, b.id, b.vote); },
@@ -128,7 +133,8 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     link.onMessage(() => clearTimeout(shy));
     link.onClose(() => { links--; clearInterval(refill); clearTimeout(shy); if (each.get(who) > 1) each.set(who, each.get(who) - 1); else each.delete(who); });
     const no = (why) => { link.send({ k: 'no', why }); setTimeout(() => link.close(), 300); };
-    const code = new URLSearchParams(search).get('code');
+    const asked = new URLSearchParams(search), code = asked.get('code');
+    if (asked.has('line')) { link.send({ k: 'room', code: 'LINE' }); return line.join(link); }
     if (!code && spent()) return no('spent');
     const room = code ? rooms.get(code.toUpperCase()) : rooms.create(who, HOSTING);
     if (!room) return no(code ? 'nobody' : 'busy');
@@ -137,7 +143,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
   });
   return new Promise((resolve) => server.listen(port, () => resolve({
     port: server.address().port, accounts, rooms,
-    close() { clearInterval(ledger); clearInterval(clear); rooms.close(); note(); server.close(); setTimeout(() => { server.closeAllConnections(); accounts.close(); }, 500); },
+    close() { clearInterval(ledger); clearInterval(clear); clearInterval(pairing); rooms.close(); note(); server.close(); setTimeout(() => { server.closeAllConnections(); accounts.close(); }, 500); },
   })));
 }
 

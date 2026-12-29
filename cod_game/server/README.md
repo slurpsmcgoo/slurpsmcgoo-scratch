@@ -4,6 +4,7 @@ Runs matches, accounts and rankings. Plain Node with nothing to install.
 
 - **Matches:** someone hosts, gets a five-letter code, and up to 32 can join. The server runs the match, so nobody's phone has to. Whoever has been there longest is in charge.
 - **Accounts:** a name and a password. Forgotten passwords need the recovery code shown at sign-up, or a code by email for those who have added an address, which is optional. People can delete their account from the game.
+- **Ranked:** the line for ranked matches, the matches, and their own ratings (`ranked.js`). `GET /api/ranked` gives the ladders and how many are waiting. Two people who keep playing each other move each other's rating less and less in a day.
 - **Rankings:** Elo ratings, from matches with two or more signed-in people.
 
 - **Open matches:** a list anyone can join from. Whoever is in charge can switch a match to code only.
