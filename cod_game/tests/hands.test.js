@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { MAPS } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules } from '../rules.js';
-import { MAX_HP, PLATES, SHELLS, createGame, gunsOf, offered, slapping, step, usable } from '../sim.js';
+import { MAX_HP, PLATES, SHELLS, createGame, gunsOf, offered, slapping, step, swapGun, usable } from '../sim.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 const at = (e, s) => Object.assign(e, { x: s.x, z: s.z, y: s.y, vx: 0, vz: 0, shield: 9 });
@@ -99,4 +99,39 @@ test('online: a guest swaps, both sides agree, and everyone sees the old one lyi
   pass(0.6, { grab: true, w: 0 });
   assert.deepEqual([gunsOf(guest.g, me()), gunsOf(host.g, there())], [[3, 4], [3, 4]]);
   assert.deepEqual([guest.g.drops.map((d) => d.kind), host.g.drops.map((d) => d.kind)], [['gun'], ['gun']]);
+});
+test('a gun somebody dies with is back where it appears at once', () => {
+  const setup = (rules = {}) => { const g = createGame({ bots: 1, map: 'flats', seed: 3, rules }), [me, foe] = g.ents; Object.assign(foe, { bot: false, remote: true }); return { g, me, foe }; };
+  const die = (g, me, foe) => { // slapped from behind
+    Object.assign(foe, { x: -12, z: 16.4, y: 0, yaw: 0 }); Object.assign(me, { x: -12, z: 18, y: 0, yaw: 0, shield: 0, hp: 0.5 });
+    g.nades.push({ id: 9e5, x: -12, y: 0.4, z: 17, vx: 0, vy: 0, vz: 0, fuse: 0.01, by: 1 });
+    for (let i = 0; i < 6 && !me.dead; i++) step(g, idle, DT);
+    assert.ok(me.dead);
+  };
+  for (const rules of [{}, { few: 1, back: 30 }]) {
+    const { g, me, foe } = setup(rules), up = (kind) => g.picks.filter((s) => s.kind === kind && !s.wait).length, before = up('rail');
+    at(me, pick(g, 'rail')); step(g, idle, DT);
+    assert.equal(up('rail'), before - 1);
+    die(g, me, foe);
+    assert.equal(up('rail'), before, JSON.stringify(rules));
+  }
+  { // one used up keeps its time, and so does one that was swapped away
+    const { g, me, foe } = setup(), spot = pick(g, 'shell'), other = pick(g, 'plate');
+    at(me, spot); step(g, idle, DT); at(me, other); step(g, { ...idle, w: 3, grab: true }, DT);
+    assert.deepEqual(gunsOf(g, me), [0, 4]);
+    me.plates = 0;
+    die(g, me, foe);
+    assert.ok(spot.wait > 0 && other.wait > 0);
+  }
+  { // whoever picks up what another put down answers for it
+    const { g, me, foe } = setup(), spot = pick(g, 'shell');
+    at(foe, spot); step(g, idle, DT);
+    at(foe, pick(g, 'plate')); step(g, idle, DT);
+    assert.deepEqual(gunsOf(g, foe), [0, 3]);
+    const lying = offered(g, foe); foe.w = 3; swapGun(g, foe, lying);
+    at(me, g.drops[0]); Object.assign(foe, { x: 0, z: 0 }); step(g, idle, DT);
+    assert.deepEqual([gunsOf(g, me), spot.wait > 0], [[0, 3], true]);
+    die(g, me, foe);
+    assert.equal(spot.wait, 0);
+  }
 });

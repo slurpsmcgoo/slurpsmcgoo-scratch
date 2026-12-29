@@ -33,20 +33,21 @@ test('nonsense messages don’t stop a match', () => {
   const accounts = openAccounts(':memory:'), rooms = openRooms(accounts);
   const keys = 'k v n x y z yaw pitch p w seat at id t life deep vx vz level map rules bots open name skin token m n'.split(' ');
   const vals = [null, 0, -1, 1, 1.5, 1e308, '', 'x', '__proto__', 'constructor', true, [], [null], {}, { x: null }, [1, 2, 3], VERSION];
-  const kinds = 'hello at fire charge rail slap toss wear swap plan open start ping'.split(' ');
+  const kinds = 'hello at fire charge rail slap toss wear swap plan open start ping grab call salvo'.split(' ');
   try {
     const room = rooms.create(), links = [0, 1, 2].map(() => { const hears = []; const l = { send() {}, close() {}, onMessage: (f) => hears.push(f), onClose() {}, say: (m) => hears.forEach((f) => f(m)) }; room.accept(l); return l; });
     for (const m of [null, 0, 'x', [], {}, { k: null }, { k: 'hello' }]) links[0].say(m);
     for (const l of links) l.say({ k: 'hello', v: VERSION, name: { a: 1 }, skin: { paint: 3 }, token: [1] });
     links[0].say({ k: 'start', level: '__proto__', map: 'constructor', rules: 'x', bots: true });
     assert.ok(room.playing);
+    assert.equal(room.level, 'medium', 'a name every object has is not a level');
     for (let i = 0; i < 6000; i++) {
       const m = { k: pick(kinds), life: room.g.ents[1].life };
       for (let j = 0; j < 5; j++) m[pick(keys)] = pick(vals);
       pick(links).say(m);
       if (i % 40 === 0) room.run(0.05);
     }
-    assert.ok(room.g.ents.every((e) => [e.x, e.y, e.z].every(Number.isFinite)));
+    assert.ok(room.g.ents.every((e) => [e.x, e.y, e.z, e.yaw, e.pitch, e.vx, e.vz].every(Number.isFinite) && Number.isInteger(e.w ?? 0)));
   } finally { rooms.close(); accounts.close(); }
 });
 test('nobody can make the server shout at everyone, or take every match', () => {

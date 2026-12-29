@@ -11,7 +11,7 @@ import { cleanSkin } from './skin.js';
 import { HOLE } from './salvo.js';
 import { BOUNCES, CHUNK, NAMES, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike } from './sim.js';
 
-export const VERSION = 31; // raise when the messages change
+export const VERSION = 32; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -193,7 +193,7 @@ export class Host {
       if (gunning(this.g, e)) this.g.copter.trigger = !!(m.p & 64);
     } else if (['fire', 'charge', 'rail', 'slap', 'toss', 'call', 'salvo', 'grab'].includes(m.k)) {
       const { g } = this;
-      const w = WEAPONS[m.w] ? m.w : 0;
+      const w = Number.isInteger(m.w) && WEAPONS[m.w] ? m.w : 0;
       const dir = heading(yaw, pitch);
       const ago = Math.max(0, Math.min(MAX_REWIND, g.t - (num(m.t, 0, 1e6) ?? g.t)));
       Object.assign(e, { x, y, z, nx: x, ny: y, nz: z, yaw, pitch });
