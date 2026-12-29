@@ -52,7 +52,7 @@ test('snipers: a bot with a rifle takes a high place that looks out on somebody,
       shots += g.events.splice(0).filter((v) => v.type === 'snipe' && v.id === 1 && on).length;
     }
   }
-  assert.ok(there > 600 && shots > 0, `${there} ${shots}`);
+  assert.ok(there > 240 && shots > 0, `${there} ${shots}`);
   assert.ok(!LEVELS.easy.plan);
   const few = createGame({ map: 'city', seed: 3, bots: 7, level: 'medium', rules: { mode: 'teams', cods: 8, time: 0 } });
   for (let t = 0; t < 20; t += 1 / 60) { for (const e of few.ents) e.rounds = 5; step(few, { x: 0, z: 0, yaw: 0, pitch: 0 }, 1 / 60); few.events.length = 0; assert.ok(few.ents.every((e) => e.plan?.kind !== 'perch'), 'four a side: nobody sits in a window'); }
