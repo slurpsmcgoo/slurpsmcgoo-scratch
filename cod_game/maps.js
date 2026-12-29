@@ -785,7 +785,22 @@ export const RANGE = {
   ],
   floor: [0.55, 0.66, 0.5], wall: [0.62, 0.5, 0.36], crates: PAINT,
 };
+// Jump pads, on the big arenas only: where each is, where it throws you, and for how many seconds. Each has a twin half way round.
+// The whole flight has to be clear, with room to land: tests/pads.test.js flies them all.
+const JUMPS = {
+  harbour: [[27.5, 31.5, 9.5, 9.5, 1.9], [3.5, 25.5, 1.5, -10.5, 1.9]],
+  trench: [[-12.5, -26.5, 11.5, 9.5, 1.66], [-22.5, 25.5, 7.5, -4.5, 1.63]],
+  atlantis: [[15.5, 37.5, -16.5, 5.5, 1.74], [-24.5, 37.5, 11.5, 9.5, 1.75]],
+  highlands: [[17.5, 33.5, -12.5, 5.5, 1.58], [-28.5, 33.5, 1.5, 5.5, 1.9]],
+  caldera: [[17.5, 33.5, -8.5, 1.5, 1.9], [29.5, -32.5, -2.5, -8.5, 2.3]],
+  codchester: [[19.5, 53.5, -20.5, 11.5, 2.7], [25.5, -52.5, -16.5, -12.5, 2.23]],
+  canyon: [[-50.5, 57.5, -10.5, 15.5, 2.23], [-12.5, 57.5, 21.5, 11.5, 2.7]],
+  fort: [[33.5, 59.5, -6.5, 17.5, 2.23], [23.5, -46.5, -16.5, -4.5, 2.7]],
+  city: [[-36.5, 55.5, 3.5, 13.5, 2.23], [5.5, 55.5, -26.5, 7.5, 2.3]],
+  forest: [[25.5, 41.5, -8.5, 5.5, 2.7], [-32.5, 41.5, 5.5, 9.5, 2.7]],
+};
 for (const m of [...MAPS, RANGE]) {
+  m.jumps = (JUMPS[m.id] ?? []).flatMap(([x, z, tx, tz, time]) => [[x, z, tx, tz, time], [-x, -z, -tx, -tz, time]]);
   m.size ??= 22;
   m.rim ??= 0;
   m.beds ??= [];

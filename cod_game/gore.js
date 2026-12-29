@@ -7,6 +7,8 @@ import { around, floorAt } from './dig.js';
 import { groundAt, slopeAt } from './maps.js';
 import { put } from './gl.js';
 import { lie } from './world.js';
+import { WARD, drawWard } from './props.js';
+import { COVER } from './sim.js';
 
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -26,6 +28,8 @@ export function createGore() {
   let look = null; // the skin of whoever is coming apart
   const burnt = new Map(); // how singed each one is, 0 to 1
   let changed = true, now = 0;
+  let wards = []; // shields of cod who have just died behind them: { x, y, z, yaw, t, splats }
+  const HOLDS = 0.6; // seconds one is there to be splattered, before it goes
   const later = []; // pools to start, once we know the arena
   const trim = (list, n) => { if (list.length > n) list.splice(0, list.length - n); };
 
@@ -83,8 +87,27 @@ export function createGore() {
     changed = true;
   }
 
+  /** Has a moving point just come up against the inside of a shield? Then it goes back in, towards the open side. Returns the shield. */
+  function caught(p, dt, shields) {
+    for (const w of shields) {
+      const dx = p.x - w.x, dz = p.z - w.z, d = Math.hypot(dx, dz);
+      if (d < WARD - 0.12 || d > WARD + 1.2 || Math.hypot(dx - p.vx * dt, dz - p.vz * dt) > WARD || p.y > w.y + 0.72) continue;
+      const a = Math.atan2(-dx, -dz) - w.yaw, off = Math.atan2(Math.sin(a), Math.cos(a));
+      if (Math.abs(off) > COVER) continue;
+      const speed = Math.hypot(p.vx, p.vz) * 0.45, k = (WARD - 0.16) / d;
+      p.x = w.x + dx * k; p.z = w.z + dz * k;
+      p.vx = Math.sin(w.yaw) * speed * rnd(0.7, 1.3) - Math.cos(w.yaw) * speed * rnd(-0.3, 0.3); // out of the back
+      p.vz = Math.cos(w.yaw) * speed * rnd(0.7, 1.3) + Math.sin(w.yaw) * speed * rnd(-0.3, 0.3);
+      if (w.splats && w.splats.length < 70) w.splats.push([off, Math.max(-0.7, p.y - w.y), rnd(0.12, 0.3) + Math.min(0.25, (p.size ?? 0.1) * 0.6)]);
+      return w;
+    }
+    return null;
+  }
+
   return {
-    clear() { drops = []; chunks = []; ropes = []; stains = []; puffs = []; stuck.clear(); burnt.clear(); struck.clear(); changed = true; },
+    /** Whoever is about to die is behind a shield, facing yaw. */
+    ward(e, yaw) { wards.push({ x: e.x, y: e.y + 0.8, z: e.z, yaw, t: 0, splats: [] }); trim(wards, 6); },
+    clear() { wards = []; drops = []; chunks = []; ropes = []; stains = []; puffs = []; stuck.clear(); burnt.clear(); struck.clear(); changed = true; },
     /** A new life: nothing sticking out, nothing singed. */
     heal(id) { stuck.delete(id); burnt.delete(id); struck.delete(id); },
     singed: (id) => burnt.get(id) ?? 0,
@@ -202,13 +225,7 @@ export function createGore() {
         for (const [part, s] of [[LEFT, -1], [RIGHT, 1]]) chunk(part, tint, 2.1, [at[0] + rx * s * 0.03, at[1], at[2] + rz * s * 0.03], [rx * s * 2.2 + dx * 1.5, 1.6, rz * s * 2.2 + dz * 1.5], { ...facing, turn: [s * -0.4, 0, s * -2.4], spurt: 1.2, open: s });
         drip(60, ...at, 1.2, [dx * 10, 3, dz * 10], 0.11);
         stain2(e, 2);
-      } else if (how === 'zap') { // cooked right through, so there is no blood: white flesh, falling apart in flakes. main.js throws the sticks
-        const dry = { dry: true, plain: 1, skin: null };
-        for (const s of [1, -1]) chunk([0, 0], COOKED, 1.7, at, go(0, s * 2.5, 4), { ...facing, ...dry, shape: [0.42, 0.13], turn: [s * 1.5, 0, s * 3] }); // a fillet off each side
-        scraps(30, at, 5.5, [0, 2.4, 0], (p, v) => chunk([0, 0], Math.random() < 0.3 ? [0.93, 0.87, 0.74] : COOKED, rnd(0.22, 0.55), p, v, { ...dry, shape: [rnd(0.45, 0.7), rnd(0.14, 0.24)] }));
-        chunk([0, 0], BONE, 1, at, go(0, 1, 5), { ribs: true, ...dry });
-        scraps(2, spot(0.7), 5, [0, 3, 0], (p, v) => chunk([0, 0], WHITE, 0.2, p, v, { ...dry, shape: [0.9, 0.95] })); // eyes go white
-        for (let k = 0; k < 22; k++) puffs.push({ steam: true, x: at[0] + rnd(-0.8, 0.8), y: at[1] + rnd(-0.3, 0.9), z: at[2] + rnd(-0.8, 0.8), t: rnd(0, 0.4) });
+      } else if (how === 'zap') { // cooked, so nothing wet about it: main.js has the body (done)
       } else if (how === 'both' && far < 6) { // both barrels, close: nothing left between the head and the tail
         drip(190, ...at, 6, [dx * 17, 3, dz * 17], 0.16);
         const head = chunk(HEAD, tint, 2.1, spot(0.7), go(3.5, 11, 6.5), { ...facing, spurt: 1.6 });
@@ -282,11 +299,16 @@ export function createGore() {
     /** The badly hurt and the spiked leave a trail. */
     leak(x, y, z, n = 1) { drip(n, x, y, z, 0.3, [0, -0.6, 0], 0.1); },
 
-    step(dt, map) {
+    /** shields: those still being carried, [{ x, y, z, yaw }]. */
+    step(dt, map, shields = []) {
       now += dt;
+      for (const w of wards) w.t += dt;
+      wards = wards.filter((w) => w.t < HOLDS + 0.12);
+      const stops = [...wards.filter((w) => w.t < HOLDS), ...shields];
       for (const s of later.splice(0)) for (let i = 0; i < 4; i++) stain(map, s.x + rnd(-0.5, 0.5), s.z + rnd(-0.5, 0.5), s.size * rnd(0.5, 1), { grow: rnd(0.8, 2.2), at: s.y }); // a pool, spreading
       for (const d of drops) {
         d.vy -= 13 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.life -= dt;
+        if (stops.length && caught(d, dt, stops) && Math.random() < 0.6) { d.life = 0; continue; }
         const w = wall(map, d, dt);
         if (w && w[0] !== 'y') { paint(map, d, w, 0.18 + d.size * rnd(1, 3.6)); d.life = 0; continue; }
         if (w) { stain(map, d.x, d.z, 0.15 + d.size * rnd(1.4, 4.4), { at: w[2] }); d.life = 0; continue; }
@@ -314,6 +336,7 @@ export function createGore() {
         }
         if (c.still) continue;
         c.vy -= 13 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+        if (stops.length) caught(c, dt, stops);
         for (let i = 0; i < 3; i++) c.rot[i] += c.turn[i] * dt;
         const w = wall(map, c, dt);
         if (w && w[0] !== 'y') { // slaps against the wall, and slides down it
@@ -339,6 +362,7 @@ export function createGore() {
         const LINK = 0.17;
         for (const n of r.nodes) {
           n.vy -= 13 * dt; n.x += n.vx * dt; n.y += n.vy * dt; n.z += n.vz * dt;
+          if (stops.length) caught(n, dt, stops);
           const w = wall(map, n, dt);
           if (w && w[0] !== 'y') { n[w[0]] = w[2] + w[1] * 0.05; n[`v${w[0]}`] = 0; }
           const bed = (w?.[0] === 'y' ? w[2] : groundAt(map, n.x, n.z)) + 0.06;
@@ -367,6 +391,7 @@ export function createGore() {
         const [fx, fz] = [-Math.sin(yaw), -Math.cos(yaw)];
         for (const s of list) put(solid, [x + (fx * s.along - fz * s.side) * scale, y + s.up * scale, z + (fz * s.along + fx * s.side) * scale], [yaw + s.yaw, s.pitch, 0], [0.2, 0.26, 0.68].map((v) => v * (s.size ?? 1)), s.tint);
       };
+      for (const w of wards) drawWard(solid, [w.x, w.y, w.z], w.yaw, { left: 3, size: Math.min(1, (HOLDS + 0.12 - w.t) / 0.12), splats: w.splats });
       for (const e of alive) if (stuck.has(e.id)) spine(stuck.get(e.id), e.x, e.y, e.z, e.yaw);
       for (const p of puffs) { const k = (p.small ? 0.16 : 0.3) * (1 + p.t * 2.4) * Math.min(1, (1.1 - p.t) * 2.5); put(loose, [p.x, p.y, p.z], [p.x * 9, p.t, p.z * 7], [k, k, k * 1.2], p.steam ? [0.95, 0.95, 0.93] : [0.3, 0.27, 0.27], { plain: 1 }); }
       for (const d of drops) { const v = Math.hypot(d.vx, d.vy, d.vz); put(loose, [d.x, d.y, d.z], [Math.atan2(-d.vx, -d.vz), Math.asin(Math.max(-1, Math.min(1, d.vy / (v || 1)))), 0], [d.size * 0.55, d.size * 0.6, d.size * (1 + Math.min(1.8, v * 0.16))], BLOOD, { plain: 1 }); }
@@ -415,6 +440,8 @@ export function createGore() {
       }
       return out;
     },
+    get wardAge() { return wards.at(-1)?.t ?? 9; },
+    get wardSplats() { return wards.at(-1)?.splats.length; },
     get count() { return { drops: drops.length, chunks: chunks.length, ropes: ropes.length, stains: stains.length, bodies: chunks.filter((c) => c.corpse).length }; },
   };
 }

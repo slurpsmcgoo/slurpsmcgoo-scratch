@@ -20,12 +20,18 @@ const JUMP = 6.6;
 const GRAVITY = 17;
 const SHOT_SPEED = 50;
 const SHOT_LIFE = 1.3;
-const PLATE_SPEED = 27, DISH = 0.75, SQUARE = 0.5; // how wide a plate cuts, and how near the middle it has to be to cut right through, if it hasn't bounced
+// Plates. Level, one is wide and deadly, but sinks as it goes, and swerves off to the side once it has touched anything.
+// On its edge it is quicker and hops along, and has to be on target: it is only as wide as it is thick.
+const PLATE_SPEED = 27, ROLL_SPEED = 36, SAG = 8, FADE = 2.6; // metres a second, how fast a level one drops, and how sharply it swerves
+const DISH = 0.75, RIM = 0.48, SQUARE = 0.5, NEAT = 0.3; // how near each has to pass to cut, and to cut right through, if it hasn't bounced
 export const BOUNCES = 4; // walls a plate survives; the next one breaks it
 const RELOAD = 1.1;
 const SHIELD = 1.3; // seconds of safety after a respawn
 /** Hits a cod shield takes for you. */
 export const ARMOR = 3;
+/** How far round to each side of its nose a cod shield reaches. Behind it there is nothing. */
+export const COVER = (Math.PI * 2) / 3;
+const covered = (e, from) => Math.cos(from - e.yaw) > Math.cos(COVER);
 export const FUSE = 1.6;
 const BLAST = 4.2; // metres
 /** Weapons, in the order of the number keys. special: where the big two keep their shots. */
@@ -49,7 +55,7 @@ const RUSH = 2; // seconds to get three kills in, for a "coddayum"
 export const BREAK = 1.05; // seconds to put two more in
 const RANGE = 20; // how far its pellets carry
 export const SPECIALS = 3;
-export const CHARGE = 0.8; // seconds a railcod hums before it goes off
+export const CHARGE = 1; // seconds a railcod hums before it goes off
 export const DEEP = 2.2; // and for its other way of firing, which goes through everything
 /** How long e's railcod needs, as it is set. */
 export const chargeOf = (e) => (e.deep ? DEEP : CHARGE);
@@ -181,6 +187,7 @@ function bodyDistance(e, x, y, z) {
 export function createGame({ level = 'medium', rules, bots = played(cleanRules(rules)).cods - 1, seats = rules?.mode === 'zombies' ? 32 : bots + 1, seed = 1, open = false, map = 'flats', sides = {}, ghost = false } = {}) { // ghost: seat 0 is nobody, for watching
   rules = played(cleanRules(rules));
   const place = ownMap(mapById(rules.mode === 'party' ? 'club' : map));
+  place.pads = rules.pads ? (place.jumps ?? []).map(([x, z, tx, tz, time]) => ({ x, z, y: groundAt(place, x, z), tx, tz, ty: groundAt(place, tx, tz), time })) : [];
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
   const g = { t: 0, seed, shotId: 0, past: [], nades: [], map: place, level: LEVELS[rules.mode === 'zombies' ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies'].includes(rules.mode) ? null : [0, 0], won: null, bomb: null, copter: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
@@ -414,7 +421,7 @@ export function fire(g, e, dir, ago = 0) {
   if (e.w === 4) { // flat, or on its edge, which rolls
     if (!endless(g)) e.plates--;
     e.cool = 0.75;
-    launch(g, e, dir, ago, PLATE_SPEED, { plate: true, edge: !!e.deep, life: 5, left: BOUNCES });
+    launch(g, e, dir, ago, e.deep ? ROLL_SPEED : PLATE_SPEED, { plate: true, edge: !!e.deep, life: 5, left: BOUNCES });
     return 'fire';
   }
   if (e.w === 5) {
@@ -462,7 +469,7 @@ export function fire(g, e, dir, ago = 0) {
   return 'fire';
 }
 /** How far, in radians, the cod gun may stray: more the longer it is held, hardly at all in a burst. */
-export const spreadOf = (e) => (e.w === 6 ? 0.026 : e.w === 7 ? 0.028 : e.w === 8 ? (e.deep ? 0 : 0.14) : e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
+export const spreadOf = (e) => (e.w === 6 ? 0.026 : e.w === 7 ? 0.05 : e.w === 8 ? (e.deep ? 0 : 0.14) : e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
 /** The same shot strays the same way for everyone, since it depends only on how many came before it. */
 function stray(e, dir) {
   const wide = spreadOf(e), n = ++e.fired, luck = (k) => { const v = Math.sin(n * k + e.life * 7.3) * 43758.5453; return v - Math.floor(v); };
@@ -487,7 +494,7 @@ function zap(g, e, dir, ago) {
     const [, k] = rayKeg(g, e.x, top, e.z, dir, rayWorld(g.map, e.x, top, e.z, ...dir, OVEN));
     if (k && (k.heat += 0.13 / COOK) >= 1) hurtKeg(g, k, e.id, KEG);
   }
-  if (best) Object.assign(best, { heat: Math.min(1, best.heat + (0.1 / COOK) * (1 - 0.4 * Math.max(0, Math.min(1, (Math.hypot(best.x - e.x, best.z - e.z) - 6) / 3))) * (best.armor > 0 ? 0.6 : 1)), warm: 0.25 });
+  if (best) Object.assign(best, { heat: Math.min(1, best.heat + (0.1 / COOK) * (1 - 0.4 * Math.max(0, Math.min(1, (Math.hypot(best.x - e.x, best.z - e.z) - 6) / 3)))), warm: 0.25 });
   g.events.push({ type: 'zap', id: e.id, to: best?.id ?? -1, heat: best ? r2(best.heat) : 0 });
   if (best?.heat >= 0.999) wound(g, best, e.id, MAX_HP, Math.atan2(best.x - e.x, best.z - e.z), 'zap');
 }
@@ -693,12 +700,12 @@ function passes(e, s) {
 function hit(g, e, s) {
   if (s.plate) {
     g.events.push({ type: 'splat', x: r2(s.x), y: r2(s.y), z: r2(s.z), id: e.id, by: s.by, shot: -3, hurt: hurts(g, e, s.by) });
-    return wound(g, e, s.by, s.left === BOUNCES && passes(seenAs(g, e, s.ago), s) < SQUARE ** 2 ? MAX_HP : 3, Math.atan2(s.vx, s.vz), 'plate', { edge: s.edge, dx: r2(s.vx / PLATE_SPEED), dz: r2(s.vz / PLATE_SPEED) });
+    return wound(g, e, s.by, s.left === BOUNCES && passes(seenAs(g, e, s.ago), s) < (s.edge ? NEAT : SQUARE) ** 2 ? MAX_HP : 3, Math.atan2(s.vx, s.vz), 'plate', { edge: s.edge, ...((v) => ({ dx: r2(s.vx / v), dz: r2(s.vz / v) }))(Math.hypot(s.vx, s.vz) || 1) });
   }
   if (!e.remote && !sawing(g, e)) { e.vx += s.vx * 0.035; e.vz += s.vz * 0.035; } // a nudge
   g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, hurt: hurts(g, e, s.by) });
   if (s.spit) return wound(g, e, s.by, 1, Math.atan2(s.vx, s.vz), 'spit');
-  wound(g, e, s.by, s.mini ? 0.65 : s.smg ? 0.55 - 0.2 * Math.max(0, Math.min(1, ((g.t - s.at) * SHOT_SPEED - 8) / 5)) : 1, Math.atan2(s.vx, s.vz), s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot');
+  wound(g, e, s.by, s.mini ? 0.65 : s.smg ? 0.55 - 0.3 * Math.max(0, Math.min(1, ((g.t - s.at) * SHOT_SPEED - 6) / 6)) : 1, Math.atan2(s.vx, s.vz), s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot');
 }
 /** how: what did it, for the news. A guest's copy of the match never hurts anyone. */
 function wound(g, e, by, amount, from, how = 'shot', more = {}) {
@@ -715,7 +722,8 @@ function wound(g, e, by, amount, from, how = 'shot', more = {}) {
     g.events.push({ type: 'clink', x: r2(e.x), y: r2(e.y + 1), z: r2(e.z), last: false });
   }
   if (sawing(g, e) && Math.cos(from - e.yaw) > 0.5 && !['rail', 'deep', 'zap', 'snipe', 'rocket', 'lob', 'nade', 'keg', 'salvo'].includes(how)) amount *= 0.35; // the chain catches two thirds of what comes at it
-  if (e.armor > 0 && !['rail', 'deep', 'zap'].includes(how)) { // the shield goes first, but a railcod goes through it
+  const ward = e.armor > 0 ? { ward: r2(e.yaw) } : {}; // it dies behind its shield: what comes out of it stays in there
+  if (e.armor > 0 && covered(e, from) && !['rail', 'deep', 'zap'].includes(how)) { // the shield goes first, but a railcod goes through it, and a microwave cooks what is behind it
     const saved = Math.min(e.armor, amount);
     e.armor -= saved;
     amount -= saved;
@@ -733,7 +741,8 @@ function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   if (by !== e.id) e.slump = (e.slump ?? 0) + 1;
   const who = g.ents[by];
   e.killer = who === e ? 'You' : who.name;
-  g.events.push({ type: 'cod', id: e.id, by, how, ...more });
+  e.armor = 0;
+  g.events.push({ type: 'cod', id: e.id, by, how, ...ward, ...more });
   if (e.zombie && e.score === PUFFER && !(e.fuse > 9)) (g.pops ??= []).push({ x: e.x, y: e.y + 0.8, z: e.z, by });
   dropFlag(g, e);
   const ended = e.streak;
@@ -1020,6 +1029,17 @@ export function blow(g, x, y, z, big = false, k = 1) {
   }
 }
 
+// ---------- jump pads ----------
+// Only on the big arenas (`jumps` in maps.js). Swim onto one and it throws you across, always to the same place, give or take
+// what little you can steer. The device that moves you works it out, like any other step.
+export const PAD = 1.15; // how wide one is
+/** The pad under someone, if they are standing on it. */
+export const padAt = (map, e) => (map.pads?.length ? map.pads.find((p) => Math.hypot(p.x - e.x, p.z - e.z) < PAD && Math.abs(e.y - groundAt(map, p.x, p.z)) < 0.7) : undefined);
+/** Off it goes. */
+function spring(g, e, p) {
+  const pull = GRAVITY * g.rules.gravity, time = p.time / Math.sqrt(g.rules.gravity); // as high, whatever the gravity
+  Object.assign(e, { vx: (p.tx - e.x) / time, vz: (p.tz - e.z) / time, vy: (p.ty - e.y) / time + (pull * time) / 2, fly: time + 0.5, slide: 0, grounded: false, launch: true });
+}
 const CLIMB = 4.4; // metres a second
 /** The ladder within reach, if what it leans on is still there. */
 export const ladderAt = (map, e) => map.ladders.find((l) => { const x = e.x - l.x, z = e.z - l.z; return e.y < l.top && Math.abs(x * l.dz + z * l.dx) < 0.75 && x * l.dx + z * l.dz > -0.6 && x * l.dx + z * l.dz < 1.3 && holds(map, l, Math.min(e.y + 0.3, l.top - 0.3)); }) ?? null;
@@ -1031,6 +1051,9 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   const climb = len ? (mx * sx + mz * sz) / len : 0; // hills slow you down going up
   const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (carrying(g, e) ? 0.9 : 1) * (e.charge > 0 || (e.w === 8 && (e.deep || (e.bot && e.aim))) ? 0.5 : e.w === 9 ? 1.4 : e.w === 5 ? 1.15 : 1) * (e.w === 6 ? 1 - 0.45 * Math.min(1, e.spin) : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
   const pace = Math.hypot(e.vx, e.vz);
+  const pad = e.grounded && padAt(map, e);
+  if (pad) spring(g, e, pad);
+  if (e.fly > 0) e.fly = e.grounded ? 0 : e.fly - dt;
   if (slide && rules.slide && len > 0.2 && e.grounded && !(e.slide > 0) && !(e.slideCool > 0) && !(e.charge > 0) && pace > 3 * rules.speed) {
     const go = Math.max(11.5 * rules.speed, pace);
     e.vx *= go / pace;
@@ -1038,7 +1061,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
     e.slide = SLIDE;
     e.shield = 0;
   }
-  if (e.slide > 0) {
+  if (e.fly > 0) { e.vx += mx * 3 * dt; e.vz += mz * 3 * dt; } else if (e.slide > 0) {
     const drag = Math.exp(-1.2 * dt);
     e.vx = e.vx * drag + (mx * 5 - (e.grounded ? sx * 13 : 0)) * dt;
     e.vz = e.vz * drag + (mz * 5 - (e.grounded ? sz * 13 : 0)) * dt;
@@ -1119,6 +1142,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
     e.vy = 0;
     e.grounded = true;
     e.launch = false;
+    if (e.fly > 0) { e.vx *= 0.3; e.vz *= 0.3; } // a pad drops you there: no skidding on into something
   }
 }
 
@@ -1153,15 +1177,37 @@ export function placeAt(map, x, z, y = groundAt(map, x, z)) {
   for (let l = 1; l < L; l++) if (h[c * L + l] <= y + 0.7) best = c * L + l;
   return best;
 }
+/** For finding ways: the squares pads are on, and which pads land on a square. */
+const padded = new WeakMap();
+function padSquares(map) {
+  if (!padded.has(map)) {
+    const N = map.size * 2, { L } = levels(map), on = new Set(), to = new Map();
+    for (const p of map.pads) {
+      const mine = [];
+      for (let j = cell(map, p.z - PAD); j <= cell(map, p.z + PAD); j++) for (let i = cell(map, p.x - PAD); i <= cell(map, p.x + PAD); i++) if (Math.hypot(i + 0.5 - map.size - p.x, j + 0.5 - map.size - p.z) < PAD + 0.1) mine.push((j * N + i) * L);
+      mine.forEach((o) => on.add(o));
+      const end = placeAt(map, p.tx, p.tz, p.ty);
+      to.set(end, [...(to.get(end) ?? []), mine]);
+    }
+    padded.set(map, { on, to });
+  }
+  return padded.get(map);
+}
 /** How many steps from everywhere to a point, or -1. You can drop down, but only climb steps. */
 export function flood(map, x, z, y) {
   const N = map.size * 2, { L, h, shut } = levels(map), field = new Int16Array(N * N * L).fill(-1), queue = [placeAt(map, x, z, y)];
   field[queue[0]] = 0;
+  const jumps = map.pads?.length ? padSquares(map) : null, soon = []; // pads whose far end we have come to, and how many steps off that makes them
   for (let n = 0; n < queue.length; n++) {
     const q = queue[n], c = (q / L) | 0, i = c % N, j = (c / N) | 0;
+    if (jumps) {
+      for (const p of jumps.to.get(q) ?? []) soon.push([field[q] + 10, p]);
+      while (soon.length && soon[0][0] <= field[q] + 1) { const [at, p] = soon.shift(); for (const o of p) if (field[o] < 0) { field[o] = at; queue.push(o); } }
+    }
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const a = i + di, b = j + dj, k = b * N + a;
       if (a < 0 || b < 0 || a >= N || b >= N) continue;
+      if (jumps?.on.has(k * L)) continue; // nobody swims across a pad: it throws them
       if (L === 1) { if (field[k] < 0 && !shut[k]) { field[k] = field[q] + 1; queue.push(k); } continue; }
       for (let l = 0; l < L; l++) {
         const o = k * L + l; // from o to q: is that a step anyone can take?
@@ -1329,13 +1375,14 @@ function runBot(g, e, dt) {
     e.aim.wait -= dt;
     const d = Math.hypot(foe.x - e.x, foe.z - e.z) || 0.01; // two can be squeezed into the very same corner
     if (d < 2 && e.aim.wait <= 0) slap(g, e);
-    const lead = (d / (e.w === 2 ? ROCKET_SPEED : e.w === 4 ? PLATE_SPEED : SHOT_SPEED)) * ([1, 5, 8, 9].includes(e.w) ? 0 : L.lead);
+    const lead = (d / (e.w === 2 ? ROCKET_SPEED : e.w === 4 ? (e.deep ? ROLL_SPEED : PLATE_SPEED) : SHOT_SPEED)) * ([1, 5, 8, 9].includes(e.w) ? 0 : L.lead);
     // Now and then, the barrel beside them is the better target.
     const keg = [0, 1, 3].includes(e.w) && ((g.t / 3 + e.id) | 0) % 3 === 0 && kegs(g).find((k) => Math.hypot(k.x - foe.x, k.z - foe.z) < 2.6 && Math.abs(k.y - foe.y) < 1.5 && Math.hypot(k.x - e.x, k.z - e.z) > 5);
     const aim = keg ? { x: keg.x, y: keg.y - 0.2, z: keg.z, vx: 0, vz: 0 } : foe;
     const tx = aim.x + aim.vx * lead - e.x, tz = aim.z + aim.vz * lead - e.z;
     want = Math.atan2(-tx, -tz);
     e.pitch = Math.atan2(aim.y + (e.w === 2 ? 0.15 : middle(foe)) - e.y - eyes(e), keg ? Math.hypot(tx, tz) : d);
+    if (e.w === 4 && !e.deep) e.pitch += Math.atan((SAG * d) / (2 * PLATE_SPEED ** 2)); // it will sink
     const off = turnTo(e.yaw, want);
     if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slaps && !party(g) && sees(g.map, e, foe)) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt) toss(g, e, heading(want, 0.1), d * 0.95);
@@ -1805,27 +1852,42 @@ export function step(g, input, dt) {
 
 /** Move every shot, and call onHit(cod, shot) for each that lands on someone. Rockets
  *  also report walls, with no cod. */
-/** A plate bounces, and goes on through whoever it meets. On its edge it drops and rolls. */
+/** A plate goes on through whoever it meets. Level, it sinks, and swerves off to one side once it has touched anything else.
+ *  On its edge it drops, hops and rolls, and jumps up off walls. Nothing here is left to chance, so everyone sees the same. */
 function flyPlate(g, s, dt, onHit) {
-  const { map } = g, clink = () => { g.events.push({ type: 'clink', x: r2(s.x), y: r2(s.y), z: r2(s.z), last: s.left < 1 || s.life <= 0 }); if (--s.left < 0) s.life = 0; };
+  const { map } = g, rest = s.edge ? 0.45 : 0.25;
+  const clink = () => { g.events.push({ type: 'clink', x: r2(s.x), y: r2(s.y), z: r2(s.z), last: s.left < 1 || s.life <= 0 }); if (--s.left < 0) s.life = 0; };
   if (s.life <= 0) { s.left = 0; return void clink(); }
-  if (s.edge) s.vy -= 15 * dt;
+  if (s.veer) { const c = Math.cos(s.veer * dt), k = Math.sin(s.veer * dt); [s.vx, s.vz] = [s.vx * c + s.vz * k, s.vz * c - s.vx * k]; }
+  s.vy -= (s.edge ? 15 : SAG) * dt;
   const [ox, oz] = [s.x, s.z];
   s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
-  const wall = map.size - 0.25, bed = groundAt(map, s.x, s.z) + (s.edge ? 0.45 : 0.25);
-  if (s.y < bed) { if (s.edge) { s.y = bed; s.vy = Math.max(0, s.vy); } else { s.y = bed; s.vy = Math.abs(s.vy) * 0.7 + 0.6; clink(); } }
-  let struck = false;
-  if (Math.abs(s.x) > wall) { s.x = Math.sign(s.x) * wall; s.vx *= -1; struck = true; }
-  if (Math.abs(s.z) > wall) { s.z = Math.sign(s.z) * wall; s.vz *= -1; struck = true; }
+  /** Onto something: hop, or skid off to the left. */
+  const land = (y) => {
+    s.y = y;
+    if (s.edge) { s.vy = s.vy < -2 ? -s.vy * 0.7 : Math.max(0, s.vy); return; }
+    s.vy = Math.abs(s.vy) * 0.5 + 0.8;
+    s.veer ??= FADE;
+    s.vx *= 0.8; s.vz *= 0.8;
+    clink();
+  };
+  /** Off a wall: up, or round to whichever side it was going already. n: the way the wall faces. */
+  const bounce = (nx, nz) => {
+    if (nx) s.vx *= -1; else s.vz *= -1;
+    if (s.edge) s.vy = 6.5; else s.veer = nx * s.vz - nz * s.vx > 0 ? -FADE : FADE;
+    clink();
+  };
+  const bed = groundAt(map, s.x, s.z) + rest, wall = map.size - 0.25;
+  if (s.y < bed) land(bed);
+  if (Math.abs(s.x) > wall) { const n = -Math.sign(s.x); s.x = -n * wall; bounce(n, 0); }
+  if (Math.abs(s.z) > wall) { const n = -Math.sign(s.z); s.z = -n * wall; bounce(0, n); }
   const b = around(map, s.x, s.z).find((q) => Math.abs(s.x - q.x) < q.w + 0.2 && Math.abs(s.z - q.z) < q.d + 0.2 && s.y < q.h && s.y > (q.under ?? -9) - 0.15);
   if (b) {
-    if (Math.abs(ox - b.x) >= b.w + 0.2) { s.vx *= -1; s.x = ox; } else if (Math.abs(oz - b.z) >= b.d + 0.2) { s.vz *= -1; s.z = oz; } else if (s.vy > 0) { s.y = b.under - 0.2; s.vy *= -0.5; } else { s.y = b.h + (s.edge ? 0.45 : 0.25); s.vy = s.edge ? 0 : Math.abs(s.vy) * 0.5; }
-    struck = !s.edge || s.vy !== 0 || ox !== s.x - s.vx * dt;
+    if (Math.abs(ox - b.x) >= b.w + 0.2) { s.x = ox; bounce(Math.sign(ox - b.x), 0); } else if (Math.abs(oz - b.z) >= b.d + 0.2) { s.z = oz; bounce(0, Math.sign(oz - b.z)); } else if (s.vy > 0) { s.y = b.under - 0.2; s.vy *= -0.5; s.veer ??= s.edge ? 0 : FADE; clink(); } else land(b.h + rest);
   }
-  if (struck) clink();
   for (const k of kegs(g)) if (Math.hypot(k.x - s.x, k.z - s.z) < WIDEKEG + 0.45 && s.y > k.y - 0.2 && s.y < k.y + TALLKEG + 0.1) hurtKeg(g, k, s.by, KEG);
   for (const o of g.ents) {
-    if (o.id === s.by || o.dead || o.off || s.cut?.includes(o.id) || spared(g, o, s.by) || bodyDistance(seenAs(g, o, s.ago), s.x, s.y, s.z) > DISH ** 2) continue;
+    if (o.id === s.by || o.dead || o.off || s.cut?.includes(o.id) || spared(g, o, s.by) || bodyDistance(seenAs(g, o, s.ago), s.x, s.y, s.z) > (s.edge ? RIM : DISH) ** 2) continue;
     (s.cut ??= []).push(o.id);
     onHit(o, s);
   }

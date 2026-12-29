@@ -18,6 +18,7 @@ a{color:inherit}small,.sub{color:var(--ink2);font-size:13px}.card{background:var
 .key{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--ink2)}.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 .plot{position:relative}.plot svg{display:block;width:100%;touch-action:pan-y}.plot text{fill:var(--ink2);font-size:12px}.plot .tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--card);border-radius:8px;padding:6px 9px;font-size:13px;white-space:nowrap}
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.bars{display:grid;grid-template-columns:auto 1fr auto;gap:7px 10px;align-items:center;font-size:14px}.bars i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--s1);min-width:2px}.bars span:nth-child(3n){font-variant-numeric:tabular-nums}
+#fights select{font:inherit;font-size:14px;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:9px;min-height:40px;padding:0 8px;max-width:100%}#fights .ask{display:flex;flex-wrap:wrap;gap:8px}#fights td small{display:block}#fights td.few{opacity:.55}
 .scroll{overflow-x:auto}table{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;width:100%}th,td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}summary{cursor:pointer;min-height:32px}
 </style>
 </head>
@@ -32,6 +33,8 @@ import { SERVER, ask } from './live.js';
 import { shift, between, weekOf, monthOf } from './usage.js';
 import { MAPS } from './maps.js';
 import { OPTIONS } from './rules.js';
+import { BANDS, tableOf } from './fights.js';
+import { WEAPONS } from './sim.js';
 
 const $ = (id) => document.getElementById(id), whole = (n) => Math.round(n).toLocaleString('en-US');
 const account = (() => { try { return JSON.parse(localStorage.getItem('cod-account')); } catch { return null; } })();
@@ -107,20 +110,43 @@ function show(data) {
     <div id="tiles">${tiles.map(([a, b, c]) => `<div class="card"><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join('')}</div>
     <section class="card" id="c1"><h2>People ${per}</h2>${key(people)}</section><section class="card" id="c2"><h2>Matches started ${per}</h2>${key(matches)}</section><section class="card" id="c3"><h2>Hours played ${per}</h2>${key(hours)}</section>
     <div class="pair">${bars('Arenas', rows.reduce((o, r) => add(o, r, 'maps'), {}), (k) => MAPS.find((m) => m.id === k)?.name ?? 'Removed arena')}${bars('Kinds of match', rows.reduce((o, r) => add(o, r, 'modes'), {}), (k) => OPTIONS.find((o) => o.id === 'mode').choices.find(([c]) => c === k)?.[1] ?? 'Other')}</div>
+    <section class="card" id="fights" hidden></section>
     <section class="card"><details><summary>All the numbers</summary><div class="scroll"><table><thead><tr><th>${weekly ? 'Week of' : 'Day'}</th>${COUNTS.map(([t]) => `<th>${t}</th>`).join('')}</tr></thead><tbody>${[...rows].reverse().map((r) => `<tr><td>${nice(r.day)}</td>${COUNTS.map(([, , f]) => `<td>${typeof f(r) === 'number' ? whole(f(r)) : f(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details></section>
     <p class="sub">${all ? `${Math.round((phone / all) * 100)}% on phones and tablets. ` : ''}Days are Chicago time. People are counted by device, so the same person on a phone and a computer is two, and so is someone who clears their browser. Anyone whose browser asks not to be tracked isn’t counted.</p>`;
   $('note').hidden = true;
   const one = (v) => v.toFixed(1);
   columns($('c1'), rows, weekly, people); columns($('c2'), rows, weekly, matches); columns($('c3'), rows, weekly, hours, one);
 }
+// ---------- which weapon wins ----------
+const ENOUGH = 30; // fights before a percentage is worth reading
+let duels = null, pick = { bots: null, map: '' };
+const stretch = (i) => (i === BANDS.length - 1 ? `Over ${BANDS[i - 1]} m` : `${i ? BANDS[i - 1] : 0}–${BANDS[i]} m`);
+function showFights() {
+  const box = $('fights');
+  if (!box || !duels) return;
+  const of = (bots) => duels.rows.filter((r) => (r.kind === 'p') !== bots), many = (bots) => of(bots).reduce((n, r) => n + r.n, 0);
+  pick.bots ??= many(false) < ENOUGH; // people, once there are any
+  const rows = of(pick.bots).filter((r) => !pick.map || r.map === pick.map), table = tableOf(rows, pick.bots), here = [...new Set(of(pick.bots).map((r) => r.map))];
+  const cell = ([won, lost]) => { const n = won + lost; return n ? `<td class="${n < ENOUGH ? 'few' : ''}">${Math.round((won / n) * 100)}%<small>${whole(n)}</small></td>` : '<td class="few">–</td>'; };
+  const sum = (list) => list.reduce(([a, b], [c, d]) => [a + c, b + d], [0, 0]);
+  const lines = table.map((t, w) => [WEAPONS[w].name, t, sum(t)]).filter(([, , [a, b]]) => a + b);
+  box.hidden = false;
+  box.innerHTML = `<h2>Which weapon wins</h2><div class="ask"><select id="who" aria-label="Whose fights"><option value="" ${pick.bots ? '' : 'selected'}>People against people (${whole(many(false))})</option><option value="1" ${pick.bots ? 'selected' : ''}>People against bots (${whole(many(true))})</option></select>
+    <select id="where" aria-label="Arena"><option value="">Every arena</option>${MAPS.filter((m) => here.includes(m.id)).map((m) => `<option value="${m.id}" ${pick.map === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}</select>
+    <select id="when" aria-label="Version of the game">${(duels.versions.length ? duels.versions : [duels]).map((v) => `<option value="${+v.version}" ${v.version === duels.version ? 'selected' : ''}>Version ${+v.version}</option>`).join('')}</select></div>
+    ${lines.length ? `<div class="scroll"><table><thead><tr><th>Holding</th>${BANDS.map((_, i) => `<th>${stretch(i)}</th>`).join('')}<th>All</th></tr></thead><tbody>${lines.map(([name, t, all]) => `<tr><td>${name}</td>${t.map(cell).join('')}${cell(all)}</tr>`).join('')}</tbody></table></div>` : '<small>No fights yet.</small>'}
+    <p class="sub">Of the fights that ended with somebody codded, how many whoever held this weapon won, by how far apart they were, and out of how many. ${pick.bots ? 'Against bots, so it says as much about the bots.' : 'Fights between two of the same weapon are left out, so 50% is even.'} Fewer than ${ENOUGH} fights are shown faint: too few to go by. Good players pick good weapons, so a high number isn’t only the weapon.</p>`;
+}
+async function loadFights(v = 0) { try { duels = await ask(`fights?v=${v}`, null, account.token); showFights(); } catch { /* the rest of the page still works */ } }
+$('all').addEventListener('change', (e) => { const { id, value } = e.target; if (id === 'who') { pick.bots = !!value; pick.map = ''; } else if (id === 'where') pick.map = value; else if (id === 'when') { pick.map = ''; return loadFights(+value); } showFights(); });
 let last = null;
 async function load() {
   if (!SERVER || !account?.token) { $('note').textContent = 'Sign in to the game first, with the owner’s account, then open this page again.'; return; }
-  try { show(last = await ask(`usage?days=${days}`, null, account.token)); } catch (err) { $('note').hidden = false; $('note').textContent = err.message; }
+  try { show(last = await ask(`usage?days=${days}`, null, account.token)); if (duels) showFights(); else loadFights(); } catch (err) { $('note').hidden = false; $('note').textContent = err.message; }
 }
 $('all').addEventListener('click', (e) => { const n = +e.target.dataset?.n; if (n) { days = n; load(); } });
 let wide = innerWidth;
-addEventListener('resize', () => { if (last && innerWidth !== wide) { wide = innerWidth; show(last); } });
+addEventListener('resize', () => { if (last && innerWidth !== wide) { wide = innerWidth; show(last); showFights(); } });
 load();
 </script>
 </body>

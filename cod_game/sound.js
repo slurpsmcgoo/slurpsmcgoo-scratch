@@ -252,6 +252,8 @@ export const gore = gunfire((near) => {
 export const land = gunfire(() => tone(900, 1300, 0.06, 0.16, 'square'));
 export const hurt = () => { tone(300, 110, 0.2, 0.4, 'sawtooth'); wet(300, 0.15, 0.5); };
 export const codded = () => { for (const [i, f] of [523, 659, 784].entries()) tone(f, f * 1.02, 0.14, 0.2, 'triangle', i * 0.06); };
+/** A jump pad. */
+export const spring = (near) => { if (near > 0.02) { tone(150, 640, 0.34, 0.3 * near, 'triangle'); tone(300, 1100, 0.22, 0.12 * near, 'sine', 0.05); wet(900, 0.2, 0.2 * near); } };
 export const gold = () => { for (const [i, f] of [659, 880, 1319].entries()) tone(f, f, 0.18, 0.18, 'sine', i * 0.07); };
 /** A grenade going off. */
 export const blast = gunfire((near, big) => clip('boom', 1.4 * near, big ? 0.62 : 0.94 + Math.random() * 0.12)); // slower is deeper, and longer
