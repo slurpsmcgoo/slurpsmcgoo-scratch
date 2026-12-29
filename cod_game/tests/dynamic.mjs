@@ -160,10 +160,12 @@ if (!isMainThread) { const { id, how } = workerData; parentPort.postMessage(judg
 }
 
 // Notes
-// - How far to trust it: the five faulty arenas score 49 to 55 and the real ones 63 to 90 (7 cod, bots of mixed skill, 6 matches of 4
-//   minutes). The same arenas with other matches move by 2 points as a rule and 6 at most, so 5 points or more is a real difference.
-// - It depends on how many cod play: with 12 instead of 7 the arenas lose 9 points on average and change places. Compare an arena with
-//   itself, before and after, rather than one arena with another.
-// - What sets our arenas apart most is second ways round, then height, then how spread out the fights are. Pace hardly does.
+// - How far to trust it: the five faulty arenas score 49 to 55 (7 cod) and the real ones 60 to 89, with as many bots as suit each, of
+//   mixed skill, in 6 matches of 4 minutes. With other matches the scores move by 1 point as a rule and 7 at most, and the order hardly
+//   changes (rank correlation 0.93). Take 5 points or more as a real difference.
+// - `suits` is a rule of thumb. On eight arenas, half as many bots scored the same or up to 9 higher, and 1.7 times as many scored 7 to 23
+//   lower: a crowd leaves nobody time to get away, or a safe place to appear. So the score can't tell you how many an arena is for, and
+//   any comparison has to keep the number the same.
+// - What sets our arenas apart most is second ways round, then height, then safe places to appear. Pace hardly does.
 // - Bots are not people. They don't camp, learn an arena or get bored, and nobody has yet checked this score against what people like.
 //   When enough people play, compare it with how often each arena is chosen and played to the end.
