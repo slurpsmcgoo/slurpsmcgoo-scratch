@@ -179,6 +179,10 @@ export const codded = () => { for (const [i, f] of [523, 659, 784].entries()) to
 export const gold = () => { for (const [i, f] of [659, 880, 1319].entries()) tone(f, f, 0.18, 0.18, 'sine', i * 0.07); };
 /** A grenade going off. */
 export const blast = gunfire((near, big) => clip('boom', 1.4 * near, big ? 0.62 : 0.94 + Math.random() * 0.12)); // slower is deeper, and longer
+/** The big guns, beyond the horizon: a thud you feel, and it rolling about the hills. */
+export const farGun = gunfire(() => { tone(58, 26, 0.5, 0.42, 'sine'); tone(96, 40, 0.16, 0.2, 'triangle'); wet(110, 0.45, 0.75); setTimeout(() => wet(75, 0.9, 0.4), 210); });
+/** A shell on its way: seconds until it lands. */
+export const whistle = gunfire((near, left) => { tone(1500 + Math.random() * 260, 420, Math.max(0.1, left), 0.075 * near, 'sine'); tone(2250, 640, Math.max(0.1, left), 0.03 * near, 'triangle'); });
 export const throwing = () => { wet(1400, 0.12, 0.35); tone(300, 520, 0.12, 0.14, 'triangle'); };
 /** The battle in the distance: always quieter than the match. */
 let busy = 0;

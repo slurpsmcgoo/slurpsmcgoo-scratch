@@ -77,6 +77,9 @@ export const copterIcon = `<svg viewBox="0 0 100 70" aria-hidden="true"><g strok
 <path fill="#dfe3ea" d="M2 9c12-7 30-6 44-2 14-4 34-5 50 2-16 6-36 5-50 1C32 14 14 15 2 9z"/><path fill="none" stroke-width="5" d="M46 10v12"/>
 <path fill="#6f9a5a" d="M4 42C8 26 24 21 44 22c18 1 26 7 34 12l16-13v25l-16-6c-10 8-20 14-36 15C20 57 8 53 4 42z"/><path fill="#fff4dc" stroke="none" d="M7 45c12 3 32 3 52 0-10 6-14 8-24 8-17 1-25-3-28-8z"/>
 <path fill="none" d="M20 56v8M50 55v9M10 65h52M4 44h9"/><circle cx="23" cy="35" r="7" fill="#fff"/><circle cx="21" cy="35" r="3" fill="#2a1c10"/></g></svg>`;
+/** Three shells coming down, each a cod on its nose. */
+export const salvoIcon = `<svg viewBox="0 0 100 70" aria-hidden="true"><g stroke="#2a1c10" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+${[[20, 0, '#ff8a5c'], [50, 10, '#ff5a3d'], [80, 2, '#ff8a5c']].map(([x, y, c]) => `<path fill="${c}" d="M${x - 9} ${y + 3}l9 9 9-9v8l-4 5c7 10 6 24-5 34-11-10-12-24-5-34l-4-5z"/><circle cx="${x + 3}" cy="${y + 40}" r="4.5" fill="#fff"/><circle cx="${x + 3}" cy="${y + 42}" r="2" fill="#2a1c10"/>`).join('')}</g></svg>`;
 /** The same fish as a flat drawing, for buttons and gauges. Faces left. */
 export const codIcon = (body = '#c98f3c', extra = '') => `<svg viewBox="0 0 100 52" aria-hidden="true" ${extra}>
 <g stroke="#2a1c10" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
