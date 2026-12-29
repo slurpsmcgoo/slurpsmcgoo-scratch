@@ -20,7 +20,7 @@ const JUMP = 6.6;
 const GRAVITY = 17;
 const SHOT_SPEED = 50;
 const SHOT_LIFE = 1.3;
-const PLATE_SPEED = 23, DISH = 0.75, SQUARE = 0.4; // how wide a plate cuts, and how near the middle it has to be to cut right through, if it hasn't bounced
+const PLATE_SPEED = 27, DISH = 0.75, SQUARE = 0.5; // how wide a plate cuts, and how near the middle it has to be to cut right through, if it hasn't bounced
 export const BOUNCES = 4; // walls a plate survives; the next one breaks it
 const RELOAD = 1.1;
 const SHIELD = 1.3; // seconds of safety after a respawn
@@ -35,13 +35,13 @@ export const BOLT = 1.25; // seconds to work its bolt
 export const FUEL = 90; // bites in a full Codsaw
 const TOOTH = 0.12, BLADE = 2.8; // seconds between them, and how far it reaches
 export const SLUGS = 90; // in a full Whispercod, which is silenced, quick, weak, and only good up close
-const HUSH = 0.07, CLOSE = 0.34; // seconds between its shots, and how long each flies: about 17 metres
+const HUSH = 0.065, CLOSE = 0.34; // seconds between its shots, and how long each flies: about 17 metres
 export const BELT = 120; // cod in a full minigun
 export const SPIN = 0.5; // seconds until it is fast enough to fire
 export const PLATES = 4;
 export const WATTS = 60; // tenths of a second in a full microwave
-export const COOK = 0.7; // seconds in the beam until a cod is done
-export const OVEN = 8; // metres it reaches
+export const COOK = 0.68; // seconds in the beam until a cod is done
+export const OVEN = 9; // metres it reaches
 /** Which weapons have another way of firing. */
 export const other = (g, w) => (w ? [1, 2, 3, 4, 6, 8].includes(w) : allows(g, 0));
 export const SHELLS = 8;
@@ -49,13 +49,13 @@ const RUSH = 2; // seconds to get three kills in, for a "coddayum"
 export const BREAK = 1.05; // seconds to put two more in
 const RANGE = 20; // how far its pellets carry
 export const SPECIALS = 3;
-export const CHARGE = 0.75; // seconds a railcod hums before it goes off
+export const CHARGE = 0.8; // seconds a railcod hums before it goes off
 export const DEEP = 2.2; // and for its other way of firing, which goes through everything
 /** How long e's railcod needs, as it is set. */
 export const chargeOf = (e) => (e.deep ? DEEP : CHARGE);
 /** How many shots it takes: the one through walls needs a full load. */
 export const costOf = (e) => (e.deep ? SPECIALS : 1);
-const ROCKET_SPEED = 26;
+const ROCKET_SPEED = 32;
 // The big one: a rocket's other way of firing. Three rockets' worth of blast fills three times the
 // room, so it reaches the cube root of three times as far.
 export const BIG = Math.cbrt(3);
@@ -395,7 +395,7 @@ export function fire(g, e, dir, ago = 0) {
       return 'fire';
     }
     if (!endless(g)) e.rockets--;
-    e.cool = 1.05;
+    e.cool = 0.95;
     launch(g, e, dir, ago, ROCKET_SPEED, { rocket: true, life: 3 });
     return 'fire';
   }
@@ -426,7 +426,7 @@ export function fire(g, e, dir, ago = 0) {
   if (e.w === 7) {
     if (!endless(g)) e.slugs--;
     e.cool = HUSH;
-    launch(g, e, stray(e, dir), ago, SHOT_SPEED, { smg: true, life: CLOSE });
+    launch(g, e, stray(e, dir), ago, SHOT_SPEED, { smg: true, life: CLOSE, at: g.t - ago });
     return 'fire';
   }
   if (e.w === 8) { // scoped, it goes exactly where you look
@@ -462,7 +462,7 @@ export function fire(g, e, dir, ago = 0) {
   return 'fire';
 }
 /** How far, in radians, the cod gun may stray: more the longer it is held, hardly at all in a burst. */
-export const spreadOf = (e) => (e.w === 6 ? 0.032 : e.w === 7 ? 0.028 : e.w === 8 ? (e.deep ? 0 : 0.14) : e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
+export const spreadOf = (e) => (e.w === 6 ? 0.026 : e.w === 7 ? 0.028 : e.w === 8 ? (e.deep ? 0 : 0.14) : e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
 /** The same shot strays the same way for everyone, since it depends only on how many came before it. */
 function stray(e, dir) {
   const wide = spreadOf(e), n = ++e.fired, luck = (k) => { const v = Math.sin(n * k + e.life * 7.3) * 43758.5453; return v - Math.floor(v); };
@@ -487,7 +487,7 @@ function zap(g, e, dir, ago) {
     const [, k] = rayKeg(g, e.x, top, e.z, dir, rayWorld(g.map, e.x, top, e.z, ...dir, OVEN));
     if (k && (k.heat += 0.13 / COOK) >= 1) hurtKeg(g, k, e.id, KEG);
   }
-  if (best) Object.assign(best, { heat: Math.min(1, best.heat + (0.1 / COOK) * (best.armor > 0 ? 0.6 : 1)), warm: 0.25 });
+  if (best) Object.assign(best, { heat: Math.min(1, best.heat + (0.1 / COOK) * (1 - 0.4 * Math.max(0, Math.min(1, (Math.hypot(best.x - e.x, best.z - e.z) - 6) / 3))) * (best.armor > 0 ? 0.6 : 1)), warm: 0.25 });
   g.events.push({ type: 'zap', id: e.id, to: best?.id ?? -1, heat: best ? r2(best.heat) : 0 });
   if (best?.heat >= 0.999) wound(g, best, e.id, MAX_HP, Math.atan2(best.x - e.x, best.z - e.z), 'zap');
 }
@@ -514,7 +514,7 @@ function scatter(g, e, dir, ago, both) {
     if (!who) continue;
     const s = struck.get(who) ?? struck.set(who, { n: 0, hurt: 0, at }).get(who);
     s.n++;
-    s.hurt += 0.7 - 0.55 * Math.max(0, Math.min(1, (reach - 3.5) / 12));
+    s.hurt += 0.7 - 0.55 * Math.max(0, Math.min(1, (reach - 4.5) / 12));
   }
   g.events.push({ type: 'scatter', id: e.id, x: r2(e.x), y: r2(top), z: r2(e.z), to, both });
   if (both && !e.remote) { // it kicks: aim at the floor and you leave it
@@ -698,7 +698,7 @@ function hit(g, e, s) {
   if (!e.remote && !sawing(g, e)) { e.vx += s.vx * 0.035; e.vz += s.vz * 0.035; } // a nudge
   g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, hurt: hurts(g, e, s.by) });
   if (s.spit) return wound(g, e, s.by, 1, Math.atan2(s.vx, s.vz), 'spit');
-  wound(g, e, s.by, s.mini || s.smg ? 0.5 : 1, Math.atan2(s.vx, s.vz), s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot');
+  wound(g, e, s.by, s.mini ? 0.65 : s.smg ? 0.55 - 0.2 * Math.max(0, Math.min(1, ((g.t - s.at) * SHOT_SPEED - 8) / 5)) : 1, Math.atan2(s.vx, s.vz), s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot');
 }
 /** how: what did it, for the news. A guest's copy of the match never hurts anyone. */
 function wound(g, e, by, amount, from, how = 'shot', more = {}) {
@@ -714,7 +714,7 @@ function wound(g, e, by, amount, from, how = 'shot', more = {}) {
     amount *= 0.2;
     g.events.push({ type: 'clink', x: r2(e.x), y: r2(e.y + 1), z: r2(e.z), last: false });
   }
-  if (sawing(g, e) && Math.cos(from - e.yaw) > 0.5 && !['rail', 'deep', 'zap', 'snipe', 'rocket', 'lob', 'nade', 'keg', 'salvo'].includes(how)) amount *= 0.5; // the chain catches half of what comes at it
+  if (sawing(g, e) && Math.cos(from - e.yaw) > 0.5 && !['rail', 'deep', 'zap', 'snipe', 'rocket', 'lob', 'nade', 'keg', 'salvo'].includes(how)) amount *= 0.35; // the chain catches two thirds of what comes at it
   if (e.armor > 0 && !['rail', 'deep', 'zap'].includes(how)) { // the shield goes first, but a railcod goes through it
     const saved = Math.min(e.armor, amount);
     e.armor -= saved;
@@ -975,10 +975,10 @@ export function blastOn(map, n, e) {
   const dx = e.x - n.x, dy = e.y + middle(e) - n.y - 0.25, dz = e.z - n.z;
   const d = Math.hypot(dx, dy, dz), k = wideOf(n);
   if (d > BLAST * k || (d > 0.8 && rayWorld(map, n.x, n.y + 0.25, n.z, dx / d, dy / d, dz / d, d) < d - 0.4)) return 0;
-  return d < 1.5 * k ? MAX_HP : d < 2.7 * k ? 3 : 1;
+  return d < (n.rocket && !n.big ? 1.9 : 1.5 * k) ? MAX_HP : d < 2.7 * k ? 3 : 1;
 }
 /** How hard a blast throws people. */
-export const push = (n) => (n.huge ? 2.2 : n.big ? 1.5 * BIG : n.rocket ? 1.5 : 1);
+export const push = (n) => (n.huge ? 2.2 : n.big ? 1.5 * BIG : n.rocket ? 1.6 : 1);
 /** Throw a cod away from a blast. */
 export function shove(n, e, power = 1) {
   const dx = e.x - n.x, dz = e.z - n.z, d = Math.hypot(dx, dz) || 1;
@@ -1029,7 +1029,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   const len = Math.hypot(mx, mz);
   const [sx, sz] = slopeAt(map, e.x, e.z);
   const climb = len ? (mx * sx + mz * sz) / len : 0; // hills slow you down going up
-  const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (carrying(g, e) ? 0.9 : 1) * (e.charge > 0 || (e.w === 8 && (e.deep || (e.bot && e.aim))) ? 0.5 : e.w === 9 ? 1.3 : 1) * (e.w === 6 ? 1 - 0.45 * Math.min(1, e.spin) : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
+  const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (carrying(g, e) ? 0.9 : 1) * (e.charge > 0 || (e.w === 8 && (e.deep || (e.bot && e.aim))) ? 0.5 : e.w === 9 ? 1.4 : e.w === 5 ? 1.15 : 1) * (e.w === 6 ? 1 - 0.45 * Math.min(1, e.spin) : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
   const pace = Math.hypot(e.vx, e.vz);
   if (slide && rules.slide && len > 0.2 && e.grounded && !(e.slide > 0) && !(e.slideCool > 0) && !(e.charge > 0) && pace > 3 * rules.speed) {
     const go = Math.max(11.5 * rules.speed, pace);
@@ -1305,7 +1305,7 @@ function runBot(g, e, dt) {
     const dx = foe.x - e.x, dz = foe.z - e.z;
     const d = Math.hypot(dx, dz) || 1;
     if (wits && g.t > (e.flip ?? 0)) { e.side = -e.side; e.flip = g.t + 0.35 + random(g) * (wits > 1 ? 0.8 : 1.4); } // hard to follow
-    const push = wits > 1 && !slaps ? Math.max(-0.9, Math.min(1, (d - IDEAL[e.w]) / 4)) : slaps || e.w === 9 ? 1 : d > ([3, 5].includes(e.w) ? 4 : 12) ? 0.8 : d < 6 && ![3, 5].includes(e.w) ? -0.8 : 0;
+    const push = e.keep ? Math.max(-1, Math.min(1, d - e.keep)) : wits > 1 && !slaps ? Math.max(-0.9, Math.min(1, (d - IDEAL[e.w]) / 4)) : slaps || e.w === 9 ? 1 : d > ([3, 5].includes(e.w) ? 4 : 12) ? 0.8 : d < 6 && ![3, 5].includes(e.w) ? -0.8 : 0;
     const weave = slaps || e.w === 9 || (wits && e.w === 5 && d > 7) ? 0.25 : 0.75; // straight in, with something short
     mx = (dx / d) * push - (dz / d) * e.side * weave;
     mz = (dz / d) * push + (dx / d) * e.side * weave;
@@ -1327,7 +1327,7 @@ function runBot(g, e, dt) {
   }
   if (foe && !foe.dead) {
     e.aim.wait -= dt;
-    const d = Math.hypot(foe.x - e.x, foe.z - e.z);
+    const d = Math.hypot(foe.x - e.x, foe.z - e.z) || 0.01; // two can be squeezed into the very same corner
     if (d < 2 && e.aim.wait <= 0) slap(g, e);
     const lead = (d / (e.w === 2 ? ROCKET_SPEED : e.w === 4 ? PLATE_SPEED : SHOT_SPEED)) * ([1, 5, 8, 9].includes(e.w) ? 0 : L.lead);
     // Now and then, the barrel beside them is the better target.
@@ -1340,7 +1340,7 @@ function runBot(g, e, dt) {
     if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slaps && !party(g) && sees(g.map, e, foe)) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt) toss(g, e, heading(want, 0.1), d * 0.95);
       const across = wits ? Math.min(1, Math.abs((foe.vx - e.vx) * -(foe.z - e.z) + (foe.vz - e.vz) * (foe.x - e.x)) / d / 9) : 0; // harder to hit when they cut across
-      const wobble = () => (random(g) + random(g) - 1) * L.error * (1 + across * 0.8);
+      const wobble = () => (random(g) + random(g) - 1) * L.error * (1 + across * 0.8) * (e.w === 8 ? 0.6 : 1); // a scope makes a small mistake smaller
       if (e.w === 3) e.deep = d < 4;
       if (e.w === 4 && e.cool <= 0) e.deep = random(g) < 0.4;
       if (e.w === 2 && e.cool <= 0) { // the big one, now and then, with room to get clear

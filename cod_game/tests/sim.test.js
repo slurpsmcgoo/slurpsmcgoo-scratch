@@ -884,3 +884,18 @@ test('bots overlook whoever keeps still in the weed, unless they are close, or i
   blow(g, x, groundAt(g.map, x, z) + 0.3, z);
   assert.equal(hidden(g, me), false);
 });
+
+test('a bot straight above another can fire both barrels at it and still be somewhere', () => {
+  const g = createGame({ map: 'sewer', bots: 2, seed: 9, level: 'master', rules: { guns: 'all' } }), [, a, b] = g.ents;
+  g.ents[0].dead = 1e6;
+  let fired = 0;
+  for (let i = 0; i < 300; i++) {
+    Object.assign(a, { x: -8.55, z: 23.45, y: 3, vx: 0, vz: 0, hp: 5, dead: 0, shield: 0, cool: 0, charge: 0, w: 3, shells: 8, barrels: 2, yaw: Math.PI, pitch: -1.5, goal: null, aim: { id: 2, wait: 0 } });
+    Object.assign(b, { x: -8.55, z: 23.45, y: 0, vx: 0, vz: 0, hp: 5, dead: 0, shield: 0, bot: false, remote: true });
+    step(g, { x: 0, z: 0, yaw: 0, pitch: 0 }, 1 / 60);
+    fired += g.events.filter((e) => e.type === 'scatter').length;
+    g.events.length = 0;
+    assert.ok([a.x, a.y, a.z, a.vx, a.vz, a.yaw, a.pitch].every(Number.isFinite), `frame ${i}`);
+  }
+  assert.ok(fired > 0, 'it did fire');
+});
