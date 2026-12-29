@@ -184,7 +184,7 @@ export function dig(map, x, y, z, power = 1) {
     settle(map, w);
   }
   broke = rebuild(map) || broke;
-  if (broke) for (let n = 0; n < 5; n++) { sag(map, x, z); if (!rebuild(map)) break; } // and what that brings down
+  if (broke) for (let n = 0; n < 24; n++) { sag(map, x, z); if (!rebuild(map)) break; } // and what that brings down
   const ground = (map.height ? map.height(x, z) : 0);
   if (y - ground < 1.4) {
     const n = (map.size * 2) / GRID + 1, r = 2.2 * power;

@@ -1599,6 +1599,9 @@ function gunner(me) {
 /** Where we are aiming, with the rocking of the copter if we are behind its gun. */
 const rocking = () => (before && g.copter ? sway(g.t - g.copter.from) : [0, 0]);
 const rocked = () => { const [a, b] = rocking(); return { yaw: input.yaw + a, pitch: input.pitch + b }; };
+/** Are we in the copter, behind its gun, or watching from there? */
+const aboard = () => playingNow() && !!g.copter && (fly ? fly.on === COPTER && fly.eyes : gunning(g, self()));
+const spat = { t: -9, yaw: 0, pitch: -0.5 }; // when its gun last fired, and which way
 const foesLeft = () => (net instanceof Guest ? g.wave.left : g.wave.left + g.wave.alive);
 const waveSays = () => (g.wave.n ? `<span>Wave ${g.wave.n}</span>${g.wave.rest > 0 || g.winner ? '' : `<span>${foesLeft()} left</span>`}` : '<span>Zombies</span>');
 const MIGHT = [0, 9, 5, 4, 7, 3, 6, 8, 2, 1]; // the weapons, weakest first: finding a better one puts it in your hands, unless you had it already
@@ -1931,7 +1934,7 @@ function hearSalvo() {
   }
 }
 /** The cod copter: whose it is, and what has become of it. */
-let chopped = 0, moaned = 0;
+let moaned = 0;
 const VOICE = [0, 1, 2, 2, 0, 1, 0, 1, 2]; // which throat each kind has
 const bites = new Map(), risen = new Map(), swells = new Map(), rears = new Map(); // zombies: when each last bit, and came up
 function copterNews({ what, by, x, y, z }, who) {
@@ -1951,7 +1954,8 @@ let dented = ''; // on the test range: what the last hit did
 const r1 = (v) => Math.round(v * 10) / 10;
 function react(events, playing) {
   const me = self();
-  const near = (x, z) => (playing ? Math.max(0, 1 - Math.hypot(x - me.x, z - me.z) / 26) ** 1.5 : 0);
+  const ear = aboard() ? copterNow(g) : me, reach = ear === me ? 26 : 55; // up in the copter we hear from there
+  const near = (x, z) => (playing ? Math.max(0, 1 - Math.hypot(x - ear.x, z - ear.z) / reach) ** 1.5 * (ear === me ? 1 : 0.6) : 0);
   for (const e of events) {
     const who = g.ents[e.id], by = g.ents[e.by];
     if (['shot', 'scatter', 'rail', 'snipe', 'zap', 'saw'].includes(e.type) && who) { const [fx, , fz] = heading(who.yaw); heatUp(who.x + fx * 1.2, who.y + 0.8, who.z + fz * 1.2, e.type === 'shot' && e.shot?.smg ? 0.5 : e.type === 'scatter' || e.type === 'snipe' ? 1.9 : 1.2, 0.16); } // a muzzle
@@ -2033,7 +2037,7 @@ function react(events, playing) {
       for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU; bits.push({ x: who.x + Math.cos(a) * 2, y: who.y + 0.2, z: who.z + Math.sin(a) * 2, vx: Math.cos(a) * 11, vy: 2.5, vz: Math.sin(a) * 11, spin: a, life: 0.7, tint: g.map.floor, size: 0.55 }); }
       if (playing && !calm && Math.hypot(who.x - me.x, who.z - me.z) < 14) { canvas.classList.remove('shake'); void canvas.offsetWidth; canvas.classList.add('shake'); }
     } else if (e.type === 'cannon') {
-      if (e.shot) { sound.cannon(near(e.shot.x, e.shot.z) ** 0.5 * 0.8); if (e.id === seat && gunning(g, me)) { kick = 0.5; flare = 0.3; } }
+      if (e.shot) { const { vx, vy, vz } = e.shot; Object.assign(spat, { t: clock, yaw: Math.atan2(-vx, -vz), pitch: Math.atan2(vy, Math.hypot(vx, vz)) }); if (e.id === seat && gunning(g, me)) { kick = 0.5; flare = 0.3; } }
     } else if (e.type === 'chip') {
       heatUp(e.x, e.y, e.z, 2.2, 8);
       burst(e.x, e.y, e.z, 8, 4, FLAKE);
@@ -2154,10 +2158,14 @@ function update(dt) {
   }
   hearSalvo();
   const over = playingNow() && copterNow(g);
-  if (over && clock > chopped) { chopped = clock + 0.085; sound.blades(Math.max(0, 1 - Math.hypot(over.x - self().x, over.y - self().y, over.z - self().z) / 75) * 0.5); }
+  if (over) { // from its own seat, or from wherever we are
+    const inside = aboard(), far = Math.hypot(over.x - self().x, over.y - self().y, over.z - self().z);
+    sound.gunship(inside ? 0.55 : Math.max(0, 1 - far / 75) ** 1.3 * 0.5, inside, clock - spat.t < 0.14);
+  }
+  sound.gunshipOff();
   const spin = playingNow() && gunning(g, self()) ? (input.fire ? 1 : 0.2) : playingNow() && self().w === 6 && !self().dead ? self().spin : 0;
   turned += spin * dt * 24;
-  if (spin > 0.05 && mode === 'play' && clock > whirred) { whirred = clock + 0.055; sound.whirr(spin); }
+  if (spin > 0.05 && mode === 'play' && clock > whirred && !aboard()) { whirred = clock + 0.055; sound.whirr(spin); }
   if (mode === 'play' || (mode === 'paused' && net)) for (const e of g.ents) if (e.w === 9 && !e.dead && !e.off && !gunning(g, e)) { const bit = clock - (saws.get(e.id) ?? -9) < 0.2 || (e.id === seat && clock - revved < 0.12), mine = e.id === seat && !fly; sound.engine(e.id, mine ? 1 : Math.max(0, 1 - Math.hypot(e.x - self().x, e.z - self().z) / 26) ** 1.5 * 0.8, bit ? (biting.get(e.id) && clock - revved > 0.12 ? 2 : 1) : 0); }
   sound.enginesOff();
   kick = Math.max(0, kick - dt * 8);
@@ -2418,7 +2426,13 @@ function draw() {
   }
   for (const s of g.shots) {
     if (s.wait > 0) continue;
-    if (s.copter) { if (!aloftNow || Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]) > 5) tracer(list, glassy, s, f); continue; } // not just out of the barrel
+    if (s.copter) { // from behind the gun, they leave its mouth and meet the line of sight further out
+      const far = Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]);
+      if (aloftNow && far < 1.6) continue;
+      const low = aloftNow ? 0.34 * Math.max(0, 1 - far / 26) : 0, drop = low ? [-Math.sin(yaw) * Math.sin(pitch) * -low, -Math.cos(pitch) * low, -Math.cos(yaw) * Math.sin(pitch) * -low] : null;
+      tracer(list, glassy, drop ? { ...s, x: s.x - drop[0], y: s.y + drop[1], z: s.z - drop[2] } : s, f);
+      continue;
+    }
     if (s.plate) { platter(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], clock * 17, 1, s.edge && Math.atan2(-s.vx, -s.vz)); continue; }
     const flat = Math.hypot(s.vx, s.vz);
     if (s.big) { // one very round cod, tumbling, with a lit one for a fuse
@@ -2514,7 +2528,10 @@ function draw() {
     for (let i = 0; i < 4; i++) { const a = spin + i * HALF_PI; put(list, [x - Math.sin(a) * 2.1, y + 1.9, z - Math.cos(a) * 2.1], [a, 0.04, 0], [0.5, 0.1, 4.1], i % 2 ? [0.85, 0.86, 0.9] : [0.95, 0.76, 0.3], { plain: 0.6 }); }
     for (let i = 0; i < 3; i++) put(list, at(0.35, 0.6, -4.1), [face, spin * 1.4 + i * 2.1, 0], [0.12, 0.2, 1.1], [0.85, 0.86, 0.9], { plain: 1 });
     for (const s of [-1, 1]) put(list, at(s * 0.85, -1.45, 0.1), [face, 0, 0], [0.2, 0.24, 3], [0.2, 0.22, 0.26], { plain: 1 });
-    for (let i = 0; i < 5; i++) { const a = clock * 14 + i * TAU / 5; put(list, at(Math.cos(a) * 0.13, -1.35 + Math.sin(a) * 0.13, 1.7), [face, -0.35, 0], [0.12, 0.13, 1.3], [0.56, 0.66, 0.78], { plain: 1 }); }
+    const aim = clock - spat.t < 1.5 ? [spat.yaw, spat.pitch] : [face, -0.35], way = heading(...aim), hot = clock - spat.t < 0.14, side = [Math.cos(aim[0]), 0, -Math.sin(aim[0])]; // its gun turns to where it fires, from where the shots come
+    put(list, [x, y - 1.45, z], [aim[0], 0, 0], [0.55, 0.6, 0.8], own.map((v) => v * 0.6), { plain: 1 });
+    for (let i = 0; i < 6; i++) { const a = clock * (hot ? 26 : 3) + i * TAU / 6, u = Math.cos(a) * 0.12, v = Math.sin(a) * 0.12; put(list, [x + way[0] * 0.85 + side[0] * u, y - 1.6 + way[1] * 0.85 + v, z + way[2] * 0.85 + side[2] * u], [...aim, 0], [0.12, 0.13, 1.5], [0.56, 0.66, 0.78], { plain: 1 }); }
+    if (hot) put(list, [x + way[0] * 1.9, y - 1.6 + way[1] * 1.9, z + way[2] * 1.9], [...aim, clock * 40], [0.3, 0.34, 0.9], [1, 0.7, 0.25], { plain: 1, flash: 0.35 });
   }
   if (g.bomb) {
     const b = g.bomb, [bx, by, bz] = [b.x, b.y, b.z], left = b.planted >= 0 ? b.fuse / BOMB : 1;
@@ -2638,9 +2655,10 @@ function draw() {
       for (let i = 1; i < Math.min(4, me.plates); i++) platter(gun, [gx + 0.07, gy - 0.02 - i * 0.035, -0.84], i, 0.34, false);
       if (me.plates && me.cool < 0.4) platter(gun, [gx - lift * 0.08, gy + 0.05 - me.cool * 0.8 + lift * 0.3, -0.9 + back * 0.3], clock * 0.8 + (1 - q) * 22, 0.38, lift > 0.25 ? lift * 5 : tilt); // tossed up, spun, and caught
     } else if (w === 6) { // six thin ones in a ring, going round, out of the mouth of a fat one
-      const r = 0.075, body = [gx + 0.03, gy - 0.05 + kick * 0.01, -0.5 + kick * 0.03];
-      for (let i = 0; i < 6; i++) { const a = turned + i * TAU / 6 + (1 - part(q, 0, 1)) * 16, late = 1 - part(q, i * 0.09, 0.3 + i * 0.09); put(gun, [gx + Math.cos(a) * r * (1 + late), gy + 0.02 + Math.sin(a) * r * (1 + late), -1.02 + kick * 0.03 - late * 0.7], [0.05, 0.03, a], [0.062, 0.075, 0.86], i % 2 ? [0.56, 0.66, 0.78] : [0.42, 0.5, 0.6], { wiggle: 0.03 }); }
-      put(gun, body, [0.05, 0.03, 0], [0.3, 0.32, 0.6], [0.5, 0.58, 0.66], { wiggle: 0.04 + me.spin * 0.12, speed: 6 + me.spin * 40, wounds: hurt });
+      const mounted = aloftNow, r = 0.075, tilt = mounted ? 0.16 : 0.03, yaw6 = mounted ? 0 : 0.05, mx6 = mounted ? jolt() : gx, my6 = mounted ? -0.36 + kick * 0.006 : gy; // the copter's is in front of us, and points at the crosshair
+      const body = mounted ? [mx6, my6 - 0.1, -0.5 + kick * 0.03] : [gx + 0.03, gy - 0.05 + kick * 0.01, -0.5 + kick * 0.03];
+      for (let i = 0; i < 6; i++) { const a = turned + i * TAU / 6 + (1 - part(q, 0, 1)) * 16, late = 1 - part(q, i * 0.09, 0.3 + i * 0.09); put(gun, [mx6 + Math.cos(a) * r * (1 + late), my6 + 0.02 + Math.sin(a) * r * (1 + late), -1.02 + kick * 0.03 - late * 0.7], [yaw6, tilt, a], [0.062, 0.075, 0.86], i % 2 ? [0.56, 0.66, 0.78] : [0.42, 0.5, 0.6], { wiggle: 0.03 }); }
+      put(gun, body, [yaw6, tilt, 0], [0.3, 0.32, 0.6], [0.5, 0.58, 0.66], { wiggle: 0.04 + me.spin * 0.12, speed: 6 + me.spin * 40, wounds: hurt });
     } else if (w === 7) { // a slim dark one with a long quiet nose, and its cod standing underneath
       put(gun, [gx, gy + kick * 0.008, -0.62 + kick * 0.05], [0.07, 0.03 + kick * 0.05, -0.05], [0.16, 0.21, 0.66], [0.3, 0.33, 0.42], { wiggle: 0.06, speed: 6, wounds: hurt });
       const come = 1 - part(q, 0, 0.3), off = 1 - part(q, 0.28, 0.92), turn = off * 4 * TAU; // the silencer: brought up to the muzzle, and screwed on

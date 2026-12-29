@@ -207,6 +207,7 @@ export const groundAt = (map, x, z) => (map.height ? map.height(x, z) : 0);
 export const slopeAt = (map, x, z) => (map.height ? [(map.height(x + 0.2, z) - map.height(x - 0.2, z)) / 0.4, (map.height(x, z + 0.2) - map.height(x, z - 0.2)) / 0.4] : [0, 0]);
 
 // ---------- buildings ----------
+const SILL = 0.7; // how high a window starts: eyes are at 1.15, so any higher and you can't see the street from upstairs
 const DOOR = 2.6, HEAD = 2.4; // how wide a door is, and how high
 /** Boxes and the same turned half way round. */
 const both = (list) => [...list, ...list.map((b) => ({ ...b, x: -b.x, z: -b.z }))];
@@ -356,7 +357,7 @@ const flattened = (land, pads, soft = 5) => {
     return h;
   };
 };
-/** The side of a building with doors and windows in it: like wall, with windows from 1.1 to 2.3 m up. */
+/** The side of a building with doors and windows in it: like wall, with windows from SILL to 2.3 m up. */
 function front(x0, z0, x1, z1, low, doors = [], windows = [], look = 0) {
   const flat = z0 === z1, out = wall(x0, z0, x1, z1, low + 2.9, doors, low, look);
   return out.flatMap((b) => {
@@ -365,7 +366,7 @@ function front(x0, z0, x1, z1, low, doors = [], windows = [], look = 0) {
     const part = (a, c, foot, top) => ({ ...b, ...(flat ? { x: (a + c) / 2, w: (c - a) / 2 } : { z: (a + c) / 2, d: (c - a) / 2 }), h: low + top, ...(low + foot > 0 ? { under: low + foot } : {}) });
     const parts = [];
     let from = mid - half;
-    for (const v of holes) { parts.push(part(from, v - 0.8, 0, 2.9), part(v - 0.8, v + 0.8, 0, 1.1), part(v - 0.8, v + 0.8, 2.3, 2.9)); from = v + 0.8; }
+    for (const v of holes) { parts.push(part(from, v - 0.8, 0, 2.9), part(v - 0.8, v + 0.8, 0, SILL), part(v - 0.8, v + 0.8, 2.3, 2.9)); from = v + 0.8; }
     parts.push(part(from, mid + half, 0, 2.9));
     return parts.map((p) => { if (b.under === undefined && p.under === low) delete p.under; return p; });
   });
@@ -395,7 +396,7 @@ function house(x, z, a, b, floors = 2, look = 0) {
 function hall(x, z, a, b, look = 0) {
   const [w, e, s, n] = [x - a, x + a, z - b, z + b];
   return [
-    ...wall(w, s, e, s, 6.2, [x - 3, x, x + 3], 0, look), ...wall(w, n, e, n, 6.2, [x - 3], 0, look), ...wall(w, s + 0.2, w, n - 0.2, 6.2, [z - 1.3, z + 1.3], 0, look), ...wall(e, s + 0.2, e, n - 0.2, 6.2, [z - 1.3, z + 1.3], 0, look),
+    ...wall(w, s, e, s, 6.2, [x - 3, x, x + 3], 0, look), ...wall(w, n, e, n, 3.3, [x - 3], 0, look), ...front(w, n, e, n, 3.3, [], [x - a / 2, x, x + a / 2], look), ...wall(w, s + 0.2, w, n - 0.2, 6.2, [z - 1.3, z + 1.3], 0, look), ...wall(e, s + 0.2, e, n - 0.2, 6.2, [z - 1.3, z + 1.3], 0, look),
     ...deck(w - 0.2, s - 0.2, e + 0.2, n + 0.2, 6.6, { size: 5, roof: true, look }),
     ...deck(w + 0.2, n - 3.2, e - 0.2, n - 0.2, 3.3, { size: 3.4 }), ...[-0.6, 0, 0.6].map((t) => post(x + a * t, n - 2.8, 2.9)),
     ...stairs(e - 1.5, n - 9, 0, 1, 3.3),
@@ -404,17 +405,23 @@ function hall(x, z, a, b, look = 0) {
 }
 /** A lookout on four legs. */
 const lookout = (x, z) => [...grid([-2, 2]).map(([i, j]) => post(x + i, z + j, 2.9)), ...deck(x - 3, z - 3, x + 3, z + 3, 3.3, { size: 3 }), ...stairs(x - 9, z + 0.5, 1, 0, 3.3), ...wall(x - 3, z - 3, x + 3, z - 3, 4.2, [], 3.3), ...wall(x + 3, z - 2.8, x + 3, z + 2.8, 4.2, [], 3.3)];
-/** A tall building: a lobby with doors all round and pillars, then floors of bands and windows nobody can climb to.
+/** A tall building: a lobby with doors all round and pillars, stairs to two floors above it, and more floors that only
+ *  a ladder or a jump gets you into. Every floor has open windows between its pillars, all the way round.
  *  All of it breaks: what stands over a missing piece comes down. */
 function tower(x, z, a, b, floors, look = 0) {
   const [w, e, s, n] = [x - a, x + a, z - b, z + b], out = [];
-  const ring = (low, top, lk, doors) => [...wall(w, s, e, s, top, doors ? [x - a / 2, x + a / 2] : [], low, lk), ...wall(w, n, e, n, top, doors ? [x - a / 2, x + a / 2] : [], low, lk), ...wall(w, s + 0.2, w, n - 0.2, top, doors ? [z] : [], low, lk), ...wall(e, s + 0.2, e, n - 0.2, top, doors ? [z] : [], low, lk)];
+  const ring = (low, top) => [...wall(w, s, e, s, top, [], low, look), ...wall(w, n, e, n, top, [], low, look), ...wall(w, s + 0.2, w, n - 0.2, top, [], low, look), ...wall(e, s + 0.2, e, n - 0.2, top, [], low, look)];
+  // Corners, one in the middle of each long side, and a broad one behind each ladder.
+  const piers = (y) => [...[-1, 0, 1].flatMap((t) => [s, n].map((q) => [x + t * (a - 0.4), q, 0.6, 0.2])), [e, z + b * 0.6, 0.2, 0.9], [w, z - b * 0.6, 0.2, 0.9], [e, z - b * 0.35, 0.2, 0.5], [w, z + b * 0.35, 0.2, 0.5]].map(([px, pz, pw, pd]) => ({ x: px, z: pz, w: pw, d: pd, h: y + 2.9, under: y + SILL, look }));
   for (let f = 0; f < floors; f++) {
-    const y = f * 3.3;
-    if (f) out.push(...ring(y, y + 1.1, look), ...ring(y + 1.1, y + 2.9, GLASS)); else out.push(...ring(0, 2.9, look, true), ...grid([-0.45, 0.45]).map(([i, j]) => post(x + i * a, z + j * b, 2.9, 0, 0.5)));
-    out.push(post(x, z, y + 2.9, y, 1), ...deck(w - 0.2, s - 0.2, e + 0.2, n + 0.2, y + 3.3, { size: 5 }));
+    const y = f * 3.3, up = f % 2 === 0;
+    if (f) out.push(...ring(y, y + SILL), ...piers(y));
+    else out.push(...wall(w, s, e, s, 2.9, [x + a / 2], 0, look), ...wall(w, n, e, n, 2.9, [x - a / 2, x + a / 2], 0, look), ...wall(w, s + 0.2, w, n - 0.2, 2.9, [z + 0.5], 0, look), ...wall(e, s + 0.2, e, n - 0.2, 2.9, [z], 0, look), ...[-0.45, 0.45].map((i) => post(x + i * a, z + 0.45 * b, 2.9, 0, 0.5)));
+    out.push(post(x, z, y + 2.9, y, 1));
+    if (f < 2) out.push(...stairs(up ? w + 1 : e - 1, up ? s + 1.5 : n - 1.5, up ? 1 : -1, 0, y + 3.3, y), ...holed(w - 0.2, s - 0.2, e + 0.2, n + 0.2, y + 3.3, up ? [w + 2, s + 0.2, w + 7, s + 2.8] : [e - 7, n - 2.8, e - 2, n - 0.2]));
+    else out.push(...deck(w - 0.2, s - 0.2, e + 0.2, n + 0.2, y + 3.3, { size: 5 }));
   }
-  out.push(...ring(floors * 3.3, floors * 3.3 + 0.8, look));
+  out.push(...ring(floors * 3.3, floors * 3.3 + 0.8));
   return out.map((q) => ({ ...q, coarse: 1.9 }));
 }
 /** Two ladders up a building, on its east and west sides, clear of the doors: where to stand, which way the wall is, and how high it goes. */
@@ -514,7 +521,7 @@ const HUGE = [
     spawns: [[-26, -56], [26, 56], [26, -56], [-26, 56], [58, -7], [-58, 7], [-58, -7], [58, 7]], bases: [[0, -56], [0, 56]],
     golds: [[38.5, 34.5, 6.6], [-38.5, -34.5, 6.6], [-43.5, -50.5], [43.5, 50.5], [18.5, -34.5, 6.6], [-18.5, 34.5, 6.6], [1.5, -20.5], [-1.5, 20.5], [47.5, -19.5], [-47.5, 19.5], [7.5, 39.5], [-7.5, -39.5]],
     kegs: [[15.5, 20.5], [-15.5, -20.5], [28.5, -20.5], [-28.5, 20.5], [-50.5, 40.5], [50.5, -40.5], [-57.5, -36.5], [57.5, 36.5], [-11.5, 1.5], [11.5, -1.5], [-7.5, 34.5], [7.5, -34.5], [-36.5, -15.5], [36.5, 15.5], [-25.5, -35.5], [25.5, 35.5], [-28.5, 38.5], [28.5, -38.5], [39.5, -5.5], [-39.5, 5.5], [61.5, -26.5], [-61.5, 26.5]],
-    picks: [...twins('snipe', -8.5, -57.5), ...twins('saw', 7.5, -12.5), ...twins('smg', 43.5, -31.5), ...twins('smg', -35.5, -40.5, 3.3), ...twins('mini', -25.5, -5.5), ...twins('rail', -8.5, 42.5, 6.6), ...twins('rocket', 44.5, 28.5), ...twins('armor', -40.5, 53.5), ...twins('shell', 42.5, 40.5, 3.3), ...twins('zap', 15.5, -17.5), ...twins('plate', 59.5, 23.5), ...twins('rail', 40.5, 7.5, 3.3), ...twins('rocket', -14.5, 48.5), ...twins('armor', 23.5, -8.5), ...twins('shell', 16.5, -41.5, 3.3), ...twins('zap', -11.5, 60.5), ...twins('plate', 11.5, 51.5), ...twins('shell', -18.5, -0.5, 3.3), ...twins('armor', 5.5, 10.5)],
+    picks: [...twins('snipe', -8.5, -57.5), ...twins('snipe', -15.5, -36.5, 6.6), ...twins('snipe', 48.5, -11.5, 3.3), ...twins('saw', 7.5, -12.5), ...twins('smg', 43.5, -31.5), ...twins('smg', -35.5, -40.5, 3.3), ...twins('mini', -25.5, -5.5), ...twins('rail', -8.5, 42.5, 6.6), ...twins('rocket', 44.5, 28.5), ...twins('armor', -40.5, 53.5), ...twins('shell', 42.5, 40.5, 3.3), ...twins('zap', 15.5, -17.5), ...twins('plate', 59.5, 23.5), ...twins('rail', 40.5, 7.5, 3.3), ...twins('rocket', -14.5, 48.5), ...twins('armor', 23.5, -8.5), ...twins('shell', 16.5, -41.5, 3.3), ...twins('zap', -11.5, 60.5), ...twins('plate', 11.5, 51.5), ...twins('shell', -18.5, -0.5, 3.3), ...twins('armor', 5.5, 10.5)],
     floor: [0.68, 0.67, 0.66], wall: [0.46, 0.5, 0.58], crates: [[0.86, 0.82, 0.74], [0.6, 0.6, 0.64], [0.66, 0.64, 0.6], [0.4, 0.42, 0.48], [0.92, 0.72, 0.25], [0.45, 0.6, 0.72], [0.55, 0.84, 0.95], [0.3, 0.6, 0.26], [0.5, 0.34, 0.22], [0.78, 0.42, 0.32], [0.42, 0.62, 0.6], [0.86, 0.26, 0.26], [0.28, 0.44, 0.8]],
   },
 ];
