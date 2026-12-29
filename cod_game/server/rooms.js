@@ -54,7 +54,7 @@ export class Room extends Host {
     }
     if (m.k === 'open' && seat === this.boss) { this.open = !!m.open; return this.tell(this.everyone()); }
     if (seat === this.boss && (!this.playing || this.g.winner)) {
-      if (m.k === 'start') return this.begin(m.setup, LEVELS[m.level] ? m.level : 'medium', !!m.bots, MAPS.some((q) => q.id === m.map) ? m.map : 'flats', m.rules);
+      if (m.k === 'start') return this.begin(m.setup, typeof m.level === 'string' && Object.hasOwn(LEVELS, m.level) ? m.level : 'medium', !!m.bots, MAPS.some((q) => q.id === m.map) ? m.map : 'flats', m.rules);
       if (m.k === 'plan') return this.plan(m.rules, MAPS.some((q) => q.id === m.map) ? m.map : 'flats');
     }
     if (typeof m.x === 'number') { // nobody can be somewhere they couldn't have reached

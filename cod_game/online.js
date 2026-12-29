@@ -193,7 +193,7 @@ export class Host {
       if (gunning(this.g, e)) this.g.copter.trigger = !!(m.p & 64);
     } else if (['fire', 'charge', 'rail', 'slap', 'toss', 'call', 'salvo', 'grab'].includes(m.k)) {
       const { g } = this;
-      const w = WEAPONS[m.w] ? m.w : 0;
+      const w = Number.isInteger(m.w) && WEAPONS[m.w] ? m.w : 0;
       const dir = heading(yaw, pitch);
       const ago = Math.max(0, Math.min(MAX_REWIND, g.t - (num(m.t, 0, 1e6) ?? g.t)));
       Object.assign(e, { x, y, z, nx: x, ny: y, nz: z, yaw, pitch });
