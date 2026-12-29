@@ -22,5 +22,14 @@ export function copterAt(map, age, turn = 0) {
   const r = wide + far;
   return { x: Math.cos(a) * r, y: up + far * 0.25 + Math.sin(age * 1.7) * 0.4, z: Math.sin(a) * r, yaw: Math.PI - a, lean: 0.16 };
 }
+/** How far its rocking throws the gun off, [yaw, pitch] in radians, `age` seconds in: never quite the same twice, and slow enough to fight. */
+export const sway = (age) => [0.055 * Math.sin(age * 3.1) + 0.036 * Math.sin(age * 5.3 + 1) + 0.014 * Math.sin(age * 9.7), 0.042 * Math.sin(age * 3.7 + 2) + 0.027 * Math.sin(age * 6.1) + 0.011 * Math.sin(age * 11.3)];
+const VOLLEY = 5, EACH = 0.01; // a hundred a second, told to everybody five at a time
+const stray = (n) => { const v = Math.sin(n * 91.17 + 4.7) * 23421.631; return v - Math.floor(v) - 0.5; };
+/** The five shots that one message stands for, one after another. Everyone makes the same five from the first. */
+export const volley = (s) => Array.from({ length: VOLLEY }, (_, j) => {
+  const v = Math.hypot(s.vx, s.vy, s.vz), [a, b, c] = [0, 1, 2].map((k) => stray((s.id + j) * 3 + k) * 0.05 * v);
+  return { ...s, id: s.id + j, ago: 0, wait: j * EACH, spin: s.spin + j, vx: s.vx + a, vy: s.vy + b, vz: s.vz + c };
+});
 /** Is it over the arena, and not still arriving or leaving? */
 export const busy = (age) => age > COMING * 0.8 && age < STAY - GOING * 0.8;

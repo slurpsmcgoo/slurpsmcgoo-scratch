@@ -9,6 +9,8 @@ import { put } from './gl.js';
 import { lie } from './world.js';
 import { WARD, drawWard } from './props.js';
 import { COVER } from './sim.js';
+/** How big each kind of shot is, [w, h, l]: the same in the air and stuck in somebody. */
+export const AMMO = { shot: [0.11, 0.145, 0.38], mini: [0.085, 0.11, 0.3], smg: [0.065, 0.085, 0.24], pellet: [0.09, 0.115, 0.32], copter: [0.1, 0.12, 1.3], spit: [0.3, 0.34, 0.5] };
 
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -131,7 +133,7 @@ export function createGore() {
     clean(x, z, r) { const n = stains.length; stains = stains.filter((s) => Math.hypot(s.x - x, s.z - z) > r); changed ||= stains.length !== n; },
 
     /** A wound, by what made it: 'shot', 'slap' or 'blast'. dx, dz: the way it was going. ammo: the shooter's colour. */
-    hit(e, how, x, y, z, dx, dz, tint, ammo, far = 1) {
+    hit(e, how, x, y, z, dx, dz, tint, ammo, far = 1, size = AMMO.shot) {
       const at = [x, y, z], [fx, fz] = [-Math.sin(e.yaw), -Math.cos(e.yaw)];
       const along = Math.max(-0.75, Math.min(0.75, (x - e.x) * fx + (z - e.z) * fz));
       struck.set(e.id, { along, up: y - e.y - 0.8 });
@@ -139,14 +141,14 @@ export function createGore() {
       if (how === 'shot') { // it goes in, and stays in, with its tail out
         const list = stuck.get(e.id) ?? stuck.set(e.id, []).get(e.id);
         const side = dx * -fz + dz * fx > 0 ? -1 : 1;
-        list.push({ along: Math.max(-0.6, Math.min(0.6, along + rnd(-0.12, 0.12))), side: side * rnd(0.42, 0.5), up: rnd(-0.16, 0.24), yaw: Math.atan2(-dx, -dz) - e.yaw + (Math.random() < 0.5 ? 1 : -1) * rnd(0.35, 0.95), pitch: rnd(-0.55, 0.3), tint: ammo });
+        list.push({ along: Math.max(-0.6, Math.min(0.6, along + rnd(-0.12, 0.12))), side: side * rnd(0.42, 0.5), up: rnd(-0.16, 0.24), yaw: Math.atan2(-dx, -dz) - e.yaw + (Math.random() < 0.5 ? 1 : -1) * rnd(0.35, 0.95), pitch: rnd(-0.55, 0.3), tint: ammo, size });
         trim(list, 7);
         drip(10, ...at, 1.4, [-dx * 3.5, 1, -dz * 3.5], 0.08);
         drip(14, ...at, 1.6, [dx * 8, 0.8, dz * 8], 0.1); // straight out of the back
         scraps(1, at, 1.5, [dx * 6, 0.6, dz * 6], meat(tint, 0.08, 0.16));
       } else if (how === 'shell') { // a pattern of small ones, each in its own hole. far: how many
         const list = stuck.get(e.id) ?? stuck.set(e.id, []).get(e.id), side = dx * -fz + dz * fx > 0 ? -1 : 1, n = Math.min(7, far);
-        for (let k = 0; k < n; k++) list.push({ along: rnd(-0.55, 0.55), side: side * rnd(0.36, 0.46), up: rnd(-0.22, 0.28), yaw: Math.atan2(-dx, -dz) - e.yaw + rnd(-0.4, 0.4), pitch: rnd(-0.4, 0.4), tint: ammo, size: 0.45 });
+        for (let k = 0; k < n; k++) list.push({ along: rnd(-0.55, 0.55), side: side * rnd(0.36, 0.46), up: rnd(-0.22, 0.28), yaw: Math.atan2(-dx, -dz) - e.yaw + rnd(-0.4, 0.4), pitch: rnd(-0.4, 0.4), tint: ammo, size: AMMO.pellet });
         trim(list, 14);
         drip(8 + far * 3, ...at, 2.4, [dx * 7, 1.4, dz * 7], 0.1);
         scraps(1 + (far >> 2), at, 2, [dx * 6, 1, dz * 6], meat(tint, 0.08, 0.2));
@@ -408,7 +410,7 @@ export function createGore() {
     draw(solid, loose, alive, glass = solid) {
       const spine = (list, x, y, z, yaw, scale = 1) => { // small cod, nose deep in someone
         const [fx, fz] = [-Math.sin(yaw), -Math.cos(yaw)];
-        for (const s of list) put(solid, [x + (fx * s.along - fz * s.side) * scale, y + s.up * scale, z + (fz * s.along + fx * s.side) * scale], [yaw + s.yaw, s.pitch, 0], [0.2, 0.26, 0.68].map((v) => v * (s.size ?? 1)), s.tint);
+        for (const s of list) put(solid, [x + (fx * s.along - fz * s.side) * scale, y + s.up * scale, z + (fz * s.along + fx * s.side) * scale], [yaw + s.yaw, s.pitch, 0], s.size ?? [0.2, 0.26, 0.68], s.tint);
       };
       for (const w of wards) drawWard(glass, [w.x, w.y, w.z], w.yaw, { solid, left: 3, size: Math.min(1, (HOLDS + 0.12 - w.t) / 0.12), splats: w.splats });
       for (const e of alive) if (eyes.has(e.id)) for (const s of [1, -1]) {

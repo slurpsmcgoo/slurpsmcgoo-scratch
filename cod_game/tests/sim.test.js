@@ -387,7 +387,7 @@ test('a dropped cod goes home by itself', () => {
 for (const mode of ['teams', 'flag']) test(`bots can finish a match: ${mode}, on every arena`, () => {
   for (const map of MAPS) {
     let g;
-    for (const seed of [4, 5]) { // an even match can go on and on: that isn't being stuck, so they get another go
+    for (const seed of [4, 5, 1, 7]) { // an even match can go on and on: that isn't being stuck, so they get another go
       g = createGame({ level: 'medium', seed, map: map.id, rules: { mode, cods: 10, caps: 1 } });
       g.ents[0].bot = true;
       while (!g.winner && g.t < 1500) { step(g, idle, DT); g.events.length = 0; }
@@ -853,6 +853,11 @@ test('the minigun spins up, then pours; the other trigger only spins it', () => 
   assert.equal(run({ fire: true, pitch: 0.3 }, 9, { ammo: 'endless' }).a.belt, BELT);
   const swim = (w) => { const g = createGame({ bots: 0, rules: ALL }), e = g.ents[0]; Object.assign(e, { x: -12, z: 18, y: 0 }); for (let t = 0; t < 1.5; t += DT) step(g, { ...idle, w, z: 1, fire: true, deep: w === 6, pitch: 0.5 }, DT); return 18 - e.z; };
   assert.ok(swim(6) < swim(0) * 0.8, 'and it is heavy');
+});
+test('the minigun is heavy: slower in your hands, slower still when it spins', () => {
+  const pace = (w, spin) => { const g = createGame({ bots: 0, map: 'flats' }), e = g.ents[0]; g.map.boxes = []; g.map.cells = null; Object.assign(e, { x: 0, z: 15, y: 0, w, belt: 99, spin }); for (let i = 0; i < 40; i++) { e.spin = spin; step(g, { ...idle, z: 1, w }, DT); } return Math.hypot(e.vx, e.vz); };
+  const free = pace(0, 0), held = pace(6, 0), spun = pace(6, 1);
+  assert.ok(held < free * 0.8 && held > free * 0.7 && spun < held * 0.85, `${free} ${held} ${spun}`);
 });
 test('the minigun cods someone in under two seconds, half a health at a time', () => {
   const g = duel(6), [a, b] = g.ents;

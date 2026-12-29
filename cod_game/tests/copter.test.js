@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { STAY, TOUGH, copterAt, room } from '../copter.js';
+import { STAY, TOUGH, copterAt, room, sway, volley } from '../copter.js';
 import { MAPS } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules } from '../rules.js';
@@ -135,7 +135,7 @@ test('you can take its gun and give it back, standing still meanwhile', () => {
   const was = [e.x, e.z];
   assert.equal(shots(act({ z: 1, jump: true }, 1)), 0, 'not until you fire');
   const out = act({ z: 1, fire: true }, 2);
-  assert.ok(shots(out) > 36 && shots(out) < 42, `${shots(out)}`);
+  assert.ok(shots(out) >= 38 && shots(out) <= 42, `${shots(out)}`);
   assert.ok(!out.some((o) => o.type === 'shot') && Math.hypot(e.x - was[0], e.z - was[1]) < 0.6);
   act({ call: true }, 0.1);
   assert.ok(!gunning(g, e) && g.copter);
@@ -156,6 +156,22 @@ test('a few shots knock a hole in a wall, unless arenas can’t be broken', () =
     assert.equal(out.some((o) => o.type === 'chip'), broken);
     if (broken) assert.ok(out.filter((o) => o.type === 'cannon').length >= 5 * g.map.digs.length);
   }
+});
+test('a hundred shots a second, told five at a time, the same five for everyone', () => {
+  const { act } = manned();
+  act({ call: true }, 0.1);
+  const told = act({ fire: true }, 2).filter((e) => e.type === 'cannon');
+  assert.ok(told.length * volley(told[0].shot).length >= 190 && told.length <= 42, `${told.length}`);
+  assert.deepEqual(volley(told[0].shot), volley(JSON.parse(JSON.stringify(told[0].shot))));
+  const five = volley(told[0].shot);
+  assert.deepEqual(five.map((s) => s.id - five[0].id), [0, 1, 2, 3, 4]);
+  assert.ok(five.at(-1).wait < 0.05 && told[1].shot.id === five[0].id + 5, 'before the next five');
+  for (const s of five) assert.ok(Math.abs(Math.hypot(s.vx, s.vy, s.vz) - 115) < 8);
+});
+test('it rocks: enough to throw the aim off, not so fast that you can’t follow', () => {
+  let most = 0, fast = 0;
+  for (let t = 0; t < STAY; t += DT) { const [a, b] = sway(t), [c, d] = sway(t + DT); most = Math.max(most, Math.hypot(a, b)); fast = Math.max(fast, Math.hypot(c - a, d - b) / DT); }
+  assert.ok(most > 0.06 && most < 0.15 && fast < 0.9, `${most} ${fast}`);
 });
 test('its shots burst: whoever is right beside one is stung, but not through a wall, nor its own side', () => {
   const near = (x, setup = () => {}) => {

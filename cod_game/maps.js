@@ -720,7 +720,7 @@ const SEWER = plan([
 ]);
 // The caves: chambers [x, z, how wide, height], and tunnels between them.
 const CAVES = [[0, 0, 6.2, 0], [-11, -13, 5.4, 3.4], [8, -15, 4.8, 1.2], [-19, 1, 4.8, 2], [11, 13, 5.4, 3.4], [-8, 15, 4.8, 1.2], [19, -1, 4.8, 2]];
-const TUNNELS = [[0, 1, 2.9], [0, 2, 2.8], [1, 2, 2.4], [1, 3, 2.8], [3, 5, 2.9], [0, 3, 2.4], [0, 4, 2.9], [0, 5, 2.8], [4, 5, 2.4], [4, 6, 2.8], [6, 2, 2.9], [0, 6, 2.4]].map(([a, b, r]) => [CAVES[a], CAVES[b], r]);
+const TUNNELS = [[0, 1, 2.9], [0, 2, 2.8], [1, 2, 2.9], [1, 3, 2.8], [3, 5, 2.9], [0, 3, 2.9], [0, 4, 2.9], [0, 5, 2.8], [4, 5, 2.9], [4, 6, 2.8], [6, 2, 2.9], [0, 6, 2.9]].map(([a, b, r]) => [CAVES[a], CAVES[b], r]); // under 2.7 wide, a slanting one pinches shut for bots
 const along = (x, z, [p, q]) => { const dx = q[0] - p[0], dz = q[1] - p[1]; return Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); };
 const cave = {
   inside: (x, z) => CAVES.some(([a, b, r]) => Math.hypot(x - a, z - b) < r) || TUNNELS.some((t) => fromLine(x, z, t[0][0], t[0][1], t[1][0], t[1][1]) < t[2]),

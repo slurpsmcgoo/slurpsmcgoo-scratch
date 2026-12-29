@@ -26,3 +26,11 @@ test('scenery is only left out when it is out of view', () => {
   console.log(`# ${Math.round((shown / all) * 100)}% of the scenery drawn on average`);
 });
 test('rubbed-out scenery is dropped', () => { const a = buildArena(ownMap(MAPS[0])); a.solid.fill(0, 0, 240); assert.equal(patches(a.solid)[0].length, a.solid.length - 240); });
+test('the Caves: every tunnel is wide enough for bots, so nobody goes the long way round', async () => {
+  const { mapById } = await import('../maps.js'), { flood, levels } = await import('../sim.js');
+  const map = mapById('caves'), N = map.size * 2, { L } = levels(map), at = [[0, 0], [-11, -13], [8, -15], [-19, 1], [11, 13], [-8, 15], [19, -1]];
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2], [1, 3], [3, 5], [0, 3], [0, 4], [0, 5], [4, 5], [4, 6], [6, 2], [0, 6]]) {
+    const way = flood(map, ...at[b])[(Math.floor(at[a][1] + map.size) * N + Math.floor(at[a][0] + map.size)) * L], far = Math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1]);
+    assert.ok(way > 0 && way < far * 1.5, `${a} to ${b}: ${way} m for ${far}`);
+  }
+});
