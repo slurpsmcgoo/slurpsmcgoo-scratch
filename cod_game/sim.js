@@ -285,10 +285,17 @@ export function offered(g, e, reach = 1.6) {
   return best;
 }
 /** Somebody has taken what was there: when, and where, will the next one be? */
-function takenFrom(g, s) {
+function takenFrom(g, e, s) {
   const all = moves(g, s.kind) ? g.picks.filter((p) => p.kind === s.kind) : [s];
   s.wait = Infinity;
-  all[(all.indexOf(s) + 1) % all.length].wait = backIn(g, s.kind);
+  const next = all[(all.indexOf(s) + 1) % all.length];
+  Object.assign(next, { wait: backIn(g, s.kind), turn: ++g.shotId });
+  (e.owes ??= {})[s.kind] = [next, next.turn]; // where it goes back to if they die with it
+}
+/** Whoever had these guns is dead: each is back where it appears at once, unless another has turned up there since. */
+function giveBack(g, e) {
+  for (const w of gunsOf(g, e)) { const [s, turn] = e.owes?.[KIND[w]] ?? []; if (s && s.turn === turn && s.wait > 0) s.wait = 0; }
+  e.owes = {};
 }
 /** Put a gun down: near, where anyone can reach it, but clear of where any weapon or golden cod appears. */
 function layDown(g, e, w) {
@@ -302,16 +309,19 @@ function layDown(g, e, w) {
     const room = Math.min(APART, ...busy.map((s) => Math.hypot(s.x - x, s.z - z) + Math.abs((s.y ?? y) - y)), ...g.drops.map((s) => (Math.hypot(s.x - x, s.z - z) < 1.3 ? 1 : APART)));
     if (room > most) [most, at] = [room, [x, y, z]];
   }
+  const owes = e.owes?.[KIND[w]]; // it goes with the gun
+  if (e.owes) delete e.owes[KIND[w]];
   if (w) e[WEAPONS[w].special] = 0; else e.gun = false;
   const [x, y, z] = at ?? [e.x, e.y, e.z];
-  g.drops.push({ id: ++g.shotId, kind: KIND[w], n, x: r2(x), y: r2(y), z: r2(z), t: g.t });
+  g.drops.push({ id: ++g.shotId, kind: KIND[w], n, x: r2(x), y: r2(y), z: r2(z), t: g.t, owes });
   if (g.drops.length > 24) g.drops.shift();
 }
 /** Put one down and take the other up. out: which goes, if not the one in hand. */
 export function swapGun(g, e, { s, drop }, out = e.w) {
   const mine = gunsOf(g, e);
   if (!mine.includes(out)) out = mine[0];
-  if (drop) g.drops.splice(g.drops.indexOf(s), 1); else takenFrom(g, s);
+  if (drop) g.drops.splice(g.drops.indexOf(s), 1); else takenFrom(g, e, s);
+  if (drop) (e.owes ??= {})[s.kind] = s.owes;
   layDown(g, e, out);
   give(e, s.kind, g, s.n);
   Object.assign(e, { w: KINDS[s.kind], deep: false, burst: 0, reload: 0, cool: Math.max(e.cool, 0.3), ...(s.kind === 'gun' ? { mag: MAG } : s.kind === 'shell' ? { barrels: 2 } : {}) });
@@ -815,6 +825,7 @@ function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   e.armor = 0;
   g.events.push({ type: 'cod', id: e.id, by, how, ...ward, ...more });
   if (e.zombie && e.score === PUFFER && !(e.fuse > 9)) (g.pops ??= []).push({ x: e.x, y: e.y + 0.8, z: e.z, by });
+  giveBack(g, e);
   dropFlag(g, e);
   const ended = e.streak;
   e.streak = 0;
@@ -1889,7 +1900,7 @@ export function step(g, input, dt) {
         continue;
       }
       const had = +e[PICKS[s.kind][0]] > 0;
-      if (drop) { if (had && +e[PICKS[s.kind][0]] >= s.n) continue; g.drops.splice(g.drops.indexOf(s), 1); } else takenFrom(g, s);
+      if (drop) { if (had && +e[PICKS[s.kind][0]] >= s.n) continue; g.drops.splice(g.drops.indexOf(s), 1); (e.owes ??= {})[s.kind] = s.owes; } else takenFrom(g, e, s);
       give(e, s.kind, g, s.n);
       g.events.push({ type: 'pick', id: e.id, kind: s.kind, ...(had ? { had } : {}), ...(drop ? { n: s.n } : {}) });
     }

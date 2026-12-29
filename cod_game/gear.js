@@ -69,7 +69,15 @@ const SCARF = fit([
   ...[0, 1, 2].map((i) => ({ at: [0.15 + i * 0.012, -0.02 - i * 0.012, -0.12 + i * 0.1], out: [1, 0, 0], back: [0.12, -0.14, 1], size: [0.2, 0.1, 0.4], tint: i % 2 ? [1, 0.93, 0.8] : [0.95, 0.3, 0.25], wiggle: 0.8, plain: 1 })),
 ]);
 const HALO = fit(Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * TAU; return { hat: true, at: [Math.sin(a) * 0.115, 0.27 + Math.cos(a) * 0.02, -0.28 - Math.cos(a) * 0.12], out: [0, 1, 0.2], back: [Math.cos(a), 0, Math.sin(a)], size: [0.09, 0.09, 0.32], tint: [1, 0.9, 0.45], glow: 0.55, plain: 1 }; }));
-const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO];
+const STEEL = [[0.8, 0.84, 0.9], [0.64, 0.69, 0.77]];
+const HELMET = fit([ // steel plates over the skull and down the cheeks, a gold band, a nose guard, and a plume in the team's colour
+  ...Array.from({ length: 9 }, (_, i) => { const a = (i / 8 - 0.5) * 3.7; return { hat: true, at: skinAt(-0.245, a, 0.022), out: [Math.sin(a), Math.cos(a), 0], back: [0, -0.1, 1], size: [0.27, 0.12, 0.66], tint: STEEL[i % 2], plain: 1 }; }),
+  ...Array.from({ length: 9 }, (_, i) => { const a = (i / 8 - 0.5) * 3.9; return { hat: true, at: skinAt(-0.135, a, 0.04), out: [Math.sin(a), Math.cos(a), 0], back: [Math.cos(a), -Math.sin(a), 0], size: [0.12, 0.12, 0.32], tint: GOLD, plain: 1 }; }),
+  ...Array.from({ length: 5 }, (_, i) => { const a = (i / 4 - 0.5) * 1.5; return { hat: true, at: skinAt(-0.345, a, 0.04), out: [Math.sin(a), Math.cos(a), 0], back: [Math.cos(a), -Math.sin(a), 0], size: [0.11, 0.11, 0.26], tint: GOLD, plain: 1 }; }),
+  { hat: true, at: [0, 0.075, -0.43], out: [0, 0.55, -1], back: [0, 1, 0.62], size: [0.12, 0.1, 0.4], tint: STEEL[0], plain: 1 },
+  ...Array.from({ length: 8 }, (_, i) => { const t = i / 7; return { hat: true, at: [0, 0.215 + Math.sin(0.5 + t * 2.3) * 0.055, -0.36 + t * 0.34], out: [1, 0, 0], back: [0, 0.75 - t * 1.05, 0.75 + t * 0.3], size: [0.13, 0.3, 0.46 + 0.12 * Math.sin(t * 3.1)], tint: i % 2 ? RED : [1, 0.3, 0.25], team: true, wiggle: 0.35 + t * 0.4 }; }),
+]);
+const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET];
 
 /** Dress a cod in outfit number `gear`. at, turn, size: as given to put for the cod itself.
  *  team: a colour for the coat. bare: it has lost its hat. bend: how it is swimming, so the clothes
