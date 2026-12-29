@@ -112,7 +112,7 @@ export function buildArena(map) {
     for (const y of [1.1, top * 0.36, top * 0.68, top - 0.5]) for (let i = 0, m = 44; i < m; i++) { const a = (i / m) * Math.PI * 2, r = wide(y) - 0.42; put(solid, [Math.cos(a) * r, y, Math.sin(a) * r], [-a, 0, 0], [0.4, 0.62, (r * 6.283 / m) * 1.35], shade([0.36, 0.38, 0.42], 0.1), { plain: 0.6 }); }
   } else if (map.border) for (const s of map.border) stack(solid, ...s, 3.3 + map.rim, map.wall, 0, 1.6);
   else for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3 + map.rim, map.wall);
-  const originals = mapById(map.id).boxes; // those already broken are drawn too, then hidden by mend
+  const originals = (map.whole ?? mapById(map.id)).boxes; // those already broken are drawn too, then hidden by mend
   const colorOf = (of) => map.crates[(originals[of].look ?? of) % map.crates.length];
   /** Draw one box, whole: a thin wall, a floor, or four walls and a lid. */
   const whole = (b) => {
@@ -151,7 +151,7 @@ export function buildArena(map) {
     plants.push([x, z, from]);
   }
   // Towers beyond the walls: cod standing on their tails.
-  for (let i = 0; i < 26; i++) {
+  if (!map.bare) for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + rand() * 0.1;
     const r = map.size + 12 + rand() * 9, h = 9 + rand() * 11;
     put(solid, [Math.cos(a) * r, h * 0.42, Math.sin(a) * r], [rand() * 6, HALF, 0], [h * 0.26, h * 0.36, h], shade([0.4, 0.66, 0.6], 0.3));

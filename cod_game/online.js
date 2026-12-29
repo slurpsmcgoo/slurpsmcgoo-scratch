@@ -4,6 +4,7 @@
 // here: a link is anything with send(message, fast), onMessage, onClose and close().
 // fast messages may be lost or arrive out of order; the others always arrive.
 import { groundAt, mapById } from './maps.js';
+import { openMade } from './made.js';
 import { cleanBoard, isId, mergeBoards, settle } from './rank.js';
 import { KINDS as BREEDS, FIRST, LOOKS } from './zombies.js';
 import { cleanRules } from './rules.js';
@@ -12,7 +13,7 @@ import { volley } from './copter.js';
 import { HOLE } from './salvo.js';
 import { BOUNCES, CHUNK, NAMES, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike } from './sim.js';
 
-export const VERSION = 38; // raise when the messages change
+export const VERSION = 39; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -75,7 +76,7 @@ export function unpackShot({ s }) {
 export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} '._-]/gu, '').trim().slice(0, 12) || 'Mystery cod';
 
 /** Which saved settings a match uses, for rating it afterwards. */
-const cleanSetup = (m) => (typeof m.id === 'string' && m.id.length <= 20 && typeof m.name === 'string' ? { id: m.id, name: m.name.slice(0, 24), by: cleanName(m.by), shared: m.shared === true } : null);
+const cleanSetup = (m) => (typeof m.id === 'string' && m.id.length <= 20 && typeof m.name === 'string' ? { id: m.id, name: m.name.slice(0, 24), by: cleanName(m.by), shared: m.shared === true, ...(m.made === true ? { made: true } : {}) } : null);
 
 export class Host {
   /** changed() is called when someone sits down or leaves. seed is for repeatable tests.
@@ -132,7 +133,15 @@ export class Host {
     this.changed('');
   }
   /** Let guests see what is being set up. */
-  plan(rules, map) { this.next = { rules: cleanRules(rules), map }; this.tell({ k: 'plan', ...this.next }); }
+  plan(rules, map) { this.next = { rules: cleanRules(rules), map }; this.hold(map); this.tell({ k: 'plan', ...this.next }); }
+  /** An arena somebody made has to be there before it is named. Each guest is sent it once; keeping it here stops it being forgotten. */
+  hold(id) {
+    const map = mapById(id);
+    if (!map.doc) return;
+    this.held = [map, ...(this.held ?? []).filter((m) => m !== map)].slice(0, 2);
+    for (const p of this.guests.values()) this.show(p, map);
+  }
+  show(p, map) { if (map?.doc && !p.seen?.includes(map.id)) { p.seen = [map.id, ...(p.seen ?? [])].slice(0, 2); p.link.send({ k: 'map', doc: map.doc }); } }
   tell(message, fast, except) { for (const [seat, p] of this.guests) if (seat !== except) p.link.send(message, fast); }
 
   /** What to call someone, and who they are for the rankings. */
@@ -155,6 +164,7 @@ export class Host {
         this.guests.set(seat, p);
         this.sit(seat, p);
         const news = this.everyone();
+        for (const m of [this.next?.map, this.map]) if (m) this.show(p, mapById(m));
         link.send({ k: 'hi', seat, boss: this.boss, code: this.code, level: this.level, map: this.map, rules: this.g.rules, playing: this.playing, t: this.g.t, who: this.roster(), next: this.next, digs: this.playing ? this.g.map.digs.flatMap(([x, y, z, power]) => [x, y, z, power / this.g.rules.dig]) : [] });
         if (!this.headless) {
           this.board = mergeBoards(this.board, cleanBoard(m.board, cleanName));
@@ -228,6 +238,7 @@ export class Host {
   start(level = this.level, bots = this.bots, map = this.map, rules = this.rules) {
     Object.assign(this, { level, bots, map, rules: cleanRules(rules), playing: true });
     for (const p of this.guests.values()) p.n = -1;
+    this.hold(map);
     this.build();
     this.g.events.length = 0;
     this.tell({ k: 'go', level, map, rules: this.rules, who: this.roster() });
@@ -319,7 +330,8 @@ export class Guest {
       this.who(m.who);
       this.on.joined(this.playing);
       if (m.next) this.on.plan?.(cleanRules(m.next.rules), mapById(m.next.map).id);
-    } else if (m.k === 'no') this.end(['full', 'busy', 'spent', 'nobody'].includes(m.why) ? m.why : 'version');
+    } else if (m.k === 'map') { const map = openMade(m.doc); if (map) this.held = [map, ...(this.held ?? []).filter((q) => q !== map)].slice(0, 2); } // it will be named next
+    else if (m.k === 'no') this.end(['full', 'busy', 'spent', 'nobody'].includes(m.why) ? m.why : 'version');
     else if (m.k === 'bye') this.end('closed');
     else if (m.k === 'pong') { if (num(m.at, 0, this.now) !== null) this.ping = this.ping ? this.ping * 0.7 + (this.now - m.at) * 0.3 : this.now - m.at; }
     else if (m.k === 'ranks') this.on.ranked?.(cleanBoard(m.board, cleanName), m.change && typeof m.change === 'object' ? Object.fromEntries(Object.entries(m.change).filter(([id, n]) => isId(id) && Number.isInteger(n))) : null);

@@ -9,6 +9,7 @@ import { unhallowed } from '../skin.js';
 import { openFights } from './fights.js';
 import { openUsage } from './usage.js';
 import { openSetups } from './setups.js';
+import { openMades } from './made.js';
 import { openRecords } from './records.js';
 import { openLine, openRanked } from './ranked.js';
 import { openMail } from './mail.js';
@@ -27,9 +28,10 @@ const HOSTING = 5; // matches one address may have opened that are still there
 export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB = 75, most = 30, owner = '', mail = null } = {}) {
   const accounts = openAccounts(data, Date.now, mail);
   const setups = openSetups(accounts.db);
+  const mades = openMades(accounts.db);
   const records = openRecords(accounts.db);
   const ranked = openRanked(accounts.db);
-  const rooms = openRooms(accounts, { most, setups, records, ranked });
+  const rooms = openRooms(accounts, { most, setups, records, ranked, mades });
   const line = openLine({ accounts, ranked, version: VERSION, ready: (kind, who) => (spent() ? null : rooms.match(kind, who)) });
   const pairing = setInterval(() => { try { line.tend(); } catch (err) { console.error('line', err); } }, 500);
   const usage = openUsage(accounts.db);
@@ -55,10 +57,10 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
   const often = (key, limit) => { const n = (recent.get(key) ?? 0) + 1; recent.set(key, n); return n > limit; };
   const clear = setInterval(() => recent.clear(), 60e3);
 
-  const body = (req) => new Promise((resolve, reject) => {
+  const body = (req, most = 4000) => new Promise((resolve, reject) => {
     let text = '';
     req.setEncoding('utf8');
-    req.on('data', (d) => { text += d; if (text.length > 4000) { reject(new Refusal(413, 'Too much.')); req.destroy(); } });
+    req.on('data', (d) => { text += d; if (text.length > most) { reject(new Refusal(413, 'Too much.')); req.destroy(); } });
     req.on('end', () => { try { const v = JSON.parse(text || '{}'); if (!v || typeof v !== 'object') throw 0; resolve(v); } catch { reject(new Refusal(400, 'That didn’t make sense.')); } });
     req.on('error', reject);
   });
@@ -90,6 +92,11 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/setup': async (req) => { const b = await body(req), { id } = known(req); if (often(`setup ${id}`, 10)) throw new Refusal(429, 'Slow down a little, then try again.'); return setups.save(id, b); },
     'POST /api/rate': async (req) => { const b = await body(req), { id } = known(req); if (often(`rate ${id}`, 40)) throw new Refusal(429, 'Slow down a little, then try again.'); return setups.rate(id, b.id, b.vote); },
     'POST /api/unsetup': async (req) => { const b = await body(req), { id } = known(req); return setups.remove(id, b.id, accounts.owns(id, owner)); },
+    'GET /api/made': async (req) => { const me = accounts.whose(token(req)); return { made: mades.list(me?.id), ...(me && accounts.owns(me.id, owner) ? { owner: true } : {}) }; },
+    'GET /api/arena': async (req) => mades.get(new URLSearchParams(req.url.split('?')[1]).get('id'), accounts.whose(token(req))?.id),
+    'POST /api/made': async (req) => { const { id } = known(req), b = await body(req, 40000); if (often(`made ${id}`, 8)) throw new Refusal(429, 'Slow down a little, then try again.'); return mades.save(id, b); },
+    'POST /api/ratemade': async (req) => { const b = await body(req), { id } = known(req); if (often(`rate ${id}`, 40)) throw new Refusal(429, 'Slow down a little, then try again.'); return mades.rate(id, b.id, b.vote); },
+    'POST /api/unmade': async (req) => { const b = await body(req), { id } = known(req); return mades.remove(id, b.id, accounts.owns(id, owner)); },
     'GET /api/friends': async (req) => friends(known(req).id),
     'POST /api/befriend': async (req) => { const b = await body(req), { id } = known(req); if (often(`friend ${id}`, 20)) throw new Refusal(429, 'Slow down a little, then try again.'); accounts.befriend(id, b.name); return friends(id); },
     'POST /api/unfriend': async (req) => { const b = await body(req), { id } = known(req); accounts.unfriend(id, b.id); return friends(id); },

@@ -53,7 +53,7 @@ let song = null; // { name, data }: the recording. data is null while it loads, 
 let tune = null; // it playing: { source, gain, at, name }
 /** Call as often as you like: starts the song of that name, keeps it going, changes to it, or fades away with none. */
 export function music(name) {
-  if (!ctx || ctx.state !== 'running') return;
+  if (!ctx) return;
   if (tune && tune.name !== name) {
     tune.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
     tune.source.stop(ctx.currentTime + 0.7);
@@ -65,7 +65,7 @@ export function music(name) {
     const mine = song = { name, data: null };
     fetch(SONGS[name].file).then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)).then((a) => { mine.data = a; }).catch(() => { /* no music, then */ });
   }
-  if (!song.data) return;
+  if (!song.data || ctx.state !== 'running') return; // it is fetched before it may be played, so that the first tap is enough
   const source = ctx.createBufferSource(), gain = ctx.createGain(), { loop: [from, till], gain: volume } = SONGS[name];
   Object.assign(source, { buffer: song.data, loop: true, loopStart: from, loopEnd: Math.min(till, song.data.duration) });
   gain.gain.value = volume;
@@ -87,6 +87,7 @@ export function thumpAt(name, t) {
   return Math.max(of(n), of(n - 1), of(n - 2));
 }
 export function mute(m) { muted = m; if (ctx) out.gain.value = m ? 0 : 0.6; }
+export const isMuted = () => muted;
 function tone(from, to, len, vol, type = 'sine', wait = 0) {
   if (!ctx || ctx.state !== 'running' || vol < 0.004) return;
   const t = ctx.currentTime + wait, o = ctx.createOscillator(), g = ctx.createGain();
