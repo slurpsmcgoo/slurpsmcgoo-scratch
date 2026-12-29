@@ -1,0 +1,117 @@
+name: Evolve Cod bots
+
+# Every night, four lines of Cod's bots breed apart for a few hours (cod_game/tests/evolve.mjs), playing every game type on every
+# arena. In the morning the best are tested together on fresh matches. If they are clearly better than today's, their numbers
+# (cod_game/styles.js, and nothing else) are put forward as a pull request. Only a person merging it changes the game.
+# While one is waiting, nothing runs. Free for a public repository.
+#
+# One-time setup: repo Settings → Actions → General → Workflow permissions → tick "Allow GitHub Actions to create and approve
+# pull requests". Without it you get an issue with a link that opens the pull request instead.
+
+on:
+  schedule:
+    - cron: "23 5 * * *" # 11:23 in the evening in Chicago, an hour later in summer
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How many minutes each line breeds
+        default: "280"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evolve
+
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      go: ${{ steps.look.outputs.go }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:evolved-bots" --jq length)
+          if [ "$open" = 0 ]; then echo "go=yes" >> "$GITHUB_OUTPUT"; else echo "One is waiting to be looked at" >> "$GITHUB_STEP_SUMMARY"; fi
+
+  breed:
+    needs: ready
+    if: needs.ready.outputs.go == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false # three lines are still worth having
+      matrix:
+        island: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: cod_game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - env:
+          MINUTES: ${{ inputs.minutes || '280' }}
+          ISLAND: ${{ matrix.island }}
+        run: node tests/evolve.mjs --minutes "$MINUTES" --island "$ISLAND" --seed "$GITHUB_RUN_NUMBER" --out out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: line-${{ matrix.island }}
+          path: cod_game/out/style-*.json
+          retention-days: 30
+
+  # The only job that may write, and it runs nothing but what is on main.
+  propose:
+    needs: breed
+    if: ${{ !cancelled() && needs.breed.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write # to start the checks and the alpha: what a workflow does starts no others by itself
+    defaults:
+      run:
+        working-directory: cod_game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v4
+        with:
+          path: cod_game/out
+      - run: |
+          node tests/evolve.mjs pick out --seed "$GITHUB_RUN_NUMBER" --out out
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(cat out/better)" = yes ]; then npm test; fi
+      - name: Put it forward
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$(cat out/better)" = yes ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -q -C evolved-bots
+          git add styles.js
+          git commit -q -m "Cod: bots bred overnight"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push -q --force origin evolved-bots
+          if gh pr create -R "$GITHUB_REPOSITORY" --base main --head evolved-bots --title "Cod: bots bred overnight" --body-file out/report.md; then
+            gh workflow run ci.yml -R "$GITHUB_REPOSITORY" --ref evolved-bots || true
+            gh workflow run kubb-pages.yml -R "$GITHUB_REPOSITORY" --ref main || true
+          else
+            { echo "[Open the pull request](https://github.com/$GITHUB_REPOSITORY/compare/main...evolved-bots?expand=1)"; echo; cat out/report.md; } > out/issue.md
+            gh issue create -R "$GITHUB_REPOSITORY" --title "Cod: better bots are ready" --body-file out/issue.md
+          fi

@@ -52,7 +52,7 @@ export function suits(id) {
   const N = map.size * 2, { L } = levels(map), reach = flood(map, ...map.spawns[0]);
   let room = 0;
   for (let i = 0; i < N * N * L; i++) if (reach[i] >= 0) room++;
-  return Math.max(4, Math.min(28, Math.round(7 * (room / 1400) ** 0.6)));
+  return Math.max(4, Math.min(32, Math.round(7 * (room / 1400) ** 0.65)));
 }
 /** Of many short trips, how many have a second way that is at most a third longer once the middle of the best one is shut? No bots needed. */
 function routesOf(id) {
@@ -145,7 +145,7 @@ export function judge(id, { cods = suits(id), level = 'mix', matches = 6, minute
   return { id, name: map.name, size: map.size, cods, score, noise: Math.sqrt(((matches - 1) / matches) * without.reduce((s, v) => s + (v - m) ** 2, 0)), raw, parts: Object.fromEntries(PARTS.map(([k, , , f]) => [k, f(raw[k])])), stay, fights: played.flatMap((p) => p.fights.map((f) => [f.x, f.z, f.d].map((v) => Math.round(v * 10) / 10))), square: SQUARE, boxes: map.boxes.filter((b) => !b.leaf).map((b) => [b.x, b.z, b.w, b.d, b.h - (map.height ? groundAt(map, b.x, b.z) : 0), b.under ?? -1, b.rock ? 1 : 0].map((v) => Math.round(v * 10) / 10)) };
 }
 
-if (!isMainThread) { const { id, how } = workerData; parentPort.postMessage(judge(id, how)); } else if (process.argv[1]?.endsWith('dynamic.mjs')) {
+if (!isMainThread) { const { id, how } = workerData; if (how) parentPort.postMessage(judge(id, how)); } else if (process.argv[1]?.endsWith('dynamic.mjs')) {
   const args = process.argv.slice(2), j = args.indexOf('--json'), file = j >= 0 ? args.splice(j, 2)[1] : null, k = args.indexOf('--seed'), seed = k >= 0 ? Number(args.splice(k, 2)[1]) : 101, num = args.filter((a) => /^\d/.test(a)).map(Number), level = args.find((a) => ['easy', 'medium', 'hard', 'expert', 'master'].includes(a)) ?? 'mix';
   const how = { cods: num[0] || undefined, level, matches: num[1] ?? 6, minutes: num[2] ?? 4, seed }, named = args.filter((a) => MAPS.some((m) => m.id === a));
   const ids = named.length ? named : args.includes('controls') ? CONTROLS.map((m) => m.id) : MAPS.filter((m) => !m.id.startsWith('c-') && m.id !== 'club').map((m) => m.id), queue = [...ids], out = [];

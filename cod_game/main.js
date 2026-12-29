@@ -87,7 +87,8 @@ let gory = false; // blood and pieces, or a cod that simply floats away
 const gore = createGore();
 const FLAKE = [0.98, 0.95, 0.87];
 let lines = [];
-let quality = Math.min(1.75, devicePixelRatio || 1);
+let quality = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75, devicePixelRatio || 1);
+if (gfx && matchMedia('(pointer: coarse)').matches) gfx.detail = 0.7; // phones and tablets: small screens, and small chips
 
 const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), glass = gfx?.fine(true), ownGlass = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), war = gfx?.fine(true), rubble = gfx?.rough(false), outfits = gfx?.rough(true, true), roof = gfx?.rough(false);
 const battle = createBattle();
@@ -1416,15 +1417,15 @@ function take(w) {
   input.w = w;
   sound.change();
 }
-// The first time in a life that a weapon is in our hands, it gets put together. Only for show: firing cuts it short.
-let unfitted = 0; // the weapon that still has to be
+// Whenever a weapon comes into our hands, it gets put together. Only for show: firing cuts it short.
+let held = 0; // the weapon we had in the last picture
 let rig = null; // { w, t, beat }: being put together since t. beat: how many of its noises have been made
 const FUSS = { 1: 0.9, 2: 0.8, 3: 0.75, 4: 0.8, 5: 1, 6: 0.9, 7: 1.15, 8: 1, 9: 1.1 }; // seconds
 const NOISES = { 1: [[0.3, 'click'], [0.5, 'click'], [0.7, 'clunk']], 2: [[0.45, 'slurp'], [0.8, 'clunk']], 3: [[0.35, 'click'], [0.5, 'click'], [0.86, 'clunk']], 4: [[0.1, 'whip'], [0.85, 'clunk']], 5: [[0.1, 'click'], [0.45, 'slurp'], [0.75, 'clunk'], [0.92, 'ding']], 6: [[0.1, 'whirr'], [0.3, 'whirr'], [0.5, 'whirr'], [0.7, 'whirr'], [0.92, 'clunk']], 7: [[0.32, 'twist'], [0.47, 'twist'], [0.62, 'twist'], [0.77, 'twist'], [0.92, 'clunk']], 8: [[0.3, 'clunk'], [0.55, 'bolt']], 9: [[0.12, 'cord'], [0.45, 'cord'], [0.8, 'rev']] };
 /** How far through that we are, 0 to 1. 1 is done, or nothing to do. */
 function fuss(me, w) {
-  if (unfitted && unfitted === w && !calm) rig = { w, t: clock, beat: 0 };
-  if (unfitted === w) unfitted = 0;
+  if (w !== held && !calm && FUSS[w]) rig = { w, t: clock, beat: 0 };
+  held = w;
   if (!rig) return 1;
   if (Number.isFinite(window.__cod.pose)) rig.t = clock - window.__cod.pose * FUSS[rig.w]; // held still, for a photograph
   const k = (clock - rig.t) / FUSS[rig.w], all = NOISES[rig.w];
@@ -2099,7 +2100,7 @@ function react(events, playing) {
       if (e.id === seat && playing && e.earned && !(e.full && g.t - refilled < 1)) { refilled = e.full ? g.t : -9; tell(e.full ? 'Everything refilled' : `Earned: ${WEAPONS[{ rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]].name}`); }
       if (e.id === seat && playing && e.kind === 'salvo') banner('Artillery ready!', `${touch ? 'Tap the red badge' : 'Press B'}, point, and fire`);
       if (e.id === seat && playing && e.kind === 'copter') banner('Cod copter ready!', `${touch ? 'Tap the gold badge' : 'Press H'} to call it`);
-      if (e.id === seat && playing) { sound.pick(); if (e.lost !== undefined && !e.earned) { input.w = numberOf(e.kind); sound.change(); } const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]; if (w && !e.had && MIGHT.indexOf(w) > MIGHT.indexOf(input.w)) take(w); if (w && !e.had) unfitted = w; }
+      if (e.id === seat && playing) { sound.pick(); if (e.lost !== undefined && !e.earned) { input.w = numberOf(e.kind); sound.change(); } const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]; if (w && !e.had && MIGHT.indexOf(w) > MIGHT.indexOf(input.w)) take(w); }
     } else if (e.type === 'bomb') {
       if (playing) bombNews(e, who);
     } else if (e.type === 'flag') {
@@ -2236,7 +2237,7 @@ function update(dt) {
   for (const p of g.map.pads) for (const e of g.ents) { // up they go
     if (e.dead || e.off || e.y <= e.py + 0.05 || Math.hypot(e.x - p.x, e.z - p.z) > 2.2 || clock - (sprung.get(p) ?? -9) < 0.7 || e.y - groundAt(g.map, p.x, p.z) > 2.6 || e.y - groundAt(g.map, p.x, p.z) < 0.25 || e.y - e.py < 7 * DT) continue;
     sprung.set(p, clock);
-    sound.spring(e.id === seat ? +playing : near(p.x, p.z));
+    sound.spring(e.id === seat ? +playing : playing ? Math.max(0, 1 - Math.hypot(p.x - me.x, p.z - me.z) / 26) ** 1.5 : 0);
     burst(p.x, e.y, p.z, 8, 4, [0.4, 1, 0.8]);
   }
   if (demo() && g.winner) watch();
@@ -2456,7 +2457,7 @@ function draw() {
   }
   const wet = [];
   if (gory) gore.draw(list, wet, g.ents.filter((e) => !e.dead && !e.off && (e !== cam || menu)).map((e) => ({ id: e.id, x: mix(e.px, e.x), y: mix(e.py, e.y) + middle(e), z: mix(e.pz, e.z), yaw: e.yaw, pitch: e.pitch * 0.5 + e.low * 0.3, vx: e.vx, vz: e.vz, size: shape(e.id) })), glassy);
-  loose.set(wet);
+  loose.set(wet, false, eye);
   glass.set(glassy);
   for (const b of beams) { // a line of glowing cod, nose to tail
     const t = (clock - b.t) / 0.6;
@@ -2570,8 +2571,8 @@ function draw() {
     for (let i = 0; i < 12; i++) { const a = i * 2.4, up = 1 - (i + 0.5) / 6, r = Math.sqrt(Math.max(0, 1 - up * up)); put(list, [b.x + Math.cos(a) * r * k * 0.6, b.y + Math.max(-0.2, up * k * 0.6), b.z + Math.sin(a) * r * k * 0.6], [a, up * 1.4, a], [k * 0.5 * thin, k * 0.55 * thin, k * 0.95 * thin], t < 0.45 ? [1, 0.75, 0.25] : [1, 0.5, 0.25], { flash: t < 0.45 ? (0.45) : 0, plain: 1 }); }
   }
   if (g.map.night) drawDJ(list, menu ? null : g.song, g.t, clock, calm);
-  crowd.set(list);
-  outfits.set(worn);
+  crowd.set(list, false, eye);
+  outfits.set(worn, false, eye);
   const spilt = gore.floor(g.map);
   if (spilt) pools.set(spilt);
 
@@ -2736,7 +2737,7 @@ function frame(now) {
   if (mode === 'play') { hud(self()); playedFor(dt); }
   // Drop resolution a notch if the phone can't keep up.
   slow = dt > 0.024 && dt < 0.09 ? slow + 1 : Math.max(0, slow - 0.5);
-  if (slow > 45 && quality > 0.8) { quality *= 0.82; slow = 0; }
+  if (slow > 45 && quality > 0.8) { quality *= 0.82; slow = 0; } else if (slow > 45 && gfx.detail > 0.45) { gfx.detail *= 0.8; slow = 0; } // then what is far off gets simpler, sooner
 }
 if (gfx) {
   mapId = (MAPS.find((m) => m.id === store('cod-map')) ?? MAPS[0]).id;

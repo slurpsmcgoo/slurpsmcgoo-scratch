@@ -5,6 +5,7 @@ on:
     paths: ["halloween/**", "kubb_game/**", "carol_hop/**", "cod_game/**", ".github/workflows/ci.yml"]
   pull_request:
     paths: ["halloween/**", "kubb_game/**", "carol_hop/**", "cod_game/**", ".github/workflows/ci.yml"]
+  workflow_dispatch: # evolve.yml asks for it
 
 permissions:
   contents: read

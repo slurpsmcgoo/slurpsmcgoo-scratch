@@ -321,7 +321,7 @@ export function createRenderer(canvas) {
   const sky = program(`#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0), 0.0, 1.0); }`, SKY);
   const empty = gl.createVertexArray();
-  const meshes = [[12], [6], [6, false]].map((d) => {
+  const meshes = [[12], [6], [6, false], [4, true, true], [4, false, true]].map((d) => {
     const data = codMesh(...d);
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -329,45 +329,64 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     return { buffer, count: data.length / 7 };
   });
 
-  /** A group of cod drawn together. */
-  const batch = (mesh, usage) => {
-    const vao = gl.createVertexArray();
+  /** How far off things are drawn in full, and outlined, times this. Less when the device can't keep up. */
+  let detail = 1;
+  /** A group of cod drawn together. Each is drawn with one of three models, simpler further off: own, middle and far. */
+  const batch = (own, middle, far, usage) => {
     const buffer = gl.createBuffer();
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
-    for (const [i, size, at] of [[0, 3, 0], [1, 3, 12], [2, 1, 24]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 28, at); }
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    for (let i = 0; i < 6; i++) { gl.enableVertexAttribArray(3 + i); gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16); gl.vertexAttribDivisor(3 + i, 1); }
+    const vaos = [own, middle, far].map((mesh) => {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+      for (const [i, size, at] of [[0, 3, 0], [1, 3, 12], [2, 1, 24]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 28, at); }
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      for (let i = 0; i < 6; i++) { gl.enableVertexAttribArray(3 + i); gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16); gl.vertexAttribDivisor(3 + i, 1); }
+      return { vao, count: mesh.count, at: 0 };
+    });
     gl.bindVertexArray(null);
-    const point = (from) => { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (let i = 0; i < 6; i++) gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16 + from * FLOATS * 4); };
+    const show = (k, from, n) => {
+      const v = vaos[k];
+      gl.bindVertexArray(v.vao);
+      if (v.at !== from) { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (let i = 0; i < 6; i++) gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16 + from * FLOATS * 4); v.at = from; }
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, v.count, n);
+    };
     return {
-      n: 0, parts: null,
-      /** split: scenery, which stays put. It is sorted into patches, so that those out of view can be left out. */
-      set(list, split) {
+      n: 0, parts: null, runs: null,
+      /** split: scenery, which stays put. It is sorted into patches, so that those out of view can be left out.
+       *  eye: things that move, sorted by how far they are from there. */
+      set(list, split, eye) {
         this.n = list.length / FLOATS;
-        this.parts = null;
+        this.parts = this.runs = null;
         let data;
-        if (split) [data, this.parts] = patches(list); else data = new Float32Array(list);
+        if (split) [data, this.parts] = patches(list); else if (eye && this.n > 24) [data, this.runs] = ranked(list, eye, detail); else data = new Float32Array(list);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.bufferData(gl.ARRAY_BUFFER, data, usage);
       },
-      draw(vp) {
+      /** inked: is this the pass that draws the outlines? They can't be seen from far off. */
+      draw(vp, eye, inked) {
         if (!this.n) return;
-        gl.bindVertexArray(vao);
-        if (!this.parts) { if (this.moved) point(0); this.moved = false; }
-        this.moved ||= !!this.parts;
-        if (!this.parts) return void gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.count, this.n);
-        let from = -1, n = 0; // patches next to each other go in one go
-        const flush = () => { if (n) { point(from); gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.count, n); } n = 0; };
-        for (const p of this.parts) { if (!inView(vp, p)) { flush(); continue; } if (!n) from = p.from; n += p.n; }
+        if (this.runs) { this.runs.forEach(([from, n], k) => { if (n && !(inked && k === 2)) show(k, from, n); }); return; }
+        if (!this.parts) return void show(0, 0, this.n);
+        let from = -1, n = 0, k = 0; // patches next to each other go in one go
+        const flush = () => { if (n) show(k, from, n); n = 0; };
+        for (const p of this.parts) {
+          if (!inView(vp, p)) { flush(); continue; }
+          const off = eye ? Math.hypot(p.x - eye[0], p.y - eye[1], p.z - eye[2]) - p.r : 0, big = p.big; // the bigger the cod, the further off you see what it's like
+          if (inked && off > 42 * detail * big) { flush(); continue; }
+          const like = off > 26 * detail * big ? 2 : 0;
+          if (like !== k) { flush(); k = like; }
+          if (!n) from = p.from;
+          n += p.n;
+        }
         flush();
       },
     };
   };
 
   return {
-    fine: (moving) => batch(meshes[0], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
-    rough: (eyes = true, moving = false) => batch(meshes[eyes ? 1 : 2], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
+    get detail() { return detail; }, set detail(v) { detail = v; },
+    fine: (moving) => batch(meshes[0], meshes[1], meshes[3], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
+    rough: (eyes = true, moving = false) => batch(meshes[eyes ? 1 : 2], meshes[eyes ? 1 : 2], meshes[eyes ? 3 : 4], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
     begin(w, h, tilt, span, club) {
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       gl.viewport(0, 0, w, h);
@@ -396,11 +415,11 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform1f(cod.u.aspect, canvas.width / canvas.height);
       gl.uniform1f(cod.u.line, 0);
       gl.uniform1f(cod.u.solid, 1);
-      for (const b of [...plain, ...inked]) b.draw(vp);
+      for (const b of [...plain, ...inked]) b.draw(vp, onTop ? null : eye);
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
       gl.uniform1f(cod.u.line, ink);
-      for (const b of inked) b.draw(vp);
+      for (const b of inked) b.draw(vp, onTop ? null : eye, true);
       gl.disable(gl.CULL_FACE);
       if (!glass.some((b) => b.n)) return;
       gl.uniform1f(cod.u.line, 0); // first where its nearest side is, then that side alone, so that nothing shows through twice
@@ -431,13 +450,28 @@ export function patches(list) {
     p.at.push(i);
     [x, y, z].forEach((v, k) => { p.lo[k] = Math.min(p.lo[k], v - wide); p.hi[k] = Math.max(p.hi[k], v + wide); });
   }
+  const size = (i) => Math.hypot(list[i + 8], list[i + 9], list[i + 10]);
   const parts = [], total = [...by.values()].reduce((n, p) => n + p.at.length, 0), data = new Float32Array(total * FLOATS);
   let from = 0;
   for (const { at, lo, hi } of by.values()) {
-    parts.push({ from, n: at.length, x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 });
+    parts.push({ from, n: at.length, x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2, big: Math.max(0.8, Math.min(4, at.reduce((v, i) => v + size(i), 0) / at.length / 1.8)) });
     for (const i of at) { for (let k = 0; k < FLOATS; k++) data[from * FLOATS + k] = list[i + k]; from++; }
   }
   return [data, parts];
+}
+/** Sort a list of cod by how much of each can be made out from eye: in full, roughly, or hardly. The numbers, and [from, n] of each. */
+function ranked(list, eye, detail) {
+  const n = list.length / FLOATS, like = new Uint8Array(n), runs = [[0, 0], [0, 0], [0, 0]];
+  for (let q = 0, i = 0; q < n; q++, i += FLOATS) {
+    const off = Math.hypot(list[i + 12] - eye[0], list[i + 13] - eye[1], list[i + 14] - eye[2]) / (detail * Math.max(0.35, Math.min(3, Math.hypot(list[i + 8], list[i + 9], list[i + 10]) / 1.6)));
+    like[q] = off > 34 ? 2 : off > 11 ? 1 : 0;
+    runs[like[q]][1]++;
+  }
+  runs[1][0] = runs[0][1];
+  runs[2][0] = runs[1][0] + runs[1][1];
+  const data = new Float32Array(list.length), next = runs.map(([from]) => from);
+  for (let q = 0; q < n; q++) { const to = next[like[q]]++ * FLOATS, i = q * FLOATS; for (let k = 0; k < FLOATS; k++) data[to + k] = list[i + k]; }
+  return [data, runs];
 }
 /** Could any of a ball be on the screen? */
 export function inView(m, { x, y, z, r }) {
