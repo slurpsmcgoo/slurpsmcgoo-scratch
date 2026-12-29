@@ -64,7 +64,7 @@ export function unpackAll(from) {
   return out;
 }
 /** Who gets told how often. With more than FEW about, those far from you are sent less often, unless you are looking their way. */
-const FEW = 16, CLOSE = 42, FAR = 85, SIGHT = Math.cos(0.2);
+const FEW = 16, CLOSE = 26, FAR = 70, SIGHT = Math.cos(0.2);
 /** Every how many updates somebody at `me` needs to hear about `o`. */
 export function pace(me, o) {
   if (o === me) return 1;

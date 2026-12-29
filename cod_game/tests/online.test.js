@@ -443,7 +443,7 @@ test('everyone’s state survives being packed small, and nonsense is refused', 
 });
 test('in a crowd, those far off are sent less often, but never those you aim at, and nobody is forgotten', () => {
   const me = { x: 0, z: 0, yaw: 0, hp: 5 };
-  assert.deepEqual([[10, 10], [60, 0], [120, 5], [2, -150], [40, -150]].map(([x, z]) => pace(me, { x, z })), [1, 2, 4, 1, 4]);
+  assert.deepEqual([[10, 10], [45, 0], [120, 5], [2, -150], [40, -150]].map(([x, z]) => pace(me, { x, z })), [1, 2, 4, 1, 4]);
   const host = new Host({ name: '', headless: true, seed: 3 }), [a, b] = [[], []], seen = new Map();
   const link = { send(m) { if (m.k === 'now') { a.push(m.b.length); for (const [i] of unpackAll(m.b)) seen.set(i, (seen.get(i) ?? 0) + 1); } else b.push(m); }, onMessage(f) { this.hear = f; }, onClose() {}, close() {} };
   host.accept(link);
