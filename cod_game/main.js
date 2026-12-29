@@ -141,11 +141,14 @@ function showMenu(head, help, ...parts) {
   if (parts.includes('board')) $('board').innerHTML = folk(g).sort((a, b) => (g.teams ? (a.team === g.won ? 0 : 1) - (b.team === g.won ? 0 : 1) : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}</span><span>${e.score}</span></div>`).join('');
   $('menu').hidden = false;
   dressing = parts.includes('skin');
+  crown(null);
   document.body.classList.toggle('front', parts.includes('nav'));
   $('hud').hidden = $('touch').hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
 }
 let dressing = false; // is the skin editor open?
+let champion = null; // whoever won, to show off beside the result: { skin, tint }
+function crown(e) { champion = e && { skin: e.skin ?? null, tint: tint(e.id) }; document.body.classList.toggle('champ', !!e); }
 /** Seven bots, to look at behind the menu. */
 function watch() {
   fly = null;
@@ -708,6 +711,7 @@ function contestNews(m) {
 function contestOver() {
   const won = g.winner?.id === seat, r = contest.result;
   showMenu(won ? 'You win!' : verdict(), '', 'board', 'again', 'leave');
+  if (g.winner) crown(g.winner);
   $('leave').textContent = 'Main menu';
   $('help').innerHTML = r ? `<span id="gains">${r.rating}</span><br>${r.change < 0 ? '−' : '+'}${Math.abs(r.change)} in ranked ${rankedName(contest.kind)}, ${touch ? 'phones' : 'mice'}${r.games <= 10 ? `. It moves fast for your first ten (${r.games} so far)` : ''}` : 'Working out the ratings…';
   $('note').textContent = levelNews;
@@ -2384,16 +2388,17 @@ function draw() {
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12 });
   gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, rubble, pools, loose] : [floor, rubble, pools, loose, roof], inked: [solid, crowd, outfits], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : null });
 
-  if (dressing) { // our own cod, turning round above the editor
-    const s = skin, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), room = $('head').getBoundingClientRect().top;
-    const pose = [[0, 0, 0], [1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
+  if (dressing || champion) { // our own cod, turning round above the editor, or the winner beside the result
+    const s = champion ? champion.skin : skin, beside = champion && aspect > 1, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), room = $('head').getBoundingClientRect().top;
+    const pose = [[0, 0, 0], [champion ? 2 + (calm ? 0 : Math.sin(clock * 0.7) * 0.5) : 1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
     if (s?.gear) dress(one, s.gear, ...pose, { bend: [0.5, 6, 0, clock] });
-    put(one, ...pose, s ? rgb(s.body) : TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
-    if (s?.gun) { const [c, glow] = finish({ skin: s }); put(one, [0.62, -0.78, 0.45], [1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 0.4), 0.1, 0], [0.24, 0.32, 1.05], c, { flash: glow, wiggle: 0.3, speed: 6 }); } // and its gun
-    const since = clock - popped, [, hues, how] = BURSTS[s?.burst ?? 0];
+    put(one, ...pose, s ? rgb(s.body) : champion?.tint ?? TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
+    if (s?.gun || champion) { const [c, glow] = finish({ skin: s }) ?? [[0.96, 0.78, 0.38], 0]; put(one, [0.62, -0.78, 0.45], [1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 0.4), 0.1, 0], [0.24, 0.32, 1.05], c, { flash: glow, wiggle: 0.3, speed: 6 }); } // and its gun
+    const since = champion ? (calm ? 9 : clock % 3) : clock - popped, [, hues, how] = BURSTS[s?.burst ?? 0];
     if (hues && since < 1.5) for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 0.5 + ((i * 7) % 10) / 20, up = how.power * (0.25 + ((i * 3) % 8) / 10); put(one, [Math.cos(a) * how.power * u * since * 0.5, (up * since - (13 - (how.lift ?? 0)) * since * since / 2) * 0.5, Math.sin(a) * how.power * u * since * 0.3], [i + since * 6, i, 0], [0.09, 0.12, 0.27].map((v) => v * Math.min(1, (1.5 - since) * 3)), rgb(hues[i % hues.length]), { plain: 1, flash: how.flash ? 0.5 : 0 }); }
     title.set(one);
-    const far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * innerHeight) / (2 * half * room) : 2.4) + ([6, 7, 9].includes(s?.gear) ? 1.9 : 0.9), from = [0, -half * far * (room > 50 ? 1 - room / innerHeight : 0), far];
+    let far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * innerHeight) / (2 * half * room) : 2.4) + ([6, 7, 9].includes(s?.gear) ? 1.9 : 0.9);
+    const from = beside ? [half * (far = Math.max(3.1, 3 / (half * aspect))) * aspect * 0.5, 0, far] : [0, -half * far * (room > 50 ? 1 - room / innerHeight : 0), far];
     gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.1, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
   } else if (menu) {
     const t = [];
