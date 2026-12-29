@@ -223,7 +223,9 @@ export function enginesOff() {
 export const saw = gunfire((near, hit) => { if (hit) { wet(420, 0.12, 0.9 * near); wet(1500, 0.06, 0.4 * near); } });
 /** The cod copter: its blades, a beat at a time, its gun, and its end. */
 export const blades = gunfire((near) => { wet(170, 0.07, 1.5 * near); tone(62, 40, 0.07, 0.5 * near, 'triangle'); });
-export const cannon = gunfire((near) => clip('gun2', 1.1 * near, 0.62 + Math.random() * 0.06));
+export const cannon = gunfire((near) => clip('gun2', 0.7 * near, 0.7 + Math.random() * 0.08)); // twenty a second: they run together
+/** One of its shots going off. */
+export const pop = gunfire((near) => { if (near > 0.02) { wet(300 + Math.random() * 90, 0.09, 0.8 * near); tone(110, 45, 0.08, 0.3 * near, 'triangle'); } });
 /** The minigun: the same guns, tighter and higher, since they run together. */
 export const mini = gunfire((near) => clip(`gun${(last = (last + 1) % 3) + 1}`, 0.62 * near, 1.35 + Math.random() * 0.15));
 /** Putting a weapon together: see NOISES in main.js. */

@@ -1754,6 +1754,12 @@ const spray = (n, x, y, z, power, tint, size, more) => {
     bits.push({ x, y, z, vx: Math.cos(a) * power * u, vy: power * (0.1 + Math.random() * 0.8), vz: Math.sin(a) * power * u, spin: Math.random() * TAU, life: 3, tint, size: size * (0.6 + Math.random() * 0.8), shape: [0.3, 0.3], ...more });
   }
 };
+/** One of the copter's shots going off: a small ball of hot cod and what it throws up. It swells and fades; it doesn't flash, since there are twenty a second. */
+function pops({ x, y, z }, near) {
+  for (let i = 0; i < 4; i++) { const a = Math.random() * TAU; bits.push({ x: x + Math.cos(a) * 0.12, y: y + 0.1, z: z + Math.sin(a) * 0.12, vx: Math.cos(a) * 1.6, vy: 1.6 + Math.random(), vz: Math.sin(a) * 1.6, spin: a, life: 0.2 + Math.random() * 0.14, tint: i % 2 ? [1, 0.42, 0.06] : [1, 0.72, 0.2], size: 0.95, plain: 1, flash: 0.12 }); }
+  for (let i = 0; i < 3; i++) { const a = Math.random() * TAU; bits.push({ x, y, z, vx: Math.cos(a) * 5, vy: 3 + Math.random() * 3, vz: Math.sin(a) * 5, spin: a, life: 0.6, tint: i ? g.map.floor : [1, 0.55, 0.1], size: 0.24, plain: 1 }); }
+  sound.pop(near);
+}
 const blasts = [];
 /** A grenade: a ball of burning cod, then the pieces. */
 /** A barrel: staves of red cod standing round a fat one, with two yellow hoops. Alight once it has been hit. */
@@ -1907,10 +1913,10 @@ function hearSalvo() {
   if (whistled?.from !== v.from) whistled = { from: v.from, guns: guns.filter((t) => t < age - 0.3).length, shells: 0 };
   while (whistled.guns < guns.length && guns[whistled.guns] <= age) { whistled.guns++; sound.farGun(); }
   while (whistled.shells < BARRAGE) {
-    const q = shellOf(v.seed, whistled.shells);
-    if (q.t - FALL > age) break;
+    const q = shellOf(v.seed, whistled.shells), down = q.t - q.lag;
+    if (down - FALL > age) break;
     whistled.shells++;
-    if (q.t > age) sound.whistle(Math.max(0.12, 1 - Math.hypot(v.x + q.x - me.x, v.z + q.z - me.z) / 60), q.t - age);
+    if (down > age) sound.whistle(Math.max(0.12, 1 - Math.hypot(v.x + q.x - me.x, v.z + q.z - me.z) / 60), down - age);
   }
 }
 /** The cod copter: whose it is, and what has become of it. */
@@ -2038,8 +2044,9 @@ function react(events, playing) {
         gore.hit(who, e.blast ? 'blast' : e.shot === -1 ? 'slap' : e.shot === -2 ? 'shell' : e.shot === -3 ? 'slap' : 'shot', e.x, e.y, e.z, (who.x - by.x) / d, (who.z - by.z) / d, tint(e.id), tint(e.by), Math.min(18, e.n > 0 ? e.n : 1));
         if (e.eye && e.hurt && !who.zombie) gore.eye(who, e.eye, [(who.x - by.x) / d, (who.z - by.z) / d]);
         if (playing && e.id !== seat && Math.hypot(who.x - me.x, who.z - me.z) < 3) splashScreen(2);
-      } else burst(e.x, e.y, e.z, who ? 5 : 3, 2.4, tint(e.by));
-      sound.splat(near(e.x, e.z) * 0.7);
+      } else if (!e.pop) burst(e.x, e.y, e.z, who ? 5 : 3, 2.4, tint(e.by));
+      if (e.pop) pops(e, near(e.x, e.z));
+      if (!e.pop) sound.splat(near(e.x, e.z) * 0.7);
       if (playing && e.by === seat && who) { sound.land(); $('cross').classList.add('bump'); setTimeout(() => $('cross').classList.remove('bump'), 90); }
       if (playing && e.id === seat && e.hurt) { sound.hurt(); if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
     } else if (e.type === 'cod') {
@@ -2220,6 +2227,13 @@ const HELD = [[[0.18, 0.24, 0.8], [0.96, 0.8, 0.42]], [[0.13, 0.17, 1.5], [0.4, 
 const SLAPPER = [0.78, 0.9, 0.94];
 const PICKED = { rail: [0.4, 0.86, 1], rocket: [1, 0.42, 0.32], shell: [0.86, 0.54, 0.28], plate: [0.98, 0.98, 0.94], zap: [0.6, 0.95, 0.55], mini: [0.56, 0.66, 0.78], smg: [0.3, 0.33, 0.42], snipe: [0.36, 0.5, 0.34], saw: [1, 0.55, 0.12], armor: [0.8, 0.93, 0.98], copter: [1, 0.82, 0.25], salvo: [1, 0.3, 0.22], gun: [0.96, 0.78, 0.38] };
 const HALF_PI = Math.PI / 2;
+/** One of the copter's: a white-hot cod in an orange one, stretched along the way it goes. */
+function tracer(list, glassy, s, f) {
+  const v = Math.hypot(s.vx, s.vy, s.vz), way = [s.vx / v, s.vy / v, s.vz / v], back = DT * (1 - f) * v, turn = [Math.atan2(-way[0], -way[2]), Math.asin(way[1]), s.spin], at = (d) => [s.x - way[0] * (back + d), s.y - way[1] * (back + d), s.z - way[2] * (back + d)];
+  put(list, at(0), turn, [0.26, 0.31, 2.6], [1, 0.8, 0.4], { plain: 1, flash: 0.95 });
+  put(list, at(2.1), turn, [0.17, 0.2, 3.4], [1, 0.42, 0.05], { plain: 1, flash: 0.35 });
+  put(glassy, at(1.5), turn, [0.6, 0.72, 5.6], [1, 0.34, 0.02], { plain: 1, flash: 0.1 });
+}
 /** The glow round something straight out of a gun: see-through, orange, and longer behind. */
 function ember(glassy, [x, y, z], yaw, pitch, k) {
   const back = 0.17 * k, [fx, fy, fz] = heading(yaw, pitch);
@@ -2374,7 +2388,7 @@ function draw() {
     else for (let i = 0; i < 3; i++) { const a = clock * 2.4 + i * 2.094; put(list, [s.x + Math.cos(a) * 0.62, up, s.z + Math.sin(a) * 0.62], [Math.PI - a, 0, 0], [0.28, 0.4, 0.95], c, { wiggle: 0.6, phase: i, flash: 0.2 }); }
   }
   for (const s of g.shots) {
-    if (aloftNow && s.copter && Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]) < 5) continue; // only just out of the barrel
+    if (s.copter) { if (!aloftNow || Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]) > 5) tracer(list, glassy, s, f); continue; } // not just out of the barrel
     if (s.plate) { platter(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], clock * 17, 1, s.edge && Math.atan2(-s.vx, -s.vz)); continue; }
     const flat = Math.hypot(s.vx, s.vz);
     if (s.big) { // one very round cod, tumbling, with a lit one for a fuse
@@ -2383,9 +2397,9 @@ function draw() {
       put(list, [at[0], at[1] + 0.72, at[2]], [clock * 5, HALF_PI, 0], [0.18, 0.24, 0.62], [1, 0.5, 0.15], { flash: 0.7, wiggle: 1, speed: 30 });
       continue;
     }
-    const done = !g.teams && !s.rocket && !s.mini && !s.smg && !s.copter && !s.spit ? finish(g.ents[s.by]) : null;
-    put(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], [Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), s.spin + clock * 14], s.rocket ? [0.5, 0.56, 1.15] : s.mini ? [0.085, 0.11, 0.3] : s.smg ? [0.065, 0.085, 0.24] : s.copter ? [0.26, 0.34, 0.95] : s.spit ? [0.3, 0.34, 0.5] : [0.11, 0.145, 0.38], s.spit ? [0.5, 0.85, 0.25] : done ? done[0] : tint(s.by), { skin: done ? null : paint(s.by), flash: s.rocket || s.spit ? done?.[1] ?? 0 : 0.3, wiggle: 0.8, phase: s.spin, speed: 40 });
-    if (!s.rocket && !s.spit && !aloftNow) ember(glassy, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), s.mini || s.smg ? 0.7 : s.copter ? 1.7 : 1);
+    const done = !g.teams && !s.rocket && !s.mini && !s.smg && !s.spit ? finish(g.ents[s.by]) : null;
+    put(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], [Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), s.spin + clock * 14], s.rocket ? [0.5, 0.56, 1.15] : s.mini ? [0.085, 0.11, 0.3] : s.smg ? [0.065, 0.085, 0.24] : s.spit ? [0.3, 0.34, 0.5] : [0.11, 0.145, 0.38], s.spit ? [0.5, 0.85, 0.25] : done ? done[0] : tint(s.by), { skin: done ? null : paint(s.by), flash: s.rocket || s.spit ? done?.[1] ?? 0 : 0.3, wiggle: 0.8, phase: s.spin, speed: 40 });
+    if (!s.rocket && !s.spit && !aloftNow) ember(glassy, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), s.mini || s.smg ? 0.7 : 1);
   }
   for (const b of bits) {
     const k = Math.min(1, b.life * 3) * b.size, [bw, bh] = b.shape ?? [0.34, 0.46];
@@ -2452,7 +2466,7 @@ function draw() {
     const high = topAt(g.map, spot.x, spot.z);
     put(list, [spot.x, high + 6, spot.z], [clock, HALF_PI, 0], [0.4, 0.5, 11], [1, 0.25, 0.15], { flash: 0.35 });
     if (g.salvo) for (let i = 0; i < BARRAGE; i++) { // the shells
-      const q = shellOf(g.salvo.seed, i), due = q.t - (g.t - g.salvo.from), [x, z] = [g.salvo.x + q.x, g.salvo.z + q.z];
+      const q = shellOf(g.salvo.seed, i), due = q.t - q.lag - (g.t - g.salvo.from), [x, z] = [g.salvo.x + q.x, g.salvo.z + q.z];
       if (due <= 0 || due > FALL || Math.abs(x) > g.map.size || Math.abs(z) > g.map.size) continue;
       const low = topAt(g.map, x, z), at = falling(g.salvo.seed, due, x, low, z), next = falling(g.salvo.seed, due - 0.1, x, low, z), d = next.map((v, j) => v - at[j]), len = Math.hypot(...d);
       const turn = [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), clock * 6];

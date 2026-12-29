@@ -38,6 +38,16 @@ test('point, fire, wait, and it comes down where you pointed, once', () => {
   assert.equal(mate.hp, MAX_HP, 'our side is safe');
   assert.ok(!g.salvo && g.map.height(at.x, at.z) < -0.8, 'a crater');
 });
+test('some burst on the roof, the rest go through it first and burst further down', () => {
+  const kinds = Array.from({ length: 50 }, (_, s) => Array.from({ length: BARRAGE }, (_, i) => shellOf(s, i))).flat(), roof = kinds.filter((q) => !q.deep).length / kinds.length;
+  assert.ok(roof > 0.3 && roof < 0.5, `${roof}`);
+  assert.ok(kinds.every((q) => (q.deep ? q.lag > 0.1 && q.lag < 0.35 : q.lag === 0)));
+  const g = createGame({ map: 'city', bots: 0 });
+  g.salvo = { by: 0, from: g.t, seed: 41, next: 0, x: -39, y: 0, z: -39 };
+  const was = topAt(g.map, -39, -39), seen = run(g, DONE + 0.2, {}, () => { g.ents[0].shield = 1; }), high = booms(seen).filter((e) => e.y > was - 1).length;
+  assert.ok(high >= 1 && booms(seen).some((e) => e.y < was / 2), `${high}`);
+  assert.ok(seen.some((e) => e.type === 'chip'), 'a hole where it went in');
+});
 test('it brings down buildings', () => {
   const g = createGame({ map: 'city', bots: 0 }), near = (b) => !b.rock && Math.abs(b.x + 39) < 8 && Math.abs(b.z + 39) < 7;
   const size = () => g.map.boxes.filter(near).reduce((n, b) => n + b.w * b.d * (b.h - (b.under ?? 0)), 0), was = size();

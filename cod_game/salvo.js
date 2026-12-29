@@ -11,9 +11,10 @@ const luck = (seed, n) => { const v = Math.sin(seed * 12.9898 + n * 78.233) * 43
 /** Shell i of a barrage: seconds after the call that it lands, and where from the middle. The first is on the mark. */
 export function shellOf(seed, i) {
   const r = i ? WIDE * Math.sqrt(luck(seed, i)) : 0, a = i * 2.4 + luck(seed, i + 50) * 1.2;
-  // Into a building they go some way before they burst: the first ones near the top, the last ones at its feet.
-  const deep = Math.min(1, (i / (BARRAGE - 6)) * (0.75 + 0.5 * luck(seed, i + 150)));
-  return { deep, t: COMING + i * GAP + luck(seed, i + 100) * 0.02, x: Math.cos(a) * r, z: Math.sin(a) * r };
+  // Two kinds of fuse. Some burst on whatever they touch first. The rest go through the roof and some way down before they burst:
+  // deep is how far, from 0 at the roof to 1 at its feet, and lag how many seconds that takes. t is when it bursts.
+  const deep = luck(seed, i + 150) < 0.4 ? 0 : 0.2 + 0.8 * Math.sqrt(luck(seed, i + 200));
+  return { deep, lag: deep && 0.12 + deep * 0.2, t: COMING + i * GAP + luck(seed, i + 100) * 0.02, x: Math.cos(a) * r, z: Math.sin(a) * r };
 }
 /** When the guns go off, far away: seconds after the call. */
 export const guns = [0.35, 0.6, 0.95, 1.2, 1.55, 1.8, 2.2];

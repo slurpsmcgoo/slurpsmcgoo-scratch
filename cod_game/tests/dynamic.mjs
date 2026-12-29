@@ -2,7 +2,7 @@
 // measured before anyone plays it. What it can't say is whether people like it: see the notes at the end of this file.
 //   npm run dynamic                      every arena, best first (some minutes)
 //   npm run dynamic -- light sewer       only these
-//   npm run dynamic -- all 7 hard 6 4    which, how many cod, how good, matches for each, and minutes in each match
+//   npm run dynamic -- all 7 hard 6 4    which, how many cod (0 or nothing: as many as suit its size), how good, matches for each, and minutes in each match
 //   npm run dynamic -- controls          five made-up arenas with a known fault each, to check the score itself
 //   ... --seed 5                         other matches, to see how much is chance
 //   ... --json file                      also write everything down, with where they swam and fought, for drawing
@@ -44,6 +44,16 @@ const CONTROLS = (() => {
 })();
 for (const m of CONTROLS) if (!MAPS.some((q) => q.id === m.id)) MAPS.push(m);
 
+/** How many cod suit an arena: seven on 1,400 square metres you can get to, floors included. Twice the room doesn't call for twice as
+ *  many, since you see and swim further across it. */
+export function suits(id) {
+  const map = mapById(id);
+  if (/^c-/.test(id)) return 7; // the made-up ones: one's fault is that it is too big
+  const N = map.size * 2, { L } = levels(map), reach = flood(map, ...map.spawns[0]);
+  let room = 0;
+  for (let i = 0; i < N * N * L; i++) if (reach[i] >= 0) room++;
+  return Math.max(4, Math.min(28, Math.round(7 * (room / 1400) ** 0.6)));
+}
 /** Of many short trips, how many have a second way that is at most a third longer once the middle of the best one is shut? No bots needed. */
 function routesOf(id) {
   const map = mapById(id), N = map.size * 2, { L, h } = levels(map), home = flood(map, ...map.spawns[0]), open = [];
@@ -127,24 +137,24 @@ function sum(id, matches, routes) {
 }
 const MIX = ['medium', 'hard', 'master']; // an arena that only suits one kind of player isn't a good one
 /** Everything about one arena. give or take: how much the score would move with other matches, from leaving out one at a time. */
-export function judge(id, { cods = 7, level = 'mix', matches = 6, minutes = 4, seed = 101 } = {}) {
+export function judge(id, { cods = suits(id), level = 'mix', matches = 6, minutes = 4, seed = 101 } = {}) {
   const routes = routesOf(id), played = Array.from({ length: matches }, (_, i) => watch(id, cods, level === 'mix' ? MIX[i % 3] : level, seed + i * 977, minutes)), raw = sum(id, played, routes), score = scoreOf(raw);
   const without = matches > 2 ? played.map((_, i) => scoreOf(sum(id, played.filter((__, j) => j !== i), routes))) : [], m = mean(without);
   const stay = {}, map = mapById(id);
   for (const p of played) for (const [k, v] of p.stay) { const q = k.split(',').slice(0, 2).join(); stay[q] = (stay[q] ?? 0) + v; }
-  return { id, name: map.name, size: map.size, score, noise: Math.sqrt(((matches - 1) / matches) * without.reduce((s, v) => s + (v - m) ** 2, 0)), raw, parts: Object.fromEntries(PARTS.map(([k, , , f]) => [k, f(raw[k])])), stay, fights: played.flatMap((p) => p.fights.map((f) => [f.x, f.z, f.d].map((v) => Math.round(v * 10) / 10))), square: SQUARE, boxes: map.boxes.filter((b) => !b.leaf).map((b) => [b.x, b.z, b.w, b.d, b.h - (map.height ? groundAt(map, b.x, b.z) : 0), b.under ?? -1, b.rock ? 1 : 0].map((v) => Math.round(v * 10) / 10)) };
+  return { id, name: map.name, size: map.size, cods, score, noise: Math.sqrt(((matches - 1) / matches) * without.reduce((s, v) => s + (v - m) ** 2, 0)), raw, parts: Object.fromEntries(PARTS.map(([k, , , f]) => [k, f(raw[k])])), stay, fights: played.flatMap((p) => p.fights.map((f) => [f.x, f.z, f.d].map((v) => Math.round(v * 10) / 10))), square: SQUARE, boxes: map.boxes.filter((b) => !b.leaf).map((b) => [b.x, b.z, b.w, b.d, b.h - (map.height ? groundAt(map, b.x, b.z) : 0), b.under ?? -1, b.rock ? 1 : 0].map((v) => Math.round(v * 10) / 10)) };
 }
 
 if (!isMainThread) { const { id, how } = workerData; parentPort.postMessage(judge(id, how)); } else if (process.argv[1]?.endsWith('dynamic.mjs')) {
   const args = process.argv.slice(2), j = args.indexOf('--json'), file = j >= 0 ? args.splice(j, 2)[1] : null, k = args.indexOf('--seed'), seed = k >= 0 ? Number(args.splice(k, 2)[1]) : 101, num = args.filter((a) => /^\d/.test(a)).map(Number), level = args.find((a) => ['easy', 'medium', 'hard', 'expert', 'master'].includes(a)) ?? 'mix';
-  const how = { cods: num[0] ?? 7, level, matches: num[1] ?? 6, minutes: num[2] ?? 4, seed }, named = args.filter((a) => MAPS.some((m) => m.id === a));
+  const how = { cods: num[0] || undefined, level, matches: num[1] ?? 6, minutes: num[2] ?? 4, seed }, named = args.filter((a) => MAPS.some((m) => m.id === a));
   const ids = named.length ? named : args.includes('controls') ? CONTROLS.map((m) => m.id) : MAPS.filter((m) => !m.id.startsWith('c-') && m.id !== 'club').map((m) => m.id), queue = [...ids], out = [];
   const one = () => new Promise((done, no) => { const id = queue.shift(); if (!id) return done(); const w = new Worker(new URL(import.meta.url), { workerData: { id, how } }); w.once('message', (r) => { out.push(r); process.stderr.write('.'); }); w.once('error', no); w.once('exit', () => done(one())); });
   await Promise.all(Array.from({ length: Math.min(ids.length, availableParallelism()) }, one));
   out.sort((a, b) => b.score - a.score);
-  console.log(`\n${how.cods} bots, ${level === 'mix' ? 'a third each medium, hard and master' : level}, ${how.matches} matches of ${how.minutes} minutes each. Each part is out of 100, with what was measured under it.\n`);
+  console.log(`\n${how.cods ? `${how.cods} bots` : 'As many bots as suit each arena'}, ${level === 'mix' ? 'a third each medium, hard and master' : level}, ${how.matches} matches of ${how.minutes} minutes each. Each part is out of 100, with what was measured under it.\n`);
   console.log(`${''.padEnd(24)}${'Score'.padStart(9)}${PARTS.map(([k]) => k.padStart(9)).join('')}`);
-  for (const r of out) console.log(`${`${r.name} (${r.id})`.slice(0, 31).padEnd(32)}${`${Math.round(r.score)}±${Math.round(r.noise)}`.padEnd(6)}${PARTS.map(([k]) => String(Math.round(r.parts[k] * 100)).padStart(k === 'used' ? 4 : 9)).join('')}\n${''.padEnd(37)}${PARTS.map(([k]) => (k === 'pace' ? r.raw[k].toFixed(1) : Math.round(r.raw[k])).toString().padStart(k === 'used' ? 5 : 9)).join('')}`);
+  for (const r of out) console.log(`${`${r.name} (${r.id}), ${r.cods}`.slice(0, 31).padEnd(32)}${`${Math.round(r.score)}±${Math.round(r.noise)}`.padEnd(6)}${PARTS.map(([k]) => String(Math.round(r.parts[k] * 100)).padStart(k === 'used' ? 4 : 9)).join('')}\n${''.padEnd(37)}${PARTS.map(([k]) => (k === 'pace' ? r.raw[k].toFixed(1) : Math.round(r.raw[k])).toString().padStart(k === 'used' ? 5 : 9)).join('')}`);
   console.log(`\n${PARTS.map(([k, name, what]) => `${k.padEnd(9)}${name}: ${what}`).join('\n')}`);
   if (file) writeFileSync(file, JSON.stringify(out));
 }

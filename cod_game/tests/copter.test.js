@@ -135,7 +135,7 @@ test('you can take its gun and give it back, standing still meanwhile', () => {
   const was = [e.x, e.z];
   assert.equal(shots(act({ z: 1, jump: true }, 1)), 0, 'not until you fire');
   const out = act({ z: 1, fire: true }, 2);
-  assert.ok(shots(out) > 12 && shots(out) < 20, `${shots(out)}`);
+  assert.ok(shots(out) > 36 && shots(out) < 42, `${shots(out)}`);
   assert.ok(!out.some((o) => o.type === 'shot') && Math.hypot(e.x - was[0], e.z - was[1]) < 0.6);
   act({ call: true }, 0.1);
   assert.ok(!gunning(g, e) && g.copter);
@@ -154,8 +154,25 @@ test('a few shots knock a hole in a wall, unless arenas can’t be broken', () =
     const out = act({ fire: true }, 2, () => at(near.x, near.h - 0.3, near.z));
     assert.equal(g.map.digs.length > 0, broken);
     assert.equal(out.some((o) => o.type === 'chip'), broken);
-    if (broken) assert.ok(out.filter((o) => o.type === 'cannon').length >= 3 * g.map.digs.length);
+    if (broken) assert.ok(out.filter((o) => o.type === 'cannon').length >= 5 * g.map.digs.length);
   }
+});
+test('its shots burst: whoever is right beside one is stung, but not through a wall, nor its own side', () => {
+  const near = (x, setup = () => {}) => {
+    const g = createGame({ seed: 5, map: 'flats', rules: { cods: 2, mode: 'teams', dig: 0 } }), foe = g.ents[1];
+    g.map.boxes = []; g.map.cells = null; g.map.kegs = [];
+    Object.assign(foe, { team: 1, bot: false, remote: true, x, z: 0, y: 0, shield: 0 });
+    g.ents[0].team = 0;
+    setup(g, foe);
+    g.shots.push({ id: 1, ago: 0, by: 0, copter: true, x: 0, y: 5, z: 0, vx: 0, vy: -115, vz: 0, life: 1, spin: 0 });
+    for (let i = 0; i < 6; i++) step(g, idle, DT);
+    assert.ok(g.events.some((e) => e.type === 'splat' && e.pop));
+    return MAX_HP - foe.hp;
+  };
+  assert.ok(near(1.4) > 0 && near(1.4) < 0.3);
+  assert.equal(near(3), 0);
+  assert.equal(near(1.4, (g, foe) => { foe.team = 0; }), 0);
+  assert.equal(near(1.5, (g) => { g.map.boxes = [{ of: 0, x: 0.7, z: 0, w: 0.15, d: 3, h: 3 }]; g.map.cells = null; }), 0);
 });
 test('in zombies it fires at them, and everybody’s wave three brings one', () => {
   const g = createGame({ seed: 2, map: 'flats', level: 'medium', rules: { mode: 'zombies' } }), [me] = g.ents;
