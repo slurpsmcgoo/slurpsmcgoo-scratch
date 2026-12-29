@@ -3,9 +3,10 @@
 import { randomInt } from 'node:crypto';
 import { MAPS } from '../maps.js';
 import { Host, SEATS, cleanName } from '../online.js';
-import { standard } from '../rules.js';
-import { LEVELS } from '../sim.js';
+import { RANKED, standard } from '../rules.js';
+import { LEVELS, conclude } from '../sim.js';
 import { count, newTally, reckon } from '../stats.js';
+import { arenaFor } from './ranked.js';
 
 const DT = 1 / 60;
 const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0 };
@@ -23,7 +24,7 @@ export class Room extends Host {
   /** For the list of matches: nothing that isn't on everyone's screen in there. */
   about() {
     const { rules, map } = this.playing && !this.g.winner ? this : { rules: this.next?.rules ?? this.rules, map: this.next?.map ?? this.map };
-    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, people: this.guests.size, most: SEATS, playing: this.playing && !this.g.winner, ...(this.playing && !this.g.winner && this.setup?.shared ? { setup: this.setup.name } : {}) };
+    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, ...(this.kind ? { ranked: this.kind } : {}), people: this.guests.size, most: SEATS, playing: this.playing && !this.g.winner, ...(this.playing && !this.g.winner && this.setup?.shared ? { setup: this.setup.name } : {}) };
   }
   admit(m, link) {
     const me = this.accounts.whose(m.token);
@@ -92,7 +93,7 @@ export class Room extends Host {
   /** A wave has begun: is it the furthest anyone has been here? */
   reached(n) {
     const people = [...this.guests.values()], ids = people.map((p) => p.id).filter(Boolean);
-    try { this.records?.reach(this.g.map.id, this.level, n, ids, people.length - ids.length); } catch (err) { console.error('record', err); }
+    try { this.records?.reach(this.g.map.id, ['easy', 'medium'].includes(this.level) ? this.level : 'hard', n, ids, people.length - ids.length); } catch (err) { console.error('record', err); }
   }
   close() { for (const seat of [...this.tallies.keys()]) this.bank(seat, false); super.close(); }
   settle() {
@@ -106,7 +107,57 @@ export class Room extends Host {
   }
 }
 
-export function openRooms(accounts, { most = 30, setups = null, records = null } = {}) {
+const GATHER = 12e3; // how long to wait for everyone who was called
+const AFTER = 30e3; // and how long people may look at the result
+/** A ranked match. Only those it was made for get in, it starts by itself, and leaving early is losing. */
+export class RankedRoom extends Room {
+  constructor(code, accounts, ranked, kind, who) {
+    super(code, accounts);
+    Object.assign(this, { ranked, kind, called: new Map(who.map((p) => [p.id, p])), quit: [], made: Date.now(), over: 0, open: false, bots: false });
+  }
+  admit(m, link) {
+    const me = this.accounts.whose(m.token);
+    if (!me || !this.called.has(me.id) || this.playing || [...this.guests.values()].some((p) => p.id === me.id)) return null;
+    return { link, name: me.name, id: me.id };
+  }
+  hear(seat, m) { if (!['swap', 'plan', 'open', 'start'].includes(m.k)) super.hear(seat, m); }
+  /** Start when all are here. Returns false once the room has done its work. */
+  tend(now = Date.now()) {
+    if (this.playing) {
+      if (this.g.winner) this.over ||= now;
+      return !this.over || (now - this.over < AFTER && this.guests.size > 0);
+    }
+    const here = this.guests.size, late = now - this.made > GATHER;
+    if (here === this.called.size || (late && here >= Math.max(2, RANKED[this.kind].least))) this.go();
+    else if (late) { this.tell({ k: 'off' }); return false; } // somebody didn't come: the rest look again
+    return true;
+  }
+  go() {
+    const { rules } = RANKED[this.kind];
+    this.start('hard', false, arenaFor(this.kind), rules);
+    for (const seat of this.guests.keys()) this.g.ents[seat].shield = 3;
+    this.tell({ k: 'versus', kind: this.kind, who: [...this.guests].map(([seat, p]) => { const { touch } = this.called.get(p.id), r = this.ranked.of(p.id, this.kind, touch); return { seat, touch, rating: Math.round(r.rating), games: r.games }; }) });
+  }
+  vacate(seat) {
+    const id = this.tallies?.get(seat)?.id, e = this.g?.ents[seat], left = this.playing && this.g.t > 0 && !this.g.winner && id && !this.guests.has(seat);
+    if (left) this.quit.push({ id, touch: this.called.get(id).touch, score: e.score, quit: true });
+    super.vacate(seat);
+    if (!left || this.guests.size > 1) return;
+    const last = this.guests.keys().next().value;
+    if (last !== undefined) { conclude(this.g, this.g.ents[last]); this.step(IDLE, DT); }
+  }
+  settle() {
+    if (this.settled) return;
+    this.settled = true;
+    const people = [...this.guests].map(([seat, p]) => ({ id: p.id, touch: this.called.get(p.id).touch, score: this.g.ents[seat].score, quit: false }));
+    try {
+      const done = this.ranked.rate(this.kind, [...people, ...this.quit]);
+      for (const p of this.guests.values()) if (done[p.id]) p.link.send({ k: 'rated', kind: this.kind, ...done[p.id] });
+    } catch (err) { console.error('ranked', err); }
+  }
+}
+
+export function openRooms(accounts, { most = 30, setups = null, records = null, ranked = null } = {}) {
   const rooms = new Map();
   let last = performance.now();
   let worst = [0, 0], minute = 0, busy = 0, load = 0; // for /health: the longest gap between steps, and how hard it is working
@@ -116,6 +167,7 @@ export function openRooms(accounts, { most = 30, setups = null, records = null }
     worst[1] = Math.max(worst[1], dt * 1000);
     if ((minute += dt) > 30) { load = busy / minute; worst = [worst[1], 0]; minute = busy = 0; }
     for (const [code, room] of rooms) {
+      if (room instanceof RankedRoom && !room.tend()) { room.close(); rooms.delete(code); continue; }
       if (room.guests.size) Object.assign(room, { empty: Date.now(), used: true });
       else if (Date.now() - room.empty > (room.used ? EMPTY_FOR : NEVER_USED)) { rooms.delete(code); continue; }
       if (!room.playing || !room.guests.size) continue;
@@ -123,7 +175,10 @@ export function openRooms(accounts, { most = 30, setups = null, records = null }
     }
     busy += (performance.now() - now) / 1000;
   }, 1000 / 60);
+  const newCode = () => { let code; do code = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code)); return code; };
   return {
+    /** A ranked match for these people. Returns its code. */
+    match(kind, who) { if (rooms.size >= most) return null; const code = newCode(); rooms.set(code, new RankedRoom(code, accounts, ranked, kind, who)); return code; },
     get: (code) => rooms.get(code),
     /** The longest wait between steps lately, in ms (17 is perfect), and the share of the time spent on matches. */
     get strain() { return { gap: Math.round(Math.max(...worst)), load: Math.round(load * 100) / 100 }; },
@@ -139,8 +194,7 @@ export function openRooms(accounts, { most = 30, setups = null, records = null }
     /** by: who is asking, only to stop one person taking every match there is. Never stored. */
     create(by = '', each = Infinity) {
       if (rooms.size >= most || [...rooms.values()].filter((r) => r.by === by).length >= each) return null;
-      let code;
-      do code = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
+      const code = newCode();
       const room = new Room(code, accounts, setups, records);
       room.by = by;
       rooms.set(code, room);

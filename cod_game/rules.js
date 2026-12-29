@@ -30,6 +30,13 @@ export const OPTIONS = [
   { id: 'salvo', name: 'Artillery for seven in one life', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
 ];
+/** Ranked matches: the same for everyone, nothing for whoever is behind, and nothing left to luck but where you start.
+ *  Small arenas that treat all sides alike. least and most: how many people. */
+const TIGHT = { mode: 'solo', arms: 1 | 2 | 4 | 8 | 128 | 256, copter: 0, salvo: 0, kegs: 0, dig: 0, streaks: 0 };
+export const RANKED = {
+  duel: { name: 'Duel', least: 2, most: 2, says: 'First to 10, one on one', rules: { ...TIGHT, goal: 10, time: 5, cods: 2 }, maps: ['flats', 'club', 'reef', 'dunes', 'cannery', 'market'] },
+  dm: { name: 'Deathmatch', least: 3, most: 8, says: 'Every cod for itself, first to 15', rules: { ...TIGHT, goal: 15, time: 10, cods: 7 }, maps: ['flats', 'reef', 'dunes', 'trenches', 'cannery', 'terraces', 'rig'] },
+};
 export const PRESETS = [
   ['Normal', {}],
   ['Insta-cod', { arms: 2, guns: 'all', nades: 0, armor: 0, respawn: 1, speed: 1.3 }],

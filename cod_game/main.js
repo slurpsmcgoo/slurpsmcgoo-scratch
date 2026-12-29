@@ -17,7 +17,7 @@ import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank
 import { SERVER, ask, askPatiently, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
-import { OPTIONS, PRESETS, cleanRules, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
+import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY } from './copter.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
 import { LEVELS as SKILL, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, carrying, chargeOf, copterNow, costOf, gunning, spotted, topAt, folk, ladderAt, createGame, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
@@ -47,7 +47,7 @@ const outfit = (list, id, at, turn, size, more) => { const { skin: s } = g.ents[
 /** Its size: some are chonkier than others. */
 const shape = (id, k = 1) => { const [, w, h, l] = BUILDS[g.ents[id].skin?.build ?? 0]; k *= g.ents[id].big ?? 1; return [0.72 * w * k, 0.95 * h * k, 2.1 * l * k]; };
 const css = ([r, g, b]) => `rgb(${[r, g, b].map((v) => Math.round(v * 255)).join()})`;
-const LEVELS = [['easy', 'Tiddler', 'Easy bots'], ['medium', 'Catch of the day', 'Medium bots'], ['hard', 'Deep water', 'Hard bots']];
+const LEVELS = [['easy', 'Tiddler', 'Easy bots'], ['medium', 'Catch of the day', 'Medium bots'], ['hard', 'Deep water', 'Hard bots'], ['expert', 'Codzilla', 'Expert bots'], ['master', 'Davy Jones', 'Master bots. Good luck']];
 
 let mode = 'menu'; // menu | lobby | play | paused | over
 let net = null; // the Host or Guest of an online match
@@ -124,16 +124,17 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'account-too', 'leave', 'back'];
+const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'sizes', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
+  unpeek();
   viewing = false;
   for (const b of $('levels').children) b.removeAttribute('aria-current');
   $('head').textContent = head;
   $('help').textContent = help;
   for (const p of PARTS) $(p).hidden = !parts.includes(p);
   $('note').textContent = '';
-  $('leave').textContent = net ? 'Leave match' : parts.includes('board') || parts.includes('resume') ? 'Main menu' : 'Back';
+  $('leave').textContent = line ? 'Stop looking' : contest && net && g && !g.winner ? 'Give up. It counts as a loss' : net ? 'Leave match' : parts.includes('board') || parts.includes('resume') ? 'Main menu' : 'Back';
   if (parts.includes('board')) $('board').innerHTML = folk(g).sort((a, b) => (g.teams ? (a.team === g.won ? 0 : 1) - (b.team === g.won ? 0 : 1) : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}</span><span>${e.score}</span></div>`).join('');
   $('menu').hidden = false;
   dressing = parts.includes('skin');
@@ -150,6 +151,8 @@ function watch() {
 }
 const demo = () => mode === 'menu' || mode === 'lobby';
 const goHome = (note = '') => {
+  stopLine();
+  contest = null;
   bank(false);
   mode = 'menu';
   seat = 0;
@@ -160,6 +163,7 @@ const goHome = (note = '') => {
   checkVersion();
   seePals();
   showLevel();
+  lookRanked();
 };
 /** Everything about a match against bots. */
 function openSolo() {
@@ -175,11 +179,13 @@ $('back').addEventListener('click', () => backTo());
 function openOptions() {
   const over = mode === 'over';
   backTo = net ? () => lobby(over) : () => goHome();
-  showMenu('Settings', `${HELP}${SERVER ? ' Cod counts visits and matches, but never who made them.' : ''}`, 'row', 'back', ...(SERVER && !net ? ['account-too'] : []));
+  showMenu('Settings', `${HELP}${SERVER ? ' Cod counts visits and matches, but never who made them.' : ''}`, 'row', 'sizes', 'back', ...(SERVER && !net ? ['account-too'] : []));
+  sizes();
   $('menu').scrollTop = 0;
 }
 for (const id of ['options', 'options-too']) $(id).addEventListener('click', openOptions);
 function play() {
+  unpeek();
   mode = 'play';
   sound.unlock();
   $('menu').hidden = true;
@@ -245,7 +251,7 @@ function enter(game, mine, watching = false) {
   document.body.classList.toggle('party', partying());
   document.body.classList.remove('talk');
   $('party').hidden = true;
-  const odd = g.range ? [] : describeRules(g.rules, !partying() && !g.wave);
+  const odd = g.range || line || contest ? [] : describeRules(g.rules, !partying() && !g.wave);
   if (odd.length) { for (const t of odd.length > 4 ? [...odd.slice(0, 3), `and ${odd.length - 3} more changes`] : odd) tell(t); for (const l of lines) l.until = clock + 7; }
 }
 /** Watching the bots: where the camera is. on: who it follows, or -1 when flying free. eyes: through their eyes, not from behind. */
@@ -410,13 +416,14 @@ const verdict = () => (g.wave ? `${fresh ? 'New record! ' : ''}You got to wave $
 const triumph = () => !!fly || (g.wave ? !!fresh : g.won !== null ? self().team === g.won : g.winner.id === seat);
 const FLYING = touch ? 'Left thumb flies where you look, right thumb looks. The arrows follow a cod, and its name switches between behind it and its eyes.' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click or E for the next cod, Q for the last, right-click or R for its eyes.';
 const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, 1 to 0 or wheel to switch guns, F to slap, G to throw, H to call the cod copter when you have one, and again to aim its gun, B to point the big guns. Right-click fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
-$('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
+$('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1, 3, 2][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (!b) return; const l = b.dataset.l; if (mode === 'paused' && fly) regrade(l); else if (viewing) startWatching(l); else begin(l); });
 $('resume').addEventListener('click', play);
 function pause() {
   if (mode !== 'play') return;
   mode = 'paused';
-  showMenu(net ? 'The match goes on' : 'Paused', matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(g.range ? ['reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row');
+  showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice waits while you’re here, but we’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(g.range ? ['reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row', 'sizes');
+  sizes();
   if (fly) markLevel();
 }
 $('pause').addEventListener('click', pause);
@@ -486,6 +493,43 @@ showFull();
 
 // ---------- online ----------
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private mode */ } return null; };
+// ---------- sizes ----------
+// `reach` is the thumb controls, `text` the menus and what is written on the screen. 0 is automatic: bigger on a tablet.
+const tablet = () => touch && Math.min(innerWidth, innerHeight) >= 600;
+const chosen = (k) => { const n = Number(store(`cod-size-${k}`)); return n >= 0.7 && n <= 2 ? n : 0; };
+const size = { reach: chosen('reach'), text: chosen('text') };
+const most = { reach: () => Math.min(2, innerWidth / 324, innerHeight / 240), text: () => Math.min(2, innerWidth / 300) }; // any bigger and they run into each other
+const wanted = (k) => Math.max(0.7, Math.min(most[k](), size[k] || (tablet() ? { reach: 1.4, text: 1.25 }[k] : 1)));
+let reach = 1, peeking = 0;
+function sizes() {
+  reach = touch ? wanted('reach') : Math.min(wanted('text'), innerWidth / 360);
+  const { style } = document.body;
+  style.setProperty('--reach', reach);
+  style.setProperty('--text', wanted('text'));
+  style.setProperty('--read', Math.min(wanted('text'), Math.max(1, innerWidth / 360))); // the score has to clear the pause button
+  if ($('sizes').hidden && $('sizes').firstChild) return;
+  $('sizes').innerHTML = `${[['reach', 'Controls'], ['text', 'Text and menus']].slice(touch ? 0 : 1).map(([k, name]) => `<div><span>${name}</span><button data-k="${k}" data-d="-1" aria-label="${name}: smaller"${wanted(k) < 0.75 ? ' disabled' : ''}>−</button><output>${Math.round(wanted(k) * 100)}%</output><button data-k="${k}" data-d="1" aria-label="${name}: bigger"${wanted(k) > most[k]() - 0.05 ? ' disabled' : ''}>+</button></div>`).join('')}<button id="auto-size" aria-pressed="${!size.reach && !size.text}">${size.reach || size.text ? 'Back to automatic sizes' : `Automatic for a ${tablet() ? 'tablet' : touch ? 'phone' : 'computer'}`}</button>`;
+}
+/** Show the controls behind the menu for a moment, to see how big they are now. */
+function peek() {
+  clearTimeout(peeking);
+  document.body.classList.add('peek');
+  $('touch').hidden = false;
+  peeking = setTimeout(unpeek, 1500);
+}
+function unpeek() { if (!document.body.classList.contains('peek')) return; clearTimeout(peeking); document.body.classList.remove('peek'); $('touch').hidden = $('hud').hidden || !touch; }
+$('sizes').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const { k, d } = b.dataset;
+  if (k) size[k] = Math.max(0.7, Math.min(2, Math.round(wanted(k) * 10 + +d) / 10)); else size.reach = size.text = 0;
+  for (const n of ['reach', 'text']) store(`cod-size-${n}`, size[n] ? String(size[n]) : '');
+  sizes();
+  if (touch && k !== 'text') peek();
+});
+addEventListener('resize', sizes);
+sizes();
+
 $('name').value = store('cod-name') || ['Codbert', 'Codabel', 'Codwick', 'Codson', 'Codalina'][Math.floor(Math.random() * 5)];
 const myName = () => { const n = cleanName($('name').value); store('cod-name', n); return n; };
 const WHY = { offline: 'Couldn’t reach the matchmaking service. Check your connection and try again.', nobody: 'No answer from that match. Check the code, and ask the host to have Cod open on screen, then try again.', blocked: 'The host answered, but your two networks wouldn’t connect. Try switching one phone between Wi-Fi and mobile data, or turning off any VPN.', full: 'That match is full.', version: 'You and the host have different versions. Compare the numbers in the corner of the screen: whoever has the lower one needs to refresh.', busy: 'The server is full of matches just now. Try again in a few minutes.', spent: 'The server has reached this month’s limit.', closed: 'The host ended the match.', lost: 'Lost the connection to the host.' };
@@ -517,16 +561,151 @@ $('rankings').addEventListener('click', async () => {
   const here = () => ladder(standings(ranks), myId, 'Kept on this device and swapped with everyone you play.');
   if (!SERVER) { here(); return $('ladder').insertAdjacentHTML('beforeend', farTable()); }
   $('ladder').innerHTML = '<p>Fetching the rankings…</p>';
+  const ladders = ask('ranked').catch(() => null);
   const own = account ? ask('stats', null, account.token).catch(() => null) : null;
   try { ladder((await ask('ranks')).ranks, account?.id, 'Everyone with an account. Matches between two or more of them count.'); } catch { here(); $('note').textContent = 'The server didn’t answer, so these are the ones saved on this device.'; }
   const addFar = () => { $('furthest')?.remove(); $('ladder').insertAdjacentHTML('beforeend', farTable()); };
   addFar();
   askFar(() => { if (!$('ladder').hidden) addFar(); });
-  const got = await own;
+  const got = await own, boards = await ladders;
   if ($('ladder').hidden) return; // they have gone elsewhere
-  if (got) $('ladder').insertAdjacentHTML('afterbegin', statsCard(got));
-  else if (!account) $('ladder').insertAdjacentHTML('afterbegin', '<small>Create an account, under Play online, to collect points and keep your stats.</small>');
+  $('ladder').insertAdjacentHTML('afterbegin', '<h2>Casual matches</h2>');
+  if (got) $('ladder').insertAdjacentHTML('beforeend', statsCard(got));
+  if (boards) { ladderData = boards; $('ladder').insertAdjacentHTML('afterbegin', `<section id="tops">${topsCard()}</section>`); }
+  if (!got && !account) $('ladder').insertAdjacentHTML('afterbegin', '<small>Create an account, under Play online, to collect points and keep your stats.</small>');
 });
+// ---------- ranked ----------
+// One tap: practise at once, on this device, with the ranked rules, while the server looks for somebody to play.
+let kind = store('cod-kind') === 'duel' || store('cod-kind') === 'dm' ? store('cod-kind') : 'any';
+let line = null; // we are looking: { kind, since, link, n, trouble, found }
+let contest = null; // the ranked match we have been called to: { kind, who, result }
+let spar = Math.max(0, Math.min(LEVELS.length - 1, Number(store('cod-spar') ?? 1) || 0)); // how good the bots to practise with are. It follows how we do
+let lookedAt = -99;
+const rankedName = (k) => RANKED[k].name.toLowerCase();
+function showKind() { for (const b of $('kind').children) b.setAttribute('aria-checked', b.dataset.k === kind); }
+$('kind').addEventListener('click', (e) => { const { k } = e.target.dataset; if (!k) return; kind = k; store('cod-kind', k); showKind(); });
+$('ranked').firstElementChild.innerHTML = codIcon('#d8452a');
+$('rank').hidden = !SERVER;
+$('ranked').addEventListener('click', () => seek(kind));
+$('again').addEventListener('click', () => { const old = net; net = null; attempt++; contest = null; old?.close(); seek(kind); });
+$('queue').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (line && !line.found) { stopLine(); goHome('Stopped looking.'); } });
+/** On the way in: is anybody about? */
+async function lookRanked() {
+  if (!SERVER || Date.now() - lookedAt < 20e3) return;
+  lookedAt = Date.now();
+  try { const { waiting, people } = await ask('ranked'); $('ranked-say').textContent = waiting > 0 ? `${+waiting} waiting for a match now` : people > 0 ? `${+people} playing now. Practise until you’re matched` : 'Practise with bots until you’re matched'; } catch { /* it says enough */ }
+}
+function stopLine() { const l = line; line = null; l?.link?.close(); $('queue').hidden = true; }
+/** A match against bots with the ranked rules. */
+function practise() {
+  const k = line.kind === 'dm' ? 'dm' : 'duel', { rules: strict, maps } = RANKED[k];
+  const game = createGame({ level: LEVELS[spar][0], seed: (Date.now() % 1e9) | 0, map: maps[Math.floor(Math.random() * maps.length)], rules: strict, bots: k === 'dm' ? 5 : 1 });
+  game.ents[0].skin = skin;
+  enter(game, 0);
+}
+/** A practice match is over: the bots get better or worse with us, and on with the next. */
+function rest() {
+  const won = g.winner?.id === seat;
+  spar = Math.max(0, Math.min(LEVELS.length - 1, spar + (won ? 1 : -1)));
+  store('cod-spar', String(spar));
+  if (line.found) return;
+  practise();
+  tell(`${won ? 'You won.' : 'Lost that one.'} Next: ${LEVELS[spar][2].split('.')[0].toLowerCase()}`);
+}
+function seek(k) {
+  if (!SERVER) return;
+  if (!account) { afterSignIn = () => seek(k); accountForm('new'); $('note').textContent = 'Ranked needs an account, to keep your rating. A name and a password will do.'; return; }
+  stopLine();
+  attempt++;
+  contest = null;
+  sound.unlock();
+  const me = line = { kind: k, since: clock, link: null, n: 1, trouble: '', found: false };
+  practise();
+  wait(me);
+}
+/** Stand in line, and if the server goes away, come back to it. */
+async function wait(me) {
+  const again = (trouble) => { if (line !== me || me.found) return; me.trouble = trouble; me.link = null; setTimeout(() => { if (line === me && !me.found && !me.link) wait(me); }, 6000); };
+  const server = await serverState();
+  if (line !== me) return;
+  if (server === 'ahead') { me.trouble = OLD_PAGE; checked = -1e9; checkVersion(); return; }
+  if (server !== 'yes') return again(server === 'behind' ? 'The server is updating' : 'The server isn’t answering');
+  try {
+    const link = await dial('', true);
+    if (line !== me) return link.close();
+    Object.assign(me, { link, trouble: '' });
+    link.onMessage((m) => {
+      if (line !== me) return;
+      if (m.k === 'waiting' && Number.isInteger(m.n)) me.n = m.n;
+      if (m.k === 'no') { me.over = true; me.trouble = m.why === 'signin' ? 'Sign in again to play ranked' : m.why === 'version' ? OLD_PAGE : 'The server is full'; }
+      if (m.k === 'found' && RANKED[m.kind] && typeof m.code === 'string') called(me, m);
+    });
+    link.onClose(() => { if (me.over) me.link = null; else again('Lost the server'); });
+    link.send({ k: 'seek', v: VERSION, token: account?.token, kind: me.kind, touch });
+  } catch { again('The server isn’t answering'); }
+}
+/** Somebody to play. */
+function called(me, { code, kind: k }) {
+  me.found = true;
+  if (document.hidden) { stopLine(); goHome('A match came up while you were away.'); return; } // they will look for somebody else
+  sound.horn(true);
+  shown = '';
+  if (mode === 'play') banner('Match found!', `Ranked ${rankedName(k)}. Here we go`);
+  setTimeout(() => {
+    if (line !== me) return;
+    stopLine();
+    joinContest(code, k);
+  }, 2000);
+}
+async function joinContest(code, k) {
+  bank(false);
+  contest = { kind: k, who: [], result: null };
+  const mine = ++attempt;
+  mode = 'lobby';
+  showMenu('Match found', 'Waiting for everyone to arrive…');
+  try {
+    const link = await dial(code);
+    if (mine !== attempt) return link.close();
+    sitDown(link, mine, forServer());
+  } catch { if (mine === attempt) { contest = null; seek(kind); tell('That match fell through. Looking again'); } }
+}
+/** What the server says about the match we are in. */
+function contestNews(m) {
+  if (!contest) return;
+  if (m.k === 'off') { const old = net; net = null; attempt++; contest = null; old?.close(); seek(kind); return tell('They didn’t turn up. Looking again'); }
+  if (m.k === 'versus' && Array.isArray(m.who)) {
+    contest.who = m.who.filter((p) => Number.isInteger(p?.seat) && Number.isFinite(p.rating));
+    const others = contest.who.filter((p) => p.seat !== seat), one = others[0];
+    banner(RANKED[contest.kind].name, contest.kind === 'duel' && one ? `You against ${g.ents[one.seat]?.name}, rated ${Math.round(one.rating)}${one.touch ? ', on a phone' : ''}. ${RANKED.duel.says}` : `${contest.who.length} of you. ${RANKED[contest.kind].says}`);
+  }
+  if (m.k === 'rated' && [m.rating, m.change, m.games].every(Number.isInteger)) { contest.result = m; if (mode === 'over' && !$('again').hidden) contestOver(); }
+}
+function contestOver() {
+  const won = g.winner?.id === seat, r = contest.result;
+  showMenu(won ? 'You win!' : verdict(), '', 'board', 'again', 'leave');
+  $('leave').textContent = 'Main menu';
+  $('help').innerHTML = r ? `<span id="gains">${r.rating}</span><br>${r.change < 0 ? '−' : '+'}${Math.abs(r.change)} in ranked ${rankedName(contest.kind)}, ${touch ? 'phones' : 'mice'}${r.games <= 10 ? `. It moves fast for your first ten (${r.games} so far)` : ''}` : 'Working out the ratings…';
+  $('note').textContent = levelNews;
+}
+/** The line at the top while we look. */
+function hudLine() {
+  const q = $('queue');
+  q.hidden = !line || mode !== 'play';
+  if (q.hidden) return;
+  q.classList.toggle('found', line.found);
+  const s = Math.floor(clock - line.since), what = line.kind === 'any' ? 'a ranked match' : `a ranked ${rankedName(line.kind)}`;
+  const html = line.found ? 'Match found!' : `${line.trouble ? safe(line.trouble) : `Looking for ${what} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}<small>Practising with ${LEVELS[spar][2].split('.')[0].toLowerCase()}${line.n > 1 ? ` · ${line.n - 1} other${line.n > 2 ? 's' : ''} waiting` : ''} · ${touch ? 'tap' : 'pause'} to stop</small>`;
+  if (html !== q.dataset.was) q.innerHTML = q.dataset.was = html;
+}
+// The ladders: one for each kind of match, for phones and for mice.
+let ladderData = null, tab0 = { kind: 'duel', on: touch ? 'phone' : 'mouse' };
+const topsCard = () => {
+  const list = ladderData[tab0.kind]?.[tab0.on] ?? [], tab = (name, now, all) => `<div class="pick" role="radiogroup" aria-label="Which ladder">${all.map(([v, n]) => `<button type="button" role="radio" data-${name}="${v}" aria-checked="${v === now}">${n}</button>`).join('')}</div>`;
+  return `<h2>Ranked</h2><div class="tabs">${tab('kind', tab0.kind, Object.entries(RANKED).map(([k, v]) => [k, v.name]))}${tab('on', tab0.on, [['phone', 'Phones'], ['mouse', 'Mice']])}</div>${list.length ? `<ol>${list.map((r) => `<li class="${r.id === account?.id ? 'me' : ''}"><span><b>${safe(r.name)}</b><small>${+r.wins} of ${+r.games} won${r.games < 10 ? ' · new' : ''}</small></span><b>${+r.rating}</b></li>`).join('')}</ol>` : '<p>Nobody yet. One ranked match and you’re on it.</p>'}<small>Phones get help with aiming, so they have a ladder of their own. Leaving a ranked match is losing it.</small>`;
+};
+$('ladder').addEventListener('click', (e) => { const { kind: k, on } = e.target.dataset; if (!k && !on) return; Object.assign(tab0, k ? { kind: k } : { on }); $('tops').innerHTML = topsCard(); });
+showKind();
+
 let botLevel = 'medium';
 let attempt = 0; // so an abandoned connection can't come back to life
 
@@ -561,7 +740,7 @@ function lobby(board = false) {
   $('open').textContent = `Listed for anyone to join: ${net.open === false ? 'off' : 'on'}`;
   $('open').setAttribute('aria-checked', net.open !== false);
   $('start').textContent = board ? 'Play again' : 'Start';
-  $('bots').innerHTML = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['', 'No bots']].map(([v, n]) => `<button role="radio" data-b="${v}" aria-checked="${v === botLevel}">${n}</button>`).join('');
+  $('bots').innerHTML = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Expert'], ['master', 'Master'], ['', 'No bots']].map(([v, n]) => `<button role="radio" data-b="${v}" aria-checked="${v === botLevel}">${n}</button>`).join('');
   people();
   $('note').textContent = [rankNews, levelNews].filter(Boolean).join(' ');
 }
@@ -598,7 +777,7 @@ $('leave').addEventListener('click', () => leave());
 /** Take a seat in a match, through whichever kind of link. me: who we are, for the rankings. */
 function sitDown(link, mine, me) {
   const guest = new Guest(link, me.name, {
-    joined: (playing) => { net = guest; busy(false); if (playing) enter(guest.g, guest.seat); else { lobby(); plan(); } },
+    joined: (playing) => { net = guest; busy(false); if (contest) return; if (playing) enter(guest.g, guest.seat); else { lobby(); plan(); } },
     go: () => enter(guest.g, guest.seat),
     who: () => {
       people();
@@ -608,7 +787,8 @@ function sitDown(link, mine, me) {
     ranked: (board, change) => (SERVER && guest.code ? rated(board, change) : ranked(board, change)),
     earned: (n, total) => { if (!account) return; const was = allPoints(); served = { ...(theirs() ?? { id: account.id, stats: {} }), points: Math.max(total, theirs()?.points ?? 0) }; levelled(n, was); askServed(); },
     plan: (r, m) => { planned = `${OPTIONS[0].choices.find(([v]) => v === r.mode)[1]}, ${mapById(m).name}`; sided = !['solo', 'party', 'zombies'].includes(r.mode); people(); if (mode === 'lobby' && !leading()) $('help').textContent = `Host picked: ${planned}`; },
-    gone: (why) => { if (mine === attempt) { busy(false); leave(WHY[why]); } },
+    contest: (m) => { if (net === guest || contest) contestNews(m); },
+    gone: (why) => { if (mine === attempt && contest && g?.winner && mode === 'over') { net = null; $('leave').textContent = 'Main menu'; return; } if (mine === attempt) { busy(false); leave(WHY[why]); } },
   }, me);
 }
 /** Can we use the server? 'yes'; 'behind', while it is still updating; 'ahead', when this page is the old one; or 'no'. */
@@ -1012,6 +1192,7 @@ const showMap = () => {
   const songs = rules.mode === 'party';
   $('arena').parentElement.firstChild.data = songs ? 'Song' : 'Arena';
   $('arena').innerHTML = songs ? SONGS.map((q) => `<option value="${q.id}"${q.id === rules.song ? ' selected' : ''}>${q.name}</option>`).join('') : KINDS.map(([name, fits]) => `<optgroup label="${name}">${MAPS.filter(fits).map((m) => `<option value="${m.id}"${m.id === arenaId() ? ' selected' : ''}>${m.name.replace('The ', '')}${m.size > 30 && !vast(m) ? ' (big)' : ''}</option>`).join('')}</optgroup>`).join('');
+  for (const b of $('levels').children) b.hidden = rules.mode === 'zombies' && ['expert', 'master'].includes(b.dataset.l); // zombies have three
   showFar();
   $('mode').innerHTML = OPTIONS[0].choices.map(([v, n]) => `<option value="${v}"${v === rules.mode ? ' selected' : ''}>${n}</option>`).join('');
 };
@@ -1105,7 +1286,7 @@ function press(e, role) {
   if (e.pointerType === 'mouse') input.deep = e.button === 2; // the weapon's other way of firing
   if (e.pointerType === 'mouse') { input.fire = true; if (!document.pointerLockElement) { fingers.set(e.pointerId, { role: 'look', x: e.clientX, y: e.clientY }); try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* keep dragging */ } } return; }
   fingers.set(e.pointerId, { role, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY });
-  if (role === 'move') $('stick').style.cssText = `left:${e.clientX}px;top:${e.clientY}px;bottom:auto`;
+  if (role === 'move') $('stick').style.cssText = `left:${e.clientX / reach}px;top:${e.clientY / reach}px;bottom:auto`;
   if (role === 'fire') Object.assign(input, { fire: true, deep: false });
   if (role === 'deep') Object.assign(input, { fire: true, deep: true });
   if (role === 'jump') input.jump = true;
@@ -1129,7 +1310,7 @@ addEventListener('pointermove', (e) => {
   if (!f) return;
   if (f.role === 'move') {
     const dx = e.clientX - f.ox, dy = e.clientY - f.oy;
-    const d = Math.hypot(dx, dy), k = Math.min(1, d / 46);
+    const d = Math.hypot(dx, dy), k = Math.min(1, d / (46 * reach));
     input.x = d ? (dx / d) * k : 0;
     input.z = d ? (-dy / d) * k : 0;
     $('knob').style.transform = `translate(${input.x * 40}px,${-input.z * 40}px) rotate(${d > 6 ? Math.atan2(dy, dx) + Math.PI : 0}rad)`;
@@ -1242,6 +1423,7 @@ function waveNews({ what, n }) {
   }
 }
 function hud(me) {
+  hudLine();
   if (fly) { if (partying()) hudParty(self()); return hudWatch(); }
   const rest = folk(g).filter((e) => e !== me).reduce((a, b) => (b.score > (a?.score ?? -1) ? b : a), null);
   const under = g.salvo && !me.dead && Math.hypot(me.x - g.salvo.x, me.z - g.salvo.z) < WIDE + 6;
@@ -1322,6 +1504,7 @@ function mark(vp, eye, mix, from) {
   for (const s of g.picks) if (s.kind === 'salvo' && !s.wait && mode === 'play' && !self().salvo) on.push([s.x, s.y + 2.2, s.z, 'Artillery', '']);
   if (g.salvo && mode === 'play') on.push([g.salvo.x, topAt(g.map, g.salvo.x, g.salvo.z) + 2.5, g.salvo.z, 'Artillery', 'hot']);
   for (const e of g.ents) if (e.zombie && !e.dead && e.score === BOSS && mode === 'play') on.push([mix(e.px, e.x), mix(e.py, e.y) + 4.6, mix(e.pz, e.z), e.name, 'hot']);
+  if ((line || contest) && mode === 'play') for (const s of g.picks) if (['rail', 'rocket', 'snipe'].includes(s.kind) && s.wait > 0 && s.wait <= 8) on.push([s.x, s.y + 1.6, s.z, `${{ rail: 'Railcod', rocket: 'Rockets', snipe: 'Sniper' }[s.kind]} ${Math.ceil(s.wait)}`, '']); // when the good ones are back is worth knowing
   if (g.wave && mode === 'play' && !g.wave.rest && foesLeft() <= 3) for (const e of g.ents) if (e.zombie && !e.dead && e.score !== BOSS) on.push([mix(e.px, e.x), mix(e.py, e.y) + 2.1, mix(e.pz, e.z), e.name, '']); // the last few, so that nobody has to look for them
   if (fly && mode === 'play') for (const e of g.ents) if (!e.off && !e.zombie && !e.dead && !(e.id === fly.on && fly.eyes)) on.push([e.x, e.y + 2, e.z, e.name, `name team${g.teams ? e.team : ''}`]);
   const me = self();
@@ -1692,6 +1875,8 @@ function react(events, playing) {
       mode = 'over';
       setTimeout(() => {
         if (mode !== 'over') return;
+        if (line) return rest();
+        if (contest) return contestOver();
         if (net) lobby(true);
         else { showMenu(verdict(), levelNews || 'Go again?', 'board', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave'); showRate(setup); }
       }, 1200);
