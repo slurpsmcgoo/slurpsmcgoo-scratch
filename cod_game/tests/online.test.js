@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createGame } from '../sim.js';
+import { BOUNCES, createGame } from '../sim.js';
 import { groundAt } from '../maps.js';
 import { Guest, Host, VERSION, cleanName, SEATS, packAll, packShot, unpackAll, unpackShot } from '../online.js';
 import { target } from '../sim.js';
@@ -485,7 +485,7 @@ test('a guest’s minigun fires for everyone, but no faster than it can', () => 
 });
 test('shots survive being packed small, whatever they are', () => {
   const s = { id: 41, by: 3, x: -39.994, y: 1.2, z: 7, vx: 50, vy: -2.25, vz: 0, life: 1.5, spin: 4.21 };
-  for (const kind of [{}, { mini: true }, { tight: true }, { rocket: true }, { rocket: true, big: true }, { plate: true, left: 4 }, { plate: true, edge: true, left: 4 }]) {
+  for (const kind of [{}, { mini: true }, { tight: true }, { rocket: true }, { rocket: true, big: true }, { plate: true, left: BOUNCES }, { plate: true, edge: true, left: BOUNCES }]) {
     const back = unpackShot(JSON.parse(JSON.stringify(packShot({ type: 'shot', id: 3, shot: { ...s, ...kind, ago: 0.1 } }))));
     assert.deepEqual(back, { type: 'shot', id: 3, shot: { ...s, x: -39.99, spin: 4.2, ...kind } });
   }

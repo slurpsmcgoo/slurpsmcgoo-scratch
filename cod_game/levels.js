@@ -7,8 +7,9 @@ export const TITLES = [[1, 'Roe'], [3, 'Fry'], [5, 'Tiddler'], [8, 'Codling'], [
 /** Where so many points put you: { level, title, into, span }, into and span being points since this level and to the next. */
 export function levelOf(points) {
   const p = Math.max(0, Number(points) || 0), level = Math.floor((1 + Math.sqrt(1 + (4 * p) / STEP)) / 2 + 1e-9);
-  return { level, title: TITLES.findLast(([n]) => n <= level)[1], into: p - pointsFor(level), span: pointsFor(level + 1) - pointsFor(level) };
+  return { level, title: titleAt(level), into: p - pointsFor(level), span: pointsFor(level + 1) - pointsFor(level) };
 }
+export const titleAt = (level) => TITLES.findLast(([n]) => n <= level)?.[1] ?? TITLES[0][1];
 /** What each level brings: [level, which part of a skin, which one]. Looks only, and never a better weapon. The names are in skin.js.
  *  The first ones come every match or two; later ones take a while. */
 export const REWARDS = [[2, 'gun', 1], [3, 'burst', 1], [4, 'gear', 6], [5, 'gun', 2], [6, 'pattern', 22], [7, 'burst', 2], [8, 'gear', 7], [9, 'gun', 3], [10, 'pattern', 23], [11, 'burst', 3], [12, 'gun', 4], [13, 'gear', 8], [14, 'gun', 5], [15, 'burst', 4],

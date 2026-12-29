@@ -24,7 +24,7 @@ const SHOT_LIFE = 1.3;
 // On its edge it is quicker and hops along, and has to be on target: it is only as wide as it is thick.
 const PLATE_SPEED = 27, ROLL_SPEED = 36, SAG = 8, FADE = 2.6; // metres a second, how fast a level one drops, and how sharply it swerves
 const DISH = 0.75, RIM = 0.48, SQUARE = 0.5, NEAT = 0.3; // how near each has to pass to cut, and to cut right through, if it hasn't bounced
-export const BOUNCES = 4; // walls a plate survives; the next one breaks it
+export const BOUNCES = 1; // a plate bounces once; the next thing it hits breaks it. One on its edge may hop along the ground as well
 const RELOAD = 1.1;
 const SHIELD = 1.3; // seconds of safety after a respawn
 /** Hits a cod shield takes for you. */
@@ -174,6 +174,20 @@ const hurts = (g, e, by) => !(e.shield > 0) && !spared(g, e, by);
 /** The other team's cod that e is carrying, if any. */
 export const carrying = (g, e) => g.flags.find((f) => f.by === e.id);
 
+/** Which eye something flying from `from` along dir goes into: 1 for its right, -1 for its left, 0 for neither. wide: how near is
+ *  near enough. Only an eye that is turned towards it: the far one is behind the rest of the head. */
+export function eyeHit(e, from, dir, wide = 0.17) {
+  const [fx, , fz] = heading(e.yaw), rx = Math.cos(e.yaw), rz = -Math.sin(e.yaw), k = e.big || 1;
+  let side = 0, least = Infinity;
+  for (const s of [1, -1]) {
+    const c = [e.x + (rx * s * 0.21 + fx * 0.81) * k, e.y + middle(e) + 0.19 * k, e.z + (rz * s * 0.21 + fz * 0.81) * k], to = c.map((v, i) => v - from[i]), t = to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2];
+    if (t < 0 || t > least || Math.hypot(...to.map((v, i) => v - dir[i] * t)) > wide * k) continue;
+    if ((rx * s * 0.75 + fx * 0.55) * dir[0] + 0.35 * dir[1] + (rz * s * 0.75 + fz * 0.55) * dir[2] < 0.1) [side, least] = [s, t];
+  }
+  return side;
+}
+/** The same for a shot that somebody is about to feel: { eye } for the news, or nothing. A shield in the way saves it. */
+const inTheEye = (g, e, ago, from, dir, wide) => { const eye = e.armor > 0 && covered(e, Math.atan2(dir[0], dir[2])) ? 0 : eyeHit(seenAs(g, e, ago), from, dir, wide); return eye ? { eye } : {}; };
 /** Squared distance from a point to a cod, treated as a line along its body. */
 function bodyDistance(e, x, y, z) {
   const [fx, , fz] = heading(e.yaw);
@@ -601,6 +615,7 @@ function scatter(g, e, dir, ago, both) {
     if (!who) continue;
     const s = struck.get(who) ?? struck.set(who, { n: 0, hurt: 0, at }).get(who);
     s.n++;
+    s.eye ??= inTheEye(g, who, ago, [e.x, top, e.z], d, 0.15).eye;
     s.hurt += 0.7 - 0.55 * Math.max(0, Math.min(1, (reach - 4.5) / 12));
   }
   g.events.push({ type: 'scatter', id: e.id, x: r2(e.x), y: r2(top), z: r2(e.z), to, both });
@@ -614,14 +629,14 @@ function scatter(g, e, dir, ago, both) {
   for (const [k, n] of barrels) hurtKeg(g, k, e.id, n > 2 ? KEG : 1);
   for (const [o, s] of struck) {
     const far = Math.hypot(o.x - e.x, o.z - e.z);
-    g.events.push({ type: 'splat', x: s.at[0], y: s.at[1], z: s.at[2], id: o.id, by: e.id, shot: -2, n: s.n, hurt: hurts(g, o, e.id) });
+    g.events.push({ type: 'splat', x: s.at[0], y: s.at[1], z: s.at[2], id: o.id, by: e.id, shot: -2, n: s.n, hurt: hurts(g, o, e.id), ...(s.eye ? { eye: s.eye } : {}) });
     if (!o.remote && s.n > 3) shove(e, o, both ? 1.5 : 0.95);
     wound(g, o, e.id, Math.max(0.5, Math.round(s.hurt * 2) / 2), Math.atan2(o.x - e.x, o.z - e.z), both ? 'both' : 'shell', { far: r2(far) });
   }
 }
 
 /** The charged railcod lets go: instant, through every cod in line, and always fatal. */
-/** One bullet, there at once. In the head it is always the end; anywhere else it nearly is. It goes on through zombies. */
+/** One bullet, there at once. In the eye it is always the end; anywhere else it nearly is. It goes on through zombies. */
 function snipe(g, e, dir, ago) {
   const from = [e.x, e.y + eyes(e), e.z];
   let far = rayWalls(g.map, ...from, ...dir);
@@ -631,9 +646,9 @@ function snipe(g, e, dir, ago) {
     const q = seenAs(g, o, ago), along = (q.x - from[0]) * dir[0] + (q.y + middle(q) - from[1]) * dir[1] + (q.z - from[2]) * dir[2];
     if (along < 0 || along > far) continue;
     const p = from.map((v, i) => v + dir[i] * along);
-    if (bodyDistance(q, ...p) > 0.34) continue;
-    const [fx, , fz] = heading(q.yaw);
-    struck.push({ o, along, p, head: (p[0] - q.x) * fx + (p[2] - q.z) * fz > 0.24 * (q.big || 1) });
+    const eye = eyeHit(q, from, dir, 0.15);
+    if (!eye && bodyDistance(q, ...p) > 0.34) continue;
+    struck.push({ o, along, p, eye });
   }
   struck.sort((a, b) => a.along - b.along);
   const last = struck.findIndex((s) => !s.o.zombie);
@@ -644,10 +659,10 @@ function snipe(g, e, dir, ago) {
   if (g.guest) return;
   if (keg) hurtKeg(g, keg, e.id, KEG);
   if (up) { const t = Math.max(0, Math.min(far, (up.x - from[0]) * dir[0] + (up.y - from[1]) * dir[1] + (up.z - from[2]) * dir[2])); if (Math.hypot(...[up.x, up.y, up.z].map((v, i) => v - from[i] - dir[i] * t)) < 2) clip(g, e.id, TOUGH * 0.35); }
-  for (const { o, along, p, head } of struck) {
+  for (const { o, along, p, eye } of struck) {
     if (along > far) break;
-    g.events.push({ type: 'splat', x: p[0], y: p[1], z: p[2], id: o.id, by: e.id, shot: -4, hurt: hurts(g, o, e.id) });
-    wound(g, o, e.id, (head ? MAX_HP : MAX_HP - 1) * (o.zombie ? 3 : 1), Math.atan2(dir[0], dir[2]), 'snipe', head ? { head: true } : {});
+    g.events.push({ type: 'splat', x: p[0], y: p[1], z: p[2], id: o.id, by: e.id, shot: -4, hurt: hurts(g, o, e.id), ...(eye ? { eye } : {}) });
+    wound(g, o, e.id, (eye ? MAX_HP : MAX_HP - 1) * (o.zombie ? 3 : 1), Math.atan2(dir[0], dir[2]), 'snipe', eye ? { head: true } : {});
   }
 }
 const sawing = (g, e) => e.w === 9 && g.t - (e.loud ?? -9) < 0.25;
@@ -782,10 +797,12 @@ function hit(g, e, s) {
     g.events.push({ type: 'splat', x: r2(s.x), y: r2(s.y), z: r2(s.z), id: e.id, by: s.by, shot: -3, hurt: hurts(g, e, s.by) });
     return wound(g, e, s.by, s.left === BOUNCES && passes(seenAs(g, e, s.ago), s) < (s.edge ? NEAT : SQUARE) ** 2 ? MAX_HP : 3, Math.atan2(s.vx, s.vz), 'plate', { edge: s.edge, ...((v) => ({ dx: r2(s.vx / v), dz: r2(s.vz / v) }))(Math.hypot(s.vx, s.vz) || 1) });
   }
-  if (!e.remote && !sawing(g, e)) { e.vx += s.vx * 0.035; e.vz += s.vz * 0.035; } // a nudge
-  g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, hurt: hurts(g, e, s.by) });
+  if (!e.remote && !sawing(g, e)) { const k = s.copter ? 0.009 : 0.035; e.vx += s.vx * k; e.vz += s.vz * k; } // a nudge
+  const v = Math.hypot(s.vx, s.vy, s.vz) || 1, way = [s.vx / v, s.vy / v, s.vz / v];
+  g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, ...(s.copter ? { pop: true } : {}), hurt: hurts(g, e, s.by), ...inTheEye(g, e, s.ago, [s.x - way[0] * 2, s.y - way[1] * 2, s.z - way[2] * 2], way) });
+  if (s.copter) pop(g, s, e.id);
   if (s.spit) return wound(g, e, s.by, 1, Math.atan2(s.vx, s.vz), 'spit');
-  wound(g, e, s.by, s.mini ? 0.65 : s.smg ? 0.55 - 0.3 * Math.max(0, Math.min(1, ((g.t - s.at) * SHOT_SPEED - 6) / 6)) : 1, Math.atan2(s.vx, s.vz), s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot');
+  wound(g, e, s.by, s.mini ? 0.65 : s.copter ? 0.35 : s.smg ? 0.55 - 0.3 * Math.max(0, Math.min(1, ((g.t - s.at) * SHOT_SPEED - 6) / 6)) : 1, Math.atan2(s.vx, s.vz), s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot');
 }
 /** how: what did it, for the news. A guest's copy of the match never hurts anyone. */
 function wound(g, e, by, amount, from, how = 'shot', more = {}) {
@@ -1755,14 +1772,25 @@ export function strikeAt(g, e, dir) {
 export const topAt = (map, x, z) => 70 - rayWorld(map, x, 70, z, 0, -1, 0, 80);
 function runSalvo(g) {
   const s = g.salvo, age = g.t - s.from, lim = g.map.size - 0.5;
+  s.tops ??= [];
+  for (let i = s.next; i < BARRAGE; i++) { // through the roof, a moment before they burst
+    const q = shellOf(s.seed, i), [x, z] = [s.x + q.x, s.z + q.z];
+    if (q.t - q.lag > age) break;
+    if (!q.deep || s.tops[i] !== undefined) continue;
+    const top = s.tops[i] = topAt(g.map, x, z);
+    if (Math.abs(x) > lim || Math.abs(z) > lim || top - groundAt(g.map, x, z) < 1) continue;
+    const hole = { x: r2(x), y: r2(top), z: r2(z) };
+    g.events.push({ type: 'chip', id: s.by, ...hole });
+    blow(g, hole.x, hole.y, hole.z, false, CHUNK);
+  }
   while (s.next < BARRAGE) {
     const q = shellOf(s.seed, s.next);
     if (q.t > age) break;
     s.next++;
     const [x, z] = [s.x + q.x, s.z + q.z];
     if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
-    const top = topAt(g.map, x, z), low = groundAt(g.map, x, z);
-    explode(g, { id: ++g.shotId, by: s.by, x, y: top - low > 1 ? low + 0.8 + (top - low) * (1 - q.deep) : top + 0.15, z, huge: true });
+    const top = s.tops[s.next - 1] ?? topAt(g.map, x, z), low = groundAt(g.map, x, z);
+    explode(g, { id: ++g.shotId, by: s.by, x, y: q.deep && top - low > 1 ? low + 0.8 + (top - low) * (1 - q.deep) : top + 0.15, z, huge: true });
   }
   if (age < DONE) return;
   g.salvo = null;
@@ -1801,6 +1829,18 @@ function clip(g, by, amount) {
   g.events.push({ type: 'copter', what: 'down', id: c.by, by, x: r2(at.x), y: r2(at.y), z: r2(at.z) });
   g.copter = null;
 }
+const CANNON = 115, DT60 = 1 / 60; // metres a second
+const POP = 1.7; // how far the little blast of one of its shots reaches
+/** One of its shots goes off: a sting for whoever is right beside it. not: whoever it hit, who has had theirs. */
+function pop(g, s, not = -1) {
+  for (const e of g.ents) {
+    if (e.id === not || e.id === s.by || e.dead || e.off || spared(g, e, s.by) || e.shield > 0) continue;
+    const d = [e.x - s.x, e.y + middle(e) - s.y, e.z - s.z], far = Math.hypot(...d), back = Math.hypot(s.vx, s.vy, s.vz) / 0.2; // from a little way back, not inside the wall
+    if (far > POP * (e.big || 1) || (far > 0.6 && rayWorld(g.map, s.x - s.vx / back, s.y - s.vy / back, s.z - s.vz / back, ...d.map((v) => v / far), far) < far - 0.4)) continue;
+    g.events.push({ type: 'splat', x: r2(e.x), y: r2(e.y + 0.8), z: r2(e.z), id: e.id, by: s.by, shot: s.id, hurt: hurts(g, e, s.by) });
+    wound(g, e, s.by, 0.15, Math.atan2(d[0], d[2]), 'copter');
+  }
+}
 /** The gun: short bursts at the nearest enemy it can see. The aim trails behind, so keep moving, or get under something. */
 function runCopter(g, dt) {
   const c = g.copter, age = g.t - c.from, caller = g.ents[c.by];
@@ -1808,8 +1848,8 @@ function runCopter(g, dt) {
   if (!busy(age)) return;
   const { x, y, z } = copterNow(g), from = { x, y: y - 1.6 - EYE, z };
   const shoot = (d) => {
-    const len = Math.hypot(...d), s = { id: ++g.shotId, ago: 0, by: c.by, copter: true, x, y: y - 1.6, z, vx: (d[0] / len) * 60, vy: (d[1] / len) * 60, vz: (d[2] / len) * 60, life: 1.6, spin: random(g) * 6 };
-    c.cool = c.man ? 0.12 : 0.1;
+    const len = Math.hypot(...d), s = { id: ++g.shotId, ago: 0, by: c.by, copter: true, x, y: y - 1.6, z, vx: (d[0] / len) * CANNON, vy: (d[1] / len) * CANNON, vz: (d[2] / len) * CANNON, life: 1, spin: random(g) * 6 };
+    c.cool = Math.max(c.cool, -DT60) + 0.05;
     g.shots.push(s);
     g.events.push({ type: 'cannon', id: c.by, shot: { ...s } });
   };
@@ -1828,11 +1868,11 @@ function runCopter(g, dt) {
   const k = Math.min(1, dt * 2.8);
   c.at = [foe.x, foe.y + 0.5, foe.z].map((v, i) => c.at[i] + (v - c.at[i]) * k);
   if (c.cool > 0 || age % 2 > 1.25) return;
-  shoot([c.at[0] - from.x, c.at[1] - (y - 1.6), c.at[2] - from.z].map((v) => v + (random(g) - 0.5) * 1.1));
+  shoot([c.at[0] - from.x, c.at[1] - (y - 1.6), c.at[2] - from.z].map((v) => v + (random(g) - 0.5) * 2.2));
 }
 /** Is there something there that can be broken? */
 const brick = (g, x, y, z) => around(g.map, x, z).some((b) => !b.rock && Math.abs(x - b.x) < b.w + 0.1 && Math.abs(z - b.z) < b.d + 0.1 && y < b.h + 0.1 && y > (b.under ?? -9) - 0.1);
-const CHIPS = 3; // hits close together before the wall gives
+const CHIPS = 5; // hits close together before the wall gives
 /** One of its shots has hit something hard. */
 function chip(g, { x, y, z, vx, vy, vz, by }) {
   if (!g.rules.dig) return;
@@ -2016,7 +2056,7 @@ export function flyShots(g, dt, onHit) {
       if (s.rocket) { // step back from the wall, so the blast isn't inside it
         s.x -= (s.vx / v) * 0.2; s.y -= (s.vy / v) * 0.2; s.z -= (s.vz / v) * 0.2;
         onHit(null, s);
-      } else { g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: -1, by: s.by, shot: s.id }); if (s.copter && !g.guest) chip(g, s); }
+      } else { g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: -1, by: s.by, shot: s.id, ...(s.copter ? { pop: true } : {}) }); if (s.copter && !g.guest) { pop(g, s); chip(g, s); } }
     }
   }
   g.shots = g.shots.filter((s) => s.life > 0);

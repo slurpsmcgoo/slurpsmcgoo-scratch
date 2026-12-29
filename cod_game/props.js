@@ -33,3 +33,14 @@ export function drawPad(list, p, y, time, since) {
     put(list, [p.x - Math.sin(way) * far, y + 0.35 + t * 1.7, p.z - Math.cos(way) * far], [way, 0.75, 0], [0.26 * k, 0.34 * k, 0.8 * k], [0.4, 1, 0.8], { plain: 0.4, flash: 0.35, wiggle: 0.6, speed: 12 });
   }
 }
+/** The cod gun: four cod. A stout one for the body, a thin one for the barrel, one standing under it for a magazine, and a little
+ *  one for a handle. at: the middle of its body. k: how big. mag: how far out the magazine is, 0 to 1. kick: how hard it has just fired. */
+export function rifle(list, [x, y, z], yaw, pitch, k, tint, { mag = 0, kick = 0, flash = 0, wounds = 0, wiggle = 0 } = {}) {
+  const [f, r] = [[-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], [Math.cos(yaw), 0, -Math.sin(yaw)]];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const piece = (ahead, up, tilt, size, c, more = {}) => put(list, [0, 1, 2].map((i) => [x, y, z][i] + (f[i] * ahead + u[i] * up) * k), [yaw, pitch + tilt, 0], size.map((v) => v * k), c, { flash, ...more });
+  piece(0, 0, 0, [0.24, 0.32, 0.95], tint, { wounds, wiggle: 0.04 + wiggle, speed: 9 }); // the body, mouth to the front
+  piece(0.68 - kick * 0.05, 0.03, 0, [0.1, 0.12, 0.66], tint); // the barrel, out of its mouth
+  piece(-0.2, -0.2, 1.15, [0.1, 0.13, 0.32], tint.map((v) => v * 0.6)); // the handle
+  if (mag < 1) piece(0.14 + mag * 0.1, -0.25 - mag * 0.75, 1.3 + mag * 0.5, [0.13, 0.19, 0.44], [1, 0.62, 0.3]); // the magazine
+}

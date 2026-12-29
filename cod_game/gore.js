@@ -25,6 +25,9 @@ export function createGore() {
   let drops = [], chunks = [], ropes = [], stains = [], puffs = [];
   const stuck = new Map(); // small cod lodged in people: id → [{ along, side, up, yaw, tint }]
   const struck = new Map(); // where each was last hit: along the body, and up it
+  const eyes = new Map(); // what has become of people's eyes: id → { 1: right, -1: left }, each 'dangling', 'popped' or 'burst'
+  const blindOf = (id) => { const s = eyes.get(id); return s ? (s[1] ? 1 : 0) + (s[-1] ? 2 : 0) : 0; };
+  let blind = 0; // the eyes missing from whoever is coming apart
   let look = null; // the skin of whoever is coming apart
   const burnt = new Map(); // how singed each one is, 0 to 1
   let changed = true, now = 0;
@@ -33,6 +36,7 @@ export function createGore() {
   const later = []; // pools to start, once we know the arena
   const trim = (list, n) => { if (list.length > n) list.splice(0, list.length - n); };
 
+  const corpseLike = (more) => !!more?.corpse;
   /** Blood in the air. way: a direction it mostly goes, and how strongly. */
   function drip(n, x, y, z, power, way = [0, 0, 0], size = 0.12) {
     for (let i = 0; i < n; i++) {
@@ -44,7 +48,7 @@ export function createGore() {
   /** Something solid flying off. */
   function chunk(part, tint, size, at, v, more) {
     if (size === 2.1 && !more?.shape && look) { const [, w, h, l] = BUILDS[look.build]; more = { ...more, shape: [(0.343 * w) / l, (0.452 * h) / l] }; size *= l; }
-    const c = { kind: part[0], mid: part[1], skin: look?.paint, tint, size, x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], rot: [rnd(0, TAU), rnd(0, TAU), rnd(0, TAU)], turn: [rnd(-9, 9), rnd(-12, 12), rnd(-7, 7)], life: rnd(9, 14), spurt: 0, wet: 0, phase: rnd(0, 50), hits: 0, ...more };
+    const c = { kind: part[0], mid: part[1], blind: size === 2.1 || corpseLike(more) ? blind : 0, skin: look?.paint, tint, size, x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], rot: [rnd(0, TAU), rnd(0, TAU), rnd(0, TAU)], turn: [rnd(-9, 9), rnd(-12, 12), rnd(-7, 7)], life: rnd(9, 14), spurt: 0, wet: 0, phase: rnd(0, 50), hits: 0, ...more };
     chunks.push(c);
     trim(chunks, MOST.chunks);
     return c;
@@ -107,9 +111,21 @@ export function createGore() {
   return {
     /** Whoever is about to die is behind a shield, facing yaw. */
     ward(e, yaw) { wards.push({ x: e.x, y: e.y + 0.8, z: e.z, yaw, t: 0, splats: [] }); trim(wards, 6); },
-    clear() { wards = []; drops = []; chunks = []; ropes = []; stains = []; puffs = []; stuck.clear(); burnt.clear(); struck.clear(); changed = true; },
+    clear() { wards = []; drops = []; chunks = []; ropes = []; stains = []; puffs = []; stuck.clear(); burnt.clear(); struck.clear(); eyes.clear(); changed = true; },
     /** A new life: nothing sticking out, nothing singed. */
-    heal(id) { stuck.delete(id); burnt.delete(id); struck.delete(id); },
+    heal(id) { stuck.delete(id); burnt.delete(id); struck.delete(id); eyes.delete(id); },
+    /** Which eyes somebody has lost, as `put` wants it. */
+    blind: blindOf,
+    /** Shot in the eye: side 1 is its right. It comes out on its stalk, comes off, or just bursts. A dangling one can still be shot off. */
+    eye(e, side, [dx, dz], how = '') {
+      const mine = eyes.get(e.id) ?? eyes.set(e.id, {}).get(e.id), was = mine[side], [fx, fz] = [-Math.sin(e.yaw), -Math.cos(e.yaw)], at = [e.x + fx * 0.81 - fz * side * 0.24, e.y + 1, e.z + fz * 0.81 + fx * side * 0.24], luck = Math.random();
+      if (was && was !== 'dangling') return drip(6, ...at, 1.6, [dx * 3, 1, dz * 3], 0.07);
+      mine[side] = how || (was ? 'popped' : luck < 0.5 ? 'dangling' : luck < 0.8 ? 'popped' : 'burst');
+      look = null;
+      drip(16, ...at, 2.2, [-dx * 3, 1.6, -dz * 3], 0.08);
+      if (mine[side] === 'popped') { eye(at, [-dx * 2 - fz * side * 2.4, 3.6, -dz * 2 + fx * side * 2.4]); scraps(3, at, 1.8, [0, 1, 0], meat(MEAT, 0.05, 0.1)); }
+      if (mine[side] === 'burst') scraps(7, at, 2.6, [-dx, 1.4, -dz], (p, v) => chunk([0, 0], WHITE, rnd(0.05, 0.1), p, v, { shape: [0.8, 0.6], plain: 1 }));
+    },
     singed: (id) => burnt.get(id) ?? 0,
     /** Ground that has just been blown away takes its stains with it. */
     clean(x, z, r) { const n = stains.length; stains = stains.filter((s) => Math.hypot(s.x - x, s.z - z) > r); changed ||= stains.length !== n; },
@@ -148,6 +164,9 @@ export function createGore() {
     /** The end. how: what did it. dx, dz: which way it threw them. far: how far off a blast was. look: { paint, build, gear, team } of theirs. */
     kill(e, how, dx, dz, tint, far = 0, theirs = null) {
       look = theirs;
+      blind = blindOf(e.id);
+      for (const s of [1, -1]) if (eyes.get(e.id)?.[s] === 'dangling') eye([e.x, e.y + 0.9, e.z], [dx * 2 + rnd(-1, 1), 3, dz * 2 + rnd(-1, 1)]);
+      eyes.delete(e.id);
       const at = [e.x, e.y + 0.8, e.z], [fx, fz] = [-Math.sin(e.yaw), -Math.cos(e.yaw)];
       const drift = [e.vx * 0.4, 0, e.vz * 0.4];
       const go = (along, out, up, k = 1) => [fx * along + dx * out * k + drift[0] + rnd(-1.2, 1.2), up + rnd(0, 1.6), fz * along + dz * out * k + drift[2] + rnd(-1.2, 1.2)];
@@ -392,6 +411,22 @@ export function createGore() {
         for (const s of list) put(solid, [x + (fx * s.along - fz * s.side) * scale, y + s.up * scale, z + (fz * s.along + fx * s.side) * scale], [yaw + s.yaw, s.pitch, 0], [0.2, 0.26, 0.68].map((v) => v * (s.size ?? 1)), s.tint);
       };
       for (const w of wards) drawWard(glass, [w.x, w.y, w.z], w.yaw, { solid, left: 3, size: Math.min(1, (HOLDS + 0.12 - w.t) / 0.12), splats: w.splats });
+      for (const e of alive) if (eyes.has(e.id)) for (const s of [1, -1]) {
+        const state = eyes.get(e.id)[s];
+        if (!state) continue;
+        const [w, h, l] = e.size, [cy, sy, cp, sp] = [Math.cos(e.yaw), Math.sin(e.yaw), Math.cos(e.pitch), Math.sin(e.pitch)], right = (0.072 * s * w) / 0.236, up = (0.062 * h) / 0.316, ahead = 0.385 * l; // as the model has them
+        const x = e.x + cy * right + sy * sp * up - sy * cp * ahead, y = e.y + cp * up + sp * ahead, z = e.z - sy * right + cy * sp * up - cy * cp * ahead, turn = e.yaw - s * 0.95, k = w / 0.72;
+        put(loose, [x - cy * s * 0.05 * k, y, z + sy * s * 0.05 * k], [turn, 0, 0], [0.2 * k, 0.26 * k, 0.24 * k], DARK, { cut: 9, phase: e.id }); // the hole
+        put(loose, [x + cy * s * 0.045 * k, y - 0.17 * k, z - sy * s * 0.045 * k], [e.yaw + Math.PI / 2, Math.PI / 2, 0], [0.05 * k, 0.09 * k, 0.32 * k], BLOOD, { plain: 1 }); // what runs out of it
+        if (state === 'burst') { put(solid, [x + cy * s * 0.03, y - 0.03, z - sy * s * 0.03], [turn, 0.3, 0.5], [0.15 * k, 0.1 * k, 0.2 * k], WHITE, { cut: 9, phase: e.id + 3 }); put(loose, [x + cy * s * 0.09, y - 0.05, z - sy * s * 0.09], [turn, 0, 0], [0.06, 0.05, 0.08], [0.05, 0.05, 0.06], { plain: 1 }); }
+        if (state !== 'dangling') continue;
+        const swing = Math.sin(now * 5.2 + e.id * 2 + s) * 0.22 + Math.max(-0.7, Math.min(0.7, ((e.vx ?? 0) * -sy + (e.vz ?? 0) * -cy) * 0.09)), long = 0.27 * k; // it trails behind as they swim
+        const to = (t) => [x + cy * s * (0.07 + 0.05 * t) * k + sy * Math.sin(swing) * long * t, y - Math.cos(swing) * long * t, z - sy * s * (0.07 + 0.05 * t) * k + cy * Math.sin(swing) * long * t];
+        for (let i = 0; i < 4; i++) put(loose, to((i + 0.4) / 4.4), [e.yaw, Math.PI / 2 + swing, 0], [0.045 * k, 0.06 * k, 0.16 * k], i % 2 ? GUT : MEAT, { plain: 1 });
+        const ball = to(1.18);
+        put(solid, ball, [turn, 0, 0], [0.26 * k, 0.27 * k, 0.25 * k], WHITE, { plain: 1 });
+        put(loose, [ball[0] - Math.sin(turn) * 0.085 * k, ball[1], ball[2] - Math.cos(turn) * 0.085 * k], [turn, 0, 0], [0.13 * k, 0.14 * k, 0.13 * k], [0.05, 0.05, 0.06], { plain: 1 });
+      }
       for (const e of alive) if (stuck.has(e.id)) spine(stuck.get(e.id), e.x, e.y, e.z, e.yaw);
       for (const p of puffs) { const k = (p.small ? 0.16 : 0.3) * (1 + p.t * 2.4) * Math.min(1, (1.1 - p.t) * 2.5); put(loose, [p.x, p.y, p.z], [p.x * 9, p.t, p.z * 7], [k, k, k * 1.2], p.steam ? [0.95, 0.95, 0.93] : [0.3, 0.27, 0.27], { plain: 1 }); }
       for (const d of drops) { const v = Math.hypot(d.vx, d.vy, d.vz); put(loose, [d.x, d.y, d.z], [Math.atan2(-d.vx, -d.vz), Math.asin(Math.max(-1, Math.min(1, d.vy / (v || 1)))), 0], [d.size * 0.55, d.size * 0.6, d.size * (1 + Math.min(1.8, v * 0.16))], BLOOD, { plain: 1 }); }
@@ -410,7 +445,7 @@ export function createGore() {
         const flash = c.glow > 0 ? c.glow * 1.2 : 0;
         if (c.slab) put(solid, at, c.rot, [k * w * 0.98, 0.012, k * 0.98], c.tint, { cut: 23, phase: c.phase }); // the same, for a cut along the level
         if (c.open) put(solid, at, c.rot, [0.012, k * h, k], c.tint, { cut: 16, phase: c.phase, flash }); // the inside, on show
-        put(solid, at, c.rot, [k * w, k * h, k], c.tint, { cut: c.kind, mid: c.mid, phase: c.phase, skin: c.skin && !c.plain && c.kind !== 9 ? c.skin : null, wiggle: c.twitch > 0 && !c.gear ? Math.min(0.32, c.twitch * 0.2) : 0, speed: 26, wounds: c.wounds ?? ((c.kind && c.kind < 9) || c.kind > 16 ? 0.55 : 0), plain: c.plain ?? 0, flash });
+        put(solid, at, c.rot, [k * w, k * h, k], c.tint, { cut: c.kind, mid: c.mid, blind: c.blind, phase: c.phase, skin: c.skin && !c.plain && c.kind !== 9 ? c.skin : null, wiggle: c.twitch > 0 && !c.gear ? Math.min(0.32, c.twitch * 0.2) : 0, speed: 26, wounds: c.wounds ?? ((c.kind && c.kind < 9) || c.kind > 16 ? 0.55 : 0), plain: c.plain ?? 0, flash });
         if (c.gear) dress(solid, c.gear, at, c.rot, [k * w, k * h, k], { team: c.team, bare: true });
         if (c.lodged?.length) { // the ammo rolls over with them
           const [cr, sr] = [Math.cos(c.rot[2]), Math.sin(c.rot[2])];

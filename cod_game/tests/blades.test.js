@@ -8,7 +8,7 @@ import { FIRST, KINDS } from '../zombies.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
 /** Us and one other, `gap` metres ahead, facing `turn`. */
-function duel(w, gap, { turn = Math.PI / 2, deep = true, aim = 0, rules = {}, seconds = 0.1, map = 'dunes' } = {}) {
+function duel(w, gap, { turn = Math.PI / 2, deep = true, aim = 0, up = 0, rules = {}, seconds = 0.1, map = 'dunes' } = {}) {
   const g = createGame({ bots: 1, map: 'flats', rules: { guns: 'all', armor: 0, ...rules } }), [me, foe] = g.ents, seen = [];
   g.map.boxes = []; g.map.cells = null; g.map.kegs = [];
   Object.assign(foe, { bot: false, remote: true });
@@ -16,18 +16,27 @@ function duel(w, gap, { turn = Math.PI / 2, deep = true, aim = 0, rules = {}, se
     Object.assign(me, { x: 0, z: 20, y: 0, vx: 0, vz: 0 });
     Object.assign(foe, { x: aim, z: 20 - gap, y: 0, yaw: turn, shield: 0, vx: 0, vz: 0 });
     if (!t) me.cool = 0;
-    step(g, { ...idle, w, deep, fire: true, pitch: Math.atan2(middle(foe) - eyes(me), gap) }, DT);
+    step(g, { ...idle, w, deep, fire: true, pitch: Math.atan2(middle(foe) + up - eyes(me), gap) }, DT);
     seen.push(...g.events.splice(0));
     if (foe.dead) break;
   }
   return { g, me, foe, seen };
 }
-test('the Long cod: one shot nearly does it, one in the head always does, however far', () => {
+test('the Long cod: one shot nearly does it, one in the eye always does, however far', () => {
   const body = duel(8, 40);
   assert.deepEqual([body.foe.hp, body.me.rounds], [1, ROUNDS - 1]);
-  const head = duel(8, 36, { aim: 0.42 }); // facing left, so its head is to the left of its middle
-  assert.ok(head.foe.dead && head.seen.find((e) => e.type === 'cod').head && head.seen.find((e) => e.type === 'cod').how === 'snipe');
+  assert.equal(duel(8, 36, { aim: 0.6 }).foe.hp, 1, 'the head is no better than the rest'); // facing left, so its head is to the left of its middle
+  const eye = duel(8, 36, { aim: 0.81, up: 0.19 }), died = eye.seen.find((e) => e.type === 'cod');
+  assert.ok(eye.foe.dead && died.head && died.how === 'snipe' && eye.seen.some((e) => e.type === 'splat' && e.eye));
+  assert.equal(duel(8, 36, { aim: 0.81, up: -0.25 }).foe.dead, 0, 'nor is the chin');
   assert.equal(duel(8, 36, { aim: 3 }).foe.hp, MAX_HP);
+});
+test('others can put an eye out, which changes nothing but its looks, and not from behind or through a shield', () => {
+  const shot = (o = {}) => duel(0, 6, { aim: 0.81, up: 0.19, deep: false, seconds: 0.3, ...o }).seen.filter((e) => e.type === 'splat' && e.id === 1);
+  assert.ok(shot().some((e) => e.eye === 1 || e.eye === -1), JSON.stringify(shot()[0]));
+  const [left] = shot().filter((e) => e.eye), [right] = shot({ turn: -Math.PI / 2, aim: -0.81 }).filter((e) => e.eye);
+  assert.equal(left.eye, -right.eye, 'the side that is turned to us');
+  assert.ok(!shot({ turn: 0, aim: 0.21 }).some((e) => e.eye), 'from behind');
 });
 test('it has a bolt to work, and from the hip it is wild', () => {
   const shots = (o) => duel(8, 30, { aim: 9, seconds: BOLT * 2 + 0.1, ...o }).seen.filter((e) => e.type === 'snipe');
