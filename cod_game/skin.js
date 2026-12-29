@@ -44,6 +44,9 @@ export const TROPHIES = [
   [90, 'Dragon cod', make('#5a0f1a', '#a8201c', '#ffc23c', '#d4581a', '#ffe14d', 20, 2, 4)],
   [100, 'Codalmighty', make('#1a0f4a', '#3a1f8a', '#ffd75a', '#ffcf3a', '#ffffff', 21, 2, 5)],
 ];
+/** The halo is codgod's: the owner's account wears it, and nobody can win it. The server takes it off anyone else. */
+export const HALO = 9;
+export const unhallowed = (skin) => (skin?.gear === HALO ? { ...skin, gear: 0 } : skin);
 /** Which patterns, gear and so on somebody who has beaten so many waves and reached this level may use. */
 const brought = (level, part, i) => REWARDS.some(([n, p, v]) => n <= level && p === part && v === i);
 export const mayUse = (beaten, { pattern = 0, gear = 0, gun = 0, burst = 0 }, level = 1) => (!gun || brought(level, 'gun', gun)) && (!burst || brought(level, 'burst', burst)) && (pattern < FREE || brought(level, 'pattern', pattern) || TROPHIES.some(([w, , t]) => w <= beaten && t.pattern === pattern)) && (gear < FREE_GEAR || brought(level, 'gear', gear) || TROPHIES.some(([w, , t]) => w <= beaten && t.gear === gear));

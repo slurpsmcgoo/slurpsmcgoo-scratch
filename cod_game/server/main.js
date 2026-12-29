@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { VERSION } from '../online.js';
 import { Refusal, openAccounts } from './accounts.js';
+import { unhallowed } from '../skin.js';
 import { openFights } from './fights.js';
 import { openUsage } from './usage.js';
 import { openSetups } from './setups.js';
@@ -35,6 +36,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
   usage.begin(accounts.cooks().reduce((n, c) => n + c.cod, 0));
   const fights = openFights(accounts.db);
   accounts.fought = fights.add;
+  accounts.crowned = (id) => !!id && accounts.owns(id, owner);
   accounts.cooked = (n) => { if (n > 0) usage.add('cooked', n); };
   let cooks = [], cooksAt = -Infinity; // everyone, worked out at most every 20 seconds
   let sent = 0; // bytes not yet written down
@@ -81,7 +83,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/email': async (req) => { const b = await body(req); if (often(`mail ${from(req)}`, 5)) throw new Refusal(429, 'Slow down a little, then try again.'); return accounts.askEmail(token(req), b.email, b.password, from(req)); },
     'POST /api/confirm': async (req) => { const b = await body(req); return accounts.addEmail(token(req), b.code, from(req)); },
     'POST /api/noemail': async (req) => accounts.dropEmail(token(req)),
-    'POST /api/skin': async (req) => { const b = await body(req); return { skin: accounts.wear(known(req).id, b.skin) }; },
+    'POST /api/skin': async (req) => { const b = await body(req), { id } = known(req); return { skin: accounts.wear(id, accounts.crowned(id) ? b.skin : unhallowed(b.skin)) }; },
     'GET /api/rooms': async () => ({ rooms: rooms.listed() }),
     'GET /api/ranked': async () => ({ ...ranked.list(), waiting: line.size, people: rooms.people }),
     'GET /api/setups': async (req) => { const me = accounts.whose(token(req)); return { setups: setups.list(me?.id), ...(me && accounts.owns(me.id, owner) ? { owner: true } : {}) }; },

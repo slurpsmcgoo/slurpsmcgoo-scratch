@@ -5,6 +5,10 @@
  *  people's passwords are sent to it. */
 export const SERVER = globalThis.__codServer ?? 'https://slurps-cod.onrender.com';
 
+/** The number of the pull request this is a test build of, or null: see kubb-pages.yml. It reads what the real game has
+ *  saved on this device, but keeps its own changes apart, is not counted, and doesn't use the server for matches. */
+export const ALPHA = /\/alpha\/(\d+)\//.exec(globalThis.location?.pathname ?? '')?.[1] ?? null;
+
 /** Join a room by code, or make one with no code, or with line, wait for a ranked match. Rejects with why: offline, nobody, busy, spent. */
 export function dial(code = '', line = false) {
   return new Promise((resolve, reject) => {

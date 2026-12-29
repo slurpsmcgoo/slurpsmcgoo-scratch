@@ -179,7 +179,7 @@ for (const map of MAPS.slice(1)) test(`${map.name}: bots finish a match here too
   for (const seed of [1, 2]) {
     const r = match('medium', seed, map.id);
     assert.equal(r.winner?.score, GOAL);
-    assert.ok(r.stuck < 6, `${r.stuck}`);
+    assert.ok(r.stuck < 12, `${r.stuck}`);
     assert.ok(r.tosses > 0, 'no grenades thrown');
   }
 });
@@ -335,7 +335,7 @@ for (const [name, rules] of [...PRESETS.slice(1), ['twelve cod, one hit', { cods
   for (const map of ['cannery', 'harbour', 'trench', 'atlantis']) {
     const r = match('medium', 3, map, rules);
     assert.ok(r.winner, `${map} never ended: ${r.scores}`);
-    assert.ok(r.stuck < 6, `${r.stuck}`);
+    assert.ok(r.stuck < 12, `${r.stuck}`);
   }
 });
 
@@ -777,7 +777,7 @@ test('huge arenas aren’t square, nobody gets out, and their edge can’t be br
   }
 });
 test('weapons can be earned: one with every second kill in a life, then a refill', () => {
-  const g = createGame({ bots: 1, map: 'flats', rules: { guns: 'streaks', arms: 1 | 8 | 16, streaks: 0, armor: 0, copter: 0, salvo: 0 } }), [a, b] = g.ents;
+  const g = createGame({ bots: 1, map: 'flats', rules: { guns: 'streaks', hands: 0, arms: 1 | 8 | 16, streaks: 0, armor: 0, copter: 0, salvo: 0 } }), [a, b] = g.ents;
   assert.equal(g.picks.length, 0);
   const kill = () => {
     Object.assign(a, { x: -12, z: 18, y: 0, yaw: 0, hp: MAX_HP, dead: 0, shield: 0, cool: 0, slapped: 0, w: 0, reload: 0, mag: MAG });

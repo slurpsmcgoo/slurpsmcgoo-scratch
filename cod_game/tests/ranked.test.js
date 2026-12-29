@@ -142,7 +142,7 @@ test('every level of bot beats the one below', () => {
 });
 test('ranked: one of each weapon at a time, moving round, no sniper, and two plates', () => {
   for (const { rules, maps } of Object.values(RANKED)) for (const map of maps) {
-    const g = createGame({ map, bots: 1, rules, seed: 3 }), me = g.ents[0], idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
+    const g = createGame({ map, bots: 1, rules: { ...rules, hands: 0 }, seed: 3 }), me = g.ents[0], idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
     g.ents[1].dead = 1e6;
     const kinds = [...new Set(g.picks.map((p) => p.kind))].filter((k) => k !== 'armor');
     assert.deepEqual(kinds.toSorted(), ['plate', 'rail', 'rocket', 'shell', 'smg']);

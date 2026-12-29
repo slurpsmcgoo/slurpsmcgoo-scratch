@@ -779,8 +779,8 @@ export const RANGE = {
   golds: [], picks: [],
   kegs: [[15, 5], [16.6, 4], [21, 14], [21, 11.5], [21, 9], [22.5, 6.8], [-14.4, -10.4], [-19.6, -15.6], [-13, 8.5], [6, -12]],
   targets: [
-    { at: [-7, 18] }, { at: [-3.5, 14] }, { at: [3, 9] }, { at: [6, 3] }, { at: [2, -6] }, { at: [7, -15] }, // further and further off
-    { at: [0, 0], sway: 7 }, { at: [10, 17], armor: 3 },
+    { at: [-7, 18] }, { at: [-3.5, 14] }, { at: [3, 9], armor: 3 }, { at: [6, 3] }, { at: [2, -6] }, { at: [7, -15] }, // further and further off
+    { at: [0, 0], sway: 7 }, { at: [10, 17], armor: 3, turn: 0.7 },
     { at: [16.6, 6] }, { at: [-15, 9] }, { at: [-17, -13, 3.3] }, // by the barrels, behind a wall, and up on the deck
   ],
   floor: [0.55, 0.66, 0.5], wall: [0.62, 0.5, 0.36], crates: PAINT,

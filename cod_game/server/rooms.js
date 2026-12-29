@@ -6,6 +6,7 @@ import { Host, SEATS, cleanName } from '../online.js';
 import { RANKED, standard } from '../rules.js';
 import { LEVELS, conclude } from '../sim.js';
 import { fought } from '../fights.js';
+import { unhallowed } from '../skin.js';
 import { codOf, count, newTally, reckon } from '../stats.js';
 import { arenaFor } from './ranked.js';
 
@@ -40,6 +41,8 @@ export class Room extends Host {
     try { this.setup = this.setups?.played(setup, this.map, this.rules, this.guests.size, this.guests.get(this.boss)?.id) ?? null; } catch (err) { this.setup = null; console.error('setup', err); }
     if (this.setup) this.tell({ k: 'setup', ...this.setup });
   }
+  /** The halo is for the owner's account alone. */
+  fitting(skin, who) { const s = super.fitting(skin, who); return this.accounts.crowned?.(who?.id) ? s : unhallowed(s); }
   everyone() { return { ...super.everyone(), open: this.open }; }
   hear(seat, m) {
     if (CHATTY.includes(m.k)) { // these go out to everyone, so nobody may send them by the hundred

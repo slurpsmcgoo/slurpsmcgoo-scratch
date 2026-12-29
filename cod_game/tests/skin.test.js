@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REWARDS, nextReward } from '../levels.js';
-import { BURSTS, FREE, GEAR, FINISHES, PATTERNS, rewardName, THEMES, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin } from '../skin.js';
+import { serve } from '../server/main.js';
+import { Room } from '../server/rooms.js';
+import { BURSTS, FREE, GEAR, HALO, FINISHES, PATTERNS, rewardName, THEMES, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin } from '../skin.js';
 
 test('skins from strangers are cleaned', () => {
   for (const bad of [null, 'red', 7, [], {}, { body: 'red' }, { body: '#12345' }]) assert.equal(cleanSkin(bad), null);
@@ -53,4 +55,17 @@ test('levels bring looks, one at a time, that nobody has before then', () => {
   assert.deepEqual([cleanSkin({ ...base, gun: 99, burst: 'x' }).gun, cleanSkin({ ...base, gun: 0 }).gun], [undefined, undefined]);
   assert.deepEqual([nextReward(1)[0], nextReward(50)], [2, undefined]);
 
+});
+test('the halo is the owner’s alone: nobody can win it, and the server takes it off anyone else', async () => {
+  assert.equal(GEAR[HALO], 'Halo');
+  assert.ok(!mayUse(100, { gear: HALO }, 100) && !REWARDS.some(([, part, i]) => part === 'gear' && i === HALO) && !TROPHIES.some(([, , t]) => t.gear === HALO));
+  const crowned = { ...THEMES[2][1], gear: HALO }, app = await serve({ port: 0, origins: ['https://game.example'], owner: 'boss' });
+  const save = async (token) => (await (await fetch(`http://127.0.0.1:${app.port}/api/skin`, { method: 'POST', headers: { origin: 'https://game.example', authorization: `Bearer ${token}` }, body: JSON.stringify({ skin: crowned }) })).json()).skin.gear;
+  try {
+    const boss = await app.accounts.signUp('Boss', 'password one'), other = await app.accounts.signUp('Other', 'password two');
+    assert.deepEqual([await save(boss.token), await save(other.token)], [HALO, 0]);
+    const room = new Room('XXXXX', app.accounts), on = (who) => room.fitting(crowned, who).gear;
+    assert.deepEqual([on({ id: boss.me.id }), on({ id: other.me.id }), on({ id: null }), on(undefined)], [HALO, 0, 0, 0]);
+    assert.equal(room.fitting({ ...crowned, gear: 7 }, null).gear, 7);
+  } finally { app.close(); }
 });

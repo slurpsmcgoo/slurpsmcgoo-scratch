@@ -5,6 +5,12 @@ name: Games Pages
 #   /kubb/       kubb_game
 #   /carol_hop/  carol_hop
 #   /cod/        sends old links on to /
+#   /alpha/N/    cod_game as it is in pull request N, to try before merging. /alpha/ lists them.
+#
+# A pull request only adds its own copy of Cod: everything else is built from main, by main's
+# version of this file (that is what pull_request_target means). Nothing from a pull request is
+# run here, only copied. And only from branches of this repository, never from a fork: the copy
+# is served from the same address as the real game, so it could read what players have saved.
 # Its address is https://getcodded.com. That is set in repo Settings → Pages, not here;
 # Cod's server must allow it too (ORIGINS in render.yaml).
 # One-time setup: repo Settings → Pages → Source: GitHub Actions.
@@ -13,10 +19,14 @@ on:
   push:
     branches: [main]
     paths: ["kubb_game/**", "carol_hop/**", "cod_game/**", ".github/workflows/kubb-pages.yml"]
+  pull_request_target:
+    types: [opened, synchronize, reopened, closed]
+    paths: ["cod_game/**"]
   workflow_dispatch:
 
 permissions:
   contents: read # only the deploy job, which runs none of our code, may publish
+  pull-requests: read # to list the open ones
 
 concurrency:
   group: pages
@@ -24,12 +34,20 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: kubb_game
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0 # the version is a count of commits
+          persist-credentials: false
+      # The same main always gets the same version, so that adding an alpha doesn't tell everyone who
+      # is playing that there is a new release. The 10 keeps it above the numbers used before.
+      - run: echo "RELEASE=$(( $(git rev-list --count --first-parent HEAD) + 10 ))-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 26
@@ -51,14 +69,34 @@ jobs:
           cp index.html *.js ../site/carol_hop/
           # Phones keep old scripts for a while. A version on every script address
           # makes a new page always load the scripts it was released with.
-          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_SHA::7}\1#g" ../site/carol_hop/*
+          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${RELEASE#*-}\1#g" ../site/carol_hop/*
       - name: Test Cod and add it to the site
         working-directory: cod_game
         run: |
           npm test
           cp index.html usage.html *.js icon.png menu.mp3 dive.mp3 ../site/
-          # The game shows this run's number in the corner of the screen as its version.
-          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}\1#g" ../site/index.html ../site/usage.html ../site/*.js
+          # The game shows that number in the corner of the screen as its version.
+          sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${RELEASE}\1#g" ../site/index.html ../site/usage.html ../site/*.js
+      - name: Add an alpha of Cod for each open pull request
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p alpha
+          list=""
+          for pr in $(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=20" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | .number'); do
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/files?per_page=100" --jq 'any(.[].filename; startswith("cod_game/"))')" = true ] || continue
+            git fetch -q "https://github.com/$GITHUB_REPOSITORY" "refs/pull/$pr/head" || continue
+            sha=$(git rev-parse --short=7 FETCH_HEAD)
+            from=$(mktemp -d)
+            git -C "$GITHUB_WORKSPACE" archive "$sha" cod_game | tar -x -C "$from"
+            find "$from" -type l -delete
+            mkdir -p "alpha/$pr"
+            cp "$from"/cod_game/{index.html,*.js,icon.png,menu.mp3,dive.mp3} "alpha/$pr/" || { rm -rf "alpha/$pr"; continue; }
+            sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=$pr-$sha\1#g" "alpha/$pr"/index.html "alpha/$pr"/*.js
+            list="$list<li><a href=\"$pr/\">Pull request $pr</a> <small>$sha</small></li>"
+          done
+          echo "<!doctype html><meta charset=utf-8><meta name=robots content=noindex><meta name=viewport content='width=device-width'><title>Cod, not out yet</title><style>body{font:20px/1.6 system-ui;margin:2em;color-scheme:light dark}a{padding:.4em 0;display:inline-block}</style><h1>Not out yet</h1><ul>${list:-<li>Nothing to try just now.</li>}</ul><p><a href=../>The real game</a>" > alpha/index.html
       - name: Keep old links working
         working-directory: site
         run: |
@@ -66,7 +104,7 @@ jobs:
           mkdir -p cod
           echo '<!doctype html><meta charset="utf-8"><title>Cod</title><meta name="viewport" content="width=device-width"><script>location.replace("../" + location.search + location.hash)</script><p>Cod has moved: <a href="../">play</a>.' > cod/index.html
           # Pages left open there look for this to find out that there is a newer version.
-          echo "<!-- main.js?v=${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7} -->" >> cod/index.html
+          echo "<!-- main.js?v=${RELEASE} -->" >> cod/index.html
           # Kubb was at /, with #join=CODE. A file of its own, since Cod's page allows no inline scripts.
           echo 'if (/^#join=/i.test(location.hash)) location.replace("kubb/" + location.search + location.hash);' > moved.js
           sed -i '0,/<title>/s##<script src="moved.js"></script>\n<title>#' index.html
