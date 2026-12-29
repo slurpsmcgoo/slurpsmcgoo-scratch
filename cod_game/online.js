@@ -11,7 +11,7 @@ import { cleanSkin } from './skin.js';
 import { HOLE } from './salvo.js';
 import { BOUNCES, CHUNK, NAMES, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike } from './sim.js';
 
-export const VERSION = 33; // raise when the messages change
+export const VERSION = 34; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -348,7 +348,7 @@ export class Guest {
   sound(e) {
     const seat = (v) => Number.isInteger(v) && v >= 0 && v < SEATS;
     const at = (o) => ['x', 'z'].every((k) => Number.isFinite(o[k]));
-    if (e.type === 'splat') return at(e) && Number.isFinite(e.y) && seat(e.by) && (e.id === -1 || seat(e.id));
+    if (e.type === 'splat') return at(e) && Number.isFinite(e.y) && seat(e.by) && (e.id === -1 || seat(e.id)) && [undefined, 1, -1].includes(e.eye);
     if (e.type === 'cod') return seat(e.id) && seat(e.by) && (e.ward === undefined || Number.isFinite(e.ward)) && (!['rail', 'deep'].includes(e.how) || [e.at, e.dir].every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)));
     if (['rail', 'snipe'].includes(e.type)) return seat(e.id) && ['x', 'y', 'z', 'tx', 'ty', 'tz'].every((k) => Number.isFinite(e[k]));
     if (e.type === 'scatter') return seat(e.id) && ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])) && Array.isArray(e.to) && e.to.length <= 54 && e.to.length % 3 === 0 && e.to.every(Number.isFinite);

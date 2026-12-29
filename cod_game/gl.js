@@ -9,7 +9,7 @@ const VERT = `#version 300 es
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in float part;
 layout(location=3) in mat4 raw; layout(location=7) in vec4 tint; layout(location=8) in vec4 misc;
 uniform mat4 vp; uniform float line, aspect; uniform highp float time; uniform vec3 eye;
-out vec3 local, n, world; out float vpart, dist; out vec3 colour; out float flash, plain, cut, wounds; out vec3 seed;
+out vec3 local, n, world; out float vpart, dist; out vec3 colour; out float flash, plain, cut, wounds, blind; out vec3 seed;
 flat out vec3 belly, marks, fins, eyes; flat out float pattern;
 vec3 open(float v) { return vec3(floor(v / 65536.0), floor(mod(v, 65536.0) / 256.0), mod(v, 256.0)) / 255.0; }
 void main() {
@@ -20,7 +20,7 @@ void main() {
   eyes = vec3(floor(e / 1024.0), floor(mod(e, 1024.0) / 32.0), mod(e, 32.0)) / 31.0;
   vec3 p = pos;
   float bend = (p.z + 0.45) * (p.z + 0.45) * tint.w;
-  p.x += sin(time * misc.z + misc.x - p.z * 5.0) * bend; // swim
+  p.x += sin(time * mod(misc.z, 1000.0) + misc.x - p.z * 5.0) * bend; // swim
   vec4 w = m * vec4(p, 1.0);
   vec3 s = vec3(dot(m[0].xyz, m[0].xyz), dot(m[1].xyz, m[1].xyz), dot(m[2].xyz, m[2].xyz));
   n = normalize(mat3(m) * (nor / max(s, vec3(1e-6))));
@@ -32,11 +32,11 @@ void main() {
     if (l > 1e-5) gl_Position.xy += d / l * vec2(1.0 / aspect, 1.0) * line * min(gl_Position.w, 14.0);
   }
   local = pos; vpart = part; colour = tint.rgb; flash = max(misc.y, 0.0); wounds = max(-misc.y, 0.0); plain = misc.w > 1.5 ? 0.0 : misc.w; cut = misc.w > 1.5 ? misc.w : 0.0;
-  seed = vec3(misc.x);
+  seed = vec3(misc.x); blind = floor(misc.z / 1000.0); // which eyes are gone: 1 the right, 2 the left
 }`;
 const FRAG = `#version 300 es
 precision highp float;
-in vec3 local, n, world; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds; in vec3 seed;
+in vec3 local, n, world; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds, blind; in vec3 seed;
 flat in vec3 belly, marks, fins, eyes; flat in float pattern;
 uniform float line, fog, solid; uniform highp float time; uniform highp vec3 eye; uniform vec3 haze; uniform vec4 hot[16]; // infrared: where it is hot, and how far round
 uniform vec4 club; // 3: infrared. Otherwise night: how much, the beat, which beat it is, and time
@@ -205,6 +205,7 @@ vec3 painted(vec3 c) {
   return on ? marks : c;
 }
 void main() {
+  if (blind > 0.5 && vpart > 1.5 && (local.x > 0.0 ? mod(blind + 0.1, 2.0) > 1.0 : blind > 1.5)) discard;
   float end = cut < 11.5 ? -0.23 : cut < 12.5 ? -0.03 : 0.15; // for the meat across a cut, which is a cod pressed flat
   if (cut > 10.5 && cut < 13.5 && (vpart > 0.5 || length(vec2(local.x / 0.74, local.y) * 1.25) > tall(end) * 0.99)) discard;
   float lo = -9.0, hi = 9.0; // which stretch of the body this piece is
@@ -450,7 +451,7 @@ export function inView(m, { x, y, z, r }) {
 const BARE = [0, 0, 0, 1];
 /** Append one cod to a list. skin: from packSkin, for a cod with one of its own. rot is [yaw, pitch, roll]; size is [width, height, length]
  *  in metres. A cod with yaw 0 faces -z, like a player. */
-export function put(list, [x, y, z], [yaw, pitch, roll], [w, h, l], [r, g, b], { wiggle = 0, phase = 0, speed = 8, flash = 0, wounds = 0, plain = 0, cut = 0, mid = 0, skin = null } = {}) {
+export function put(list, [x, y, z], [yaw, pitch, roll], [w, h, l], [r, g, b], { wiggle = 0, phase = 0, speed = 8, flash = 0, wounds = 0, plain = 0, cut = 0, mid = 0, skin = null, blind = 0 } = {}) {
   const sx = w / 0.236, sy = h / 0.316;
   const cy = Math.cos(yaw), sY = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
   // yaw * pitch * roll
@@ -459,7 +460,7 @@ export function put(list, [x, y, z], [yaw, pitch, roll], [w, h, l], [r, g, b], {
   const Z = [sY * cp, -sp, cy * cp];
   if (mid) { x -= Z[0] * l * mid; y -= Z[1] * l * mid; z -= Z[2] * l * mid; } // turn about the middle of a part
   const [a, c, d, e] = skin ?? BARE;
-  list.push(X[0] * sx, X[1] * sx, X[2] * sx, a, Y[0] * sy, Y[1] * sy, Y[2] * sy, c, Z[0] * l, Z[1] * l, Z[2] * l, d, x, y, z, e, r, g, b, wiggle, phase, flash || -wounds, speed, cut || plain);
+  list.push(X[0] * sx, X[1] * sx, X[2] * sx, a, Y[0] * sy, Y[1] * sy, Y[2] * sy, c, Z[0] * l, Z[1] * l, Z[2] * l, d, x, y, z, e, r, g, b, wiggle, phase, flash || -wounds, (speed % 1000) + blind * 1000, cut || plain);
 }
 
 export function viewProjection([x, y, z], yaw, pitch, roll, fovY, aspect, near, far) {

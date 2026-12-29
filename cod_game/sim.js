@@ -174,6 +174,20 @@ const hurts = (g, e, by) => !(e.shield > 0) && !spared(g, e, by);
 /** The other team's cod that e is carrying, if any. */
 export const carrying = (g, e) => g.flags.find((f) => f.by === e.id);
 
+/** Which eye something flying from `from` along dir goes into: 1 for its right, -1 for its left, 0 for neither. wide: how near is
+ *  near enough. Only an eye that is turned towards it: the far one is behind the rest of the head. */
+export function eyeHit(e, from, dir, wide = 0.17) {
+  const [fx, , fz] = heading(e.yaw), rx = Math.cos(e.yaw), rz = -Math.sin(e.yaw), k = e.big || 1;
+  let side = 0, least = Infinity;
+  for (const s of [1, -1]) {
+    const c = [e.x + (rx * s * 0.21 + fx * 0.81) * k, e.y + middle(e) + 0.19 * k, e.z + (rz * s * 0.21 + fz * 0.81) * k], to = c.map((v, i) => v - from[i]), t = to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2];
+    if (t < 0 || t > least || Math.hypot(...to.map((v, i) => v - dir[i] * t)) > wide * k) continue;
+    if ((rx * s * 0.75 + fx * 0.55) * dir[0] + 0.35 * dir[1] + (rz * s * 0.75 + fz * 0.55) * dir[2] < 0.1) [side, least] = [s, t];
+  }
+  return side;
+}
+/** The same for a shot that somebody is about to feel: { eye } for the news, or nothing. A shield in the way saves it. */
+const inTheEye = (g, e, ago, from, dir, wide) => { const eye = e.armor > 0 && covered(e, Math.atan2(dir[0], dir[2])) ? 0 : eyeHit(seenAs(g, e, ago), from, dir, wide); return eye ? { eye } : {}; };
 /** Squared distance from a point to a cod, treated as a line along its body. */
 function bodyDistance(e, x, y, z) {
   const [fx, , fz] = heading(e.yaw);
@@ -601,6 +615,7 @@ function scatter(g, e, dir, ago, both) {
     if (!who) continue;
     const s = struck.get(who) ?? struck.set(who, { n: 0, hurt: 0, at }).get(who);
     s.n++;
+    s.eye ??= inTheEye(g, who, ago, [e.x, top, e.z], d, 0.15).eye;
     s.hurt += 0.7 - 0.55 * Math.max(0, Math.min(1, (reach - 4.5) / 12));
   }
   g.events.push({ type: 'scatter', id: e.id, x: r2(e.x), y: r2(top), z: r2(e.z), to, both });
@@ -614,14 +629,14 @@ function scatter(g, e, dir, ago, both) {
   for (const [k, n] of barrels) hurtKeg(g, k, e.id, n > 2 ? KEG : 1);
   for (const [o, s] of struck) {
     const far = Math.hypot(o.x - e.x, o.z - e.z);
-    g.events.push({ type: 'splat', x: s.at[0], y: s.at[1], z: s.at[2], id: o.id, by: e.id, shot: -2, n: s.n, hurt: hurts(g, o, e.id) });
+    g.events.push({ type: 'splat', x: s.at[0], y: s.at[1], z: s.at[2], id: o.id, by: e.id, shot: -2, n: s.n, hurt: hurts(g, o, e.id), ...(s.eye ? { eye: s.eye } : {}) });
     if (!o.remote && s.n > 3) shove(e, o, both ? 1.5 : 0.95);
     wound(g, o, e.id, Math.max(0.5, Math.round(s.hurt * 2) / 2), Math.atan2(o.x - e.x, o.z - e.z), both ? 'both' : 'shell', { far: r2(far) });
   }
 }
 
 /** The charged railcod lets go: instant, through every cod in line, and always fatal. */
-/** One bullet, there at once. In the head it is always the end; anywhere else it nearly is. It goes on through zombies. */
+/** One bullet, there at once. In the eye it is always the end; anywhere else it nearly is. It goes on through zombies. */
 function snipe(g, e, dir, ago) {
   const from = [e.x, e.y + eyes(e), e.z];
   let far = rayWalls(g.map, ...from, ...dir);
@@ -631,9 +646,9 @@ function snipe(g, e, dir, ago) {
     const q = seenAs(g, o, ago), along = (q.x - from[0]) * dir[0] + (q.y + middle(q) - from[1]) * dir[1] + (q.z - from[2]) * dir[2];
     if (along < 0 || along > far) continue;
     const p = from.map((v, i) => v + dir[i] * along);
-    if (bodyDistance(q, ...p) > 0.34) continue;
-    const [fx, , fz] = heading(q.yaw);
-    struck.push({ o, along, p, head: (p[0] - q.x) * fx + (p[2] - q.z) * fz > 0.24 * (q.big || 1) });
+    const eye = eyeHit(q, from, dir, 0.15);
+    if (!eye && bodyDistance(q, ...p) > 0.34) continue;
+    struck.push({ o, along, p, eye });
   }
   struck.sort((a, b) => a.along - b.along);
   const last = struck.findIndex((s) => !s.o.zombie);
@@ -644,10 +659,10 @@ function snipe(g, e, dir, ago) {
   if (g.guest) return;
   if (keg) hurtKeg(g, keg, e.id, KEG);
   if (up) { const t = Math.max(0, Math.min(far, (up.x - from[0]) * dir[0] + (up.y - from[1]) * dir[1] + (up.z - from[2]) * dir[2])); if (Math.hypot(...[up.x, up.y, up.z].map((v, i) => v - from[i] - dir[i] * t)) < 2) clip(g, e.id, TOUGH * 0.35); }
-  for (const { o, along, p, head } of struck) {
+  for (const { o, along, p, eye } of struck) {
     if (along > far) break;
-    g.events.push({ type: 'splat', x: p[0], y: p[1], z: p[2], id: o.id, by: e.id, shot: -4, hurt: hurts(g, o, e.id) });
-    wound(g, o, e.id, (head ? MAX_HP : MAX_HP - 1) * (o.zombie ? 3 : 1), Math.atan2(dir[0], dir[2]), 'snipe', head ? { head: true } : {});
+    g.events.push({ type: 'splat', x: p[0], y: p[1], z: p[2], id: o.id, by: e.id, shot: -4, hurt: hurts(g, o, e.id), ...(eye ? { eye } : {}) });
+    wound(g, o, e.id, (eye ? MAX_HP : MAX_HP - 1) * (o.zombie ? 3 : 1), Math.atan2(dir[0], dir[2]), 'snipe', eye ? { head: true } : {});
   }
 }
 const sawing = (g, e) => e.w === 9 && g.t - (e.loud ?? -9) < 0.25;
@@ -783,7 +798,8 @@ function hit(g, e, s) {
     return wound(g, e, s.by, s.left === BOUNCES && passes(seenAs(g, e, s.ago), s) < (s.edge ? NEAT : SQUARE) ** 2 ? MAX_HP : 3, Math.atan2(s.vx, s.vz), 'plate', { edge: s.edge, ...((v) => ({ dx: r2(s.vx / v), dz: r2(s.vz / v) }))(Math.hypot(s.vx, s.vz) || 1) });
   }
   if (!e.remote && !sawing(g, e)) { e.vx += s.vx * 0.035; e.vz += s.vz * 0.035; } // a nudge
-  g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, hurt: hurts(g, e, s.by) });
+  const v = Math.hypot(s.vx, s.vy, s.vz) || 1, way = [s.vx / v, s.vy / v, s.vz / v];
+  g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, hurt: hurts(g, e, s.by), ...inTheEye(g, e, s.ago, [s.x - way[0] * 2, s.y - way[1] * 2, s.z - way[2] * 2], way) });
   if (s.spit) return wound(g, e, s.by, 1, Math.atan2(s.vx, s.vz), 'spit');
   wound(g, e, s.by, s.mini ? 0.65 : s.smg ? 0.55 - 0.3 * Math.max(0, Math.min(1, ((g.t - s.at) * SHOT_SPEED - 6) / 6)) : 1, Math.atan2(s.vx, s.vz), s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot');
 }
