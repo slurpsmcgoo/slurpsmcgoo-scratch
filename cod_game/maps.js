@@ -531,7 +531,7 @@ HUGE.push({
   ...outline(100, (x, z) => Math.abs(x) + Math.abs(z) < 164),
   paint: (x, z) => {
     const lane = (v) => Math.abs(v - Math.round(v / METRO) * METRO), a = lane(x), b = lane(z), way = Math.min(a, b);
-    if (way < 4) return way < 0.8 && Math.max(a, b) > 5 ? [0.95, 0.82, 0.4] : [0.34, 0.35, 0.4];
+    if (way < 4) return way < 0.8 ? [0.42, 0.43, 0.47] : [0.34, 0.35, 0.4];
     if (way < 5.8) return [0.74, 0.73, 0.72];
     const green = (i, j) => Math.abs(x - i) < 13 && Math.abs(z - j) < 13;
     return green(17, -17) || green(-17, 17) || green(-85, -51) || green(85, 51) ? [0.42, 0.66, 0.34] : green(51, -51) || green(-51, 51) ? [0.72, 0.58, 0.4] : null;

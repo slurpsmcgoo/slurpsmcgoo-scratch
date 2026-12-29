@@ -68,7 +68,7 @@ export function keptRules(from) {
 export const toKeep = (rules) => ({ ...rules, crowd: 1, weapons: OPTIONS.find((o) => o.flags).flags.length });
 /** Only what differs from normal: shorter to send, and cleanRules puts the rest back. */
 export const briefRules = (rules) => Object.fromEntries(OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => [o.id, rules[o.id]]));
-const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)[1]).toLowerCase();
+const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)?.[1] ?? String(v)).toLowerCase();
 // In a party the song decides these, whatever was picked for other modes. No rockets, and no barrels.
 const PARTY = { arms: 127 - 4, copter: 0, salvo: 0, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
 const UNUSED = ['goal', 'caps', 'rounds', 'tickets', 'back', 'few']; // and these mean nothing there
@@ -79,7 +79,9 @@ export const TICKETS = 12; // for each cod in the match
 const filled = (rules) => ({ ...rules, goal: rules.goal || neat((GOALS[rules.mode] ?? GOALS.solo)(rules.cods)), tickets: rules.tickets || Math.max(60, neat(rules.cods * TICKETS)), respawn: rules.mode === 'sectors' && rules.respawn === 2.2 ? 5 : rules.respawn });
 /** The rules as they are played. */
 export const played = (rules) => filled(rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules);
+/** Is this what it is when nobody touches it? What goes with the number of cod may have been worked out already. */
+const usual = (rules, o) => rules[o.id] === o.normal || (o.id !== 'cods' && rules[o.id] === filled({ ...cleanRules(), mode: rules.mode, cods: rules.cods })[o.id]);
 /** Is nothing that matters in this mode changed? Records are only for those. */
-export const standard = (rules) => OPTIONS.every((o) => o.id === 'mode' || rules[o.id] === o.normal || settled(rules, o.id));
+export const standard = (rules) => OPTIONS.every((o) => o.id === 'mode' || usual(rules, o) || settled(rules, o.id));
 /** What differs from normal, in words. */
-export const describeRules = (rules, mode = true) => OPTIONS.filter((o) => rules[o.id] !== o.normal && !settled(rules, o.id) && (mode || o.id !== 'mode')).map((o) => `${o.name}: ${said(o, rules[o.id])}`);
+export const describeRules = (rules, mode = true) => OPTIONS.filter((o) => (o.id === 'mode' ? rules.mode !== o.normal : !usual(rules, o)) && !settled(rules, o.id) && (mode || o.id !== 'mode')).map((o) => `${o.name}: ${said(o, rules[o.id])}`);
