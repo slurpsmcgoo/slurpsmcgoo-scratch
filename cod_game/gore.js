@@ -40,7 +40,10 @@ export function createGore() {
 
   const corpseLike = (more) => !!more?.corpse;
   /** Blood in the air. way: a direction it mostly goes, and how strongly. */
+  /** Bursts are held in: past a point, more force adds only a little more spread, or a death paints the whole street. */
+  const held = (v, from, by) => (Math.abs(v) > from ? Math.sign(v) * (from + (Math.abs(v) - from) * by) : v);
   function drip(n, x, y, z, power, way = [0, 0, 0], size = 0.12) {
+    [n, power, way, size] = [Math.round(held(n, 45, 0.45)), held(power, 1.5, 0.35), way.map((v) => held(v, 2.5, 0.35)), Math.min(size, 0.11)];
     for (let i = 0; i < n; i++) {
       const a = rnd(0, TAU), u = Math.random() ** 0.6 * power, k = rnd(0.3, 1.25);
       drops.push({ x, y, z, vx: Math.cos(a) * u + way[0] * k, vy: rnd(-0.1, 0.9) * power * 0.8 + way[1] * k, vz: Math.sin(a) * u + way[2] * k, size: size * rnd(0.35, 1.5), life: 3 });
@@ -50,7 +53,7 @@ export function createGore() {
   /** Something solid flying off. */
   function chunk(part, tint, size, at, v, more) {
     if (size === 2.1 && !more?.shape && look) { const [, w, h, l] = BUILDS[look.build]; more = { ...more, shape: [(0.343 * w) / l, (0.452 * h) / l] }; size *= l; }
-    const c = { kind: part[0], mid: part[1], blind: size === 2.1 || corpseLike(more) ? blind : 0, skin: look?.paint, tint, size, x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], rot: [rnd(0, TAU), rnd(0, TAU), rnd(0, TAU)], turn: [rnd(-9, 9), rnd(-12, 12), rnd(-7, 7)], life: rnd(9, 14), spurt: 0, wet: 0, phase: rnd(0, 50), hits: 0, ...more };
+    const c = { kind: part[0], mid: part[1], blind: size === 2.1 || corpseLike(more) ? blind : 0, skin: look?.paint, tint, size, x: at[0], y: at[1], z: at[2], vx: held(v[0], 2.5, 0.35), vy: held(v[1], 4, 0.5), vz: held(v[2], 2.5, 0.35), rot: [rnd(0, TAU), rnd(0, TAU), rnd(0, TAU)], turn: [rnd(-9, 9), rnd(-12, 12), rnd(-7, 7)], life: rnd(9, 14), spurt: 0, wet: 0, phase: rnd(0, 50), hits: 0, ...more };
     chunks.push(c);
     trim(chunks, MOST.chunks);
     return c;
@@ -60,7 +63,7 @@ export function createGore() {
     ropes.push({ a, b, free: rnd(0.5, 1.6), life: rnd(8, 12), thick: rnd(0.8, 1.2), nodes: Array.from({ length: n }, () => ({ x: at[0] + rnd(-0.1, 0.1), y: at[1] + rnd(-0.1, 0.1), z: at[2] + rnd(-0.1, 0.1), vx: v[0] + rnd(-2, 2), vy: v[1] + rnd(0, 2), vz: v[2] + rnd(-2, 2) })) });
     trim(ropes, MOST.ropes);
   }
-  const scraps = (n, at, power, way, make) => { for (let i = 0; i < n; i++) { const a = rnd(0, TAU), u = rnd(0.2, 1) * power; make([at[0] + rnd(-0.2, 0.2), at[1] + rnd(-0.2, 0.3), at[2] + rnd(-0.2, 0.2)], [Math.cos(a) * u + way[0] * rnd(0.2, 1), rnd(0.25, 1) * power * 0.85 + way[1], Math.sin(a) * u + way[2] * rnd(0.2, 1)]); } };
+  const scraps = (n, at, power, way, make) => { [n, power, way] = [Math.round(held(n, 6, 0.55)), held(power, 1.5, 0.35), way.map((v) => held(v, 2, 0.35))]; for (let i = 0; i < n; i++) { const a = rnd(0, TAU), u = rnd(0.2, 1) * power; make([at[0] + rnd(-0.2, 0.2), at[1] + rnd(-0.2, 0.3), at[2] + rnd(-0.2, 0.2)], [Math.cos(a) * u + way[0] * rnd(0.2, 1), rnd(0.25, 1) * power * 0.85 + way[1], Math.sin(a) * u + way[2] * rnd(0.2, 1)]); } };
   const meat = (tint, lo, hi) => (at, v) => chunk(LUMP, tint, rnd(lo, hi), at, v, { shape: [rnd(0.4, 0.75), rnd(0.35, 0.7)] });
   const bone = (at, v) => chunk([0, 0], BONE, rnd(0.2, 0.42), at, v, { shape: [0.09, 0.11], plain: 1 });
   const eye = (at, v) => chunk([0, 0], WHITE, 0.17, at, v, { shape: [0.85, 0.95], eye: true });
@@ -304,7 +307,7 @@ export function createGore() {
         scraps(3, at, 2, [dx * 6, 1, dz * 6], meat(tint, 0.1, 0.2));
         stain2(e, 1.9);
       }
-      function stain2(who, size) { later.push({ x: who.x, y: who.y, z: who.z, size }); }
+      function stain2(who, size) { later.push({ x: who.x, y: who.y, z: who.z, size: size * 0.7 }); }
     },
     /** Somebody has just been spiked to a wall at `at`: most of what was in them carries on into it. */
     smear(map, at, dir) {

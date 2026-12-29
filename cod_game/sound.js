@@ -221,9 +221,52 @@ export function enginesOff() {
 }
 /** Its teeth in somebody. */
 export const saw = gunfire((near, hit) => { if (hit) { wet(420, 0.12, 0.9 * near); wet(1500, 0.06, 0.4 * near); } });
-/** The cod copter: its blades, a beat at a time, its gun, and its end. */
-export const blades = gunfire((near) => { wet(170, 0.07, 1.5 * near); tone(62, 40, 0.07, 0.5 * near, 'triangle'); });
-export const cannon = gunfire((near) => clip('gun2', 0.7 * near, 0.7 + Math.random() * 0.08)); // twenty a second: they run together
+/** The cod copter, for as long as this keeps being called. near: how loud. inside: are we in it? firing: is its gun going?
+ *  Its gun is one long tearing note, not separate shots: a hundred a second is faster than ears can count. Under it is the
+ *  thump of each round, and when it stops the noise rolls away over the arena. */
+let ship = null;
+export function gunship(near, inside, firing) {
+  if (!ctx || ctx.state !== 'running' || dancing) return;
+  const t = ctx.currentTime;
+  if (!ship) {
+    if (near < 0.01) return;
+    const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
+    const pass = (type, f, q, to) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
+    const wave = (type, f, to) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); return o; };
+    const noise = (to) => { const b = ctx.createBufferSource(); b.buffer = hiss; b.loop = true; b.connect(to); return b; };
+    const all = gain(0.0001, out), far = pass('lowpass', 1500, 0.4, all);
+    // the gun: noise let through in bursts by a sharp wave at the rate of fire, driven hard
+    const gun = gain(0, far), crush = ctx.createWaveShaper(), bursts = gain(0, crush), n = 24;
+    crush.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 3.2));
+    crush.connect(pass('peaking', 640, 0.8, gun));
+    const rate = ctx.createOscillator(), growl = gain(0.8, crush), depth = gain(1.5, bursts.gain);
+    rate.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(n), Float32Array.from({ length: n }, (_, i) => (i ? 1 / i ** 0.7 : 0))));
+    rate.frequency.value = 100;
+    rate.connect(depth); rate.connect(growl);
+    const sub = wave('sine', 50, gain(0.28, gun)), roll = gain(0, all), tail = noise(pass('lowpass', 420, 0.6, roll));
+    // the blades: twelve beats a second of low air, and from inside, the engine over our heads
+    const blades = gain(0, pass('lowpass', 260, 0.8, all)), beat = wave('sawtooth', 11.8, gain(0.9, blades.gain)), engine = gain(0, all);
+    const parts = [rate, sub, tail, beat, noise(bursts), noise(blades), noise(pass('bandpass', 1150, 1.2, gain(0.35, engine))), wave('sawtooth', 236, pass('lowpass', 900, 0.7, gain(0.1, engine))), wave('sine', 1870, gain(0.035, engine))];
+    for (const p of parts) p.start(t);
+    ship = { all, far, gun, roll, rate, blades, engine, parts, ctx };
+  }
+  const { all, far, gun, roll, rate, blades, engine } = ship;
+  all.gain.setTargetAtTime(Math.max(0.0001, near), t, 0.08);
+  far.frequency.setTargetAtTime(inside ? 5200 : 700 + 3000 * near, t, 0.1);
+  gun.gain.setTargetAtTime(firing ? 0.8 : 0, t, firing ? 0.008 : 0.03);
+  roll.gain.setTargetAtTime(firing ? 0.35 : 0, t, firing ? 0.15 : 0.55);
+  rate.frequency.setTargetAtTime((firing ? 100 : 60) * (0.98 + Math.random() * 0.04), t, 0.03);
+  blades.gain.setTargetAtTime(inside ? 1.3 : 1.4, t, 0.1);
+  engine.gain.setTargetAtTime(inside ? 0.8 : 0, t, 0.15);
+  ship.last = t;
+}
+/** Switch it off once nobody has called for it. */
+export function gunshipOff() {
+  if (!ship || (ctx && ship.ctx === ctx && ctx.currentTime - ship.last < 0.25 && !dancing)) return;
+  const was = ship, t = was.ctx.currentTime;
+  ship = null;
+  try { was.all.gain.setTargetAtTime(0.0001, t, 0.12); for (const p of was.parts) p.stop(t + 0.8); } catch { /* that sound has closed */ }
+}
 /** One of its shots going off. */
 export const pop = gunfire((near) => { if (near > 0.02) { wet(300 + Math.random() * 90, 0.09, 0.8 * near); tone(110, 45, 0.08, 0.3 * near, 'triangle'); } });
 /** The minigun: the same guns, tighter and higher, since they run together. */
