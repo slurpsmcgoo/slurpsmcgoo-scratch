@@ -2,8 +2,9 @@
 // z = 0.5, one unit long. Everything on screen is this mesh, moved and stretched.
 // Each vertex: position, normal, part (0 body, 1 fin, 2 eye white, 3 pupil).
 
-/** detail: how many sides the body has. The floor's cod can skip their eyes. */
-export function codMesh(detail = 10, eyes = true) {
+/** detail: how many sides the body has. The floor's cod can skip their eyes. far: for a long way off, where only the shape,
+ *  the tail and the eyes can be made out. */
+export function codMesh(detail = 10, eyes = true, far = false) {
   const out = [];
   const tri = (a, b, c, part, normal) => {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -23,6 +24,7 @@ export function codMesh(detail = 10, eyes = true) {
     return [Math.sin(a) * r[2], r[3] + Math.cos(a) * r[1], r[0]];
   };
   const round = (r) => (p) => [p[0] / r[2] ** 2, (p[1] - r[3]) / r[1] ** 2, p[2] < -0.46 ? -30 : 0];
+  if (far) rings.splice(0, rings.length, rings[0], rings[3], rings[5], [0.42, 0.03, 0.02, 0]);
   for (let k = 0; k + 1 < rings.length; k++)
     for (let i = 0; i < detail; i++) {
       const [a, b, c, d] = [at(rings[k], i), at(rings[k], i + 1), at(rings[k + 1], i), at(rings[k + 1], i + 1)];
@@ -38,6 +40,11 @@ export function codMesh(detail = 10, eyes = true) {
       tri(p[0], p[s > 0 ? 1 : 2], p[s > 0 ? 2 : 1], 1, () => [s, 0.35, 0]);
     }
   };
+  if (far) {
+    for (const p of [[[0.13, -0.22], [0.235, -0.1], [0.09, 0.14]], [[-0.1, 0], [-0.19, 0.1], [-0.05, 0.2]], [[0, 0.38], [0.13, 0.5], [-0.12, 0.5]]]) tri(...p.map(([y, z]) => [0, y, z]), 1, () => [1, 0.35, 0]);
+    if (eyes) for (const s of [1, -1]) for (const [r, x, part] of [[0.055, 0.1, 2], [0.027, 0.112, 3]]) { const q = [0, 1, 2, 3, 4, 5].map((k) => [s * x, 0.064 + Math.sin(k * 1.0472) * r * 1.1, -0.39 + Math.cos(k * 1.0472) * r * 1.1]); for (let k = 1; k < 5; k++) tri(q[0], q[k], q[k + 1], part, () => [s, 0, 0]); }
+    return new Float32Array(out);
+  }
   fin([[0.13, -0.24], [0.245, -0.14], [0.2, -0.06], [0.14, -0.05]]); // three on the back
   fin([[0.13, -0.03], [0.215, 0.05], [0.16, 0.13], [0.09, 0.14]]);
   fin([[0.08, 0.16], [0.145, 0.23], [0.095, 0.32], [0.04, 0.33]]);

@@ -6,6 +6,7 @@ import { RANGE as YARD, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
+import { PLAIN, styled } from './habits.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
 import { SLUMP, STAY, TOUGH, busy, copterAt, sway, volley } from './copter.js';
 
@@ -221,6 +222,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   }
   if (flyable(g) && map !== YARD.id) { const at = middling(g.map); if (at) g.picks.push({ kind: 'copter', x: at[0], z: at[1], y: groundAt(place, ...at), wait: RARE.copter[0] }); }
   if (inRange(g) && map !== YARD.id) { const at = middling(g.map, middling(g.map) ?? [0, 0]); if (at) g.picks.push({ kind: 'salvo', x: at[0], z: at[1], y: groundAt(place, ...at), wait: RARE.salvo[0] }); }
+  if (g.level.plan && place.size >= 26 && bots > place.size * 0.1 && !open) perchesOf(place); // takes a moment, so not in the middle of the match
   deal(g);
   for (const e of g.ents) if (!e.off && !e.zombie) spawn(g, e);
   g.events.length = 0;
@@ -407,13 +409,14 @@ export function spawn(g, e) {
     d += random(g) * 6;
     if (d > far) [far, best] = [d, s];
   }
-  if (g.teams) best = best.map((v) => v + (random(g) - 0.5) * 1.4);
-  const y = groundAt(g.map, ...best);
+  const up = best[2]; // on a path or a floor, not on the ground
+  if (g.teams) best = best.map((v) => v + (random(g) - 0.5) * (up === undefined ? 1.4 : 0.6));
+  const y = up === undefined ? groundAt(g.map, best[0], best[1]) : floorAt(g.map, best[0], best[1], up + 0.4);
   Object.assign(e, { ...kit(g), x: best[0], y, z: best[1], px: best[0], py: y, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
   if (e.dummy) Object.assign(e, { yaw: Math.PI, shield: 0, armor: e.dummy.armor ?? 0, y: e.dummy.at[2] ?? y });
   e.off = false;
   e.life++;
-  g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, yaw: e.yaw, life: e.life });
+  g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, ...(up === undefined ? {} : { y }), yaw: e.yaw, life: e.life });
 }
 
 /** What the player's crosshair is near, within `cone` radians: for aim help. */
@@ -884,7 +887,7 @@ const sites = new Map();
 export function sitesOf(map, team) {
   if (!sites.has(map.id)) {
     const whole = mapById(map.id), solid = openWater(whole), N = whole.size * 2, s = whole.size, { L } = levels(whole), from = flood(whole, ...whole.spawns[1]);
-    sites.set(map.id, [-1, 1].map((side) => {
+    sites.set(map.id, whole.sites ?? [-1, 1].map((side) => {
       let best = null, least = Infinity;
       for (let x = 4 - s; x <= s - 4; x++) for (let z = 3; z <= s - 4; z++) {
         if (x * side < s * 0.25) continue;
@@ -973,16 +976,16 @@ function runBomb(g, dt) {
 }
 /** Where a bot should be. */
 function bombOrders(g, e) {
-  const b = g.bomb, spots = sitesOf(g.map, 1 - b.attack), a = e.id * 2.4, beside = ([x, z], r) => { const p = [x + Math.cos(a) * r, z + Math.sin(a) * r], c = cell(g.map, p[1]) * g.map.size * 2 + cell(g.map, p[0]); return openWater(g.map)[c] ? [x, z] : p; };
+  const b = g.bomb, H = habits(g, e), spots = sitesOf(g.map, 1 - b.attack), a = e.id * 2.4, beside = ([x, z], r) => { const p = [x + Math.cos(a) * r, z + Math.sin(a) * r], c = cell(g.map, p[1]) * g.map.size * 2 + cell(g.map, p[0]); return openWater(g.map)[c] ? [x, z] : p; };
   if (b.over || b.idle) return null;
-  if (b.planted >= 0) return e.team === b.attack ? beside([b.x, b.z], 4) : [b.x, b.z];
+  if (b.planted >= 0) return e.team === b.attack ? beside([b.x, b.z], H.spread) : [b.x, b.z];
   if (e.team !== b.attack) { // half to each site, until one is under attack
-    const crew = alive(g, b.attack), threat = spots.map(([x, z]) => crew.filter((q) => Math.hypot(q.x - x, q.z - z) < g.map.size * 0.65).length);
-    return beside(spots[threat[0] === threat[1] ? (e.id >> 1) % 2 : +(threat[1] > threat[0])], 4);
+    const crew = alive(g, b.attack), threat = spots.map(([x, z]) => crew.filter((q) => Math.hypot(q.x - x, q.z - z) < g.map.size * H.rush).length);
+    return beside(spots[threat[0] === threat[1] ? (e.id >> 1) % 2 : +(threat[1] > threat[0])], H.spread);
   }
   if (b.by === e.id) return spots[b.aim];
   if (b.by < 0) return [b.x, b.z];
-  return g.ents[b.by].bot ? beside(spots[b.aim], 4.5) : beside([b.x, b.z], 5); // go with whoever has it
+  return g.ents[b.by].bot ? beside(spots[b.aim], H.spread + 0.5) : beside([b.x, b.z], H.spread + 1); // go with whoever has it
 }
 
 // ---------- capture the cod ----------
@@ -1027,11 +1030,11 @@ function runFlags(g, dt) {
 function orders(g, e) {
   if (g.bomb) return bombOrders(g, e);
   if (!g.flags.length) return null;
-  const mine = g.flags[e.team], theirs = g.flags[1 - e.team];
+  const mine = g.flags[e.team], theirs = g.flags[1 - e.team], H = habits(g, e), home = (e.id % 3) * 0.34 + (((e.id / 3) | 0) % 4) * 0.08 < H.guard; // one that stays
   if (theirs.by === e.id) return mine.home;
-  if (mine.out && (mine.by < 0 || e.id % 3 === 0 || Math.hypot(mine.x - e.x, mine.z - e.z) < 18)) return [mine.x, mine.z];
-  if (e.id % 3 && theirs.by < 0) return [theirs.x, theirs.z];
-  if (e.id % 3) return [g.ents[theirs.by].x, g.ents[theirs.by].z]; // guard whoever has it
+  if (mine.out && (mine.by < 0 || home || Math.hypot(mine.x - e.x, mine.z - e.z) < H.chase)) return [mine.x, mine.z];
+  if (!home && theirs.by < 0) return [theirs.x, theirs.z];
+  if (!home) return [g.ents[theirs.by].x, g.ents[theirs.by].z]; // guard whoever has it
   return Math.hypot(mine.x - e.x, mine.z - e.z) > 14 ? mine.home : null;
 }
 
@@ -1293,27 +1296,34 @@ function padSquares(map) {
   }
   return padded.get(map);
 }
+let trail = new Int32Array(0); // squares still to look at: kept, since a new one for every way found is what takes the time
 /** How many steps from everywhere to a point, or -1. You can drop down, but only climb steps. */
 export function flood(map, x, z, y) {
-  const N = map.size * 2, { L, h, shut } = levels(map), field = new Int16Array(N * N * L).fill(-1), queue = [placeAt(map, x, z, y)];
+  const N = map.size * 2, { L, h, shut } = levels(map), field = new Int16Array(N * N * L).fill(-1);
+  if (trail.length < N * N * L) trail = new Int32Array(N * N * L);
+  const queue = trail;
+  let end = 1;
+  queue[0] = placeAt(map, x, z, y);
   field[queue[0]] = 0;
   const jumps = map.pads?.length ? padSquares(map) : null, soon = []; // pads whose far end we have come to, and how many steps off that makes them
-  for (let n = 0; n < queue.length; n++) {
-    const q = queue[n], c = (q / L) | 0, i = c % N, j = (c / N) | 0;
+  for (let n = 0; n < end; n++) {
+    const q = queue[n], c = (q / L) | 0, i = c % N, j = (c / N) | 0, on = field[q] + 1, high = h[q], up = q % L;
     if (jumps) {
       for (const p of jumps.to.get(q) ?? []) soon.push([field[q] + 10, p]);
-      while (soon.length && soon[0][0] <= field[q] + 1) { const [at, p] = soon.shift(); for (const o of p) if (field[o] < 0) { field[o] = at; queue.push(o); } }
+      while (soon.length && soon[0][0] <= field[q] + 1) { const [at, p] = soon.shift(); for (const o of p) if (field[o] < 0) { field[o] = at; queue[end++] = o; } }
     }
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const a = i + di, b = j + dj, k = b * N + a;
-      if (a < 0 || b < 0 || a >= N || b >= N) continue;
+    for (let way = 0; way < 4; way++) {
+      if (way === 0 ? i === N - 1 : way === 1 ? !i : way === 2 ? j === N - 1 : !j) continue;
+      const k = c + (way === 0 ? 1 : way === 1 ? -1 : way === 2 ? N : -N);
       if (jumps?.on.has(k * L)) continue; // nobody swims across a pad: it throws them
-      if (L === 1) { if (field[k] < 0 && !shut[k]) { field[k] = field[q] + 1; queue.push(k); } continue; }
+      if (L === 1) { if (field[k] < 0 && !shut[k]) { field[k] = on; queue[end++] = k; } continue; }
       for (let l = 0; l < L; l++) {
         const o = k * L + l; // from o to q: is that a step anyone can take?
-        if (field[o] >= 0 || Number.isNaN(h[o]) || (h[q] - h[o] > STEP && (l || q % L)) || (h[o] - h[q] > 0.8 && !drop(map, i, j, h[o]))) continue;
-        field[o] = field[q] + 1;
-        queue.push(o);
+        if (field[o] >= 0) continue;
+        const from = h[o];
+        if (from !== from || (high - from > STEP && (l || up)) || (from - high > 0.8 && !drop(map, i, j, from))) continue; // NaN is the only thing that isn't itself
+        field[o] = on;
+        queue[end++] = o;
       }
     }
   }
@@ -1321,6 +1331,10 @@ export function flood(map, x, z, y) {
 }
 /** Is there room at height y over the middle of a square, to swim off a ledge? */
 const drop = (map, i, j, y) => roomAt(map, i + 0.5 - map.size, y, j + 0.5 - map.size);
+/** Finding ways is most of what bots cost. When a lot has been done in one step, those who haven't thought yet wait for the next, so
+ *  that no picture has to wait for all of it. */
+const toil = (g, v) => { if (g.toil?.t !== g.t) g.toil = { t: g.t, v: 0 }; g.toil.v += v; };
+const weary = (g) => g.toil?.t === g.t && g.toil.v >= 2;
 /** The same, remembered: bots often want the same places, and keep wanting them. */
 function route(g, goal) {
   if (g.routes?.digs !== g.map.digs.length) g.routes = { digs: g.map.digs.length, to: new Map() };
@@ -1328,6 +1342,7 @@ function route(g, goal) {
   if (!to.has(at)) {
     if (to.size > 60) to.delete(to.keys().next().value);
     to.set(at, flood(g.map, ...goal));
+    toil(g, 1);
   }
   return to.get(at);
 }
@@ -1416,40 +1431,43 @@ export function perchesOf(map) {
   return best;
 }
 /** Like flood, but keeping out of someone's sight is worth a detour. */
-function sneak(map, to, foe) {
-  const N = map.size * 2, { L, h } = levels(map), field = new Int16Array(N * N * L).fill(-1), start = placeAt(map, ...to), rows = [[start]], seen = new Map();
-  const dear = (q) => { // what a square costs: more where they can see it
-    if (!seen.has(q)) { const c = (q / L) | 0, x = (c % N) + 0.5 - map.size, z = ((c / N) | 0) + 0.5 - map.size; seen.set(q, Math.hypot(x - foe.x, z - foe.z) < 26 && sees(map, foe, { x, y: h[q] + 0.8, z }) ? 5 : 1); }
-    return seen.get(q);
+function sneak(map, to, foe, dodge, by) {
+  const N = map.size * 2, W = N >> 1, { L, h } = levels(map), field = new Int16Array(N * N * L).fill(-1), start = placeAt(map, ...to), goal = placeAt(map, by.x, by.z, by.y), rows = [[start]], seen = new Int8Array((W + 1) * (W + 1) * L);
+  const dear = (q, i, j, l) => { // what a square costs: more where they can see it. Four squares at a time, since looking is slow
+    const k = ((j >> 1) * W + (i >> 1)) * L + l;
+    if (!seen[k]) { const x = (i | 1) - map.size, z = (j | 1) - map.size; seen[k] = Math.hypot(x - foe.x, z - foe.z) < 26 && sees(map, foe, { x, y: h[q] + 0.8, z }) ? dodge : 1; }
+    return seen[k];
   };
-  for (let n = 0; n < rows.length; n++) for (const q of rows[n] ?? []) {
+  for (let n = 0; n < rows.length && n <= 260 && field[goal] < 0; n++) for (const q of rows[n] ?? []) {
     if (field[q] >= 0) continue;
     field[q] = n;
-    const c = (q / L) | 0, i = c % N, j = (c / N) | 0;
-    if (n > 260) break;
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const a = i + di, b = j + dj;
-      if (a < 0 || b < 0 || a >= N || b >= N) continue;
+    const c = (q / L) | 0, i = c % N, j = (c / N) | 0, high = h[q], up = q % L;
+    for (let way = 0; way < 4; way++) {
+      if (way === 0 ? i === N - 1 : way === 1 ? !i : way === 2 ? j === N - 1 : !j) continue;
+      const k = c + (way === 0 ? 1 : way === 1 ? -1 : way === 2 ? N : -N);
       for (let l = 0; l < L; l++) {
-        const o = (b * N + a) * L + l;
-        if (field[o] >= 0 || Number.isNaN(h[o]) || (L > 1 && ((h[q] - h[o] > STEP && (l || q % L)) || (h[o] - h[q] > 0.8 && !drop(map, i, j, h[o]))))) continue;
-        (rows[n + dear(o)] ??= []).push(o);
+        const o = k * L + l, from = h[o];
+        if (field[o] >= 0 || from !== from || (L > 1 && ((high - from > STEP && (l || up)) || (from - high > 0.8 && !drop(map, i, j, from))))) continue;
+        (rows[n + dear(o, k % N, (k / N) | 0, l)] ??= []).push(o);
       }
     }
   }
   return field;
 }
+/** What a bot is like. Tests can give one habits of its own. */
+const habits = (g, e) => e.habits ?? ((e.level ?? g.level).plan ? styled(e.id) : PLAIN);
 /** On the way round somebody, or about to set off? Not once they are near, nor if there is no way. */
 function round(g, e, best, near) {
-  const p = e.plan, foe = best ?? (e.mem && g.ents[e.mem.id]);
-  if (p.to && (g.t > p.done || !foe || foe.dead || Math.hypot(p.foe[0] - foe.x, p.foe[1] - foe.z) > 9 || Math.hypot(p.to[0] - e.x, p.to[1] - e.z) < 1.8 || near < 8 || (best && near < 20))) { p.to = null; p.next = g.t + 2.5; }
+  const p = e.plan, foe = best ?? (e.mem && g.ents[e.mem.id]), H = habits(g, e);
+  if (p.to && (g.t > p.done || !foe || foe.dead || Math.hypot(p.foe[0] - foe.x, p.foe[1] - foe.z) > 9 || Math.hypot(p.to[0] - e.x, p.to[1] - e.z) < 1.8 || near < 8 || (best && near < H.round))) { p.to = null; p.next = g.t + 2.5; }
   if (p.to) return true;
-  if (!foe || foe.dead || g.t < (p.next ?? 0) || Math.hypot(foe.x - e.x, foe.z - e.z) < 12 || (best && near < 20)) return false;
+  if (!foe || foe.dead || g.t < (p.next ?? 0) || Math.hypot(foe.x - e.x, foe.z - e.z) < 12 || (best && near < H.round)) return false;
   p.next = g.t + 1.5;
   const at = best ?? e.mem, to = [at.x, at.z, at.y];
-  const field = sneak(g.map, to, foe), far = field[placeAt(g.map, e.x, e.z, e.y)];
+  toil(g, 2);
+  const field = sneak(g.map, to, foe, Math.round(H.sly), e), far = field[placeAt(g.map, e.x, e.z, e.y)];
   if (far < 0 || far > 90) return false;
-  Object.assign(p, { to, field, foe: [foe.x, foe.z], done: g.t + 9 });
+  Object.assign(p, { to, field, foe: [foe.x, foe.z], done: g.t + H.trip });
   return true;
 }
 /** Has e a gun for shooting from a window? */
@@ -1458,14 +1476,15 @@ const reaches = (e) => e.rounds > 0; // a Railcod or a minigun does more good in
 const watched = (e, foe) => Math.abs(turnTo(foe.yaw, Math.atan2(foe.x - e.x, foe.z - e.z))) < 0.35;
 /** What is e up to? A new plan for each life, and when the old one has run out. */
 function planFor(g, e) {
+  const H = habits(g, e);
   // With few cod about there is nothing to see from a window, and the others miss you in the street.
-  const places = g.map.size < 26 || g.ents.filter((o) => !o.off).length < g.map.size * 0.3 ? [] : perchesOf(g.map).filter((p) => Math.hypot(p[0] - e.x, p[1] - e.z) < 38 && Math.abs((levels(g.map).h[placeAt(g.map, p[0], p[1], p[2])] ?? -99) - p[2]) < 0.3 && p !== e.plan?.at && !g.ents.some((o) => o !== e && !o.dead && o.plan?.at === p));
+  const places = g.map.size < 26 || g.ents.filter((o) => !o.off).length < g.map.size * H.crowd ? [] : perchesOf(g.map).filter((p) => Math.hypot(p[0] - e.x, p[1] - e.z) < 38 && Math.abs((levels(g.map).h[placeAt(g.map, p[0], p[1], p[2])] ?? -99) - p[2]) < 0.3 && p !== e.plan?.at && !g.ents.some((o) => o !== e && !o.dead && o.plan?.at === p));
   // The one with most to shoot at just now that isn't far. With nobody in view from any of them, not one.
   const foes = g.ents.filter((o) => o !== e && !o.dead && !o.off && !allies(g, o, e));
   const shots = (p) => foes.filter((o) => { const d = Math.hypot(o.x - p[0], o.z - p[1]); return d > 7 && d < (reaches(e) ? 40 : 24) && sees(g.map, { x: p[0], y: p[2], z: p[1] }, { x: o.x, y: o.y + 0.8, z: o.z }); }).length;
-  const at = places.length && random(g) < (reaches(e) ? 0.85 : 0.2) ? places.map((p) => [p, shots(p)]).filter(([, n]) => n).map(([p, n]) => [p, n * 12 - Math.hypot(p[0] - e.x, p[1] - e.z) + random(g) * 8]).sort((p, q) => q[1] - p[1])[0]?.[0] ?? null : null;
-  const kind = at ? 'perch' : random(g) < 0.6 ? 'flank' : 'push';
-  return { life: e.life, kind, at, armed: reaches(e), until: g.t + (kind === 'perch' ? 34 : reaches(e) ? 7 : 20) + random(g) * 14 };
+  const at = places.length && random(g) < (reaches(e) ? H.window : H.peek) ? places.map((p) => [p, shots(p)]).filter(([, n]) => n).map(([p, n]) => [p, n * 12 - Math.hypot(p[0] - e.x, p[1] - e.z) + random(g) * 8]).sort((p, q) => q[1] - p[1])[0]?.[0] ?? null : null;
+  const kind = at ? 'perch' : random(g) < H.flank ? 'flank' : 'push';
+  return { life: e.life, kind, at, armed: reaches(e), until: g.t + (kind === 'perch' ? H.post : reaches(e) ? 7 : 20) + random(g) * 14 };
 }
 /** Something about to go off or land here: which way is out? */
 function danger(g, e) {
@@ -1482,14 +1501,14 @@ function danger(g, e) {
   return null;
 }
 function runBot(g, e, dt) {
-  const L = e.level ?? g.level, N = g.map.size * 2, wits = L.wits ?? 0;
+  const L = e.level ?? g.level, H = habits(g, e), N = g.map.size * 2, wits = L.wits ?? 0;
   const slaps = slapping(g, e);
   // Getting nowhere for two seconds: forget that goal, and wander until we are free.
   if (!e.rest || e.aim || g.bomb || Math.hypot(e.x - e.rest[0], e.z - e.rest[1]) > 0.6) e.rest = [e.x, e.z, g.t];
   else if (g.t - e.rest[2] > 2) { e.rest[2] = g.t; e.roam = g.t + 5; e.goal = null; e.think = 0; }
   const roaming = e.roam > g.t;
   e.think -= dt;
-  if (e.think <= 0) {
+  if (e.think <= 0 && !weary(g)) {
     e.think = 0.35 + random(g) * 0.3;
     // Nearest opponent in sight, but only a few bots may gang up on one player.
     const crowd = (id) => g.ents.filter((o) => o !== e && o.bot && o.aim?.id === id && !o.dead).length;
@@ -1497,9 +1516,12 @@ function runBot(g, e, dt) {
     let near = 45;
     for (const o of g.ents) {
       if (o === e || o.dead || allies(g, o, e) || (!o.bot && crowd(o.id) >= L.onPlayer)) continue;
-      const d = Math.hypot(o.x - e.x, o.z - e.z) - (e.aim?.id === o.id ? 4 : 0);
-        if (d < near && !(d > 6 && hidden(g, o)) && sees(g.map, e, o)) [near, best] = [d, o];
+      let d = Math.hypot(o.x - e.x, o.z - e.z) - (e.aim?.id === o.id ? 4 : 0);
+      if (H.weak && o.hp <= 2) d -= H.weak;
+      if (H.gang && g.teams && g.ents.some((m) => m !== e && m.aim?.id === o.id && !m.dead && allies(g, m, e))) d -= H.gang;
+      if (d < near && !(d > 6 && hidden(g, o)) && sees(g.map, e, o)) [near, best] = [d, o];
     }
+    if (best && (H.weak || H.gang)) near = Math.hypot(best.x - e.x, best.z - e.z); // how far they are, whatever made us choose them
     if (best && e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction * (0.7 + random(g) * 0.6) * (wits && e.mem?.id === best.id ? 0.4 : 1) }; // quicker with someone they were expecting
     if (!best) e.aim = null;
     const plans = !!L.plan && !party(g) && !g.wave && !g.range && e.only === undefined && !e.zombie;
@@ -1521,11 +1543,11 @@ function runBot(g, e, dt) {
       e.deep = false;
       if (e.only !== undefined) e.w = usable(g, e, e.only) && (!best || near < ({ 3: 13, 4: 14, 5: 10, 7: 17, 9: 14 }[e.only] ?? 60)) ? e.only : 0; // for tests/balance.mjs: this weapon, whenever it could work
     }
-    const gold = e.hp <= 2 && g.golds.filter((s) => !s.wait).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
+    const gold = e.hp <= H.hurt && g.golds.filter((s) => !s.wait).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
     const find = [...g.picks, ...g.drops].filter((s) => !s.wait && covets(g, e, s.kind)).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
     // Worth fetching: near, wanted, and there by the time we are.
     const prize = wits > 1 && !roaming && g.picks.filter((s) => covets(g, e, s.kind) && s.wait < Math.hypot(s.x - e.x, s.z - e.z) / 5 + 2).map((s) => [s, (VALUE[s.kind] ?? 1) / (Math.hypot(s.x - e.x, s.z - e.z) + 5)]).sort((p, q) => q[1] - p[1])[0]?.[0];
-    const duck = (wits > 1 || e.plan) && best && e.reload > 0.5 && near > 5 ? shelter(g, e, best, 6) : null; // out of the way until it is loaded
+    const duck = (wits > 1 || e.plan) && best && e.reload > H.duck && near > 5 ? shelter(g, e, best, H.dash) : null; // out of the way until it is loaded
     e.duck = duck ? g.t + 0.8 : e.duck > g.t && e.reload > 0 ? e.duck : 0;
     const order = roaming ? null : orders(g, e);
     e.busy = !!order && (Math.hypot(order[0] - e.x, order[1] - e.z) > 3 || g.bomb?.who === e.id);
@@ -1534,9 +1556,9 @@ function runBot(g, e, dt) {
     else if (gold && !roaming) e.goal = [gold.x, gold.z, gold.y];
     else if (e.plan?.kind === 'perch' && !roaming && !(best && near < 9)) e.goal = e.plan.at.slice(0, 3);
     else if (e.plan?.kind === 'flank' && !roaming && round(g, e, best, near)) e.goal = e.plan.to;
-    else if (wits && !best && e.mem && !roaming && e.hp > 2) e.goal = [e.mem.x, e.mem.z, e.mem.y]; // after them
+    else if ((wits || (H.hunt && (e.hot ??= random(g)) < H.hunt)) && !best && e.mem && !roaming && e.hp > H.hurt) e.goal = [e.mem.x, e.mem.z, e.mem.y]; // after them
     else if (prize && !best) e.goal = [prize.x, prize.z, prize.y];
-    else if (find && !roaming && (Math.hypot(find.x - e.x, find.z - e.z) < 12 || (!e.goal && random(g) < 0.5))) e.goal = [find.x, find.z, find.y];
+    else if (find && !roaming && (Math.hypot(find.x - e.x, find.z - e.z) < H.fetch || (!e.goal && random(g) < 0.5))) e.goal = [find.x, find.z, find.y];
     else if (!e.goal || (Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 2 && Math.abs((e.goal[2] ?? e.y) - e.y) < 1.5) || random(g) < 0.04) {
       const { L, h } = levels(g.map);
       let i, c;
@@ -1555,12 +1577,12 @@ function runBot(g, e, dt) {
   let want = e.yaw;
   const post = e.sly && e.plan?.kind === 'perch' && Math.hypot(e.x - e.plan.at[0], e.z - e.plan.at[1]) < 2.8 && Math.abs(e.y - e.plan.at[2]) < 0.8; // at the window
   const passing = (e.busy || e.sly || e.duck > g.t) && !slaps; // on an errand: shoot, but keep swimming
-  if (foe && !foe.dead && !passing && !(e.hp <= 2 && g.golds.some((s) => !s.wait))) {
+  if (foe && !foe.dead && !passing && !(e.hp <= H.hurt && g.golds.some((s) => !s.wait))) {
     const dx = foe.x - e.x, dz = foe.z - e.z;
     const d = Math.hypot(dx, dz) || 1;
-    if ((wits || e.plan) && g.t > (e.flip ?? 0)) { e.side = -e.side; e.flip = g.t + 0.35 + random(g) * (wits > 1 ? 0.8 : 1.4); } // hard to follow
-    const push = e.keep ? Math.max(-1, Math.min(1, d - e.keep)) : wits > 1 && !slaps ? Math.max(-0.9, Math.min(1, (d - IDEAL[e.w]) / 4)) : slaps || e.w === 9 ? 1 : d > ([3, 5].includes(e.w) ? 4 : 12) ? 0.8 : d < 6 && ![3, 5].includes(e.w) ? -0.8 : 0;
-    const weave = slaps || e.w === 9 || (wits && e.w === 5 && d > 7) ? 0.25 : 0.75; // straight in, with something short
+    if ((wits || e.plan) && g.t > (e.flip ?? 0)) { e.side = -e.side; e.flip = g.t + H.flip + random(g) * H.flips * (wits > 1 ? 0.57143 : 1); } // hard to follow
+    const push = e.keep ? Math.max(-1, Math.min(1, d - e.keep)) : wits > 1 && !slaps ? Math.max(-0.9, Math.min(1, (d - IDEAL[e.w] * H.ideal) / 4)) : slaps || e.w === 9 ? 1 : d > ([3, 5].includes(e.w) ? 4 : H.far) ? H.push : d < H.close && ![3, 5].includes(e.w) ? -H.give : 0;
+    const weave = slaps || e.w === 9 || (wits && e.w === 5 && d > 7) ? 0.25 : H.weave; // straight in, with something short
     mx = (dx / d) * push - (dz / d) * e.side * weave;
     mz = (dz / d) * push + (dx / d) * e.side * weave;
   } else if (e.field) {
@@ -1574,10 +1596,10 @@ function runBot(g, e, dt) {
   }
   if (post) { // stay, but not quite still, and look about. After a couple of seconds of being shot at, back from the window for a moment
     if (foe && watched(e, foe)) e.shown = (e.shown ?? 0) + dt; else e.shown = Math.max(0, (e.shown ?? 0) - dt);
-    if (e.shown > 1.4) { e.shown = 0; e.back = g.t + 1.3; }
+    if (e.shown > H.shown) { e.shown = 0; e.back = g.t + H.back; }
     const a = g.t * 1.3 + e.id, [px, pz] = [e.plan.at[0] - e.x + Math.cos(e.plan.at[3]) * Math.sin(a) * 0.7, e.plan.at[1] - e.z - Math.sin(e.plan.at[3]) * Math.sin(a) * 0.7].map((v, i) => v + (e.back > g.t ? [Math.sin(e.plan.at[3]), Math.cos(e.plan.at[3])][i] * 2.2 : 0));
     [mx, mz] = [px, pz].map((v) => Math.max(-0.9, Math.min(0.9, v)));
-    if (foe) e.plan.quiet = 0; else if ((e.plan.quiet = (e.plan.quiet ?? 0) + dt) > 5) e.plan.until = 0; // nobody about: try somewhere else
+    if (foe) e.plan.quiet = 0; else if ((e.plan.quiet = (e.plan.quiet ?? 0) + dt) > H.quiet) e.plan.until = 0; // nobody about: try somewhere else
     want = e.plan.at[3] + Math.sin(g.t * 0.6 + e.id) * 0.7;
     e.rest = [e.x, e.z, g.t];
     e.pitch += (-0.12 - e.pitch) * Math.min(1, dt * 3);
@@ -1620,7 +1642,7 @@ function runBot(g, e, dt) {
   if (party(g) && !(e.charge > 0)) perform(g, e, heading(e.yaw + (random(g) + random(g) - 1) * L.error, e.pitch + (random(g) + random(g) - 1) * L.error * 0.7));
   if (e.charge > 0 && (e.charge -= dt) <= 0) rail(g, e, heading(e.yaw + (random(g) + random(g) - 1) * L.error * (e.only === undefined ? 0.4 : 1), e.pitch));
   const pace = L.pace ?? 0.8;
-  move(g, e, mx * pace, mz * pace, (!!foe && random(g) < (wits > 2 ? 0.012 : 0.004)) || (!!out && random(g) < 0.05) || (roaming && random(g) < 0.03), dt, random(g) < 0.12 * dt);
+  move(g, e, mx * pace, mz * pace, (!!foe && random(g) < (wits > 2 ? 0.008 : 0) + H.hop) || (!!out && random(g) < 0.05) || (roaming && random(g) < 0.03), dt, random(g) < 0.12 * dt);
 }
 
 /** Keep the timers of one cod. */
@@ -1957,7 +1979,7 @@ function pop(g, s, not = -1) {
     if (e.id === not || e.id === s.by || e.dead || e.off || spared(g, e, s.by) || e.shield > 0) continue;
     const d = [e.x - s.x, e.y + middle(e) - s.y, e.z - s.z], far = Math.hypot(...d), back = Math.hypot(s.vx, s.vy, s.vz) / 0.2; // from a little way back, not inside the wall
     if (far > POP * (e.big || 1) || (far > 0.6 && rayWorld(g.map, s.x - s.vx / back, s.y - s.vy / back, s.z - s.vz / back, ...d.map((v) => v / far), far) < far - 0.4)) continue;
-    g.events.push({ type: 'splat', x: r2(e.x), y: r2(e.y + 0.8), z: r2(e.z), id: e.id, by: s.by, shot: s.id, hurt: hurts(g, e, s.by) });
+    g.events.push({ type: 'splat', x: r2(e.x), y: r2(e.y + 0.8), z: r2(e.z), id: e.id, by: s.by, shot: s.id, pop: true, hurt: hurts(g, e, s.by) });
     wound(g, e, s.by, 0.15, Math.atan2(d[0], d[2]), 'copter');
   }
 }

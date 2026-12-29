@@ -102,7 +102,15 @@ export function buildArena(map) {
   };
   const e = map.size + 0.35;
   const grain = map.grain ?? 1; // bigger cod in bigger arenas
-  if (map.border) for (const s of map.border) stack(solid, ...s, 3.3 + map.rim, map.wall, 0, 1.6);
+  if (map.barrel) { // staves: long cod standing on end, side by side, fatter half way up, held together by hoops
+    const top = 3.3 + map.rim, n = Math.round(map.barrel * 6.283 / 1.05), rows = 4, wide = (y) => map.barrel + 0.75 + 1.5 * Math.sin((Math.min(1, y / top)) * Math.PI) - 0.2;
+    for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) {
+      const a = (i / n) * Math.PI * 2, y = ((j + 0.5 + (i % 2) * 0.24) / rows) * top, r = wide(y), tint = map.wall.map((v) => v * (0.82 + ((i * 7) % 5) * 0.075));
+      put(solid, [Math.cos(a) * r, y, Math.sin(a) * r], [-a + HALF, ((i + j) % 2 ? HALF : -HALF), 0], [1.75, 0.9, (top / rows) * 1.34], shade(tint, 0.12), { plain: 0.55 });
+      put(solid, [Math.cos(a + 0.03) * (r + 0.35), y, Math.sin(a + 0.03) * (r + 0.35)], [-a + HALF, HALF, 0], [2.6, 0.5, (top / rows) * 1.7], map.wall.map((v) => v * 0.45), { plain: 1 }); // dark behind, so no light gets in
+    }
+    for (const y of [1.1, top * 0.36, top * 0.68, top - 0.5]) for (let i = 0, m = 44; i < m; i++) { const a = (i / m) * Math.PI * 2, r = wide(y) - 0.42; put(solid, [Math.cos(a) * r, y, Math.sin(a) * r], [-a, 0, 0], [0.4, 0.62, (r * 6.283 / m) * 1.35], shade([0.36, 0.38, 0.42], 0.1), { plain: 0.6 }); }
+  } else if (map.border) for (const s of map.border) stack(solid, ...s, 3.3 + map.rim, map.wall, 0, 1.6);
   else for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3 + map.rim, map.wall);
   const originals = mapById(map.id).boxes; // those already broken are drawn too, then hidden by mend
   const colorOf = (of) => map.crates[(originals[of].look ?? of) % map.crates.length];

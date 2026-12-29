@@ -87,7 +87,8 @@ let gory = false; // blood and pieces, or a cod that simply floats away
 const gore = createGore();
 const FLAKE = [0.98, 0.95, 0.87];
 let lines = [];
-let quality = Math.min(1.75, devicePixelRatio || 1);
+let quality = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75, devicePixelRatio || 1);
+if (gfx && matchMedia('(pointer: coarse)').matches) gfx.detail = 0.7; // phones and tablets: small screens, and small chips
 
 const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), glass = gfx?.fine(true), ownGlass = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), war = gfx?.fine(true), rubble = gfx?.rough(false), outfits = gfx?.rough(true, true), roof = gfx?.rough(false);
 const battle = createBattle();
@@ -255,7 +256,8 @@ function enter(game, mine, watching = false) {
   blasts.length = 0;
   gore.clear();
   lines = [];
-  fallen = left = 0;
+  fallen = left = zoom = 0;
+  scoped = false;
   rankNews = '';
   $('feed').textContent = '';
   for (const id of ['shout', 'killed']) $(id).classList.remove('on'); // or the last match's news would be shown again
@@ -1415,15 +1417,15 @@ function take(w) {
   input.w = w;
   sound.change();
 }
-// The first time in a life that a weapon is in our hands, it gets put together. Only for show: firing cuts it short.
-let unfitted = 0; // the weapon that still has to be
+// Whenever a weapon comes into our hands, it gets put together. Only for show: firing cuts it short.
+let held = 0; // the weapon we had in the last picture
 let rig = null; // { w, t, beat }: being put together since t. beat: how many of its noises have been made
 const FUSS = { 1: 0.9, 2: 0.8, 3: 0.75, 4: 0.8, 5: 1, 6: 0.9, 7: 1.15, 8: 1, 9: 1.1 }; // seconds
 const NOISES = { 1: [[0.3, 'click'], [0.5, 'click'], [0.7, 'clunk']], 2: [[0.45, 'slurp'], [0.8, 'clunk']], 3: [[0.35, 'click'], [0.5, 'click'], [0.86, 'clunk']], 4: [[0.1, 'whip'], [0.85, 'clunk']], 5: [[0.1, 'click'], [0.45, 'slurp'], [0.75, 'clunk'], [0.92, 'ding']], 6: [[0.1, 'whirr'], [0.3, 'whirr'], [0.5, 'whirr'], [0.7, 'whirr'], [0.92, 'clunk']], 7: [[0.32, 'twist'], [0.47, 'twist'], [0.62, 'twist'], [0.77, 'twist'], [0.92, 'clunk']], 8: [[0.3, 'clunk'], [0.55, 'bolt']], 9: [[0.12, 'cord'], [0.45, 'cord'], [0.8, 'rev']] };
 /** How far through that we are, 0 to 1. 1 is done, or nothing to do. */
 function fuss(me, w) {
-  if (unfitted && unfitted === w && !calm) rig = { w, t: clock, beat: 0 };
-  if (unfitted === w) unfitted = 0;
+  if (w !== held && !calm && FUSS[w]) rig = { w, t: clock, beat: 0 };
+  held = w;
   if (!rig) return 1;
   if (Number.isFinite(window.__cod.pose)) rig.t = clock - window.__cod.pose * FUSS[rig.w]; // held still, for a photograph
   const k = (clock - rig.t) / FUSS[rig.w], all = NOISES[rig.w];
@@ -1636,7 +1638,6 @@ function hud(me) {
   [...$('mag').children].forEach((c, i) => c.classList.toggle('gone', me.reload > 0 || i >= me.mag));
   [...$('armor').children].forEach((c, i) => { c.hidden = i >= Math.ceil(me.armor); });
   if ($('bag').children.length !== g.rules.nades) $('bag').innerHTML = `<i>${FAT}</i>`.repeat(g.rules.nades);
-  document.body.classList.toggle('scoped', scoped);
   $('toss').hidden = !g.rules.nades;
   const mineUp = g.copter?.by === seat && !me.dead && !fly && !demo();
   document.body.classList.toggle('gunner', mineUp && !!g.copter.man);
@@ -1766,13 +1767,16 @@ const spray = (n, x, y, z, power, tint, size, more) => {
 };
 /** One of the copter's shots going off: a small ball of hot cod and what it throws up. It swells and fades; it doesn't flash, since there are a hundred a second. */
 let popping = 0;
-function pops({ x, y, z }, near) {
+let struckAt = -9;
+/** A cannon shell in somebody. A hundred a second would be a smear of noise, so one in seven or so is heard. */
+const strike = (near) => { if (clock - struckAt > 0.07) { struckAt = clock; sound.pop(near, true); } };
+function pops({ x, y, z }, near, who = false) {
   for (let i = 0; i < 2; i++) { const a = Math.random() * TAU; bits.push({ x: x + Math.cos(a) * 0.12, y: y + 0.1, z: z + Math.sin(a) * 0.12, vx: Math.cos(a) * 1.6, vy: 1.6 + Math.random(), vz: Math.sin(a) * 1.6, spin: a, life: 0.16 + Math.random() * 0.1, tint: i % 2 ? [1, 0.42, 0.06] : [1, 0.72, 0.2], size: 0.95, plain: 1, flash: 0.12 }); }
-  if (clock - popping < 0.05) return; // the rest is for one in five
+  if (clock - popping < 0.05) return who ? strike(near) : undefined; // the rest is for one in five
   popping = clock;
   for (let i = 0; i < 3; i++) { const a = Math.random() * TAU; bits.push({ x, y, z, vx: Math.cos(a) * 5, vy: 3 + Math.random() * 3, vz: Math.sin(a) * 5, spin: a, life: 0.6, tint: i ? g.map.floor : [1, 0.55, 0.1], size: 0.24, plain: 1 }); }
   if (g.copter) heatUp(x, y, z, 0.9, 3);
-  sound.pop(near);
+  if (who) strike(near); else sound.pop(near);
 }
 const blasts = [];
 /** A grenade: a ball of burning cod, then the pieces. */
@@ -2060,10 +2064,10 @@ function react(events, playing) {
         if (e.eye && e.hurt && !who.zombie) gore.eye(who, e.eye, [(who.x - by.x) / d, (who.z - by.z) / d]);
         if (playing && e.id !== seat && Math.hypot(who.x - me.x, who.z - me.z) < 3) splashScreen(2);
       } else if (!e.pop) burst(e.x, e.y, e.z, who ? 5 : 3, 2.4, tint(e.by));
-      if (e.pop) pops(e, near(e.x, e.z));
+      if (e.pop) pops(e, e.id === seat && playing ? 1 : near(e.x, e.z), !!who);
       if (!e.pop) sound.splat(near(e.x, e.z) * 0.7);
-      if (playing && e.by === seat && who) { sound.land(); $('cross').classList.add('bump'); setTimeout(() => $('cross').classList.remove('bump'), 90); }
-      if (playing && e.id === seat && e.hurt) { sound.hurt(); if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
+      if (playing && e.by === seat && who) { if (!e.pop) sound.land(); $('cross').classList.add('bump'); setTimeout(() => $('cross').classList.remove('bump'), 90); }
+      if (playing && e.id === seat && e.hurt) { if (!e.pop) sound.hurt(); if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
     } else if (e.type === 'cod') {
       const feedCod = () => { if (playing) { if (!who.zombie || e.by === seat) feed(by, who, e.how); if (e.by === seat) { sound.codded(); if (e.head && e.id !== seat) { sound.head(); tell('Right in the eye!'); } if (e.id !== seat && !allies(g, who, me)) confirmed(); } } };
       if (e.how === 'deep') e.how = 'rail'; // spiked to the wall like any other
@@ -2096,7 +2100,7 @@ function react(events, playing) {
       if (e.id === seat && playing && e.earned && !(e.full && g.t - refilled < 1)) { refilled = e.full ? g.t : -9; tell(e.full ? 'Everything refilled' : `Earned: ${WEAPONS[{ rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]].name}`); }
       if (e.id === seat && playing && e.kind === 'salvo') banner('Artillery ready!', `${touch ? 'Tap the red badge' : 'Press B'}, point, and fire`);
       if (e.id === seat && playing && e.kind === 'copter') banner('Cod copter ready!', `${touch ? 'Tap the gold badge' : 'Press H'} to call it`);
-      if (e.id === seat && playing) { sound.pick(); if (e.lost !== undefined && !e.earned) { input.w = numberOf(e.kind); sound.change(); } const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]; if (w && !e.had && MIGHT.indexOf(w) > MIGHT.indexOf(input.w)) take(w); if (w && !e.had) unfitted = w; }
+      if (e.id === seat && playing) { sound.pick(); if (e.lost !== undefined && !e.earned) { input.w = numberOf(e.kind); sound.change(); } const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]; if (w && !e.had && MIGHT.indexOf(w) > MIGHT.indexOf(input.w)) take(w); }
     } else if (e.type === 'bomb') {
       if (playing) bombNews(e, who);
     } else if (e.type === 'flag') {
@@ -2160,7 +2164,7 @@ function update(dt) {
   const over = playingNow() && copterNow(g);
   if (over) { // from its own seat, or from wherever we are
     const inside = aboard(), far = Math.hypot(over.x - self().x, over.y - self().y, over.z - self().z);
-    sound.gunship(inside ? 0.55 : Math.max(0, 1 - far / 75) ** 1.3 * 0.5, inside, clock - spat.t < 0.14);
+    sound.gunship(inside ? 0.55 : 0.55 * Math.max(0, 1 - far / 190) ** 1.4, inside, clock - spat.t < 0.14);
   }
   sound.gunshipOff();
   const spin = playingNow() && gunning(g, self()) ? (input.fire ? 1 : 0.2) : playingNow() && self().w === 6 && !self().dead ? self().spin : 0;
@@ -2205,6 +2209,8 @@ function update(dt) {
     if (!slid) bob += Math.hypot(me.vx, me.vz) * dt;
   }
   if (me.w !== 8 || me.dead || fly || !playing || gunning(g, me)) scoped = false;
+  document.body.classList.toggle('scoped', scoped); // here, and not with the rest of what is on screen, which isn't drawn when watching
+  if (fly) document.body.classList.remove('gunner');
   if (me.dead || !me.salvo || g.salvo || fly || !playing) pointing = false;
   if (pointing || clock - struck < 0.35) asked.fire = false;
   if (me.w === 8) asked.deep = input.deep = scoped;
@@ -2231,7 +2237,7 @@ function update(dt) {
   for (const p of g.map.pads) for (const e of g.ents) { // up they go
     if (e.dead || e.off || e.y <= e.py + 0.05 || Math.hypot(e.x - p.x, e.z - p.z) > 2.2 || clock - (sprung.get(p) ?? -9) < 0.7 || e.y - groundAt(g.map, p.x, p.z) > 2.6 || e.y - groundAt(g.map, p.x, p.z) < 0.25 || e.y - e.py < 7 * DT) continue;
     sprung.set(p, clock);
-    sound.spring(e.id === seat ? +playing : near(p.x, p.z));
+    sound.spring(e.id === seat ? +playing : playing ? Math.max(0, 1 - Math.hypot(p.x - me.x, p.z - me.z) / 26) ** 1.5 : 0);
     burst(p.x, e.y, p.z, 8, 4, [0.4, 1, 0.8]);
   }
   if (demo() && g.winner) watch();
@@ -2451,7 +2457,7 @@ function draw() {
   }
   const wet = [];
   if (gory) gore.draw(list, wet, g.ents.filter((e) => !e.dead && !e.off && (e !== cam || menu)).map((e) => ({ id: e.id, x: mix(e.px, e.x), y: mix(e.py, e.y) + middle(e), z: mix(e.pz, e.z), yaw: e.yaw, pitch: e.pitch * 0.5 + e.low * 0.3, vx: e.vx, vz: e.vz, size: shape(e.id) })), glassy);
-  loose.set(wet);
+  loose.set(wet, false, eye);
   glass.set(glassy);
   for (const b of beams) { // a line of glowing cod, nose to tail
     const t = (clock - b.t) / 0.6;
@@ -2565,8 +2571,8 @@ function draw() {
     for (let i = 0; i < 12; i++) { const a = i * 2.4, up = 1 - (i + 0.5) / 6, r = Math.sqrt(Math.max(0, 1 - up * up)); put(list, [b.x + Math.cos(a) * r * k * 0.6, b.y + Math.max(-0.2, up * k * 0.6), b.z + Math.sin(a) * r * k * 0.6], [a, up * 1.4, a], [k * 0.5 * thin, k * 0.55 * thin, k * 0.95 * thin], t < 0.45 ? [1, 0.75, 0.25] : [1, 0.5, 0.25], { flash: t < 0.45 ? (0.45) : 0, plain: 1 }); }
   }
   if (g.map.night) drawDJ(list, menu ? null : g.song, g.t, clock, calm);
-  crowd.set(list);
-  outfits.set(worn);
+  crowd.set(list, false, eye);
+  outfits.set(worn, false, eye);
   const spilt = gore.floor(g.map);
   if (spilt) pools.set(spilt);
 
@@ -2731,7 +2737,7 @@ function frame(now) {
   if (mode === 'play') { hud(self()); playedFor(dt); }
   // Drop resolution a notch if the phone can't keep up.
   slow = dt > 0.024 && dt < 0.09 ? slow + 1 : Math.max(0, slow - 0.5);
-  if (slow > 45 && quality > 0.8) { quality *= 0.82; slow = 0; }
+  if (slow > 45 && quality > 0.8) { quality *= 0.82; slow = 0; } else if (slow > 45 && gfx.detail > 0.45) { gfx.detail *= 0.8; slow = 0; } // then what is far off gets simpler, sooner
 }
 if (gfx) {
   mapId = (MAPS.find((m) => m.id === store('cod-map')) ?? MAPS[0]).id;

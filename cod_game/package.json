@@ -8,6 +8,7 @@
     "balance": "node tests/balance.mjs",
     "ranges": "node tests/ranges.mjs",
     "dynamic": "node tests/dynamic.mjs",
+    "evolve": "node tests/evolve.mjs",
     "dev": "python3 -m http.server 5176",
     "server": "node server/main.js"
   }
