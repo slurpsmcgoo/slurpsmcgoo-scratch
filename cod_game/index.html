@@ -29,7 +29,7 @@ svg{display:block;width:100%}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
-#hud,#touch{position:absolute;inset:0;pointer-events:none;text-shadow:0 2px 0 #0007}
+#hud,#touch,.fit{position:absolute;inset:0;pointer-events:none;text-shadow:0 2px 0 #0007}/* laid out smaller and drawn bigger, or the other way round: see `sizes` */.fit,#touch{inset:0 auto auto 0;width:calc(100%/var(--z));height:calc(100%/var(--z));scale:var(--z);transform-origin:0 0}#read{--z:var(--read,1)}#reach,#touch{--z:var(--reach,1)}.peek #menu{background:none!important}.peek #card{opacity:.35}#sizes{gap:8px}#sizes>div{display:grid;grid-template-columns:1fr 48px 74px 48px;gap:6px;align-items:center;text-align:left}#sizes button{min-height:44px;border-radius:12px;background:#fff3;font-size:22px}#sizes button:disabled{opacity:.35}#sizes output{text-align:center}#sizes #auto-size{font-size:16px}#sizes small{font-size:13px;opacity:.85}
 #scope{display:none;position:fixed;inset:0;background:radial-gradient(circle at center,#0000 0 41vmin,#05090d 41.6vmin)}.scoped #scope{display:block}.scoped #cross{display:none}#scope i{position:absolute;left:50%;top:50%;width:33vmin;height:3px;margin:-1.5px 0 0;transform-origin:0 50%;rotate:var(--a);translate:0 0}#scope i svg{position:absolute;left:3vmin;width:30vmin;height:9px;top:-3px}#scope u{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#ff4a3d}#cross{position:absolute;left:50%;top:50%;width:0;height:0}
 #cross i{position:absolute;left:0;top:0;width:var(--s);height:calc(var(--s)*.52);margin:calc(var(--s)*-.26) calc(var(--s)*-.5);transform:rotate(var(--a)) translateX(calc(var(--r) + var(--gap,0px)*var(--k))) rotate(var(--t))}#cross.bump{scale:1.35}
 #cross.hot svg path{fill:#ff5a4d!important}
@@ -51,7 +51,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #jump{width:68px;height:68px;right:calc(134px + var(--r));bottom:calc(46px + var(--b))}#jump svg{rotate:90deg}
 #toss{width:64px;height:64px;right:calc(30px + var(--r));bottom:calc(182px + var(--b));padding:9px}#toss.none{opacity:.35}.fat{height:34px}#bag{position:absolute;right:max(14px,var(--r));bottom:calc(max(12px,var(--b)) + 34px);display:flex;gap:5px}#bag i{width:26px}#bag svg{height:20px}.touch #bag{bottom:calc(158px + var(--b));right:calc(34px + var(--r))}#bag .gone{opacity:.22;filter:grayscale(1)}
 #slap,#slide{width:62px;height:62px;padding:8px}#slap{right:calc(108px + var(--r));bottom:calc(186px + var(--b))}#slap svg{rotate:-50deg}#perks{position:absolute;left:max(12px,var(--l));top:calc(max(10px,var(--t)) + 104px);display:grid;gap:6px;justify-items:start}#strike{border-color:#ff9a86!important;background:#7a1a10cc!important}#strike.on{background:#ff5a3d!important}#chop,#strike{pointer-events:auto;display:flex;align-items:center;gap:8px;padding:5px 12px 5px 8px;border-radius:14px;border:3px solid #ffe28a;background:#7a4c00cc;color:#fff;font:inherit;text-align:left;line-height:1.1;touch-action:none;animation:ready 1.4s infinite}#chop[hidden],#strike[hidden]{display:none}#chop svg,#strike svg{width:46px}#perks b{display:block;font-size:16px;font-weight:800}#perks small{font-size:13px}#perks .wait{opacity:.6;animation:none}.gunner :is(#deep,#slap,#slide,#toss,#jump,#mag,#bag,#guns){visibility:hidden}@keyframes ready{50%{border-color:#fff}}@media(prefers-reduced-motion:reduce){#chop,#strike{animation:none}}#deep{width:66px;height:66px;padding:8px 8px 4px;right:calc(178px + var(--r));bottom:calc(192px + var(--b));border-color:#d9a8ff;background:#7a35c077}#deep small{font-size:10px;line-height:1;white-space:nowrap}#slide{right:calc(138px + var(--r));bottom:calc(120px + var(--b))}#slide svg{rotate:-16deg}
-#guns{position:absolute;pointer-events:none;display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;width:max-content;max-width:calc(100vw - 28px);gap:6px;left:50%;translate:-50% 0;bottom:max(12px,var(--b))}
+#guns{position:absolute;pointer-events:none;display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;width:max-content;max-width:calc(100% - 28px);gap:6px;left:50%;translate:-50% 0;bottom:max(12px,var(--b))}
 #guns button{pointer-events:auto;position:relative;width:64px;height:46px;border-radius:14px;background:#0004;border:3px solid #fff4;padding:0 6px;display:grid;place-items:center;text-shadow:inherit}#guns [aria-checked=true]{border-color:#fff;background:#fff4}#guns svg{height:26px}#guns b{position:absolute;right:5px;bottom:-3px;font-size:15px}#guns .none{opacity:.35}
 .touch #guns button{width:56px}@media(orientation:landscape){.touch #guns{gap:5px}.touch #guns button{width:42px;padding:0 3px}}.touch #guns{left:auto;translate:none;right:calc(20px + var(--r));bottom:calc(258px + var(--b))}
 #shout{position:absolute;left:0;right:0;top:31%;text-align:center;padding:0 14px;opacity:0;pointer-events:none}#shout b{display:block;font-size:clamp(34px,10vw,64px);line-height:1;font-weight:800;color:#ffe28a;-webkit-text-stroke:2px #3a2208;paint-order:stroke fill}#shout.on{animation:shout 2.6s ease-out}
@@ -71,8 +71,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #deep.none{opacity:.4}
 #view.jolt{animation:shake .18s linear}#view.shake{animation:shake .32s linear}@keyframes shake{20%{translate:-7px 5px}40%{translate:6px -6px}60%{translate:-5px -3px}80%{translate:3px 4px}}
 #menu{position:absolute;inset:0;overflow-y:auto;touch-action:pan-y;display:flex;padding:max(16px,var(--t)) max(16px,var(--r)) max(18px,var(--b)) max(16px,var(--l))}
-#card{margin:auto auto 0;width:min(420px,100%);display:grid;gap:10px;text-align:center;text-shadow:0 2px 0 #0006}
-#head{font-size:30px;font-weight:800;line-height:1.1}
+#card>:not(#head){zoom:var(--text,1)}#card{margin:auto auto 0;width:min(calc(420px*var(--text,1)),100%);display:grid;gap:10px;text-align:center;text-shadow:0 2px 0 #0006}
+#head{font-size:calc(30px*var(--text,1));font-weight:800;line-height:1.1}
 .go{display:flex;align-items:center;gap:14px;text-align:left;padding:9px 18px;border-radius:18px;font-size:21px;font-weight:800;color:#23180a;text-shadow:none;background:#ffd76a;box-shadow:0 5px 0 #b9822a}
 .go:nth-child(2){background:#ff9d5c;box-shadow:0 5px 0 #b85a20}.go:nth-child(3){background:#ff7a70;box-shadow:0 5px 0 #a83530}
 .go:active{translate:0 3px}.go svg{width:52px;flex:none}.go small{display:block;font-size:14px;font-weight:700;line-height:1.1}
@@ -104,7 +104,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
 @keyframes drip{0%{opacity:.95}60%{opacity:.85}to{opacity:0;translate:0 46px}}
 #board{max-height:46vh;overflow-y:auto;touch-action:pan-y;display:grid;gap:3px;background:#0006;border-radius:16px;padding:10px 16px;font-size:16px}
 #board div{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;text-align:left}#board .me{color:#ffe28a}
-@media(orientation:landscape) and (max-height:520px){#card{width:min(720px,100%);grid-template-columns:1fr 1fr}#card>*{grid-column:1/-1}#levels{grid-template-columns:repeat(3,1fr)}#nav{grid-template-columns:1fr 1fr}#nav div{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}#meet:not([hidden]){grid-template-columns:1fr 1fr}#meet #host{grid-column:1}#meet #test{grid-column:2}#set{grid-template-columns:1fr auto}.go{padding:6px 12px;font-size:18px;gap:8px}.go svg{width:38px}.go small{font-size:13px}#board{grid-template-columns:1fr 1fr;column-gap:24px}#help{font-size:14px}}
+@media(orientation:landscape) and (max-height:520px){#card{width:min(calc(720px*var(--text,1)),100%);grid-template-columns:1fr 1fr}#card>*{grid-column:1/-1}#levels{grid-template-columns:repeat(3,1fr)}#nav{grid-template-columns:1fr 1fr}#nav div{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}#meet:not([hidden]){grid-template-columns:1fr 1fr}#meet #host{grid-column:1}#meet #test{grid-column:2}#set{grid-template-columns:1fr auto}.go{padding:6px 12px;font-size:18px;gap:8px}.go svg{width:38px}.go small{font-size:13px}#board{grid-template-columns:1fr 1fr;column-gap:24px}#help{font-size:14px}}
 .touch .key{border-width:2px;background:#0003}.touch #pause{width:38px;height:38px}
 .touch #fire{width:76px;height:76px;right:calc(22px + var(--r));bottom:calc(60px + var(--b))}.touch #jump{width:52px;height:52px;padding:9px;right:calc(98px + var(--r));bottom:calc(42px + var(--b))}
 .touch #slide{width:46px;height:46px;padding:7px;right:calc(110px + var(--r));bottom:calc(101px + var(--b))}.touch #slap{width:46px;height:46px;padding:7px;right:calc(156px + var(--r));bottom:calc(68px + var(--b))}
@@ -123,10 +123,15 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
 <div id="hud" hidden>
   <div id="sting"></div><div id="gorecam"></div>
   <div id="scope" aria-hidden="true"></div><div id="cross"></div><div id="killed" aria-hidden="true"></div><div id="marks" aria-hidden="true"></div>
-  <button id="queue" hidden aria-label="Looking for a ranked match. Stop"></button><div id="score"></div><div id="flags"></div><div id="hp" role="img"></div><div id="armor" aria-hidden="true"></div><div id="mag" role="img"></div><div id="bag" role="img"></div><div id="perks"><button id="chop" aria-label="Cod copter" hidden></button><button id="strike" aria-label="Artillery" hidden></button></div><div id="feed"></div><div id="shout" role="status"></div><div id="guns" role="radiogroup" aria-label="Weapon"></div><div id="say"></div>
-  <div id="party" hidden><h2>Cod party</h2><p>Your weapon is an instrument in this song.</p><p>It fires by itself, on its notes. You just swim and aim.</p><p>When it goes quiet, switch to one that is lit up. Most cod codded by the end of the song wins.</p><b></b></div>
-  <div id="perch" role="group" aria-label="Camera"><button data-p="-1" aria-label="Previous cod">‹</button><button id="whom"></button><button data-p="1" aria-label="Next cod">›</button></div>
+  <div id="shout" role="status"></div>
+  <div id="read" class="fit">
+  <button id="queue" hidden aria-label="Looking for a ranked match. Stop"></button><div id="score"></div><div id="flags"></div><div id="hp" role="img"></div><div id="armor" aria-hidden="true"></div><div id="perks"><button id="chop" aria-label="Cod copter" hidden></button><button id="strike" aria-label="Artillery" hidden></button></div><div id="feed"></div><div id="say"></div>
   <button id="pause" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M4 2h4v16H4zM12 2h4v16h-4z"/></svg></button>
+  </div>
+  <div id="reach" class="fit"><div id="mag" role="img"></div><div id="bag" role="img"></div><div id="guns" role="radiogroup" aria-label="Weapon"></div>
+  <div id="perch" role="group" aria-label="Camera"><button data-p="-1" aria-label="Previous cod">‹</button><button id="whom"></button><button data-p="1" aria-label="Next cod">›</button></div>
+  </div>
+  <div id="party" hidden><h2>Cod party</h2><p>Your weapon is an instrument in this song.</p><p>It fires by itself, on its notes. You just swim and aim.</p><p>When it goes quiet, switch to one that is lit up. Most cod codded by the end of the song wins.</p><b></b></div>
 </div>
 <div id="touch" hidden>
   <div id="stick"><div id="knob"></div></div>
@@ -181,6 +186,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
   <button class="alt" id="tune"></button>
   <button class="alt" id="find" hidden>Popular and saved settings</button>
   <div id="row"><button class="alt" id="auto" role="switch" aria-checked="true">Auto-fire: on</button><button class="alt" id="mute" role="switch" aria-checked="true">Sound: on</button><button class="alt" id="music" role="switch" aria-checked="true">Menu music: on</button><button class="alt" id="gore" role="switch" aria-checked="true">Gore: on</button><button class="alt" id="mates" role="switch" aria-checked="true">Team mates’ names: on</button><button class="alt" id="full"></button></div>
+  <div id="sizes" class="panel" hidden></div>
   <button class="alt" id="account-too" hidden></button>
   <div id="extras" hidden><button class="alt" id="dress-too">My cod</button><button class="alt" id="options-too">Settings</button></div>
   <button class="alt" id="back" hidden>Back</button>

@@ -124,9 +124,10 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'account-too', 'leave', 'back'];
+const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'sizes', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
+  unpeek();
   viewing = false;
   for (const b of $('levels').children) b.removeAttribute('aria-current');
   $('head').textContent = head;
@@ -178,11 +179,13 @@ $('back').addEventListener('click', () => backTo());
 function openOptions() {
   const over = mode === 'over';
   backTo = net ? () => lobby(over) : () => goHome();
-  showMenu('Settings', `${HELP}${SERVER ? ' Cod counts visits and matches, but never who made them.' : ''}`, 'row', 'back', ...(SERVER && !net ? ['account-too'] : []));
+  showMenu('Settings', `${HELP}${SERVER ? ' Cod counts visits and matches, but never who made them.' : ''}`, 'row', 'sizes', 'back', ...(SERVER && !net ? ['account-too'] : []));
+  sizes();
   $('menu').scrollTop = 0;
 }
 for (const id of ['options', 'options-too']) $(id).addEventListener('click', openOptions);
 function play() {
+  unpeek();
   mode = 'play';
   sound.unlock();
   $('menu').hidden = true;
@@ -419,7 +422,8 @@ $('resume').addEventListener('click', play);
 function pause() {
   if (mode !== 'play') return;
   mode = 'paused';
-  showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice waits while you’re here, but we’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(g.range ? ['reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row');
+  showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice waits while you’re here, but we’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(g.range ? ['reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row', 'sizes');
+  sizes();
   if (fly) markLevel();
 }
 $('pause').addEventListener('click', pause);
@@ -489,6 +493,43 @@ showFull();
 
 // ---------- online ----------
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private mode */ } return null; };
+// ---------- sizes ----------
+// `reach` is the thumb controls, `text` the menus and what is written on the screen. 0 is automatic: bigger on a tablet.
+const tablet = () => touch && Math.min(innerWidth, innerHeight) >= 600;
+const chosen = (k) => { const n = Number(store(`cod-size-${k}`)); return n >= 0.7 && n <= 2 ? n : 0; };
+const size = { reach: chosen('reach'), text: chosen('text') };
+const most = { reach: () => Math.min(2, innerWidth / 324, innerHeight / 240), text: () => Math.min(2, innerWidth / 300) }; // any bigger and they run into each other
+const wanted = (k) => Math.max(0.7, Math.min(most[k](), size[k] || (tablet() ? { reach: 1.4, text: 1.25 }[k] : 1)));
+let reach = 1, peeking = 0;
+function sizes() {
+  reach = touch ? wanted('reach') : Math.min(wanted('text'), innerWidth / 360);
+  const { style } = document.body;
+  style.setProperty('--reach', reach);
+  style.setProperty('--text', wanted('text'));
+  style.setProperty('--read', Math.min(wanted('text'), Math.max(1, innerWidth / 360))); // the score has to clear the pause button
+  if ($('sizes').hidden && $('sizes').firstChild) return;
+  $('sizes').innerHTML = `${[['reach', 'Controls'], ['text', 'Text and menus']].slice(touch ? 0 : 1).map(([k, name]) => `<div><span>${name}</span><button data-k="${k}" data-d="-1" aria-label="${name}: smaller"${wanted(k) < 0.75 ? ' disabled' : ''}>−</button><output>${Math.round(wanted(k) * 100)}%</output><button data-k="${k}" data-d="1" aria-label="${name}: bigger"${wanted(k) > most[k]() - 0.05 ? ' disabled' : ''}>+</button></div>`).join('')}<button id="auto-size" aria-pressed="${!size.reach && !size.text}">${size.reach || size.text ? 'Back to automatic sizes' : `Automatic for a ${tablet() ? 'tablet' : touch ? 'phone' : 'computer'}`}</button>`;
+}
+/** Show the controls behind the menu for a moment, to see how big they are now. */
+function peek() {
+  clearTimeout(peeking);
+  document.body.classList.add('peek');
+  $('touch').hidden = false;
+  peeking = setTimeout(unpeek, 1500);
+}
+function unpeek() { if (!document.body.classList.contains('peek')) return; clearTimeout(peeking); document.body.classList.remove('peek'); $('touch').hidden = $('hud').hidden || !touch; }
+$('sizes').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const { k, d } = b.dataset;
+  if (k) size[k] = Math.max(0.7, Math.min(2, Math.round(wanted(k) * 10 + +d) / 10)); else size.reach = size.text = 0;
+  for (const n of ['reach', 'text']) store(`cod-size-${n}`, size[n] ? String(size[n]) : '');
+  sizes();
+  if (touch && k !== 'text') peek();
+});
+addEventListener('resize', sizes);
+sizes();
+
 $('name').value = store('cod-name') || ['Codbert', 'Codabel', 'Codwick', 'Codson', 'Codalina'][Math.floor(Math.random() * 5)];
 const myName = () => { const n = cleanName($('name').value); store('cod-name', n); return n; };
 const WHY = { offline: 'Couldn’t reach the matchmaking service. Check your connection and try again.', nobody: 'No answer from that match. Check the code, and ask the host to have Cod open on screen, then try again.', blocked: 'The host answered, but your two networks wouldn’t connect. Try switching one phone between Wi-Fi and mobile data, or turning off any VPN.', full: 'That match is full.', version: 'You and the host have different versions. Compare the numbers in the corner of the screen: whoever has the lower one needs to refresh.', busy: 'The server is full of matches just now. Try again in a few minutes.', spent: 'The server has reached this month’s limit.', closed: 'The host ended the match.', lost: 'Lost the connection to the host.' };
@@ -1245,7 +1286,7 @@ function press(e, role) {
   if (e.pointerType === 'mouse') input.deep = e.button === 2; // the weapon's other way of firing
   if (e.pointerType === 'mouse') { input.fire = true; if (!document.pointerLockElement) { fingers.set(e.pointerId, { role: 'look', x: e.clientX, y: e.clientY }); try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* keep dragging */ } } return; }
   fingers.set(e.pointerId, { role, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY });
-  if (role === 'move') $('stick').style.cssText = `left:${e.clientX}px;top:${e.clientY}px;bottom:auto`;
+  if (role === 'move') $('stick').style.cssText = `left:${e.clientX / reach}px;top:${e.clientY / reach}px;bottom:auto`;
   if (role === 'fire') Object.assign(input, { fire: true, deep: false });
   if (role === 'deep') Object.assign(input, { fire: true, deep: true });
   if (role === 'jump') input.jump = true;
@@ -1269,7 +1310,7 @@ addEventListener('pointermove', (e) => {
   if (!f) return;
   if (f.role === 'move') {
     const dx = e.clientX - f.ox, dy = e.clientY - f.oy;
-    const d = Math.hypot(dx, dy), k = Math.min(1, d / 46);
+    const d = Math.hypot(dx, dy), k = Math.min(1, d / (46 * reach));
     input.x = d ? (dx / d) * k : 0;
     input.z = d ? (-dy / d) * k : 0;
     $('knob').style.transform = `translate(${input.x * 40}px,${-input.z * 40}px) rotate(${d > 6 ? Math.atan2(dy, dx) + Math.PI : 0}rad)`;
