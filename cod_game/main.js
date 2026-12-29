@@ -198,6 +198,7 @@ for (const id of ['options', 'options-too']) $(id).addEventListener('click', ope
 function play() {
   unpeek();
   mode = 'play';
+  lineup = null; // or it would be drawn where the gun goes
   sound.unlock();
   $('menu').hidden = true;
   $('hud').hidden = false;
