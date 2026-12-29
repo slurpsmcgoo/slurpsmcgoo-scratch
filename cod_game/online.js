@@ -11,7 +11,7 @@ import { cleanSkin } from './skin.js';
 import { HOLE } from './salvo.js';
 import { BOUNCES, CHUNK, NAMES, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kit, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike } from './sim.js';
 
-export const VERSION = 26; // raise when the messages change
+export const VERSION = 27; // raise when the messages change
 export const SEATS = 32;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -150,7 +150,7 @@ export class Host {
         this.guests.set(seat, p);
         this.sit(seat, p);
         const news = this.everyone();
-        link.send({ k: 'hi', seat, boss: this.boss, code: this.code, level: this.level, map: this.map, rules: this.g.rules, playing: this.playing, t: this.g.t, who: this.roster(), next: this.next, digs: this.playing ? this.g.map.digs.flatMap(([x, y, z, power]) => [x, y, z, +(power > this.g.rules.dig * 1.01)]) : [] });
+        link.send({ k: 'hi', seat, boss: this.boss, code: this.code, level: this.level, map: this.map, rules: this.g.rules, playing: this.playing, t: this.g.t, who: this.roster(), next: this.next, digs: this.playing ? this.g.map.digs.flatMap(([x, y, z, power]) => [x, y, z, power / this.g.rules.dig]) : [] });
         if (!this.headless) {
           this.board = mergeBoards(this.board, cleanBoard(m.board, cleanName));
           this.ranked(this.board, null);
@@ -308,7 +308,7 @@ export class Guest {
       this.map = mapById(m.map).id;
       this.rules = cleanRules(m.rules);
       this.fresh(num(m.t, 0, 1e6) ?? 0);
-      if (Array.isArray(m.digs) && m.digs.length < 6500 && m.digs.every(Number.isFinite)) for (let i = 0; i + 3 < m.digs.length; i += 4) blow(this.g, m.digs[i], m.digs[i + 1], m.digs[i + 2], m.digs[i + 3] === 1);
+      if (Array.isArray(m.digs) && m.digs.length < 6500 && m.digs.every(Number.isFinite)) for (let i = 0; i + 3 < m.digs.length; i += 4) blow(this.g, m.digs[i], m.digs[i + 1], m.digs[i + 2], false, Math.max(0.1, Math.min(HOLE, m.digs[i + 3])));
       this.who(m.who);
       this.on.joined(this.playing);
       if (m.next) this.on.plan?.(cleanRules(m.next.rules), mapById(m.next.map).id);
@@ -363,7 +363,7 @@ export class Guest {
     if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.keg === undefined || Number.isInteger(e.keg));
     if (e.type === 'flag') return ['take', 'drop', 'home', 'score'].includes(e.what) && (e.team === 0 || e.team === 1) && (e.id === -1 || seat(e.id));
     if (e.type === 'bomb') return ['start', 'round', 'take', 'drop', 'plant', 'defuse', 'boom'].includes(e.what) && (e.id === -1 || seat(e.id)) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.site === undefined || e.site === 0 || e.site === 1);
-    if (e.type === 'pick') return seat(e.id) && isPick(e.kind);
+    if (e.type === 'pick') return seat(e.id) && isPick(e.kind) && [undefined, true].includes(e.had);
     return ['guard', 'gold', 'reload', 'win', 'charge', 'slap', 'break', 'rush', 'bite', 'saw', 'swell', 'slam', 'rear'].includes(e.type) && seat(e.id);
   }
 
@@ -470,7 +470,7 @@ export class Guest {
     if (e.type === 'zap' && e.to >= 0) Object.assign(g.ents[e.to], { heat: Math.max(0, Math.min(1, e.heat)), warm: 0.25 });
     if (e.type === 'gold' && mine) who.nades = Math.max(who.nades, g.rules.nades);
     if (e.type === 'streak' && mine) restock(g, who);
-    if (e.type === 'pick' && mine) give(who, e.kind);
+    if (e.type === 'pick' && mine) give(who, e.kind, g);
     if (e.type === 'streak') who.streak = e.n;
     if (e.type === 'splat') {
       g.shots = g.shots.filter((s) => s.by === this.seat || s.id !== e.shot);

@@ -312,6 +312,7 @@ test('everyone has the same holes, and so do late joiners', () => {
   host.accept(x);
   const late = new Guest(y, 'Late', { ...quiet });
   host.g.shots.length = host.g.nades.length = 0;
+  host.g.salvo = null;
   for (const e of host.g.ents) if (e.bot) { e.dead = 1e6; e.hp = 0; }
   pass(1, () => { host.step(idle, DT); a.step(idle, DT); if (late.playing) late.step(idle, DT); });
   for (const g of [a.g, late.g]) {
@@ -461,6 +462,7 @@ test('big holes are the same size for everyone, late joiners too', () => {
   host.accept(x);
   const late = new Guest(y, 'Late', { ...quiet });
   host.g.shots.length = host.g.nades.length = 0;
+  host.g.salvo = null;
   for (const e of host.g.ents) if (e.bot) { e.dead = 1e6; e.hp = 0; }
   pass(1, () => { host.step(idle, DT); a.step(idle, DT); if (late.playing) late.step(idle, DT); });
   for (const g of [a.g, late.g]) {

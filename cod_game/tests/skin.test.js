@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FREE, GEAR, PATTERNS, THEMES, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin } from '../skin.js';
+import { REWARDS, nextReward } from '../levels.js';
+import { BURSTS, FREE, GEAR, FINISHES, PATTERNS, rewardName, THEMES, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin } from '../skin.js';
 
 test('skins from strangers are cleaned', () => {
   for (const bad of [null, 'red', 7, [], {}, { body: 'red' }, { body: '#12345' }]) assert.equal(cleanSkin(bad), null);
@@ -32,5 +33,24 @@ test('a trophy for every ten waves up to a hundred, which nobody has until then'
   for (const [, t] of THEMES) assert.ok(mayUse(0, t));
   for (let i = 0; i < 200; i++) assert.ok(mayUse(0, randomSkin()));
   assert.deepEqual([nextTrophy(0)[0], nextTrophy(10)[0], nextTrophy(99)[0], nextTrophy(100)], [10, 20, 100, undefined]);
-  assert.ok(PATTERNS.length === FREE + 10 && GEAR.length === 6);
+  assert.ok(PATTERNS.length === FREE + 10 + 3 && GEAR.length === 10);
+});
+
+test('levels bring looks, one at a time, that nobody has before then', () => {
+  const lists = { gun: FINISHES, burst: BURSTS, gear: GEAR, pattern: PATTERNS }, seen = new Set(), base = THEMES[0][1];
+  let last = 1;
+  for (const [level, part, i] of REWARDS) {
+    assert.ok(level > last && lists[part][i], `${level} ${part} ${i}`);
+    last = level;
+    const s = cleanSkin({ ...base, [part]: i });
+    assert.equal(s[part], i);
+    assert.ok(!mayUse(100, s, level - 1) && mayUse(0, s, level));
+    assert.ok(rewardName([level, part, i]).length > 3);
+    seen.add(`${part}${i}`);
+  }
+  assert.equal(seen.size, REWARDS.length);
+  for (const part of ['gun', 'burst']) for (let i = 1; i < lists[part].length; i++) assert.ok(seen.has(`${part}${i}`), `${part} ${i} can be had`);
+  assert.deepEqual([cleanSkin({ ...base, gun: 99, burst: 'x' }).gun, cleanSkin({ ...base, gun: 0 }).gun], [undefined, undefined]);
+  assert.deepEqual([nextReward(1)[0], nextReward(50)], [2, undefined]);
+
 });

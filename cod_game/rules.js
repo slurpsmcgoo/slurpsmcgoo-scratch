@@ -16,7 +16,8 @@ export const OPTIONS = [
   { id: 'guns', name: 'Getting weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['streaks', 'Earn them with kills'], ['all', 'Start with all']] },
   { id: 'ammo', name: 'Ammo', normal: 'normal', choices: [['normal', 'Normal'], ['bottomless', 'Bottomless clip'], ['endless', 'Endless everything']] },
   { id: 'nades', name: 'Grenades', normal: 2, choices: [[0, 'None'], [2, '2'], [5, '5']] },
-  { id: 'back', name: 'Pickups return in', normal: 20, choices: [[8, '8 seconds'], [20, '20 seconds'], [45, '45 seconds']] },
+  { id: 'back', name: 'Pickups return in', normal: 20, choices: [[8, '8 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds']] },
+  { id: 'few', name: 'Weapons lying about', normal: 0, choices: [[0, 'Plenty'], [1, 'One of each, moving round']] },
   { id: 'armor', name: 'Cod shields', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'gold', name: 'Golden cod', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'dig', name: 'Destruction', normal: 1, choices: [[0, 'Off'], [1, 'On'], [1.6, 'Massive']] },
@@ -32,7 +33,7 @@ export const OPTIONS = [
 ];
 /** Ranked matches: the same for everyone, nothing for whoever is behind, and nothing left to luck but where you start.
  *  Small arenas that treat all sides alike. least and most: how many people. */
-const TIGHT = { mode: 'solo', arms: 1 | 2 | 4 | 8 | 128 | 256, copter: 0, salvo: 0, kegs: 0, dig: 0, streaks: 0 };
+const TIGHT = { mode: 'solo', arms: 1 | 2 | 4 | 8 | 16 | 128, few: 1, back: 30, copter: 0, salvo: 0, kegs: 0, dig: 0, streaks: 0 };
 export const RANKED = {
   duel: { name: 'Duel', least: 2, most: 2, says: 'First to 10, one on one', rules: { ...TIGHT, goal: 10, time: 5, cods: 2 }, maps: ['flats', 'club', 'reef', 'dunes', 'cannery', 'market'] },
   dm: { name: 'Deathmatch', least: 3, most: 8, says: 'Every cod for itself, first to 15', rules: { ...TIGHT, goal: 15, time: 10, cods: 7 }, maps: ['flats', 'reef', 'dunes', 'trenches', 'cannery', 'terraces', 'rig'] },
@@ -65,8 +66,8 @@ export const briefRules = (rules) => Object.fromEntries(OPTIONS.filter((o) => ru
 const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)[1]).toLowerCase();
 // In a party the song decides these, whatever was picked for other modes. No rockets, and no barrels.
 const PARTY = { arms: 127 - 4, copter: 0, salvo: 0, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
-const UNUSED = ['goal', 'caps', 'rounds', 'back']; // and these mean nothing there
-export const settled = (rules, id) => (rules.mode === 'party' ? id in PARTY || UNUSED.includes(id) : id === 'song' || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'time', 'respawn', 'cods'].includes(id) : false));
+const UNUSED = ['goal', 'caps', 'rounds', 'back', 'few']; // and these mean nothing there
+export const settled = (rules, id) => (rules.mode === 'party' ? id in PARTY || UNUSED.includes(id) : id === 'song' || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'time', 'respawn', 'cods', 'few'].includes(id) : false));
 /** The rules as they are played. */
 export const played = (rules) => (rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules);
 /** Is nothing that matters in this mode changed? Records are only for those. */

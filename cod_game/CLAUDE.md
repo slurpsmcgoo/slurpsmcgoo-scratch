@@ -27,7 +27,7 @@ Plain ES modules and WebGL2, no build step and no dependencies.
 - `world.js`: builds the arena and the title out of cod.
 - `main.js`: loop, controls, menus, and where each cod goes on screen.
 - `sound.js`: synthesised noises. iPhones stop web sound for many reasons, so every tap checks it (`wake`) and it is rebuilt after the page was hidden. Don't use `speechSynthesis`: on iPhones it silences the rest.
-- `menu.mp3`: the owner's own recording, looped on the menu and in the lobby (`music` in `sound.js`).
+- `dive.mp3` (the menu song) and `menu.mp3` (the first one, kept as a choice in Settings): the owner's own. `SONGS` in `sound.js` has where each loops, and for Dive how hard the kick is at every quaver, which the title jumps to (`thump`). A new song needs those worked out again, and its file added to the Pages workflow.
 - `voice.js`: the announcer's recorded lines, one per streak in `sim.js`, and the slap and the "coddayum", which are the owner's own recordings, and the guns, which were made from noise with a script.
 
 Rules:
@@ -58,6 +58,10 @@ Rules:
 - Watching bots (`fly` in `main.js`): seat 0 is an empty seat (`ghost`) whose place is the camera's, so sounds come from the right side.
 - Ranked: `RANKED` in `rules.js` has the fixed rules and arenas, `server/ranked.js` the line, pairing and ratings, `RankedRoom` in `rooms.js` the match (only those called get in; leaving is losing). The page's half is under `// ---------- ranked` in `main.js`: `line` is the search, with practice against bots on this device meanwhile, `contest` the match itself. Phones and mice never share a ladder. Ranked must stay fair: nothing earned or bought may change what a cod can do.
 - Bots: `LEVELS` in `sim.js`. `wits` is how much sense they have (1 remembers and hunts, 2 takes cover and times pickups, 3 does it all sooner), apart from how well they aim. `e.level` sets it for one bot. Each level must beat the one below (`tests/ranked.test.js`). Zombies have only easy, medium and hard.
+- Arena pictures: `photograph` in `main.js` draws the arena on the game's own canvas just before the real frame and copies it off, one at a time, so nothing has to be made for a new arena.
+- Pickups: `few` in the rules means one of each, moving round (`deal`, `moves` in `sim.js`); a pad with nothing due has an endless wait, sent as 99. `backIn` is how long a kind takes.
+- Balance: `npm run balance` gives every weapon equally often to eight master bots, at three qualities of aim, and says how each does. Run it before and after changing a weapon. Look at how a weapon does as aim gets worse, not only at the total: one that needs no aim gets relatively stronger. The bots back away perfectly, so it undersells short-range weapons.
+- Level rewards: `REWARDS` in `levels.js` says which level brings what; the things themselves are in `skin.js` (`FINISHES`, `BURSTS`, `GEAR`, `PATTERNS`). Looks only, never a better weapon.
 - Raise `VERSION` in `online.js` whenever the messages change.
 - Everything from the network is untrusted: check numbers, and escape names before they reach `innerHTML`. On the server, nothing outside a `try` may throw at bad input: one such request would end every match. `tests/hostile.test.js` tries.
 - `index.html` has a content security policy: no inline scripts, and only the listed addresses can be reached. Add to it when the page needs a new one.

@@ -1,13 +1,19 @@
 // What a cod looks like. Pure data: gl.js paints it, main.js edits it, online.js passes it on.
 // To add a choice, extend a list below and, for a pattern, paint it in gl.js. Lists only ever
 // grow at the end, because skins are saved and sent by position.
+import { REWARDS } from './levels.js';
+
 export const PATTERNS = ['Cod speckles', 'Plain', 'Tiger', 'Bands', 'Zebra', 'Big spots', 'Koi', 'Scales', 'Checks', 'Flames', 'Lightning', 'Galaxy',
-  'Rotten', 'Bones', 'Slime', 'Heat', 'Neon', 'Frost', 'Inferno', 'Phantom', 'Dragon', 'Cosmos'];
+  'Rotten', 'Bones', 'Slime', 'Heat', 'Neon', 'Frost', 'Inferno', 'Phantom', 'Dragon', 'Cosmos', 'Camouflage', 'Racing stripes', 'Starry'];
 export const FREE = 12, FREE_GEAR = 2; // the ones after these have to be won: see TROPHIES
 /** Builds: how much wider, taller and longer. Only looks: everyone is as easy to hit. */
 export const BUILDS = [['Regular', 1, 1, 1], ['Slim', 0.78, 0.88, 1.08], ['Chonky', 1.28, 1.16, 0.94], ['Long', 0.9, 0.84, 1.2], ['Flat', 0.62, 1.22, 1]];
 /** What it wears, drawn by gear.js. */
-export const GEAR = ['Nothing', 'Santa suit', 'Ice spikes', 'Flames', 'Horns and wings', 'Crown'];
+export const GEAR = ['Nothing', 'Santa suit', 'Ice spikes', 'Flames', 'Horns and wings', 'Crown', 'Party hat', 'Top hat', 'Scarf', 'Halo'];
+/** Finishes for the cod gun, and what it fires: name, colour, and how much it glows. The last one changes colour. */
+export const FINISHES = [['Cod', null], ['Copper', '#d9743a'], ['Mint', '#7fe0b4'], ['Midnight', '#34407f'], ['Bubblegum', '#ff86c4'], ['Ice', '#a8ecff', 0.25], ['Toxic', '#7dff3a', 0.35], ['Magma', '#ff5a1f', 0.4], ['Chrome', '#e4ebf2', 0.12], ['Gold', '#ffc72e', 0.25], ['Rainbow', '#ff5fae', 0.3]];
+/** What comes out of whoever you cod, as well as the usual: name, colours, and how it flies. */
+export const BURSTS = [['Nothing extra'], ['Bubbles', ['#c9f3ff', '#8fdcff', '#ffffff'], { lift: 15, power: 2.4 }], ['Confetti', ['#ff4d5e', '#ffd23c', '#4dd0ff', '#7dff7a', '#c77dff'], { lift: 9, power: 6 }], ['Snow', ['#ffffff', '#dff4ff'], { lift: 11.5, power: 4 }], ['Coins', ['#ffc72e', '#ffe27a'], { power: 6.5 }], ['Embers', ['#ff5a14', '#ffb02e', '#ffe98a'], { lift: 16, power: 3, flash: 1 }], ['Northern lights', ['#3affc3', '#5a8cff', '#c05aff'], { lift: 13, power: 5, flash: 1 }], ['Fireworks', ['#ff4d8d', '#ffe14d', '#5affea', '#ffffff'], { lift: 10, power: 9, flash: 1, n: 30 }]];
 export const COLOURS = [['body', 'Body'], ['belly', 'Belly'], ['marks', 'Markings'], ['fins', 'Fins'], ['eyes', 'Eyes']];
 const make = (body, belly, marks, fins, eyes, pattern, build = 0, gear = 0) => ({ body, belly, marks, fins, eyes, pattern, build, gear });
 export const THEMES = [
@@ -38,17 +44,22 @@ export const TROPHIES = [
   [90, 'Dragon cod', make('#5a0f1a', '#a8201c', '#ffc23c', '#d4581a', '#ffe14d', 20, 2, 4)],
   [100, 'Codalmighty', make('#1a0f4a', '#3a1f8a', '#ffd75a', '#ffcf3a', '#ffffff', 21, 2, 5)],
 ];
-/** Which patterns and gear somebody who has beaten so many waves may use. */
-export const mayUse = (beaten, { pattern = 0, gear = 0 }) => (pattern < FREE || TROPHIES.some(([w, , t]) => w <= beaten && t.pattern === pattern)) && (gear < FREE_GEAR || TROPHIES.some(([w, , t]) => w <= beaten && t.gear === gear));
+/** Which patterns, gear and so on somebody who has beaten so many waves and reached this level may use. */
+const brought = (level, part, i) => REWARDS.some(([n, p, v]) => n <= level && p === part && v === i);
+export const mayUse = (beaten, { pattern = 0, gear = 0, gun = 0, burst = 0 }, level = 1) => (!gun || brought(level, 'gun', gun)) && (!burst || brought(level, 'burst', burst)) && (pattern < FREE || brought(level, 'pattern', pattern) || TROPHIES.some(([w, , t]) => w <= beaten && t.pattern === pattern)) && (gear < FREE_GEAR || brought(level, 'gear', gear) || TROPHIES.some(([w, , t]) => w <= beaten && t.gear === gear));
 /** The next one to win: [wave, name, skin], or undefined with nothing left. */
 export const nextTrophy = (beaten) => TROPHIES.find(([w]) => w > beaten);
 const isColour = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const within = (v, list) => (Number.isInteger(v) && v >= 0 && v < list.length ? v : 0);
+/** The gun's finish and the burst, left out when there is none. They stay when the colours change. */
+export const extras = (from) => { const gun = within(from?.gun, FINISHES), burst = within(from?.burst, BURSTS); return { ...(gun ? { gun } : {}), ...(burst ? { burst } : {}) }; };
+/** The name of a level's reward. */
+export const rewardName = ([, part, i]) => ({ gun: `${FINISHES[i]?.[0]} cod gun`, burst: `${BURSTS[i]?.[0]} when you cod someone`, gear: GEAR[i], pattern: `${PATTERNS[i]} pattern` })[part];
 /** A whole skin from a saved, old or untrusted one; null if there is nothing usable. */
 export function cleanSkin(from) {
   if (!from || typeof from !== 'object' || !isColour(from.body)) return null;
   const base = THEMES[0][1];
-  return { ...Object.fromEntries(COLOURS.map(([k]) => [k, isColour(from[k]) ? from[k].toLowerCase() : base[k]])), pattern: within(from.pattern, PATTERNS), build: within(from.build, BUILDS), gear: within(from.gear, GEAR) };
+  return { ...Object.fromEntries(COLOURS.map(([k]) => [k, isColour(from[k]) ? from[k].toLowerCase() : base[k]])), pattern: within(from.pattern, PATTERNS), build: within(from.build, BUILDS), gear: within(from.gear, GEAR), ...extras(from) };
 }
 export const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const whole = (hex) => parseInt(hex.slice(1), 16) || 1; // a 24-bit number, which a float holds exactly; never 0

@@ -188,6 +188,13 @@ vec3 painted(vec3 c) {
     vec3 s = mix(c, belly, 0.55 * q.x); if (d > 0.6) return lit2(marks, 0.35);
     return s * (0.8 + 0.35 * hash(floor(g)));
   }
+  else if (pattern > 21.5 && pattern < 22.5) { // camouflage: three shades of whatever it is
+    float a = noise(p * vec2(9.0, 12.0) + away), b = noise(p * vec2(11.0, 14.0) + away + 7.0); return a > 0.56 ? marks : b > 0.55 ? mix(marks, belly, 0.45) : c;
+  }
+  else if (pattern > 22.5 && pattern < 23.5) { float a = abs(local.x); if (y > 0.0 && a > 0.014 && a < 0.042) return marks; on = abs(y + 0.012) < 0.012 || (abs(y + 0.012) < 0.024 && abs(y + 0.012) > 0.018); } // racing stripes: two along its back, and a pinstripe
+  else if (pattern > 23.5) { // starry: small ones that come and go
+    vec2 g = vec2(z, y + away) * 20.0, q = fract(g) - 0.5; float s = hash(floor(g)), a = atan(q.y, q.x), r = length(q) * (1.0 + 0.45 * cos(a * 5.0 + s * 6.3)); if (s > 0.55 && r < 0.27) return lit2(marks, 0.25 + 0.3 * (0.5 + 0.5 * sin(time * 1.2 + s * 50.0)));
+  }
   else { // cosmos: a sky turning inside it, veined with gold
     vec2 q = p * vec2(6.0, 8.0) + away; float a = noise(q + vec2(time * 0.18, 0.0)), b = noise(q * 1.7 - vec2(time * 0.13, time * 0.07) + a * 2.0);
     vec3 k = mix(c, hue(fract(a * 0.7 + z * 0.6 + time * 0.03)) * vec3(0.85, 0.7, 1.0), smoothstep(0.25, 0.75, b));

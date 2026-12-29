@@ -40,34 +40,51 @@ let tries = 0; // taps spent asking a stopped sound to carry on
 let clips = null; // the announcer's lines and the slap, decoded
 /** On every tap: mend the sound if the phone has stopped it. */
 export function wake() { if (ctx && (stale || ctx.state !== 'running')) unlock(); }
-export function hidden() { stale = true; music(false); }
+export function hidden() { stale = true; music(null); }
 
 // ---------- menu music ----------
-const LOOP = 21; // seconds: eight phrases. The file is a little longer, so nothing is cut short.
-let song = null; // the recording, once it has loaded
-let tune = null; // it playing: { source, gain }
-/** Call as often as you like: starts, keeps going or fades away. */
-export function music(on) {
+// kicks: how hard the drum is hit at each quaver, 0 to 9, worked out from the recording beforehand; the first is `from` seconds in and
+// they are `step` apart. The title jumps to them. loop: from the end of the last phrase back to a like one in the middle, past the intro.
+const SONGS = {
+  dive: { file: './dive.mp3', gain: 0.52, loop: [0.0465 + 384 * 0.178513, 0.0465 + 896 * 0.178513], from: 0.0465, step: 0.178513, kicks: '30003000300030103000300030003000300030003000300030003000300030108232200090000041600000009090000092110000900000317000000090901020800000009000002090000000909000009101000090000000909000909090002081001000900000318100000090811000800000009000000090000020809110119000000080001010800000008080100090000000900010002010201010100010900000309090003061000030909000108000005080900030811010907070007161000030707000306000003070900010700000408080003060515150605010009000004070000030600000008090100080111031710110205011109061600171701000209020002061000000909010009011003090011000909000909090102090000000202000103100000020100000901000002010000030300030303000009000000030900020901000009090000090111000100000007080808090900000911000407080002040000030907000106000005080800030710000915260016080000050909000304110005080810020800000409090002080809090909001109310000290001051530000029090101091110002900000208111009171710110820000000000000000' },
+  old: { file: './menu.mp3', gain: 0.9, loop: [0, 21] }, // eight phrases. The file is a little longer, so nothing is cut short
+};
+let song = null; // { name, data }: the recording. data is null while it loads, and it is let go when the music stops, since it is big once unpacked
+let tune = null; // it playing: { source, gain, at, name }
+/** Call as often as you like: starts the song of that name, keeps it going, changes to it, or fades away with none. */
+export function music(name) {
   if (!ctx || ctx.state !== 'running') return;
-  if (!on) {
-    if (!tune) return;
+  if (tune && tune.name !== name) {
     tune.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
     tune.source.stop(ctx.currentTime + 0.7);
     tune = null;
-    return;
   }
+  if (!name) { song = null; return; }
   if (tune) return;
-  if (!song) {
-    song = 'coming';
-    fetch('./menu.mp3').then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)).then((a) => { song = a; }).catch(() => { song = 'missing'; });
+  if (song?.name !== name) {
+    const mine = song = { name, data: null };
+    fetch(SONGS[name].file).then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)).then((a) => { mine.data = a; }).catch(() => { /* no music, then */ });
   }
-  if (typeof song === 'string') return;
-  const source = ctx.createBufferSource(), gain = ctx.createGain();
-  Object.assign(source, { buffer: song, loop: true, loopStart: 0, loopEnd: Math.min(LOOP, song.duration) });
-  gain.gain.value = 0.9;
+  if (!song.data) return;
+  const source = ctx.createBufferSource(), gain = ctx.createGain(), { loop: [from, till], gain: volume } = SONGS[name];
+  Object.assign(source, { buffer: song.data, loop: true, loopStart: from, loopEnd: Math.min(till, song.data.duration) });
+  gain.gain.value = volume;
   source.connect(gain).connect(out);
   source.start();
-  tune = { source, gain };
+  tune = { source, gain, at: ctx.currentTime, name };
+}
+/** How hard the menu song is hitting right now, 0 to 1: up with each kick and gone again in a moment. */
+export function thump() {
+  if (!tune || !ctx || ctx.state !== 'running') return 0;
+  return thumpAt(tune.name, ctx.currentTime - tune.at - (ctx.outputLatency || 0)); // as it is heard, not as it is sent
+}
+/** The same for so many seconds after the song was started. */
+export function thumpAt(name, t) {
+  const { kicks, from, step, loop: [back, till] } = SONGS[name];
+  if (!kicks || t < from) return 0;
+  if (t >= till) t = back + ((t - back) % (till - back));
+  const n = Math.floor((t - from) / step), of = (i) => (+kicks[i] || 0) / 9 * Math.exp(-(t - from - i * step) * 11);
+  return Math.max(of(n), of(n - 1), of(n - 2));
 }
 export function mute(m) { muted = m; if (ctx) out.gain.value = m ? 0 : 0.6; }
 function tone(from, to, len, vol, type = 'sine', wait = 0) {
@@ -154,9 +171,56 @@ export const snipe = gunfire((near) => { clip('gun1', 0.75 * near, 0.55); clip('
 /** Its bolt: up, back, forward, down. */
 export const bolt = (near) => { for (const [t, f] of [[0, 2600], [110, 1700], [300, 2100], [390, 3000]]) setTimeout(() => { wet(f, 0.035, 0.7 * near); tone(f * 0.5, f * 0.35, 0.03, 0.16 * near, 'square'); }, t); };
 export const head = gunfire(() => { tone(1760, 1760, 0.3, 0.2, 'sine'); tone(2637, 2637, 0.22, 0.12, 'sine', 0.04); });
-/** The Codsaw: screaming, choking on something, and ticking over. */
-export const saw = gunfire((near, hit) => { const f = hit ? 78 : 118; tone(f, f * 1.12, 0.15, 0.4 * near, 'sawtooth'); tone(f * 2.02, f * 2.3, 0.14, 0.2 * near, 'square'); wet(hit ? 420 : 2300, 0.12, (hit ? 1.1 : 0.5) * near); });
-export const putter = gunfire(() => { tone(58 + Math.random() * 8, 44, 0.07, 0.13, 'sawtooth'); wet(300, 0.04, 0.12); });
+/** The Codsaw. A two-stroke fires once every turn, so its note is its speed: 48 a second ticking over, 215 flat out
+ *  (13,000 turns a minute), and about 150 when it is biting something. It runs for as long as this keeps being called.
+ *  id: whose. work: 0 ticking over, 1 flat out, 2 cutting. */
+const engines = new Map();
+export function engine(id, near, work) {
+  if (!ctx || ctx.state !== 'running' || dancing) return;
+  const t = ctx.currentTime;
+  let m = engines.get(id);
+  if (!m && near < 0.01) return;
+  if (!m) {
+    m = { rev: 40, all: ctx.createGain(), fire: ctx.createOscillator(), twin: ctx.createOscillator(), hoarse: ctx.createBufferSource(), puffs: ctx.createGain(), chain: ctx.createGain() };
+    const n = 40, pulse = ctx.createPeriodicWave(new Float32Array(n), Float32Array.from({ length: n }, (_, i) => (i ? 1 / i ** 0.55 : 0))); // one sharp crack a turn, not a smooth note
+    m.fire.setPeriodicWave(pulse); m.twin.setPeriodicWave(pulse);
+    m.hoarse.buffer = hiss; m.hoarse.loop = true;
+    m.puffs.gain.value = 0; // the exhaust's breath comes in puffs, one for each crack
+    const depth = ctx.createGain(), crush = ctx.createWaveShaper(), body = ctx.createBiquadFilter(), pipe = ctx.createBiquadFilter(), whine = ctx.createBiquadFilter(), low = ctx.createBiquadFilter(), top = ctx.createBiquadFilter(), quiet = ctx.createGain();
+    depth.gain.value = 1.6; quiet.gain.value = 0.3;
+    crush.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 2.6));
+    Object.assign(body, { type: 'peaking' }); body.frequency.value = 760; body.Q.value = 1.4; body.gain.value = 9;
+    Object.assign(pipe, { type: 'peaking' }); pipe.frequency.value = 2100; pipe.Q.value = 1.8; pipe.gain.value = 11;
+    Object.assign(low, { type: 'highpass' }); low.frequency.value = 170;
+    Object.assign(top, { type: 'lowpass' }); top.frequency.value = 6500;
+    Object.assign(whine, { type: 'bandpass' }); whine.frequency.value = 4300; whine.Q.value = 5;
+    m.chain.gain.value = 0; m.all.gain.value = 0.0001;
+    m.fire.connect(quiet); m.twin.connect(quiet); quiet.connect(crush);
+    m.fire.connect(depth).connect(m.puffs.gain);
+    m.hoarse.connect(m.puffs).connect(crush);
+    crush.connect(low).connect(body).connect(pipe).connect(top).connect(m.all);
+    m.hoarse.connect(whine).connect(m.chain).connect(m.all);
+    m.all.connect(out);
+    for (const o of [m.fire, m.twin, m.hoarse]) o.start(t);
+    engines.set(id, m);
+  }
+  const lumpy = work ? 1 + (Math.random() - 0.5) * (work > 1 ? 0.09 : 0.025) : 0.9 + Math.random() * 0.22, goal = [48, 215, 150][work] * lumpy;
+  m.fire.frequency.setTargetAtTime(goal, t, work ? 0.055 : 0.13); // quick to rev, slower to drop
+  m.twin.frequency.setTargetAtTime(goal * 1.012, t, work ? 0.06 : 0.14);
+  m.chain.gain.setTargetAtTime([0, 0.5, 0.25][work], t, 0.08);
+  m.all.gain.setTargetAtTime([0.15, 0.36, 0.42][work] * near, t, 0.05);
+  m.last = t;
+}
+/** Switch off whichever have not been heard from. */
+export function enginesOff() {
+  if (!engines.size) return;
+  for (const [id, m] of engines) if (!ctx || m.fire.context !== ctx || ctx.currentTime - m.last > 0.2 || dancing) {
+    engines.delete(id);
+    try { m.all.gain.setTargetAtTime(0.0001, m.fire.context.currentTime, 0.05); for (const o of [m.fire, m.twin, m.hoarse]) o.stop(m.fire.context.currentTime + 0.35); } catch { /* that sound has closed */ }
+  }
+}
+/** Its teeth in somebody. */
+export const saw = gunfire((near, hit) => { if (hit) { wet(420, 0.12, 0.9 * near); wet(1500, 0.06, 0.4 * near); } });
 /** The cod copter: its blades, a beat at a time, its gun, and its end. */
 export const blades = gunfire((near) => { wet(170, 0.07, 1.5 * near); tone(62, 40, 0.07, 0.5 * near, 'triangle'); });
 export const cannon = gunfire((near) => clip('gun2', 1.1 * near, 0.62 + Math.random() * 0.06));

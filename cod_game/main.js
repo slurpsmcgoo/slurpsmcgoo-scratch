@@ -5,12 +5,12 @@ import { codIcon, copterIcon, salvoIcon } from './cod.js';
 import { BAND, SONGS } from './party.js';
 import { BOSS, KINDS as BREEDS, RISE, TIERS } from './zombies.js';
 import { creature } from './creatures.js';
-import { levelOf, together } from './levels.js';
+import { REWARDS, nextReward, levelOf, together } from './levels.js';
 import { count, newTally, reckon } from './stats.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { dress } from './gear.js';
-import { floorAt } from './dig.js';
+import { floorAt, ownMap } from './dig.js';
 import { createGore } from './gore.js';
 import { MAPS, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
@@ -20,8 +20,8 @@ import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY } from './copter.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
-import { LEVELS as SKILL, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, carrying, chargeOf, copterNow, costOf, gunning, spotted, topAt, folk, ladderAt, createGame, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
-import { BUILDS, COLOURS, GEAR, PATTERNS, THEMES, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
+import { LEVELS as SKILL, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, costOf, gunning, spotted, topAt, folk, ladderAt, createGame, createRange, endless, rayWorld, eyes, heading, middle, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
+import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
 
@@ -46,6 +46,9 @@ const paint = (id) => packSkin(g.ents[id].skin, g.teams ? tint(id) : undefined);
 const outfit = (list, id, at, turn, size, more) => { const { skin: s } = g.ents[id]; if (s?.gear) dress(list, s.gear, at, turn, size, { team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
 /** Its size: some are chonkier than others. */
 const shape = (id, k = 1) => { const [, w, h, l] = BUILDS[g.ents[id].skin?.build ?? 0]; k *= g.ents[id].big ?? 1; return [0.72 * w * k, 0.95 * h * k, 2.1 * l * k]; };
+/** The finish on somebody's cod gun: [colour, glow], or null for a plain one. Rainbow goes round slowly. */
+const finishes = FINISHES.map(([, hex, glow]) => hex && [rgb(hex), glow ?? 0]);
+const finish = (e) => { const n = e?.skin?.gun ?? 0; return n === FINISHES.length - 1 ? [[0, 1, 2].map((i) => 0.62 + 0.38 * Math.sin(clock * 0.9 + i * 2.1)), 0.3] : finishes[n]; };
 const css = ([r, g, b]) => `rgb(${[r, g, b].map((v) => Math.round(v * 255)).join()})`;
 const LEVELS = [['easy', 'Tiddler', 'Easy bots'], ['medium', 'Catch of the day', 'Medium bots'], ['hard', 'Deep water', 'Hard bots'], ['expert', 'Codzilla', 'Expert bots'], ['master', 'Davy Jones', 'Master bots. Good luck']];
 
@@ -124,7 +127,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'sizes', 'account-too', 'leave', 'back'];
+const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lobby', 'extras', 'row', 'sizes', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   unpeek();
@@ -369,6 +372,8 @@ const showLevel = () => { $('dress').innerHTML = `My cod<small>Level ${levelOf(a
 function levelled(points, was) {
   const a = levelOf(was), b = levelOf(allPoints());
   levelNews = points ? `+${points} points. ${b.level > a.level ? `Level up! You’re level ${b.level}${b.title === a.title ? '' : `: ${b.title}`}.` : `Level ${b.level}, ${b.span - b.into} to the next.`}` : '';
+  const got = points ? REWARDS.filter(([n]) => n > a.level && n <= b.level).map(rewardName) : [];
+  if (got.length) levelNews += ` Unlocked: ${got.join(', ')}. Find it in My cod.`;
   if (b.level > a.level) sound.trophy();
   showLevel();
   if (mode === 'over' && !$('menu').hidden && levelNews) $('note').textContent = [rankNews, levelNews].filter(Boolean).join(' ');
@@ -437,10 +442,12 @@ const flip = (id, name, get, set) => $(id).addEventListener('click', () => {
 flip('auto', 'Auto-fire', () => auto, (v) => { auto = v; });
 let loud = true;
 flip('mute', 'Sound', () => loud, (v) => { loud = v; sound.mute(!v); });
-let tuneful = true; // the menu music
+let tuneful = 'dive'; // the menu song, or none
 let named = true; // team mates' names over their heads
 flip('mates', 'Team mates’ names', () => named, (v) => { named = v; store('cod-mates', v ? '' : 'off'); });
-flip('music', 'Menu music', () => tuneful, (v) => { tuneful = v; store('cod-music', v ? '' : 'off'); sound.music(v && demo()); });
+const TUNES = [['dive', 'Dive'], ['old', 'original'], ['', 'off']];
+function setTune(name) { tuneful = name; store('cod-music', { dive: '', '': 'off' }[name] ?? name); $('music').textContent = `Menu music: ${TUNES.find(([n]) => n === name)[1]}`; }
+$('music').addEventListener('click', () => { setTune(TUNES[(TUNES.findIndex(([n]) => n === tuneful) + 1) % TUNES.length][0]); sound.music(demo() ? tuneful : null); });
 $('auto').textContent = `Auto-fire: ${auto ? 'on' : 'off'}`;
 $('auto').setAttribute('aria-checked', auto);
 
@@ -1149,13 +1156,16 @@ function wear(s) {
   else net?.link.send({ k: 'wear', skin });
 }
 const saveSkin = () => { if (account) ask('skin', { skin }, account.token).catch(() => {}); };
+/** Is this what we have on, whatever the gun looks like? */
+const wearing = (t) => !!skin && JSON.stringify({ ...cleanSkin(t), ...extras(skin) }) === JSON.stringify(skin);
 function showSkin() {
-  const s = skin ?? THEMES[0][1];
-  const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => (id === 'build' || i === at || mayUse(beaten, { [id]: i }) ? `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>` : '')).join('')}</select></label>`;
-  $('skin').innerHTML = `${levelCard()}<div id="themes"><button type="button" data-t="-1" aria-pressed="${!skin}">${codIcon(css(TINTS[0]))}Default</button>${THEMES.map(([n, t], i) => `<button type="button" data-t="${i}" aria-pressed="${!!skin && JSON.stringify(cleanSkin(t)) === JSON.stringify(skin)}">${codIcon(t.body)}${n}</button>`).join('')}</div>
-    <p id="prizes">${nextTrophy(beaten) ? `Beat wave ${nextTrophy(beaten)[0]} of zombies for the next one. ${beaten ? `Your best is ${beaten}.` : ''}` : 'You have won them all. Good cod.'}</p><div class="shelf">${TROPHIES.map(([w, n, t], i) => { const mine = w <= beaten; return `<button type="button" data-t="${100 + i}" ${mine ? '' : 'disabled '}aria-pressed="${!!skin && JSON.stringify(cleanSkin(t)) === JSON.stringify(skin)}">${codIcon(mine ? t.body : '#4a5560')}${mine ? n : `Wave ${w}`}</button>`; }).join('')}</div>
+  const s = skin ?? THEMES[0][1], { level } = levelOf(allPoints()), next = nextReward(level);
+  const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => (id === 'build' || i === at || mayUse(beaten, { [id]: i }, level) ? `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>` : '')).join('')}</select></label>`;
+  $('skin').innerHTML = `${levelCard()}<div id="themes"><button type="button" data-t="-1" aria-pressed="${!skin}">${codIcon(css(TINTS[0]))}Default</button>${THEMES.map(([n, t], i) => `<button type="button" data-t="${i}" aria-pressed="${wearing(t)}">${codIcon(t.body)}${n}</button>`).join('')}</div>
+    <p class="prizes">${next ? `Next, at level ${next[0]}: ${rewardName(next)}.` : 'You have everything levels bring. Good cod.'}</p><div class="shelf" id="rewards">${REWARDS.map(([n, part, i]) => { const mine = n <= level, hex = mine ? { gun: FINISHES[i]?.[1], burst: BURSTS[i]?.[1]?.[0], gear: '#ffd76a', pattern: '#7ad0ff' }[part] : '#4a5560'; return `<button type="button" data-r="${part}:${i}" ${mine ? '' : 'disabled '}aria-pressed="${(s[part] ?? 0) === i}">${codIcon(hex)}${{ gun: FINISHES[i]?.[0], burst: BURSTS[i]?.[0], gear: GEAR[i], pattern: PATTERNS[i] }[part]}<small>${mine ? { gun: 'cod gun', burst: 'kill effect', gear: 'to wear', pattern: 'pattern' }[part] : `Level ${n}`}</small></button>`; }).join('')}</div>
+    <p class="prizes">${nextTrophy(beaten) ? `Beat wave ${nextTrophy(beaten)[0]} of zombies for the next one. ${beaten ? `Your best is ${beaten}.` : ''}` : 'You have won them all. Good cod.'}</p><div class="shelf">${TROPHIES.map(([w, n, t], i) => { const mine = w <= beaten; return `<button type="button" data-t="${100 + i}" ${mine ? '' : 'disabled '}aria-pressed="${wearing(t)}">${codIcon(mine ? t.body : '#4a5560')}${mine ? n : `Wave ${w}`}</button>`; }).join('')}</div>
     <div id="dyes">${COLOURS.map(([k, n]) => `<label><input type="color" data-k="${k}" value="${s[k]}">${n}</label>`).join('')}</div>
-    <div id="cuts">${pick('pattern', 'Pattern', PATTERNS, s.pattern)}${pick('build', 'Build', BUILDS.map(([n]) => n), s.build)}${pick('gear', 'Wearing', GEAR, s.gear)}</div>
+    <div id="cuts">${pick('pattern', 'Pattern', PATTERNS, s.pattern)}${pick('build', 'Build', BUILDS.map(([n]) => n), s.build)}${pick('gear', 'Wearing', GEAR, s.gear)}${pick('gun', 'Cod gun', FINISHES.map(([n]) => n), s.gun ?? 0)}${pick('burst', 'Kill effect', BURSTS.map(([n]) => n), s.burst ?? 0)}</div>
     <div id="skin-end"><button type="button" class="alt" data-t="-2">Surprise me</button><button type="button" class="big" data-t="done">Done</button></div>`;
 }
 for (const id of ['dress', 'dress-too']) $(id).addEventListener('click', () => {
@@ -1169,10 +1179,20 @@ for (const id of ['dress', 'dress-too']) $(id).addEventListener('click', () => {
 });
 $('skin').addEventListener('click', (e) => {
   if (e.target.closest('summary')) allDeeds = !allDeeds;
+  const won = e.target.closest('[data-r]')?.dataset.r;
+  if (won) { // on, or off again
+    const [part, i] = won.split(':'), was = skin ?? THEMES[0][1], { scrollLeft } = $('rewards');
+    wear({ ...was, [part]: (was[part] ?? 0) === +i ? 0 : +i });
+    if (part === 'burst' && skin.burst) popped = clock;
+    showSkin();
+    $('rewards').scrollLeft = scrollLeft;
+    return;
+  }
   const t = e.target.closest('[data-t]')?.dataset.t;
   if (!t) return;
   if (t === 'done') { saveSkin(); return backTo(); }
-  wear(t === '-1' ? null : t === '-2' ? randomSkin() : +t >= 100 ? TROPHIES[t - 100][0] <= beaten ? TROPHIES[t - 100][2] : skin : THEMES[t][1]);
+  const kept = extras(skin), then = t === '-1' ? null : t === '-2' ? randomSkin() : +t >= 100 ? TROPHIES[t - 100][0] <= beaten ? TROPHIES[t - 100][2] : skin : THEMES[t][1];
+  wear(then || (kept.gun || kept.burst) ? { ...(then ?? THEMES[0][1]), ...kept } : null);
   const { scrollLeft } = $('themes');
   showSkin();
   $('themes').scrollLeft = scrollLeft;
@@ -1181,29 +1201,79 @@ $('skin').addEventListener('input', (e) => {
   const { k } = e.target.dataset;
   if (!k) return;
   skin = cleanSkin({ ...(skin ?? THEMES[0][1]), [k]: e.target.type === 'color' ? e.target.value : +e.target.value }); // shown at once, sent when settled
+  if (k === 'burst') popped = clock;
   for (const b of $('themes').children) b.setAttribute('aria-pressed', false);
 });
 $('skin').addEventListener('change', () => wear(skin));
+let popped = -9; // when a kill effect was last picked, to show it off
 
 // ---------- arena ----------
 const vast = (m) => m.size > 50;
-const KINDS = [['Huge: best with 16 or more', vast], ['Close quarters', (m) => m.size <= 26 && !m.height && !m.inside && !m.levels], ['Hills and trenches', (m) => m.height && !vast(m)], ['Big and flat', (m) => m.size > 26 && !m.height && !m.levels], ['Indoors', (m) => m.inside], ['Several levels', (m) => m.levels && !m.inside && !vast(m)]];
+const KINDS = [['Huge', vast], ['Close quarters', (m) => m.size <= 26 && !m.height && !m.inside && !m.levels], ['Hills and trenches', (m) => m.height && !vast(m)], ['Big and flat', (m) => m.size > 26 && !m.height && !m.levels], ['Indoors', (m) => m.inside], ['Several levels', (m) => m.levels && !m.inside && !vast(m)]];
 const showMap = () => {
   const songs = rules.mode === 'party';
-  $('arena').parentElement.firstChild.data = songs ? 'Song' : 'Arena';
-  $('arena').innerHTML = songs ? SONGS.map((q) => `<option value="${q.id}"${q.id === rules.song ? ' selected' : ''}>${q.name}</option>`).join('') : KINDS.map(([name, fits]) => `<optgroup label="${name}">${MAPS.filter(fits).map((m) => `<option value="${m.id}"${m.id === arenaId() ? ' selected' : ''}>${m.name.replace('The ', '')}${m.size > 30 && !vast(m) ? ' (big)' : ''}</option>`).join('')}</optgroup>`).join('');
+  $('arena').parentElement.hidden = !songs;
+  $('arena-open').hidden = songs;
+  if (!songs) { const m = mapById(arenaId()); $('arena-open').innerHTML = `<span>Arena<b>${m.name}</b></span>`; $('arena-open').prepend(pictured(m.id)); }
+  if (songs) $('arena').innerHTML = SONGS.map((q) => `<option value="${q.id}"${q.id === rules.song ? ' selected' : ''}>${q.name}</option>`).join('');
   for (const b of $('levels').children) b.hidden = rules.mode === 'zombies' && ['expert', 'master'].includes(b.dataset.l); // zombies have three
   showFar();
   $('mode').innerHTML = OPTIONS[0].choices.map(([v, n]) => `<option value="${v}"${v === rules.mode ? ' selected' : ''}>${n}</option>`).join('');
 };
-$('arena').addEventListener('change', () => {
-  if (rules.mode === 'party') return setRules({ ...rules, song: $('arena').value });
-  mapId = $('arena').value;
+$('arena').addEventListener('change', () => setRules({ ...rules, song: $('arena').value }));
+// Pictures of the arenas, taken by the game itself, one at a time while a page wants them, so they always match.
+const pictures = new Map(), wanting = []; // arena → its canvas; and those still to take
+let studio = null, taken = 0;
+/** A picture of an arena: at once if there is one, and otherwise as soon as it is taken. */
+function pictured(id) {
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [PICTURE.w, PICTURE.h];
+  c.setAttribute('aria-hidden', 'true');
+  if (pictures.has(id)) c.getContext('2d').drawImage(pictures.get(id), 0, 0); else wanting.push([id, c]);
+  return c;
+}
+const PICTURE = { w: 320, h: 200 };
+/** Take the next one. It is drawn where the game is about to be drawn, copied off, and painted over. */
+function photograph(w, h) {
+  while (wanting.length && (pictures.has(wanting[0][0]) || (taken && !wanting[0][1].isConnected))) { const [id, c] = wanting.shift(); if (pictures.has(id)) c.getContext('2d').drawImage(pictures.get(id), 0, 0); }
+  if (!wanting.length || clock - taken < 0.06 || mode === 'play') return;
+  const [id, c] = wanting.shift(), map = ownMap(mapById(id)), a = buildArena(map), eyeFar = map.size * (map.size > 50 ? 1.2 : 1.32) + 4, turn = 0.6, crop = Math.min(w / PICTURE.w, h / PICTURE.h), aspect = w / h;
+  studio ??= [gfx.rough(false), gfx.rough()];
+  studio[0].set(a.floor, true);
+  studio[1].set(a.solid, true);
+  const eye = [Math.sin(turn) * eyeFar, eyeFar * 0.72, Math.cos(turn) * eyeFar], vp = viewProjection(eye, turn, -0.66, 0, 2 * Math.atan((0.46 * h) / (crop * PICTURE.h)), aspect, 0.5, 400), light = map.night ? [1, 0.6, 0, 0] : null;
+  gfx.begin(w, h, 0.2, 1, light);
+  gfx.draw(vp, eye, 0, { plain: [studio[0]], inked: [studio[1]], fog: 0.12, club: light, ink: 0.002 });
+  c.getContext('2d').drawImage(canvas, (w - crop * PICTURE.w) / 2, (h - crop * PICTURE.h) / 2, crop * PICTURE.w, crop * PICTURE.h, 0, 0, PICTURE.w, PICTURE.h);
+  const keep = document.createElement('canvas');
+  [keep.width, keep.height] = [PICTURE.w, PICTURE.h];
+  keep.getContext('2d').drawImage(c, 0, 0);
+  pictures.set(id, keep);
+  taken = clock;
+}
+const SIZES = [[27, 'Small: up to 8 cod'], [50, 'Big: 8 to 16 cod'], [99, 'Huge: 16 cod or more']];
+$('arena-open').addEventListener('click', () => {
+  const [was, over] = [mode, mode === 'over'];
+  backTo = net ? () => lobby(over) : openSolo;
+  showMenu('Pick an arena', '', 'arenas', 'back');
+  mode = net ? was : 'menu';
+  if (over && !net) { seat = 0; watch(); }
+  wanting.length = 0;
+  const box = $('arenas');
+  box.innerHTML = KINDS.map(([name]) => `<h2>${name}</h2><div>${MAPS.filter((m) => KINDS.find(([, fits]) => fits(m))[0] === name).map((m) => { const [, word] = SIZES.find(([n]) => m.size <= n); return `<button type="button" data-a="${m.id}" aria-current="${m.id === arenaId()}"><b>${m.name}</b><small>${word}</small></button>`; }).join('')}</div>`).join('');
+  for (const b of box.querySelectorAll('[data-a]')) b.prepend(pictured(b.dataset.a));
+  box.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'center' });
+});
+$('arenas').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-a]')?.dataset.a;
+  if (!id) return;
+  mapId = id;
   setup = null;
   store('cod-map', mapId);
-  showFar();
   if (leading()) plan();
   else if (demo()) watch(); // show it off behind the menu
+  backTo();
+  showMap();
 });
 $('mode').addEventListener('change', () => { const was = arenaId(); setRules({ ...rules, mode: $('mode').value }); if (demo() && !net && arenaId() !== was) watch(); });
 
@@ -1407,6 +1477,7 @@ function gunner(me) {
 }
 const foesLeft = () => (net instanceof Guest ? g.wave.left : g.wave.left + g.wave.alive);
 const waveSays = () => (g.wave.n ? `<span>Wave ${g.wave.n}</span>${g.wave.rest > 0 || g.winner ? '' : `<span>${foesLeft()} left</span>`}` : '<span>Zombies</span>');
+const MIGHT = [0, 9, 5, 4, 7, 3, 6, 8, 2, 1]; // the weapons, weakest first: finding a better one puts it in your hands, unless you had it already
 const GUNS = { smg: 'silenced SMG', plate: 'plates', saw: 'chainsaw', shell: 'shotgun', zap: 'microwave', snipe: 'sniper rifle', mini: 'minigun', rocket: 'rockets', rail: 'Railcod' };
 function waveNews({ what, n }) {
   if (what === 'start') {
@@ -1504,7 +1575,10 @@ function mark(vp, eye, mix, from) {
   for (const s of g.picks) if (s.kind === 'salvo' && !s.wait && mode === 'play' && !self().salvo) on.push([s.x, s.y + 2.2, s.z, 'Artillery', '']);
   if (g.salvo && mode === 'play') on.push([g.salvo.x, topAt(g.map, g.salvo.x, g.salvo.z) + 2.5, g.salvo.z, 'Artillery', 'hot']);
   for (const e of g.ents) if (e.zombie && !e.dead && e.score === BOSS && mode === 'play') on.push([mix(e.px, e.x), mix(e.py, e.y) + 4.6, mix(e.pz, e.z), e.name, 'hot']);
-  if ((line || contest) && mode === 'play') for (const s of g.picks) if (['rail', 'rocket', 'snipe'].includes(s.kind) && s.wait > 0 && s.wait <= 8) on.push([s.x, s.y + 1.6, s.z, `${{ rail: 'Railcod', rocket: 'Rockets', snipe: 'Sniper' }[s.kind]} ${Math.ceil(s.wait)}`, '']); // when the good ones are back is worth knowing
+  if (mode === 'play' && !fly) for (const s of g.picks) if (s.wait > 0 && s.wait < 99) { // on its way back: a faint clock where it will be, for whoever is near and can see the place
+    const d = [s.x - eye[0], s.y + 1 - eye[1], s.z - eye[2]], far = Math.hypot(...d);
+    if (far < 15 && (far < 1 || rayWorld(g.map, ...eye, ...d.map((v) => v / far), far) > far - 0.4)) on.push([s.x, s.y + 1, s.z, String(Math.ceil(s.wait)), 'name soon', s]);
+  }
   if (g.wave && mode === 'play' && !g.wave.rest && foesLeft() <= 3) for (const e of g.ents) if (e.zombie && !e.dead && e.score !== BOSS) on.push([mix(e.px, e.x), mix(e.py, e.y) + 2.1, mix(e.pz, e.z), e.name, '']); // the last few, so that nobody has to look for them
   if (fly && mode === 'play') for (const e of g.ents) if (!e.off && !e.zombie && !e.dead && !(e.id === fly.on && fly.eyes)) on.push([e.x, e.y + 2, e.z, e.name, `name team${g.teams ? e.team : ''}`]);
   const me = self();
@@ -1512,7 +1586,7 @@ function mark(vp, eye, mix, from) {
   const box = $('marks');
   while (box.children.length > on.length) box.lastChild.remove();
   while (box.children.length < on.length) box.append(document.createElement('b'));
-  on.forEach(([x, y, z, text, kind], i) => {
+  on.forEach(([x, y, z, text, kind, pad], i) => {
     const at = (k) => vp[k] * x + vp[4 + k] * y + vp[8 + k] * z + vp[12 + k], w = at(3);
     let u = at(0) / Math.abs(w), v = at(1) / Math.abs(w);
     if (w < 0) { u = u < 0 ? -1 : 1; v = -0.2; } // behind us
@@ -1522,7 +1596,11 @@ function mark(vp, eye, mix, from) {
     el.hidden = plain && (w < 0 || Math.abs(u) > 1 || Math.abs(v) > 1 || far > (kind.includes('mate') ? 80 : 45));
     // Team mates: fainter further off, and more so when they are where we aim.
     el.style.opacity = kind.includes('mate') ? Math.max(0.6, 1 - far / 120) * (Math.hypot(u * innerWidth, v * innerHeight) < 80 ? 0.5 : 1) : '';
-    if (el.textContent !== words) el.textContent = words;
+    if (pad) {
+      if (el.dataset.of !== pad.kind || !el.firstElementChild) { el.dataset.of = pad.kind; el.innerHTML = `${codIcon(css(PICKED[pad.kind]))}<i></i>`; }
+      el.style.setProperty('--gone', `${Math.round(100 * (1 - Math.min(1, pad.wait / backIn(g, pad.kind))))}%`);
+      if (el.lastElementChild.textContent !== words) el.lastElementChild.textContent = words;
+    } else if (el.textContent !== words || el.firstElementChild) el.textContent = words;
     el.style.transform = `translate(${px.toFixed(1)}px,${(plain ? (0.5 - v / 2) * innerHeight : py).toFixed(1)}px) translate(-50%,-50%)`;
   });
 }
@@ -1542,6 +1620,14 @@ function burst(x, y, z, n, power, tint) {
     bits.push({ x, y, z, vx: Math.cos(a) * power * (0.4 + u), vy: power * (0.5 + Math.random()), vz: Math.sin(a) * power * (0.4 + u), spin: Math.random() * TAU, life: 0.55 + Math.random() * 0.4, tint, size: 0.2 + Math.random() * 0.16 });
   }
   if (bits.length > 160) bits = bits.slice(-260);
+}
+/** What somebody's cod bursts into, if their killer has earned that. */
+function flourish(e, x, y, z) {
+  const [, hues, { lift = 0, power, flash = 0, n = 22 } = {}] = BURSTS[e?.skin?.burst ?? 0];
+  for (let i = 0; hues && i < n; i++) {
+    const a = Math.random() * TAU, u = 0.5 + Math.random() * 0.5;
+    bits.push({ x, y, z, vx: Math.cos(a) * power * u, vy: power * (0.25 + Math.random() * 0.8), vz: Math.sin(a) * power * u, spin: Math.random() * TAU, life: 1.1 + Math.random() * 0.7, tint: rgb(hues[i % hues.length]), size: 0.3 + Math.random() * 0.22, plain: 1, lift, flash: flash * 0.5 });
+  }
 }
 const spray = (n, x, y, z, power, tint, size, more) => {
   for (let i = 0; i < n; i++) {
@@ -1657,6 +1743,7 @@ function recoil(back, up, flash, shake) {
   }
   if (mode === 'play' && back > 2) navigator.vibrate?.(back * 13); // phones that can
 }
+const biting = new Map(); // who is sawing → and is it in somebody?
 const saws = new Map(); // who is sawing → when it last bit
 const zaps = new Map(); // who is using a microwave → { to, t }
 /** Done: a cod goes off, and comes down as cod sticks. */
@@ -1703,7 +1790,7 @@ function hearSalvo() {
   }
 }
 /** The cod copter: whose it is, and what has become of it. */
-let chopped = 0, moaned = 0, puttered = 0;
+let chopped = 0, moaned = 0;
 const VOICE = [0, 1, 2, 2, 0, 1, 0, 1, 2]; // which throat each kind has
 const bites = new Map(), risen = new Map(), swells = new Map(), rears = new Map(); // zombies: when each last bit, and came up
 function copterNews({ what, by, x, y, z }, who) {
@@ -1773,6 +1860,7 @@ function react(events, playing) {
       }, 420);
     } else if (e.type === 'saw') {
       saws.set(e.id, clock);
+      biting.set(e.id, e.hit);
       const [fx, , fz] = heading(who.yaw), loud = e.id === seat ? +playing : near(who.x, who.z);
       sound.saw(loud, e.hit);
       if (e.id === seat) recoil(0.5 + Math.random() * 0.4, 0, 0, '');
@@ -1835,6 +1923,7 @@ function react(events, playing) {
       who.how = e.how;
       if (who.zombie) sound.croak(near(who.x, who.z), VOICE[who.score] ?? 0);
       who.edge = !!e.edge;
+      if (e.by !== e.id) flourish(by, who.x, who.y + 0.9, who.z);
       if (e.how === 'plate' || e.how === 'saw') sound.slice(e.id === seat || e.by === seat ? +playing : near(who.x, who.z));
       if (e.how === 'zap') { sound.ding(e.id === seat || e.by === seat ? +playing : near(who.x, who.z)); sticks(who); }
       if (e.how === 'rail') { pin(who, e); sound.spike(e.id === seat ? +playing : near(...[e.at[0], e.at[2]])); }
@@ -1859,7 +1948,7 @@ function react(events, playing) {
       if (e.id === seat && playing && e.earned && !(e.full && g.t - refilled < 1)) { refilled = e.full ? g.t : -9; tell(e.full ? 'Everything refilled' : `Earned: ${WEAPONS[{ rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]].name}`); }
       if (e.id === seat && playing && e.kind === 'salvo') banner('Artillery ready!', `${touch ? 'Tap the red badge' : 'Press B'}, point, and fire`);
       if (e.id === seat && playing && e.kind === 'copter') banner('Cod copter ready!', `${touch ? 'Tap the gold badge' : 'Press H'} to call it`);
-      if (e.id === seat && playing) { sound.pick(); const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]; if (w && w !== input.w) take(w); }
+      if (e.id === seat && playing) { sound.pick(); const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]; if (w && !e.had && MIGHT.indexOf(w) > MIGHT.indexOf(input.w)) take(w); }
     } else if (e.type === 'bomb') {
       if (playing) bombNews(e, who);
     } else if (e.type === 'flag') {
@@ -1890,7 +1979,7 @@ let slid = false;
 function update(dt) {
   clock += dt;
   for (const b of bits) {
-    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vy -= 13 * dt; b.spin += dt * (b.still ? 0 : 9); b.life -= dt;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vy -= (13 - (b.lift ?? 0)) * dt; b.spin += dt * (b.still ? 0 : 9); b.life -= dt;
     if (b.y > 7) continue;
     const bed = floorAt(g.map, b.x, b.z, b.y + 0.3);
     if (b.y < bed + 0.1) { b.y = bed + 0.1; b.vy *= b.lasting ? -0.15 : -0.4; b.vx *= 0.7; b.vz *= 0.7; b.still ||= b.lasting; }
@@ -1915,11 +2004,12 @@ function update(dt) {
   const spin = playingNow() && gunning(g, self()) ? (input.fire ? 1 : 0.2) : playingNow() && self().w === 6 && !self().dead ? self().spin : 0;
   turned += spin * dt * 24;
   if (spin > 0.05 && mode === 'play' && clock > whirred) { whirred = clock + 0.055; sound.whirr(spin); }
-  if (mode === 'play' && !fly && self().w === 9 && !self().dead && !gunning(g, self()) && clock > puttered && clock - (saws.get(seat) ?? -9) > 0.2) { puttered = clock + 0.13; sound.putter(); }
+  if (mode === 'play' || (mode === 'paused' && net)) for (const e of g.ents) if (e.w === 9 && !e.dead && !e.off && !gunning(g, e)) { const bit = clock - (saws.get(e.id) ?? -9) < 0.2, mine = e.id === seat && !fly; sound.engine(e.id, mine ? 1 : Math.max(0, 1 - Math.hypot(e.x - self().x, e.z - self().z) / 26) ** 1.5 * 0.8, bit ? (biting.get(e.id) ? 2 : 1) : 0); }
+  sound.enginesOff();
   kick = Math.max(0, kick - dt * 8);
   punch *= Math.exp(-dt * 9);
   flare = Math.max(0, flare - dt * 11);
-  sound.music(tuneful && demo());
+  sound.music(demo() ? tuneful : null);
   const live = !!net?.playing && mode !== 'menu' && mode !== 'lobby'; // an online match never stops
   const stage = live ? net.g : g; // the one in a party, not the menu's
   sound.dance(!demo() && stage.song && !stage.winner && (mode !== 'paused' || live) ? stage.t : null, stage.ents[seat]?.w ?? 0, stage.song);
@@ -2064,6 +2154,7 @@ function draw() {
     [fly.yaw, fly.pitch, me.x, me.y, me.z] = [yaw, pitch, eye[0], eye[1], eye[2]];
   }
   const aloftNow = !menu && !fly && gunning(g, me), light = aloftNow ? INFRARED : club;
+  photograph(w, h);
   gfx.begin(w, h, pitch, fov, light);
 
   const list = [], sky = [], worn = [];
@@ -2098,7 +2189,7 @@ function draw() {
     const cutting = clock - (saws.get(e.id) ?? -9) < 0.2;
     if (e.w === 8 && e.deep) put(list, [x + fx * 1.2 - fz * 0.42, y + 0.12, z + fz * 1.2 + fx * 0.42], [clock * 2, 0, 0], [0.16, 0.16, 0.2], [1, 1, 1], { flash: 1, plain: 1 }); // the scope catches the light
     if (e.w === 9) chainsaw(list, [x + fx * 0.8 - fz * 0.42, y - 0.12, z + fz * 0.8 + fx * 0.42], e.yaw, e.pitch, 1, clock * (cutting ? 3 : 0.4), { flash: 0 });
-    else put(list, [x + fx * 0.75 - fz * 0.42, y - 0.12, z + fz * 0.75 + fx * 0.42], [e.yaw, e.pitch, 0], HELD[e.w ?? 0][0], e.w === 1 && e.deep && e.charge > 0 ? DEEPLY : HELD[e.w ?? 0][1], { flash: e.charge > 0 ? 0.5 + 0.4 * Math.sin(clock * 40) : 0 });
+    else put(list, [x + fx * 0.75 - fz * 0.42, y - 0.12, z + fz * 0.75 + fx * 0.42], [e.yaw, e.pitch, 0], HELD[e.w ?? 0][0], e.w === 1 && e.deep && e.charge > 0 ? DEEPLY : (!e.w && finish(e)?.[0]) || HELD[e.w ?? 0][1], { flash: e.charge > 0 ? 0.5 + 0.4 * Math.sin(clock * 40) : (!e.w && finish(e)?.[1]) || 0 });
     if (e.w === 3) put(list, [x + fx * 0.75 - fz * 0.6, y - 0.12, z + fz * 0.75 + fx * 0.6], [e.yaw, e.pitch, 0], ...HELD[3]); // the other barrel
     const s = (clock - (slaps.get(e.id) ?? -9)) / 0.35;
     if (s < 1) { const a = e.yaw + 1.1 - s * 2.2, [ax, , az] = heading(a); put(list, [x + ax * 1.35, y + 0.15, z + az * 1.35], [a, 0.2, 1.2], [0.26, 0.4, 1.3], SLAPPER, { wiggle: 1, speed: 30 }); }
@@ -2109,6 +2200,7 @@ function draw() {
     for (let i = 0; i < n; i++) { const a = clock * 3.4 + (i / n) * TAU, [x, y, z] = [mix(e.px, e.x), mix(e.py, e.y), mix(e.pz, e.z)]; put(list, [x + Math.cos(a) * 1.35, y + middle(e) + 0.1 + Math.sin(a * 2 + i) * 0.14, z + Math.sin(a) * 1.35], [Math.PI - a, 0, 0], [0.28, 0.4, 0.95], SLAPPER, { wiggle: 0.7, phase: i, speed: 14, flash: 0.18 }); }
   }
   for (const s of g.picks) { // each on a flat cod, with a tall thin one to be seen from afar
+    if (g.rules.few && s.wait >= 99) continue; // nothing is due here
     const y = floorAt(g.map, s.x, s.z, s.y), c = PICKED[s.kind], up = y + 0.95 + Math.sin(clock * 2.4 + s.x) * 0.12;
     put(list, [s.x, y + 0.06, s.z], lie(...slopeAt(g.map, s.x, s.z), 0.8), [1.3, 0.12, 2], c.map((v) => v * (s.wait ? 0.35 : 0.8)), { plain: 1 });
     if (s.wait) continue;
@@ -2139,11 +2231,12 @@ function draw() {
       put(list, [at[0], at[1] + 0.72, at[2]], [clock * 5, HALF_PI, 0], [0.18, 0.24, 0.62], [1, 0.5, 0.15], { flash: 0.7, wiggle: 1, speed: 30 });
       continue;
     }
-    put(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], [Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), s.spin + clock * 14], s.rocket ? [0.5, 0.56, 1.15] : s.mini ? [0.15, 0.2, 0.48] : s.smg ? [0.1, 0.13, 0.36] : s.copter ? [0.26, 0.34, 0.95] : s.spit ? [0.3, 0.34, 0.5] : [0.2, 0.26, 0.62], s.spit ? [0.5, 0.85, 0.25] : tint(s.by), { skin: paint(s.by), wiggle: 0.8, phase: s.spin, speed: 40 });
+    const done = !g.teams && !s.rocket && !s.mini && !s.smg && !s.copter && !s.spit ? finish(g.ents[s.by]) : null;
+    put(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], [Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), s.spin + clock * 14], s.rocket ? [0.5, 0.56, 1.15] : s.mini ? [0.15, 0.2, 0.48] : s.smg ? [0.1, 0.13, 0.36] : s.copter ? [0.26, 0.34, 0.95] : s.spit ? [0.3, 0.34, 0.5] : [0.2, 0.26, 0.62], s.spit ? [0.5, 0.85, 0.25] : done ? done[0] : tint(s.by), { skin: done ? null : paint(s.by), flash: done?.[1] ?? 0, wiggle: 0.8, phase: s.spin, speed: 40 });
   }
   for (const b of bits) {
     const k = Math.min(1, b.life * 3) * b.size, [bw, bh] = b.shape ?? [0.34, 0.46];
-    put(list, [b.x, b.y, b.z], b.still ? [b.spin, 0, 1.5] : [b.spin, b.spin * 0.7, 0], b.stick ? [k * bw, k * bh, k] : [k * bw, k * bh, k], b.tint, { plain: b.plain ?? 0 });
+    put(list, [b.x, b.y, b.z], b.still ? [b.spin, 0, 1.5] : [b.spin, b.spin * 0.7, 0], b.stick ? [k * bw, k * bh, k] : [k * bw, k * bh, k], b.tint, { plain: b.plain ?? 0, flash: b.flash ?? 0 });
   }
   const wet = [];
   if (gory) gore.draw(list, wet, g.ents.filter((e) => !e.dead && !e.off && (e !== cam || menu)).map((e) => ({ id: e.id, x: mix(e.px, e.x), y: mix(e.py, e.y) + middle(e), z: mix(e.pz, e.z), yaw: e.yaw })));
@@ -2278,12 +2371,15 @@ function draw() {
     const pose = [[0, 0, 0], [1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
     if (s?.gear) dress(one, s.gear, ...pose, { bend: [0.5, 6, 0, clock] });
     put(one, ...pose, s ? rgb(s.body) : TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
+    if (s?.gun) { const [c, glow] = finish({ skin: s }); put(one, [0.62, -0.78, 0.45], [1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 0.4), 0.1, 0], [0.24, 0.32, 1.05], c, { flash: glow, wiggle: 0.3, speed: 6 }); } // and its gun
+    const since = clock - popped, [, hues, how] = BURSTS[s?.burst ?? 0];
+    if (hues && since < 1.5) for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 0.5 + ((i * 7) % 10) / 20, up = how.power * (0.25 + ((i * 3) % 8) / 10); put(one, [Math.cos(a) * how.power * u * since * 0.5, (up * since - (13 - (how.lift ?? 0)) * since * since / 2) * 0.5, Math.sin(a) * how.power * u * since * 0.3], [i + since * 6, i, 0], [0.09, 0.12, 0.27].map((v) => v * Math.min(1, (1.5 - since) * 3)), rgb(hues[i % hues.length]), { plain: 1, flash: how.flash ? 0.5 : 0 }); }
     title.set(one);
-    const far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * innerHeight) / (2 * half * room) : 2.4) + 0.9, from = [0, -half * far * (room > 50 ? 1 - room / innerHeight : 0), far];
+    const far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * innerHeight) / (2 * half * room) : 2.4) + ([6, 7, 9].includes(s?.gear) ? 1.9 : 0.9), from = [0, -half * far * (room > 50 ? 1 - room / innerHeight : 0), far];
     gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.1, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
   } else if (menu) {
     const t = [];
-    writeTitle(t, clock);
+    writeTitle(t, clock, calm ? 0 : sound.thump());
     title.set(t);
     const half = Math.tan(0.5);
     let far = Math.max(4.4 / (half * aspect), aspect > 1 ? 5.4 : 0) * 1.08;
@@ -2340,7 +2436,7 @@ function draw() {
       put(gun, [door, gy - 0.01 + shake, -0.76], [0.2, 0, -0.1], [0.03, 0.3, 0.46], on ? [1, 0.72, 0.22] : [0.16, 0.17, 0.2], { plain: 1, flash: on ? 0.25 + 0.1 * Math.sin(clock * 50) : 0 });
       put(gun, [door - 0.03, gy - 0.01 + shake, -0.77], [clock * (on ? 6 : 0.7), 0, 0], [0.05, 0.075, 0.2], on ? [0.9, 0.45, 0.15] : [0.62, 0.55, 0.45], { wiggle: 0.4 });
       for (let i = 0; i < 6; i++) put(gun, [gx + 0.2, gy + 0.09 - i * 0.022, -0.74], [HALF_PI + 0.4, 0, 0], [0.012, 0.018, 0.07], i < Math.ceil(me.watts / 10) ? [0.45, 1, 0.4] : [0.2, 0.25, 0.22], { flash: i < me.watts / 10 ? 0.25 : 0, plain: 1 }); // what is left in it
-    } else put(gun, [gx, gy + kick * 0.012, -0.72 + kick * 0.09], [0.09, 0.05 + kick * 0.11 + dip * 0.5, -0.12], [0.225, 0.3, 0.92], slapping(g, me) ? SLAPPER : [0.96, 0.78, 0.38], { wiggle: 0.12 + kick * 0.9, speed: kick ? 40 : 5, wounds: hurt });
+    } else put(gun, [gx, gy + kick * 0.012, -0.72 + kick * 0.09], [0.09, 0.05 + kick * 0.11 + dip * 0.5, -0.12], [0.225, 0.3, 0.92], slapping(g, me) ? SLAPPER : finish(me)?.[0] ?? [0.96, 0.78, 0.38], { flash: (!slapping(g, me) && finish(me)?.[1]) || 0, wiggle: 0.12 + kick * 0.9, speed: kick ? 40 : 5, wounds: hurt });
     if (flare > 0 && ![4, 5, 7, 9].includes(w)) { // a star of burning cod
       const [mx, my, mz, size] = [[-0.09, 0.07, -1.24, 0.7], [-0.13, 0.08, -1.7, 1], [-0.05, 0.06, -1.3, 0.95], [-0.04, 0.09, -1.42, 1], 0, 0, [0, 0.04, -1.5, 0.8], 0, [-0.06, 0.05, -1.75, 0.9]][w], hues = w === 1 ? [[0.8, 1, 1], [0.45, 0.9, 1], me.deep ? DEEPLY : [0.3, 0.7, 1]] : [[1, 0.93, 0.5], [1, 0.62, 0.12], [1, 0.36, 0.08]];
       for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 50, r = (0.1 + (i % 3) * 0.05) * size, k = flare * size; put(gun, [gx + mx + Math.cos(a) * r, gy + my + Math.sin(a) * r, mz - (i % 2) * 0.1], [Math.cos(a) * 1.1, -Math.sin(a) * 1.1, a], [0.17 * k, 0.21 * k, 0.8 * k], hues[i % 3], { flash: 0.12, plain: 1 }); }
@@ -2393,7 +2489,7 @@ if (gfx) {
   if (saved('cod-pending')?.facts) add(saved('cod-pending'));
   mineFar = saved('cod-waves') ?? {};
   beaten = Math.max(+store('cod-beaten') || 0, ...Object.values(mineFar).flatMap((m) => Object.values(m)).map((n) => n - 1));
-  if (store('cod-music') === 'off') $('music').click();
+  setTune({ off: '', old: 'old' }[store('cod-music')] ?? 'dive');
   if (store('cod-mates') === 'off') $('mates').click();
   setGore((store('cod-gore') ?? '1') === '1');
   document.body.classList.toggle('touch', touch);

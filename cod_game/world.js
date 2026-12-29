@@ -213,13 +213,14 @@ export function writeLetter(list, c, [x, y, z], yaw, k, colour, flash = 0) {
   }
 }
 /** The title, written by a school of cod. Centred on the origin, facing +z. */
-export function writeTitle(list, time) {
+export function writeTitle(list, time, thump = 0) { // thump: 0 to 1, how hard the music is hitting
   [...'COD'].forEach((c, k) => {
     for (const [x, y, a] of LETTERS[c]) {
       const bob = Math.sin(time * 2 + x * 2 + k) * 0.05;
       // Swim along the stroke: point the nose along the angle a in the x-y plane.
       const dx = Math.cos(a), dy = Math.sin(a);
-      put(list, [(k - 1) * 2.75 + x, y + bob, 0], [dx < 0 ? HALF : -HALF, Math.asin(Math.max(-1, Math.min(1, dy))), 0], [0.3, 0.42, 1], [[0.95, 0.55, 0.25], [0.95, 0.75, 0.3], [0.9, 0.42, 0.4]][k], { wiggle: 0.5, phase: x * 3 + y * 5, speed: 7 });
+      const big = 1 + thump * 0.13, fat = 1 + thump * 0.45; // each letter swells about its own middle, and its cod puff up
+      put(list, [(k - 1) * 2.75 * (1 + thump * 0.03) + x * big, (y + bob) * big, thump * 0.35], [dx < 0 ? HALF : -HALF, Math.asin(Math.max(-1, Math.min(1, dy))), 0], [0.3 * fat, 0.42 * fat, 1 + thump * 0.1], [[0.95, 0.55, 0.25], [0.95, 0.75, 0.3], [0.9, 0.42, 0.4]][k], { wiggle: 0.5, phase: x * 3 + y * 5, speed: 7 });
     }
   });
 }
