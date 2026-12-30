@@ -211,7 +211,7 @@ export function openAccounts(file, now = Date.now, mail = null) {
       if (!self.founder(id)) s = ungoggled(s);
       return self.laude(id) ? laurelled(s) : unlaurelled(s);
     },
-    /** Are they top of the Educational ladder? scholar: who is, as ranked.js has it. */
+    /** Are they top of the Cod School ladder? scholar: who is, as ranked.js has it. */
     laude: (id) => !!id && self.scholar?.()?.id === id,
     taken: (name) => !!byName.get(name),
     wear(id, skin) { const s = cleanSkin(skin); setSkin.run(s && JSON.stringify(s), id); return s; },

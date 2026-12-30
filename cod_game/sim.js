@@ -250,7 +250,7 @@ function deal(g) {
 }
 /** How long this kind takes to come back. */
 export const backIn = (g, kind) => (g.wave && kind === 'copter' ? Infinity : null) ?? RARE[kind]?.[1] ?? g.rules.back * (g.rules.few && kind === 'plate' ? 2 : SCARCE[kind] ?? 1);
-// ---------- Educational: three questions about cod before you are back ----------
+// ---------- Cod School: three questions about cod before you are back ----------
 export const school = (g) => g.rules.mode === 'school';
 const GOOD = ['smg', 'plate', 'shell', 'zap'], BEST = ['rocket', 'mini', 'snipe', 'rail'];
 /** Nobody gets in without answering, not even the first time. */

@@ -79,7 +79,7 @@ const self = () => g.ents[seat];
 /** Is there one life to a round, or a wave? */
 const oneLife = () => !!(g.bomb || g.wave);
 /** Beside the names of bots: a cod with an aerial. */
-/** What the best in the world at Educational is called, wherever their name is shown. */
+/** What the best in the world at Cod School is called, wherever their name is shown. */
 const honours = (e) => (e?.skin?.title || (e && g && e === g.ents[seat] && !demo() && laude()) ? `<small class="laude">${HONOURS}</small>` : '');
 const botMark = (e) => (e.bot && !e.zombie ? botIcon : '');
 const label = (e) => (e.id === seat && mode !== 'menu' ? 'You' : e.name);
@@ -404,7 +404,7 @@ const waves = () => (owner() && master ? 100 : beaten);
 const rank = () => (owner() && master ? 100 : levelOf(allPoints()).level);
 /** Whether we are one of the first, who have the goggles. */
 const founder = () => !!theirs()?.founder;
-/** Whether we are the best in the world at Educational just now. */
+/** Whether we are the best in the world at Cod School just now. */
 const laude = () => !!theirs()?.laude;
 /** What we have won by trying things (feats.js). What was won stays won, on this device at least. */
 const tried = () => together(career.stats, theirs()?.stats);
@@ -431,7 +431,7 @@ function lookLaude() {
   if (!theirs() || laude() === (store('cod-laude') === account.id)) return;
   store('cod-laude', laude() ? account.id : '');
   if (!laude() && skin?.gear === LAUDE) wear(skin);
-  levelNews = [levelNews, laude() ? 'You’re top of the world at Educational: summa cod laude! It goes with your name, and the gown is yours in My cod until somebody passes you.' : 'Somebody has passed you at Educational. The gown and summa cod laude are theirs now, until you win them back.'].filter(Boolean).join(' ');
+  levelNews = [levelNews, laude() ? 'You’re top of the world at Cod School: summa cod laude! It goes with your name, and the gown is yours in My cod until somebody passes you.' : 'Somebody has passed you at Cod School. The gown and summa cod laude are theirs now, until you win them back.'].filter(Boolean).join(' ');
   if (laude()) sound.trophy();
 }
 const showLevel = () => { $('dress').innerHTML = `My cod<small>Level ${levelOf(allPoints()).level}</small>`; };
@@ -717,7 +717,7 @@ $('elsewhere').addEventListener('click', () => {
   if (!line || line.found) return;
   const was = mode, here = g.map.id, again = lineup?.again, k = strictOf(line);
   backTo = was === 'paused' ? () => { mode = 'play'; pause(); } : again ?? (() => practise());
-  showMenu('Where to practise', `The arenas for ranked ${{ dm: 'deathmatches', duel: 'duels', school: 'Educational' }[k]}. We’re still looking for a match.`, 'arenas', 'back');
+  showMenu('Where to practise', `The arenas for ranked ${{ dm: 'deathmatches', duel: 'duels', school: 'Cod School' }[k]}. We’re still looking for a match.`, 'arenas', 'back');
   wanting.length = 0;
   const box = $('arenas');
   box.innerHTML = `<button type="button" data-p="" aria-current="${!wished}"><b>A different one each time</b><small>In a shuffled order</small></button><div>${RANKED[k].maps.map((id) => `<button type="button" data-p="${id}" aria-current="${wished === id}"><b>${mapById(id).name}</b><small>${id === here ? 'You’re on it now' : ''}</small></button>`).join('')}</div>`;
@@ -1346,7 +1346,7 @@ const swatch = (part, i) => ({ gun: FINISHES[i]?.[1] ?? '#f4c761', burst: BURSTS
 function choices(level) {
   const need = (i) => {
     if (slot === 'gear' && i === HALO) return owner() ? '' : 'codgod only';
-    if (slot === 'gear' && i === LAUDE) return laude() ? '' : 'Top at Educational';
+    if (slot === 'gear' && i === LAUDE) return laude() ? '' : 'Top at Cod School';
     if (slot === 'face' && i === GOGGLES) return founder() ? '' : 'First cod only';
     if (may({ [slot]: i }, level)) return '';
     const feat = featFor(slot, i);
@@ -2271,7 +2271,7 @@ function bombNews(e, who) {
 const playingNow = () => mode === 'play' || mode === 'paused';
 /** Once you are out for the round, whose eyes you see through. */
 let diedAt = 0;
-// ---------- Educational: three questions about cod before you are back ----------
+// ---------- Cod School: three questions about cod before you are back ----------
 let learnt = null; // when we last looked
 let study = null; // { life, list: [question], n: which we are at, order: how its answers are shown, left: seconds, picked, answers, done }
 const QUIZ = Object.fromEntries(['top', 'time', 'ask', 'picks', 'fact', 'next'].map((k) => [k, $(`quiz-${k}`)]));
