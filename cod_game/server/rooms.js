@@ -3,6 +3,7 @@
 import { randomInt } from 'node:crypto';
 import { MAPS, mapById } from '../maps.js';
 import { Host, SEATS, cleanName } from '../online.js';
+import { BREATHER, LISTS, upNext } from '../lists.js';
 import { RANKED, standard } from '../rules.js';
 import { LEVELS, conclude } from '../sim.js';
 import { fought } from '../fights.js';
@@ -26,7 +27,7 @@ export class Room extends Host {
   /** For the list of matches: nothing that isn't on everyone's screen in there. */
   about() {
     const { rules, map } = this.playing && !this.g.winner ? this : { rules: this.next?.rules ?? this.rules, map: this.next?.map ?? this.map };
-    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, ...(isMade(map) ? { made: mapById(map).name } : {}), ...(this.kind ? { ranked: this.kind } : {}), people: this.guests.size, most: SEATS, playing: this.playing && !this.g.winner, ...(this.playing && !this.g.winner && this.setup?.shared && !this.setup.made ? { setup: this.setup.name } : {}) };
+    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, ...(isMade(map) ? { made: mapById(map).name } : {}), ...(this.kind ? { ranked: this.kind } : {}), ...(this.list ? { list: this.list } : {}), people: this.guests.size, most: this.list ? LISTS[this.list].most : SEATS, playing: this.playing && !this.g.winner, ...(this.playing && !this.g.winner && this.setup?.shared && !this.setup.made ? { setup: this.setup.name } : {}) };
   }
   admit(m, link) {
     const me = this.accounts.whose(m.token);
@@ -131,6 +132,47 @@ export class Room extends Host {
   }
 }
 
+const AWAKE = 60; // messages sent while swimming, in a whole match, below which somebody isn't there: two or three seconds of it
+const LONELY = 10e3; // how long one that runs itself is kept with nobody in it
+/** One of the matches that run by themselves (`lists.js`): anyone may join at any time, nobody is in charge, and one follows another. */
+export class ListRoom extends Room {
+  constructor(code, accounts, records, list) {
+    super(code, accounts, null, records);
+    Object.assign(this, { list, over: 0 });
+    this.next = upNext(list);
+  }
+  get room() { return LISTS[this.list].most - this.guests.size; }
+  admit(m, link) { return this.room > 0 ? super.admit(m, link) : null; }
+  everyone(seat) { const all = super.everyone(seat); this.boss = -1; return { ...all, boss: -1 }; }
+  hear(seat, m) {
+    const p = this.guests.get(seat);
+    if (m.k === 'at' && Math.abs(m.vx) + Math.abs(m.vz) > 2) p.swum = (p.swum ?? 0) + 1;
+    if (m.k === 'quiz' || (this.list === 'party' && m.k === 'fire')) p.swum = (p.swum ?? 0) + AWAKE / 4; // or answers, or plays along
+    super.hear(seat, m);
+  }
+  /** These never end, so a phone that is left on would keep one going all night: whoever sat still for the whole of the last match has to go. */
+  rouse() {
+    for (const p of [...this.guests.values()]) {
+      if (p.since && !(p.swum >= AWAKE)) { p.link.send({ k: 'no', why: 'idle' }); p.link.close(); }
+      Object.assign(p, { since: true, swum: 0 });
+    }
+  }
+  /** Returns false once it isn't needed. */
+  tend(now = Date.now()) {
+    if (!this.guests.size) return now - this.empty < LONELY;
+    if (this.playing && !this.g.winner) return true;
+    if (this.playing) {
+      if (!this.over) { this.over = now; const { rules, map } = upNext(this.list, this); this.plan(rules, map); }
+      if (now - this.over < BREATHER * 1000) return true;
+    }
+    this.over = 0;
+    this.rouse();
+    if (!this.guests.size) return true;
+    this.start('medium', true, this.next.map, this.next.rules);
+    return true;
+  }
+}
+
 const GATHER = 12e3; // how long to wait for everyone who was called
 const READY = 30e3; // how long everybody has to say they are ready
 const AFTER = 30e3; // and how long people may look at the result
@@ -204,6 +246,8 @@ export class RankedRoom extends Room {
   }
 }
 
+const FULL = 0.6; // past this share of the time spent on matches, none of those that run themselves are added: people get bots on their own device
+
 export function openRooms(accounts, { most = 30, setups = null, records = null, ranked = null, mades = null } = {}) {
   const rooms = new Map();
   let last = performance.now();
@@ -214,7 +258,7 @@ export function openRooms(accounts, { most = 30, setups = null, records = null, 
     worst[1] = Math.max(worst[1], dt * 1000);
     if ((minute += dt) > 30) { load = busy / minute; worst = [worst[1], 0]; minute = busy = 0; }
     for (const [code, room] of rooms) {
-      if (room instanceof RankedRoom && !room.tend()) { room.close(); rooms.delete(code); continue; }
+      if (room.tend && !room.tend()) { room.close(); rooms.delete(code); continue; }
       if (room.guests.size) Object.assign(room, { empty: Date.now(), used: true });
       else if (Date.now() - room.empty > (room.used ? EMPTY_FOR : NEVER_USED)) { rooms.delete(code); continue; }
       if (!room.playing || !room.guests.size) continue;
@@ -237,6 +281,19 @@ export function openRooms(accounts, { most = 30, setups = null, records = null, 
     where(id) {
       for (const r of rooms.values()) if ([...r.guests.values()].some((p) => p.id === id)) { const { code, ...rest } = r.about(); return { doing: rest.playing ? 'playing' : 'lobby', ...rest, ...(r.open ? { code } : {}) }; }
       return null;
+    },
+    /** A match that runs by itself: the one of this kind with the most people that has room, or a new one. 'any': of any kind,
+     *  or one that somebody hosts and lists, if it is going on with the usual rules; and if there is nobody anywhere, a quick fight.
+     *  Null if there is none and the server has enough to do. */
+    play(list) {
+      const all = [...rooms.values()].sort((a, b) => b.guests.size - a.guests.size), runs = all.filter((r) => r.list && r.room > 0 && (list === 'any' ? r.guests.size : r.list === list));
+      const hosted = list === 'any' && all.find((r) => !r.list && !r.kind && r.open && r.guests.size && r.guests.size < SEATS && r.playing && !r.g.winner && !r.g.map.doc && standard(r.rules));
+      if (runs[0] || hosted) return runs[0] ?? hosted;
+      if (list === 'any') return this.play('quick');
+      if (rooms.size >= most || load > FULL) return null;
+      const code = newCode(), room = new ListRoom(code, accounts, records, list);
+      rooms.set(code, room);
+      return room;
     },
     /** by: who is asking, only to stop one person taking every match there is. Never stored. */
     create(by = '', each = Infinity) {

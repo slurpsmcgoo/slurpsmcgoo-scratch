@@ -3,6 +3,7 @@
 // others a moment in the past, so everything stays smooth. No DOM and no networking
 // here: a link is anything with send(message, fast), onMessage, onClose and close().
 // fast messages may be lost or arrive out of order; the others always arrive.
+import { isList } from './lists.js';
 import { groundAt, mapById } from './maps.js';
 import { openMade } from './made.js';
 import { cleanBoard, isId, mergeBoards, settle } from './rank.js';
@@ -14,7 +15,7 @@ import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as 
 import { HOLE } from './salvo.js';
 import { BOUNCES, CHUNK, NAMES, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 49; // raise when the messages change
+export const VERSION = 50; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -191,6 +192,9 @@ export class Host {
   show(p, map) { if (map?.doc && !p.seen?.includes(map.id)) { p.seen = [map.id, ...(p.seen ?? [])].slice(0, 2); p.link.send({ k: 'map', doc: map.doc }); } }
   tell(message, fast, except) { for (const [seat, p] of this.guests) if (seat !== except) p.link.send(message, fast); }
 
+  /** Is there a match to walk in on? Where they follow by themselves (`list`), not once it is over: you wait for the next. */
+  get live() { return this.playing && !(this.list && this.g.winner); }
+
   /** What to call someone, and who they are for the rankings. */
   admit(m, link) { return { link, name: cleanName(m.name), id: isId(m.id) ? m.id : null }; }
   /** Everyone's names, or one's, and on a server, who is in charge: whoever has been here longest. */
@@ -212,15 +216,15 @@ export class Host {
         this.sit(seat, p);
         const news = this.everyone(seat);
         for (const m of [this.next?.map, this.map]) if (m) this.show(p, mapById(m));
-        link.send({ k: 'hi', seat, boss: this.boss, code: this.code, level: this.level, map: this.map, rules: this.rules, playing: this.playing, t: this.g.t, head: this.g.head, who: this.roster(), next: this.next, digs: this.playing ? this.g.map.digs.flatMap(([x, y, z, power]) => [x, y, z, power / this.g.rules.dig]) : [] });
+        link.send({ k: 'hi', seat, boss: this.boss, code: this.code, level: this.level, map: this.map, rules: this.rules, ...(this.list ? { list: this.list } : {}), playing: this.live, t: this.g.t, head: this.g.head, who: this.roster(), next: this.next, digs: this.live ? this.g.map.digs.flatMap(([x, y, z, power]) => [x, y, z, power / this.g.rules.dig]) : [] });
         if (!this.headless) {
           this.board = mergeBoards(this.board, cleanBoard(m.board, cleanName));
           this.ranked(this.board, null);
           this.tell({ k: 'ranks', board: this.board });
         }
-        if (this.playing) link.send({ k: 'st', t: this.g.t, d: { ...this.slow, tab: this.g.ents.flatMap((e, i) => (e.score || e.lost ? [i, e.score, e.lost] : [])) } });
+        if (this.live) link.send({ k: 'st', t: this.g.t, d: { ...this.slow, tab: this.g.ents.flatMap((e, i) => (e.score || e.lost ? [i, e.score, e.lost] : [])) } });
         p.all = 4;
-        if (this.playing && !this.g.ents[seat].dead) link.send(this.placing(seat));
+        if (this.live && !this.g.ents[seat].dead) link.send(this.placing(seat));
         this.tell(news, false, seat);
         this.changed(`${p.name} joined`);
       } else if (seat >= 0 && this.guests.get(seat)?.link === link) this.hear(seat, m);
@@ -448,6 +452,7 @@ export class Guest {
       this.playing = !!m.playing;
       this.boss = num(m.boss, 0, SEATS - 1) ?? -1;
       this.code = typeof m.code === 'string' ? m.code.slice(0, 5) : '';
+      this.list = isList(m.list) ? m.list : ''; // one of those that run by themselves
       this.map = mapById(m.map).id;
       this.rules = cleanRules(m.rules);
       this.fresh(num(m.t, 0, 1e6) ?? 0, m.head);
@@ -456,7 +461,7 @@ export class Guest {
       this.on.joined(this.playing);
       if (m.next) this.on.plan?.(cleanRules(m.next.rules), mapById(m.next.map).id);
     } else if (m.k === 'map') { const map = openMade(m.doc); if (map) this.held = [map, ...(this.held ?? []).filter((q) => q !== map)].slice(0, 2); } // it will be named next
-    else if (m.k === 'no') this.end(['full', 'busy', 'spent', 'nobody'].includes(m.why) ? m.why : 'version');
+    else if (m.k === 'no') this.end(['full', 'busy', 'spent', 'nobody', 'idle'].includes(m.why) ? m.why : 'version');
     else if (m.k === 'bye') this.end('closed');
     else if (m.k === 'pong') { if (num(m.at, 0, this.now) !== null) this.ping = this.ping ? this.ping * 0.7 + (this.now - m.at) * 0.3 : this.now - m.at; }
     else if (m.k === 'ranks') this.on.ranked?.(cleanBoard(m.board, cleanName), m.change && typeof m.change === 'object' ? Object.fromEntries(Object.entries(m.change).filter(([id, n]) => isId(id) && Number.isInteger(n))) : null);

@@ -12,6 +12,7 @@ import { openMades } from './made.js';
 import { openRecords } from './records.js';
 import { openLine, openRanked } from './ranked.js';
 import { openMail } from './mail.js';
+import { isList } from '../lists.js';
 import { openRooms } from './rooms.js';
 import { upgrade } from './ws.js';
 
@@ -158,10 +159,11 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     link.onMessage(() => clearTimeout(shy));
     link.onClose(() => { links--; clearInterval(refill); clearTimeout(shy); if (each.get(who) > 1) each.set(who, each.get(who) - 1); else each.delete(who); });
     const no = (why) => { link.send({ k: 'no', why }); setTimeout(() => link.close(), 300); };
-    const asked = new URLSearchParams(search), code = asked.get('code');
+    const asked = new URLSearchParams(search), code = asked.get('code'), list = asked.get('list');
     if (asked.has('line')) { link.send({ k: 'room', code: 'LINE' }); return line.join(link); }
     if (!code && spent()) return no('spent');
-    const room = code ? rooms.get(code.toUpperCase()) : rooms.create(who, HOSTING);
+    if (list && list !== 'any' && !isList(list)) return no('nobody');
+    const room = code ? rooms.get(code.toUpperCase()) : list ? rooms.play(list) : rooms.create(who, HOSTING);
     if (!room) return no(code ? 'nobody' : 'busy');
     link.send({ k: 'room', code: room.code });
     room.accept(link);

@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { BREATHER, LISTS, isList, upNext } from '../lists.js';
+import { MAPS, placeFor } from '../maps.js';
+import { Guest, VERSION } from '../online.js';
+import { cleanRules } from '../rules.js';
+import { createGame } from '../sim.js';
+import { serve } from '../server/main.js';
+import { fromWire } from '../wire.js';
+import { ListRoom, openRooms } from '../server/rooms.js';
+
+const HOME = 'https://game.example', wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (f, what, ms = 6000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(20)) if (f()) return; assert.fail(`never: ${what}`); };
+
+test('every list: real arenas and rules that fit them, never the same arena twice running, and each kind of match in turn', () => {
+  let n = 0;
+  const random = () => (n = (n * 7 + 0.37) % 1);
+  for (const [key, { name, says, most, of }] of Object.entries(LISTS)) {
+    assert.ok(name && says && most >= 2 && most <= 64);
+    const seen = new Set();
+    let last = null;
+    for (let i = 0; i < 40; i++) {
+      const next = upNext(key, last, random), many = of.some(([, maps]) => maps.length > 1);
+      assert.ok(MAPS.some((m) => m.id === next.map), next.map);
+      assert.equal(placeFor(next.rules.mode, next.map), next.map, `${key}: ${next.map} suits it`);
+      assert.deepEqual(next.rules, cleanRules(next.rules));
+      if (many && last) assert.notEqual(next.map, last.map);
+      if (last && of.length > 1) assert.ok(next.rules.mode !== last.rules.mode || next.rules.song !== last.rules.song, 'something else');
+      seen.add(`${next.rules.mode}${next.rules.song}`);
+      last = next;
+    }
+    assert.equal(seen.size, of.length);
+    for (const [rules, maps] of of) for (const map of maps) if (key === 'big') assert.ok(createGame({ map, rules: cleanRules(rules) }).tanks.length >= 2, `${map} has tanks`);
+  }
+  assert.ok(isList('big') && !isList('constructor') && !isList('any') && !isList(null));
+});
+
+let app;
+before(async () => { app = await serve({ port: 0, origins: [HOME], most: 4 }); });
+after(() => app.close());
+/** Somebody on a real connection. */
+function join(query, name) {
+  const ws = new WebSocket(`ws://127.0.0.1:${app.port}/play?${query}`, { headers: { origin: HOME } }), hears = [], ends = [], got = { news: [], went: 0 };
+  ws.binaryType = 'arraybuffer';
+  ws.onmessage = ({ data }) => { const m = typeof data === 'string' ? JSON.parse(data) : fromWire(data); if (m.k === 'room') { got.code = m.code; return; } if (m.k === 'no') got.no = m.why; got.news.push(m.k); hears.forEach((f) => f(m)); };
+  ws.onclose = () => ends.forEach((f) => f());
+  got.close = () => ws.close();
+  got.send = (m) => ws.send(JSON.stringify(m));
+  const open = new Promise((r) => { ws.onopen = r; ws.onerror = r; });
+  const link = { send: (m) => open.then(() => ws.readyState === 1 && ws.send(JSON.stringify(m))), onMessage: (f) => hears.push(f), onClose: (f) => ends.push(f), close: () => ws.close() };
+  got.guest = new Guest(link, name, { joined: (playing) => { got.joined = playing; }, go() { got.went++; }, who() {}, gone() {}, ranked() {}, plan: (rules, map) => { got.plan = { rules, map }; } });
+  return got;
+}
+test('one tap: the first gets a new match with bots, and the next is put in with them', async () => {
+  const a = join('list=quick', 'Ann');
+  await until(() => a.went, 'it starts by itself');
+  const room = app.rooms.get(a.code);
+  assert.ok(room instanceof ListRoom && room.playing && room.g.ents.filter((e) => !e.off).length === 10 && room.g.ents.filter((e) => e.bot && !e.off).length === 9);
+  assert.equal(a.guest.list, 'quick');
+  const b = join('list=any', 'Bob');
+  await until(() => b.joined !== undefined, 'the second is in');
+  assert.ok(b.code === a.code && b.joined === true, 'in the same one, which is going on');
+  assert.equal(room.g.ents.filter((e) => e.bot && !e.off).length, 8, 'in place of a bot');
+  assert.ok(room.boss === -1 && a.guest.boss === -1 && b.guest.boss === -1, 'nobody is in charge');
+  const { map } = room;
+  a.send({ k: 'start', level: 'easy', bots: false, map: 'flats', rules: {} });
+  a.send({ k: 'open', open: false });
+  await wait(150);
+  assert.ok(room.map === map && room.open && room.bots, 'whatever they say');
+  assert.deepEqual(app.rooms.listed().map((r) => [r.list, r.people, r.most, r.host]), [['quick', 2, 10, '']]);
+  const c = join('list=zombies', 'Cat');
+  await until(() => c.went, 'another kind is another match');
+  assert.notEqual(c.code, a.code);
+  for (const p of [a, b, c]) p.close();
+  await until(() => app.rooms.people === 0, 'all gone');
+});
+test('one match follows another, and whoever comes in between waits for it', async () => {
+  const a = join('list=squads', 'Ann');
+  await until(() => a.went, 'started');
+  const room = app.rooms.get(a.code), first = [room.map, room.rules.mode];
+  a.plan = null;
+  const swim = (name) => { const [seat] = [...room.guests].find(([, p]) => p.name === name); for (let i = 0; i < 80; i++) room.hear(seat, { k: 'at', vx: 6, vz: 0 }); };
+  swim('Ann');
+  room.g.won = 0; room.g.winner = room.g.ents[0];
+  await until(() => a.plan, 'they hear what is next');
+  assert.ok(a.plan.map !== first[0] && a.plan.rules.mode !== first[1] && !room.live);
+  const b = join('list=squads', 'Bob');
+  await until(() => b.joined !== undefined, 'in');
+  assert.ok(b.joined === false && b.code === a.code && b.plan.map === a.plan.map, 'to wait');
+  room.over -= BREATHER * 1000;
+  await until(() => a.went === 2 && b.went === 1, 'the next');
+  assert.ok(room.map === a.plan.map && room.rules.mode === a.plan.rules.mode && b.guest.map === room.map && room.live);
+  swim('Bob'); // he swims about, and Ann has put her phone down
+  assert.equal(room.guests.size, 2);
+  room.g.winner = room.g.ents[0];
+  await until(() => room.over, 'over again');
+  room.over -= BREATHER * 1000;
+  await until(() => a.no && b.went === 2, 'only those who are there go on');
+  assert.ok(a.no === 'idle' && !b.no);
+  a.close(); b.close();
+});
+test('no more than fit, nonsense is refused, and a full server says so', async () => {
+  const rooms = openRooms({ whose: () => null, taken: () => false, dressed: (s) => s }, { most: 2 });
+  try {
+    const one = rooms.play('zombies');
+    assert.equal(rooms.play('zombies'), one, 'two at once share it, before either has said hello');
+    for (let i = 0; i < LISTS.zombies.most; i++) one.guests.set(i, { name: 'x', link: { send() {} } });
+    assert.ok(one.room === 0 && one.admit({ name: 'y' }, {}) === null);
+    const two = rooms.play('zombies');
+    assert.ok(two && two !== one);
+    assert.equal(rooms.play('big'), null, 'no room for another');
+    assert.equal(rooms.play('any'), null);
+    one.guests.clear();
+    one.empty = Date.now() - 60e3;
+    assert.equal(one.tend(), false, 'and an empty one goes');
+  } finally { rooms.close(); }
+  const x = join('list=constructor', 'Eve');
+  await until(() => x.no, 'an answer');
+  assert.equal(x.no, 'nobody');
+  x.close();
+});
