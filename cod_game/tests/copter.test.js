@@ -4,7 +4,7 @@ import { STAY, TOUGH, copterAt, room, sway, volley } from '../copter.js';
 import { MAPS } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules } from '../rules.js';
-import { MAX_HP, SLUGS, call, copterNow, LEVELS, copterOf, createGame, gunning, hidden, step } from '../sim.js';
+import { MAX_HP, SLUGS, call, copterNow, LEVELS, copterOf, createGame, gunning, hidden, step, wound } from '../sim.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
 const quiet = (g) => { for (const e of g.ents) if (e.bot) Object.assign(e, { think: 9, aim: null, field: null }); };
@@ -276,4 +276,8 @@ test('by itself, the better the bots are the better it aims, and the longer it f
   }, [easy, hard, master] = ['easy', 'hard', 'master'].map(kills);
   assert.ok(easy < hard && hard < master && master > easy * 2, `${easy} ${hard} ${master}`);
   assert.equal(LEVELS.master.cannon[3], 2, 'without a rest');
+});
+test('being codded by a copter doesn’t earn you one, or good ones would call up more and more', () => {
+  const g = createGame({ rules: { cods: 3 } });
+  for (const [how, want] of [['shot', 1], ['copter', 1], ['rocket', 2]]) { Object.assign(g.ents[1], { dead: 0, hp: MAX_HP, shield: 0, armor: 0 }); wound(g, g.ents[1], 0, 99, 0, how); assert.equal(g.ents[1].slump, want, how); }
 });
