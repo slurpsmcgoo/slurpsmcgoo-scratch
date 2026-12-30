@@ -1,0 +1,28 @@
+// The kinds of match there are to play with one tap, and what comes next in each. They run by themselves, on the
+// server or on this device: nobody hosts, and bots fill the empty places. Pure.
+import { cleanRules } from './rules.js';
+
+const TIGHT = ['light', 'arena', 'wreck', 'roofs', 'quarry', 'sewer', 'caves', 'reef', 'cannery', 'market', 'maze', 'house'];
+const MIDDLING = ['harbour', 'trench', 'atlantis', 'terraces', 'highlands', 'caldera', 'forest', 'trenches', 'rig', 'seamount'];
+const STREETS = ['city', 'fort', 'canyon'], WIDE = ['metro', 'farm'];
+export const BREATHER = 15; // seconds between one match and the next
+const DARK = 0.25; // how many are at night
+
+/** most: how many people. of: what is played, [rules, arenas]. The first of them is what somebody new gets. */
+export const LISTS = {
+  big: { name: 'Big battle', says: '32 cod, tanks, huge arenas', most: 32, dark: DARK, of: [[{ mode: 'teams', cods: 32, time: 15 }, [...STREETS, ...WIDE]], [{ mode: 'sectors', cods: 32, time: 15 }, [...STREETS, ...WIDE]], [{ mode: 'flag', cods: 32, time: 15 }, STREETS]] }, // the widest take too long to cross with a flag
+  quick: { name: 'Quick fight', says: 'Every cod for itself', most: 10, dark: DARK, of: [[{ mode: 'solo', cods: 10, time: 10 }, TIGHT]] },
+  squads: { name: 'Squads', says: 'Teams of six', most: 12, dark: DARK, of: [[{ mode: 'teams', cods: 12, goal: 50, time: 10 }, MIDDLING], [{ mode: 'flag', cods: 12, time: 10 }, MIDDLING], [{ mode: 'sectors', cods: 12, time: 10 }, MIDDLING]] },
+  zombies: { name: 'Zombies', says: 'All together, wave by wave', most: 8, dark: 0.5, of: [[{ mode: 'zombies' }, ['forest', 'city', 'fort', 'harbour', 'atlantis', 'reef']]] },
+  dinner: { name: 'Microwave dinner', says: 'Tanks, sniper rifles and microwaves', most: 16, dark: DARK, of: [[{ mode: 'dinner', cods: 16, time: 10 }, [...STREETS, ...WIDE]]] },
+  hard: { name: 'Hard Cod', says: 'No crosshair, no aim help, less health', most: 12, dark: DARK, of: [[{ mode: 'teams', cods: 12, goal: 50, time: 10, hard: 1 }, [...MIDDLING, ...STREETS]], [{ mode: 'solo', cods: 10, time: 10, hard: 1 }, TIGHT]] },
+  school: { name: 'Cod School', says: 'Right answers get you guns', most: 10, dark: 0, of: [[{ mode: 'school', cods: 10, time: 15 }, TIGHT]] },
+  party: { name: 'Cod party', says: 'Fire on the beat. Experimental', most: 12, dark: 0, of: [[{ mode: 'party', cods: 12, song: 'techno' }, ['club']], [{ mode: 'party', cods: 12, song: 'breaks' }, ['club']]] },
+};
+export const isList = (key) => typeof key === 'string' && Object.hasOwn(LISTS, key);
+/** What is played next: { rules, map }. Another arena than the last one, and another kind of match where there are several. */
+export function upNext(key, last = null, random = Math.random) {
+  const { of, dark } = LISTS[key], pick = (all) => all[Math.min(all.length - 1, Math.floor(random() * all.length))];
+  const was = of.findIndex(([r]) => last && r.mode === last.rules.mode && (r.song ?? last.rules.song) === last.rules.song), [rules, maps] = of[(was + 1) % of.length];
+  return { rules: cleanRules({ ...rules, dark: random() < dark ? 1 : 0 }), map: pick(maps.length > 1 ? maps.filter((m) => m !== last?.map) : maps) };
+}
