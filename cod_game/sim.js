@@ -8,7 +8,7 @@ import { cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
-import { beside, board, boardable, botDrive, dent, dodge, drive, metTank, park, rayTank, rock, runTanks, spare } from './tank.js';
+import { beside, board, boardable, botDrive, circle, dent, dodge, drive, metTank, park, rayTank, rock, runTanks, spare } from './tank.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
 import { SLUMP, STAY, TOUGH, busy, copterAt, sway, volley } from './copter.js';
 
@@ -405,7 +405,7 @@ export function spawn(g, e) {
   } else if (g.sectors.length || (g.t < 1 && g.teams?.length > 2)) {
     const all = g.t < 1 ? placesAt(g, e.team, -1, true) : placesAt(g, e.team, returnTo(g, e));
     if (all.length) near.splice(0, near.length, ...Array.from({ length: 14 }, () => all[Math.floor(random(g) * all.length)]));
-  } else if (!e.dummy && g.ents.filter((o) => !o.off).length > CROWD) {
+  } else if (!e.dummy && g.map.id !== YARD.id && g.ents.filter((o) => !o.off).length > CROWD) {
     const all = clearings(g.map), edge = g.map.size * 0.45, early = g.teams && (g.t < 1 || g.bomb);
     const mine = near.length === g.map.spawns.length ? all : all.filter(([, z]) => (e.team ? z > (early ? edge : 0) : z < (early ? -edge : 0)));
     for (let i = 0; i < 16 && mine.length; i++) near.push(mine[Math.floor(random(g) * mine.length)]);
@@ -2106,7 +2106,8 @@ export function createRange(seed = 1) {
 }
 /** Keep a target in its place, or going to and fro. */
 function hold(g, e) {
-  const { at: [x, z, y = 0], sway = 0, turn = 0, armor = 0 } = e.dummy, was = e.x;
+  const { at: [x, z, y = 0], sway = 0, turn = 0, armor = 0, tank, round } = e.dummy, was = e.x;
+  if (round) { circle(g, e, tank, round, 1 / 60); if (e.tank) return; }
   if (turn) e.yaw += turn / 60; // round and round, to practise getting behind it
   if (e.armor < armor && g.t - (e.struck ?? 0) > 4) e.armor = armor; // a new shield, once you have left it alone
   e.x = x + Math.sin(g.t * 0.9) * sway;

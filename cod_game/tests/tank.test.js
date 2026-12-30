@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { around } from '../dig.js';
-import { MAPS, mapById } from '../maps.js';
+import { MAPS, groundAt, mapById } from '../maps.js';
 import { Guest, Host } from '../online.js';
-import { createGame, fire, heading, step } from '../sim.js';
+import { createGame, createRange, fire, flood, heading, placeAt, step } from '../sim.js';
 import { HIGH, LOAD, LONG, TOUGH, WIDE, board, boardable, leave, lookout, offTank, rayTank, sighted, streets, tankOf, usable } from '../tank.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, w: 0 };
@@ -210,4 +210,44 @@ test('a line meets it where it is, whichever way it is turned', () => {
   assert.ok(Math.abs(rayTank(g, 10, 1, 0, [-1, 0, 0], 50, 0)[0] - (10 - LONG)) < 1e-6);
   assert.ok(Math.abs(rayTank(g, 0, 1, 10, [0, 0, -1], 50, 0)[0] - (10 - WIDE)) < 1e-6);
   assert.equal(rayTank(g, 10, HIGH + 0.1, 0, [-1, 0, 0], 50, 0)[1], null);
+});
+
+test('the farm: eight tanks, all driven at once, over hills, without leaving the ground or the arena', () => {
+  const g = createGame({ map: 'farm', bots: 15, rules: { mode: 'teams', cods: 16 }, seed: 5 });
+  assert.equal(g.tanks.length, 8);
+  g.ents[0].bot = true;
+  g.tanks.forEach((t, i) => { const e = g.ents[i * 2]; Object.assign(e, { x: t.x, z: t.z, y: t.y }); board(g, e, t); });
+  const far = g.tanks.map(() => 0), was = g.tanks.map((t) => [t.x, t.z]);
+  let most = 0;
+  for (let i = 0; i < 60 * 40; i++) {
+    step(g, idle, DT);
+    g.events.length = 0;
+    most = Math.max(most, g.tanks.filter((t) => t.by >= 0).length);
+    g.tanks.forEach((t, k) => {
+      if (usable(t)) assert.ok(Math.abs(t.x) < 130 && Math.abs(t.z) < 130 && t.y > groundAt(g.map, t.x, t.z) - 0.6 && t.y < groundAt(g.map, t.x, t.z) + 1.6, `${t.x} ${t.y} ${t.z}`);
+      if (t.by >= 0) far[k] += Math.min(0.3, Math.hypot(t.x - was[k][0], t.z - was[k][1]));
+      was[k] = [t.x, t.z];
+    });
+  }
+  assert.equal(most, 8);
+  assert.ok(far.filter((d) => d > 30).length >= 6, far.map(Math.round).join());
+});
+test('the test range: a tank to drive, one to shoot at, and one going round, and every target can be reached', () => {
+  const g = createRange(), [me] = g.ents, [mine, still, moving] = g.tanks, way = flood(g.map, me.x, me.z);
+  for (const e of g.ents.slice(1)) if (!e.dummy.round && !e.dummy.at[2]) assert.ok(way[placeAt(g.map, e.x, e.z)] >= 0, `${e.dummy.at}`);
+  assert.ok(Math.hypot(mine.x - me.x, mine.z - me.z) < 16, 'near where you start');
+  const seen = new Set();
+  for (let i = 0; i < 60 * 20; i++) { step(g, idle, DT); g.events.length = 0; seen.add(Math.floor((Math.atan2(moving.x - 34, moving.z + 44) + Math.PI) / 1.6)); }
+  assert.ok(seen.size >= 4 && moving.by > 0, 'all the way round');
+  beside(g, me, mine);
+  run(g, 0.1, { grab: true });
+  assert.equal(me.tank, 1);
+  const news = [];
+  for (const t of [still, moving]) {
+    for (let k = 0; k < 9 && usable(t); k++) { Object.assign(me, { cool: 0 }); Object.assign(mine, { x: t.x, z: t.z + 9, y: 0 }); g.shots.push({ id: ++g.shotId, ago: 0, by: 0, x: t.x, y: t.y + 1, z: t.z + 3, vx: 0, vy: 0, vz: -60, life: 1, spin: 0, rocket: true, tank: true }); news.push(...run(g, 0.2)); }
+    assert.ok(!usable(t));
+  }
+  assert.ok(news.some((e) => e.type === 'dent' && e.tank === 1 && e.left === 0) && news.some((e) => e.type === 'cod' && g.ents[e.id].dummy.round));
+  run(g, 8);
+  assert.ok(usable(still) && usable(moving) && moving.by > 0, 'and they are soon back');
 });
