@@ -4,7 +4,7 @@ import { SONGS } from './party.js';
 import { HELPERS } from './zombies.js';
 
 export const OPTIONS = [
-  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['party', 'Cod party (experimental)'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Educational']] },
+  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['party', 'Cod party (experimental)'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Cod School']] },
   { id: 'sides', name: 'Teams', normal: 2, choices: [[2, 'Two'], [3, 'Three'], [4, 'Four']] }, // in team matches and sector capture
   { id: 'song', name: 'Song', normal: 'techno', choices: SONGS.map((q) => [q.id, q.name]) },
   { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },
@@ -43,7 +43,7 @@ export const OPTIONS = [
 const TIGHT = { mode: 'solo', arms: 1 | 2 | 4 | 8 | 16 | 128, few: 1, back: 30, copter: 0, salvo: 0, kegs: 0, dig: 0, streaks: 0 };
 export const RANKED = {
   duel: { name: 'Duel', least: 2, most: 2, says: 'First to 10, one on one', rules: { ...TIGHT, goal: 10, time: 5, cods: 2 }, maps: ['light', 'wreck', 'roofs', 'quarry', 'arena', 'caves', 'sewer', 'market', 'cannery', 'reef'] },
-  school: { name: 'Educational', least: 2, most: 8, says: 'Know your cod. First to 10', rules: { mode: 'school', kegs: 0, dig: 0, goal: 10, time: 15, cods: 7 }, maps: ['sewer', 'caves', 'arena', 'quarry', 'light', 'wreck', 'roofs', 'market', 'cannery', 'reef'] },
+  school: { name: 'Cod School', least: 2, most: 8, says: 'Know your cod. First to 10', rules: { mode: 'school', kegs: 0, dig: 0, goal: 10, time: 15, cods: 7 }, maps: ['sewer', 'caves', 'arena', 'quarry', 'light', 'wreck', 'roofs', 'market', 'cannery', 'reef'] },
   dm: { name: 'Deathmatch', least: 3, most: 8, says: 'Every cod for itself, first to 15', rules: { ...TIGHT, goal: 15, time: 10, cods: 7 }, maps: ['sewer', 'caves', 'arena', 'quarry', 'light', 'wreck', 'roofs', 'rig', 'terraces', 'trenches'] },
 };
 export const PRESETS = [
@@ -78,7 +78,7 @@ const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(',
 const PARTY = { dark: 0, tour: 0, arms: 127 - 4, copter: 0, salvo: 0, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
 // A microwave dinner: tanks, sniper rifles and microwaves, which never run out. Nothing else.
 const DINNER = { arms: 32 | 256, guns: 'all', ammo: 'endless', nades: 0, tanks: 1, copter: 0, salvo: 0, kegs: 0, streaks: 0 };
-// Educational: the guns are earned by knowing about cod, so there are none lying about.
+// Cod School: the guns are earned by knowing about cod, so there are none lying about.
 const SCHOOL = { guns: 'pickups', nades: 0, copter: 0, salvo: 0, streaks: 0, tanks: 0 };
 const UNUSED = ['goal', 'caps', 'rounds', 'tickets', 'back', 'few']; // and these mean nothing there
 const SIDED = ['teams', 'sectors']; // what more than two teams can play

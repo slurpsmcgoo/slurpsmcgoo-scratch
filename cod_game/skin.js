@@ -50,7 +50,7 @@ export const TROPHIES = [
 /** The halo is codgod's: the owner's account wears it, and nobody can win it. The server takes it off anyone else. */
 export const HALO = 9;
 export const unhallowed = (skin) => (skin?.gear === HALO ? { ...skin, gear: 0 } : skin);
-/** Summa cod laude: whoever is top of the Educational ladder, and nobody else, may wear the gown, and has `title` on their skin, which
+/** Summa cod laude: whoever is top of the Cod School ladder, and nobody else, may wear the gown, and has `title` on their skin, which
  *  the server puts there and takes away. When somebody passes them, both go to the new one. */
 export const LAUDE = 23, HONOURS = 'summa cod laude';
 export const unlaurelled = (skin) => { if (!skin || (skin.gear !== LAUDE && !skin.title)) return skin; const { title, ...rest } = skin; return rest.gear === LAUDE ? { ...rest, gear: 0 } : rest; };

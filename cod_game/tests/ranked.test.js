@@ -200,7 +200,7 @@ test('finding a weapon you have already says so', () => {
   assert.equal(g.events.find((e) => e.type === 'pick').had, true);
 });
 
-test('Educational has a ladder of its own, and nobody is sent there without asking', async () => {
+test('Cod School has a ladder of its own, and nobody is sent there without asking', async () => {
   const p = (id, secs, kinds = ['school']) => ({ id, kinds, touch: false, rating: { duel: 1000, dm: 1000, school: 1000 }, since: 1e6 - secs * 1000 });
   assert.equal(pair([p('a', 5), p('b', 5)], 1e6), null, 'wait a little for more');
   assert.deepEqual([pair([p('a', 20), p('b', 2)], 1e6).kind, pair([p('a', 1), p('b', 1), p('c', 1), p('d', 1)], 1e6).who.length], ['school', 4]);
@@ -237,7 +237,7 @@ test('summa cod laude: the title and the gown are for the best in the world, and
   assert.deepEqual([host.fitting({ ...THEMES[1][1], gear: LAUDE, title: 1 }).gear, host.fitting({ ...THEMES[1][1], title: 1 }).title], [0, undefined], 'a phone that hosts can’t know');
   assert.equal(cleanSkin({ ...THEMES[1][1], title: 'x' }).title, undefined);
 });
-test('the scholar’s cap: win a ranked Educational match with six or more, all right', async () => {
+test('the scholar’s cap: win a ranked Cod School match with six or more, all right', async () => {
   const [one, two] = await Promise.all(['Clever', 'Clueless'].map((n) => app.accounts.signUp(n, 'a password')));
   const [a, b] = [await seek(one, { kind: 'school' }), await seek(two, { kind: 'school' })];
   await until(() => a.found && b.found, 'a match', 25000);

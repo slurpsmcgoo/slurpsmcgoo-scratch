@@ -1,4 +1,4 @@
-// What a cod should know about cod: the questions for Educational mode. All about the real fish.
+// What a cod should know about cod: the questions for Cod School. All about the real fish.
 // Every answer was checked against the source named with it. Before adding one, find it in a source as good as these, make sure that
 // the other three are plainly wrong and not just less right, and leave out anything that sources disagree on. Never reorder or
 // remove any: devices remember by number which they have asked. Add to the end.
