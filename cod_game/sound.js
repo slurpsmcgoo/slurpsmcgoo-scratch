@@ -263,7 +263,28 @@ export function tracks(id, near, pace) {
   m.b.frequency.setTargetAtTime(51.6 + pace * 45, t, 0.15);
   m.low.frequency.setTargetAtTime(220 + pace * 260, t, 0.15);
   m.clack.frequency.setTargetAtTime(2 + pace * 13, t, 0.1);
-  m.beat.gain.setTargetAtTime(pace * 0.4, t, 0.1);
+  m.beat.gain.setTargetAtTime(pace * 0.16, t, 0.1);
+  if (pace < 0.04) m.next = t;
+  for (m.next = Math.max(m.next ?? t, t - 0.05); pace >= 0.04 && m.next < t + 0.05; m.next += (0.75 + Math.random() * 0.5) / (2.5 + pace * 7.5)) clank(m.all, m.next, m.link = ((m.link ?? 0) + 1) % 4, 0.5 + pace * 0.5);
+}
+/** One link of its track going down on the wheels: a knock, and iron ringing. Two sides, so they come in pairs, one lower. */
+const RING = [[310, 742], [262, 655], [346, 811], [274, 690]];
+function clank(to, at, link, vol) {
+  const g = ctx.createGain(), knock = ctx.createBufferSource(), body = ctx.createBiquadFilter(), hit = ctx.createGain(), off = 0.96 + Math.random() * 0.08;
+  g.gain.value = vol * (link % 2 ? 1.5 : 2.1);
+  g.connect(to);
+  Object.assign(knock, { buffer: hiss });
+  body.type = 'bandpass'; body.frequency.value = 520 + link * 60; body.Q.value = 1.1;
+  hit.gain.setValueAtTime(2.6, at); hit.gain.exponentialRampToValueAtTime(0.001, at + 0.06);
+  knock.connect(body).connect(hit).connect(g);
+  knock.start(at, Math.random() * 0.4); knock.stop(at + 0.07);
+  RING[link].forEach((f, i) => {
+    const o = ctx.createOscillator(), v = ctx.createGain(), len = i ? 0.1 : 0.17;
+    o.type = 'triangle'; o.frequency.value = f * off;
+    v.gain.setValueAtTime(i ? 0.42 : 0.8, at); v.gain.exponentialRampToValueAtTime(0.001, at + len);
+    o.connect(v).connect(g);
+    o.start(at); o.stop(at + len);
+  });
 }
 export function tracksOff() {
   for (const [id, m] of motors) if (!ctx || m.ctx !== ctx || ctx.currentTime - m.last > 0.2 || dancing) {
@@ -271,8 +292,33 @@ export function tracksOff() {
     try { m.all.gain.setTargetAtTime(0.0001, m.ctx.currentTime, 0.06); for (const o of [m.a, m.b, m.clack, m.noise]) o.stop(m.ctx.currentTime + 0.4); } catch { /* that sound has closed */ }
   }
 }
-/** Its gun. */
-export const tankGun = gunfire((near) => { clip('boom', 1.15 * near, 1.25); clip('launch', 0.7 * near, 0.7); tone(95, 30, 0.35, 0.5 * near, 'sine'); });
+/** Noise with only what is below a pitch let through, that pitch falling as it fades: a blast, not a hiss. */
+function rumble(from, to, len, vol, wait = 0, swell = 0.004) {
+  if (!ctx || ctx.state !== 'running' || vol < 0.004) return;
+  const t = ctx.currentTime + wait, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  Object.assign(s, { buffer: hiss, loop: true });
+  f.type = 'lowpass';
+  f.Q.value = 0.9;
+  f.frequency.setValueAtTime(from, t);
+  f.frequency.exponentialRampToValueAtTime(to, t + len);
+  g.gain.setValueAtTime(0.0008, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + swell);
+  g.gain.setTargetAtTime(0.0008, t + swell + len * 0.12, len * 0.24);
+  s.connect(f).connect(g).connect(out);
+  s.start(t, Math.random() * 0.4);
+  s.stop(t + len * 1.3);
+}
+/** Its gun: the slap of the air, a thump that drops through the floor, and it rolling away. The thump has a rougher one an octave
+ *  and a half up, because a phone can't play the bottom of it. A dart is the same with a harder edge and less of a tail. */
+export const tankGun = gunfire((near, dart) => {
+  const deep = dart ? 1.25 : 1;
+  rumble(dart ? 2600 : 1500, 160, 0.13, 1.5 * near); // the slap
+  tone(150 * deep, 32, 0.8, 0.7 * near, 'sine');
+  tone(420 * deep, 105, 0.6, 0.85 * near, 'triangle');
+  rumble(620 * deep, 190, dart ? 0.6 : 0.95, 3 * near);
+  rumble(340, 130, dart ? 0.9 : 1.6, 1.7 * near, 0.16, 0.12);
+  clip('boom', 0.6 * near, dart ? 0.62 : 0.5);
+});
 let ship = null;
 export function gunship(near, inside, firing) {
   if (!ctx || ctx.state !== 'running' || dancing) return;

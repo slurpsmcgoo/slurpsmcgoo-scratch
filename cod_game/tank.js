@@ -6,22 +6,25 @@ import { groundAt } from './maps.js';
 import { CHUNK, EYE, MAX_HP, allies, blow, carrying, heading, hurtKeg, kegs, middle, rayWorld, sees, wound } from './sim.js';
 
 export const TOUGH = 40; // what one can take
-export const LONG = 2.15, WIDE = 1.4, HIGH = 2.2; // half its length, half its width, and how high it is
+export const LONG = 2.5, WIDE = 1.62, HIGH = 2.55; // half its length, half its width, and how high it is
 export const LOAD = 1.7; // seconds between shells
+export const SWITCH = 2.2; // and to change from one kind to the other
 export const REACH = 1.7; // how near its side you have to be to climb in
-const FAST = 8.5, BACKWARDS = 5, SHOVE = 7, SWING = 1.9; // metres a second, how quickly it gets there, and radians a second
-const SHELL = 62, MOUTH = 3.2, RISE = 1.85; // how fast a shell goes, and where the mouth of its gun is from the middle
+const FAST = 6.4, BACKWARDS = 4.5, SHOVE = 7, SWING = 1.9; // metres a second (as fast as a cod swims), how quickly it gets there, and radians a second
+// Two kinds of shell. High explosive is for cod and buildings: a wide blast. The other kind is for tanks: a dart that goes through
+// anything but the ground and the edge of the arena, and hurts only what it hits.
+const SHELL = 62, DART = 120, MOUTH = 3.7, RISE = 2.15; // how fast a shell goes, and where the mouth of its gun is from the middle
 const BACK = 40, LEFT = 45; // seconds until a wrecked one is replaced, and until one left somewhere goes home
 export const FRESH = 6; // the same on the test range
 const HOLDOFF = 12; // seconds a free one is kept for people before a bot takes it
 /** What each weapon does to it. A shot from the cod gun does 1 to a cod; one from a rocket, 5. */
-const DENT = { shot: 0.25, smg: 0.12, mini: 0.16, shell: 0.12, both: 0.12, plate: 1.5, snipe: 2.5, rail: 8, deep: 14, copter: 0.12, saw: 0.5, slap: 0.3, rocket: 10, lob: 18, nade: 8, keg: 8, salvo: 20, tank: 12 };
+const DENT = { shot: 0.25, smg: 0.12, mini: 0.16, shell: 0.12, both: 0.12, plate: 1.5, snipe: 2.5, rail: 8, deep: 14, copter: 0.12, saw: 0.5, slap: 0.3, rocket: 10, lob: 18, nade: 8, keg: 8, salvo: 20, tank: 8.5, dart: 14 }; // five of one, three of the other
 const r2 = (v) => Math.round(v * 100) / 100;
 const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** The tanks of a match, each at home. */
 export const park = (g) => (g.rules.tanks && ['solo', 'teams', 'flag', 'sectors'].includes(g.rules.mode) ? (g.map.tanks ?? []).map(([x, z, hull], i) => fresh(g, { i, home: [x, z, hull] })) : []);
-const fresh = (g, t) => Object.assign(t, { x: t.home[0], z: t.home[1], y: floorAt(g.map, t.home[0], t.home[1], 0.3), hull: t.home[2], v: 0, hp: TOUGH, by: -1, wait: 0, free: g.t, crunch: 0, went: 0, plan: null });
+const fresh = (g, t) => Object.assign(t, { x: t.home[0], z: t.home[1], y: floorAt(g.map, t.home[0], t.home[1], 0.3), hull: t.home[2], v: 0, hp: TOUGH, by: -1, wait: 0, ap: false, free: g.t, crunch: 0, went: 0, plan: null });
 export const usable = (t) => t.hp > 0 && !(t.wait > 0);
 /** The one somebody is in. */
 export const tankOf = (g, e) => (e.tank ? g.tanks[e.tank - 1] : undefined);
@@ -139,13 +142,30 @@ export function lookout(map, t, yaw, pitch) {
   return at.map((v, i) => v + (to[i] / far) * Math.min(far, free));
 }
 export const mouth = (t, d) => [t.x + d[0] * MOUTH, t.y + RISE + d[1] * MOUTH, t.z + d[2] * MOUTH];
+/** Change to the other kind of shell. It can't fire until that is loaded. */
+export function reload(g, e, ap = !tankOf(g, e)?.ap) {
+  const t = tankOf(g, e);
+  if (!t || t.ap === ap) return null;
+  t.ap = ap;
+  e.cool = Math.max(e.cool, SWITCH);
+  g.events.push({ type: 'load', id: e.id });
+  return 'load';
+}
+/** How far along a line the ground is, or the rock round the arena, for something that nothing else stops. */
+export function rayGround(map, x, y, z, d, max) {
+  for (let t = 0; t < max; t += 0.4) {
+    const p = [x + d[0] * t, y + d[1] * t, z + d[2] * t];
+    if (Math.abs(p[0]) > map.size || Math.abs(p[2]) > map.size || p[1] < groundAt(map, p[0], p[2]) - 0.05 || around(map, p[0], p[2]).some((b) => b.rock && Math.abs(p[0] - b.x) < b.w && Math.abs(p[2] - b.z) < b.d)) return t;
+  }
+  return max;
+}
 /** Fire at what is in the middle of the driver's view, or at a place. */
 export function cannon(g, e, dir, ago = 0, at = null) {
   const t = tankOf(g, e);
   if (!t || e.cool > 0) return null;
   if (!at) {
     const eye = lookout(g.map, t, e.yaw, e.pitch), skip = Math.hypot(eye[0] - t.x, eye[2] - t.z) + 2, from = eye.map((v, i) => v + dir[i] * skip);
-    let far = rayWorld(g.map, ...from, ...dir, 160);
+    let far = (t.ap ? rayGround(g.map, ...from, dir, 160) : rayWorld(g.map, ...from, ...dir, 160));
     [far] = rayTank(g, ...from, dir, far, e.id);
     for (const o of g.ents) {
       if (o === e || o.dead || o.off || o.tank || allies(g, o, e)) continue;
@@ -154,11 +174,11 @@ export function cannon(g, e, dir, ago = 0, at = null) {
     }
     at = from.map((v, i) => v + dir[i] * far);
   }
-  const top = [t.x, t.y + RISE, t.z], to = at.map((v, i) => v - top[i]), len = Math.hypot(...to) || 1, way = to.map((v) => v / len), free = rayWorld(g.map, ...top, ...way, MOUTH + 0.3) - 0.3;
+  const top = [t.x, t.y + RISE, t.z], to = at.map((v, i) => v - top[i]), len = Math.hypot(...to) || 1, way = to.map((v) => v / len), free = t.ap ? MOUTH : rayWorld(g.map, ...top, ...way, MOUTH + 0.3) - 0.3, fast = t.ap ? DART : SHELL;
   const from = top.map((v, i) => v + way[i] * Math.max(0.2, Math.min(MOUTH, free)));
   e.cool = LOAD;
   e.loud = g.t;
-  const s = { id: ++g.shotId, ago, by: e.id, x: from[0], y: from[1], z: from[2], vx: way[0] * SHELL, vy: way[1] * SHELL, vz: way[2] * SHELL, life: 2.8, spin: 0, rocket: true, tank: true };
+  const s = { id: ++g.shotId, ago, by: e.id, x: from[0], y: from[1], z: from[2], vx: way[0] * fast, vy: way[1] * fast, vz: way[2] * fast, life: t.ap ? 2 : 2.8, spin: 0, ...(t.ap ? { dart: true } : { rocket: true, tank: true }) };
   g.shots.push(s);
   g.events.push({ type: 'shot', id: e.id, shot: { ...s } });
   return 'fire';
@@ -181,6 +201,7 @@ export function drive(g, e, input, dt, told) {
   Object.assign(e, { yaw: input.yaw, pitch: input.pitch });
   roll(g, t, fx * input.z - fz * input.x, fz * input.z + fx * input.x, dt);
   carry(t, e);
+  if (input.load && reload(g, e)) told('load', { ap: t.ap });
   if (input.fire && cannon(g, e, heading(e.yaw, e.pitch))) told('fire');
   if (input.grab) { if (!g.guest) leave(g, e); told('grab'); }
 }
@@ -330,12 +351,13 @@ export function botDrive(g, e, dt, random) {
   let want = t.hull;
   if (foe && !foe.dead) {
     e.aim.wait -= dt;
-    const at = [foe.x, foe.y + (foe.tank ? 1.1 : 0.45), foe.z], q = [at[0] - t.x, at[1] - t.y - RISE, at[2] - t.z];
+    if (!!foe.tank !== t.ap && e.cool <= 0 && e.aim.wait <= 0) reload(g, e, !!foe.tank);
+    const fast = t.ap ? DART : SHELL, at = [foe.x, foe.y + (foe.tank ? 1.1 : 0.45), foe.z], q = [at[0] - t.x, at[1] - t.y - RISE, at[2] - t.z];
     want = Math.atan2(-q[0], -q[2]);
     e.pitch = Math.atan2(q[1], d);
     if (e.aim.wait <= 0 && e.cool <= 0 && d > 5 && Math.abs(turnTo(e.yaw, want)) < 0.06 && !(foe.shield > 0) && sees(g.map, { x: t.x, y: t.y + RISE - EYE, z: t.z }, foe)) {
       const miss = () => (random() + random() - 1) * L.error * d * 0.9;
-      cannon(g, e, null, 0, [at[0] + foe.vx * (d / SHELL) * L.lead + miss(), at[1] + miss() * 0.3, at[2] + foe.vz * (d / SHELL) * L.lead + miss()]);
+      cannon(g, e, null, 0, [at[0] + foe.vx * (d / fast) * L.lead + miss(), at[1] + miss() * 0.3, at[2] + foe.vz * (d / fast) * L.lead + miss()]);
       e.cool = LOAD + 1 + random() * 1.2; // slower than a person could
     }
   }

@@ -23,7 +23,8 @@ export function copterAt(map, age, turn = 0) {
   return { x: Math.cos(a) * r, y: up + far * 0.25 + Math.sin(age * 1.7) * 0.4, z: Math.sin(a) * r, yaw: Math.PI - a, lean: 0.16 };
 }
 /** How far its rocking throws the gun off, [yaw, pitch] in radians, `age` seconds in: never quite the same twice, and slow enough to fight. */
-export const sway = (age) => [0.055 * Math.sin(age * 3.1) + 0.036 * Math.sin(age * 5.3 + 1) + 0.014 * Math.sin(age * 9.7), 0.042 * Math.sin(age * 3.7 + 2) + 0.027 * Math.sin(age * 6.1) + 0.011 * Math.sin(age * 11.3)];
+const ROCK = 0.4;
+export const sway = (age) => [0.055 * Math.sin(age * 3.1) + 0.036 * Math.sin(age * 5.3 + 1) + 0.014 * Math.sin(age * 9.7), 0.042 * Math.sin(age * 3.7 + 2) + 0.027 * Math.sin(age * 6.1) + 0.011 * Math.sin(age * 11.3)].map((v) => v * ROCK);
 const VOLLEY = 5, EACH = 0.01; // a hundred a second, told to everybody five at a time
 const stray = (n) => { const v = Math.sin(n * 91.17 + 4.7) * 23421.631; return v - Math.floor(v) - 0.5; };
 /** The five shots that one message stands for, one after another. Everyone makes the same five from the first. */

@@ -4,10 +4,10 @@ import { MAPS } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules } from '../rules.js';
 import { BARRAGE, DONE, WIDE, shellOf } from '../salvo.js';
-import { MAX_HP, createGame, createRange, spotted, step, topAt } from '../sim.js';
+import { MAX_HP, createGame, createRange, flood, placeAt, spotted, step, topAt } from '../sim.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
-const run = (g, s, input = {}, each = () => {}) => { const seen = []; for (let i = 0; i < s * 60; i++) { each(); step(g, { ...idle, ...input, strike: !!input.strike && !i }, DT); seen.push(...g.events.splice(0)); } return seen; };
+const run = (g, s, input = {}, each = () => {}) => { const seen = []; for (let i = 0; i < s * 60; i++) { each(); step(g, { ...idle, ...input, strike: i ? null : input.strike }, DT); seen.push(...g.events.splice(0)); } return seen; };
 const booms = (seen) => seen.filter((e) => e.type === 'boom' && e.huge);
 
 test('shells: the first on the mark, the rest near it, and never three in a second', () => {
@@ -28,12 +28,12 @@ test('point, fire, wait, and it comes down where you pointed, once', () => {
   const at = spotted(g, me, [0, -0.05, -1].map((v) => v / Math.hypot(0.05, 1)));
   assert.ok(at && Math.abs(at.x) < 0.1 && at.z < 0);
   assert.equal(spotted(g, me, [0, 1, 0]), null, 'not the sky');
-  assert.equal(run(g, 0.1, { strike: true, pitch: 1 }).length, 0);
+  for (const bad of [{ x: 999, z: 0 }, { x: NaN, z: 0 }]) assert.equal(run(g, 0.1, { strike: bad }).filter((e) => e.type === 'salvo').length, 0);
   assert.equal(me.salvo, 1, 'and it isn’t used up');
   Object.assign(mate, { x: at.x, z: at.z, y: 0 });
-  const seen = run(g, 3, { strike: true, pitch: -0.05 }, () => { mate.shield = 0; });
+  const seen = run(g, 3, { strike: at }, () => { mate.shield = 0; });
   assert.ok(seen.some((e) => e.type === 'salvo' && e.what === 'call') && !booms(seen).length && !me.salvo);
-  const rest = run(g, DONE, { strike: true, pitch: -0.05 }, () => { mate.shield = 0; });
+  const rest = run(g, DONE, { strike: at }, () => { mate.shield = 0; });
   assert.ok(booms(rest).length > BARRAGE * 0.6 && booms(rest).every((e) => Math.hypot(e.x - at.x, e.z - at.z) < WIDE + 0.1));
   assert.equal(mate.hp, MAX_HP, 'our side is safe');
   assert.ok(!g.salvo && g.map.height(at.x, at.z) < -0.8, 'a crater');
@@ -80,12 +80,13 @@ test('online, a guest calls one and ends up with the same holes', () => {
   const host = new Host({ name: 'Host', bots: false, seed: 3 });
   host.accept(a);
   const guest = new Guest(b, 'Guest', { joined() {}, go() {}, who() {}, gone() {}, ranked() {} }), seen = [];
-  const pass = (s, input = {}) => { for (let i = 0; i < s * 60; i++) { now += DT; while (air[0]?.at <= now) air.shift().go(); if (host.playing) host.step(idle, DT); if (guest.playing) seen.push(...guest.step({ ...idle, ...input, strike: !!input.strike && !i }, DT)); } };
+  const pass = (s, input = {}) => { for (let i = 0; i < s * 60; i++) { now += DT; while (air[0]?.at <= now) air.shift().go(); if (host.playing) host.step(idle, DT); if (guest.playing) seen.push(...guest.step({ ...idle, ...input, strike: i ? null : input.strike }, DT)); } };
   pass(0.4);
   host.start('easy', false, 'city', cleanRules({}));
   pass(1);
   host.g.ents[1].salvo = guest.g.ents[1].salvo = 1;
-  pass(1, { strike: true, yaw: guest.g.ents[1].yaw, pitch: -0.05 });
+  pass(1, { strike: { x: -30, z: 24 } });
+  assert.deepEqual([host.g.salvo?.x, host.g.salvo?.z], [-30, 24]);
   assert.ok(host.g.salvo && guest.g.salvo && host.g.salvo.by === 1 && !guest.g.ents[1].salvo);
   assert.deepEqual([guest.g.salvo.x, guest.g.salvo.seed], [host.g.salvo.x, host.g.salvo.seed]);
   pass(DONE + 1);
@@ -93,4 +94,12 @@ test('online, a guest calls one and ends up with the same holes', () => {
   assert.ok(host.g.map.digs.length > 8);
   assert.deepEqual(guest.g.map.digs, host.g.map.digs);
   assert.equal(guest.g.salvo, null);
+});
+test('it lies well away from the copter, in reach, on every arena', () => {
+  for (const m of MAPS.filter((q) => !q.inside)) {
+    const g = createGame({ map: m.id }), [a, b] = ['copter', 'salvo'].map((k) => g.picks.find((p) => p.kind === k)), way = flood(g.map, g.ents[0].x, g.ents[0].z);
+    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > m.size * 0.25, `${m.name}: ${Math.hypot(a.x - b.x, a.z - b.z)}`);
+    assert.ok(Math.abs(b.z) < m.size * 0.3, `${m.name}: as near for both sides`);
+    assert.ok(way[placeAt(g.map, b.x, b.z)] >= 0, m.name);
+  }
 });

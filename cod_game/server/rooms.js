@@ -20,7 +20,7 @@ const FASTEST = 40; // metres a second: more than any slide or rocket gives
 
 export class Room extends Host {
   constructor(code, accounts, setups = null, records = null, mades = null) {
-    super({ name: '', bots: true, level: 'medium', headless: true });
+    super({ name: '', bots: true, level: 'medium', headless: true, tour: true });
     Object.assign(this, { code, accounts, setups, records, mades, brought: null, setup: null, left: 0, empty: Date.now(), used: false, open: true, tallies: new Map(), fights: new Map(), noted: 0 });
   }
   /** For the list of matches: nothing that isn't on everyone's screen in there. */
@@ -137,7 +137,7 @@ const AFTER = 30e3; // and how long people may look at the result
 export class RankedRoom extends Room {
   constructor(code, accounts, ranked, kind, who) {
     super(code, accounts);
-    Object.assign(this, { ranked, kind, called: new Map(who.map((p) => [p.id, p])), quit: [], made: Date.now(), over: 0, open: false, bots: false, met: 0, eager: new Set(), said: '' });
+    Object.assign(this, { ranked, kind, called: new Map(who.map((p) => [p.id, p])), quit: [], made: Date.now(), over: 0, open: false, bots: false, tour: false, met: 0, eager: new Set(), said: '' });
   }
   admit(m, link) {
     const me = this.accounts.whose(m.token);

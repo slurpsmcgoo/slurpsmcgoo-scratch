@@ -33,7 +33,7 @@ test('nonsense messages don’t stop a match', () => {
   const accounts = openAccounts(':memory:'), rooms = openRooms(accounts);
   const keys = 'k v n x y z yaw pitch p w seat at id t life deep vx vz level map rules bots open name skin token m n doc'.split(' ');
   const vals = [null, 0, -1, 1, 1.5, 1e308, '', 'x', '__proto__', 'constructor', true, [], [null], {}, { x: null }, [1, 2, 3], VERSION];
-  const kinds = 'hello at fire charge rail slap toss wear swap plan open start ping grab call salvo map want'.split(' ');
+  const kinds = 'hello at fire charge rail slap toss wear swap plan open start ping grab call salvo load skip map want'.split(' ');
   try {
     const room = rooms.create(), links = [0, 1, 2].map(() => { const hears = []; const l = { send() {}, close() {}, onMessage: (f) => hears.push(f), onClose() {}, say: (m) => hears.forEach((f) => f(m)) }; room.accept(l); return l; });
     for (const m of [null, 0, 'x', [], {}, { k: null }, { k: 'hello' }]) links[0].say(m);
