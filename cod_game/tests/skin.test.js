@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FEATS, featFor, wonBy } from '../feats.js';
 import { REWARDS, nextReward } from '../levels.js';
+import { MAPS } from '../maps.js';
+import { reckon, triedIn } from '../stats.js';
+import { dress } from '../gear.js';
 import { serve } from '../server/main.js';
 import { Room } from '../server/rooms.js';
-import { BURSTS, FREE, GEAR, HALO, FINISHES, PATTERNS, rewardName, THEMES, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin } from '../skin.js';
+import { BURSTS, FREE, GEAR, HALO, FINISHES, PATTERNS, rewardName, FACES, FOUNDED, GOGGLES, THEMES, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin } from '../skin.js';
 
 test('skins from strangers are cleaned', () => {
   for (const bad of [null, 'red', 7, [], {}, { body: 'red' }, { body: '#12345' }]) assert.equal(cleanSkin(bad), null);
@@ -35,7 +39,7 @@ test('a trophy for every ten waves up to a hundred, which nobody has until then'
   for (const [, t] of THEMES) assert.ok(mayUse(0, t));
   for (let i = 0; i < 200; i++) assert.ok(mayUse(0, randomSkin()));
   assert.deepEqual([nextTrophy(0)[0], nextTrophy(10)[0], nextTrophy(99)[0], nextTrophy(100)], [10, 20, 100, undefined]);
-  assert.ok(PATTERNS.length === FREE + 10 + 3 && GEAR.length === 11);
+  assert.ok(PATTERNS.length === FREE + 10 + 3 && GEAR.length === 22);
 });
 
 test('levels bring looks, one at a time, that nobody has before then', () => {
@@ -67,5 +71,43 @@ test('the halo is the owner’s alone: nobody can win it, and the server takes i
     const room = new Room('XXXXX', app.accounts), on = (who) => room.fitting(crowned, who).gear;
     assert.deepEqual([on({ id: boss.me.id }), on({ id: other.me.id }), on({ id: null }), on(undefined)], [HALO, 0, 0, 0]);
     assert.equal(room.fitting({ ...crowned, gear: 7 }, null).gear, 7);
+  } finally { app.close(); }
+});
+
+test('hats for trying things: each has one way to win it, that can be done, and nothing else brings it', () => {
+  const all = Object.fromEntries([...MAPS.map((m) => [`on.${m.id}`, 1]), ...['solo', 'teams', 'flag', 'sectors', 'bomb', 'party', 'zombies', 'ranked'].map((m) => [`in.${m}`, 3]), ...'shot rail rocket shell plate zap mini smg snipe saw nade slap copter'.split(' ').map((w) => [`with.${w}`, 30]), ['made.own', 1], ['best.shared', 1], ['sectors', 10], ['best.streak', 10]]);
+  assert.equal(wonBy(all).size, FEATS.length);
+  assert.equal(wonBy({}).size, 0);
+  assert.equal(wonBy(null).size, 0);
+  assert.equal(new Set(FEATS.map((f) => f.prize.join())).size, FEATS.length);
+  for (const f of FEATS) {
+    const [part, i] = f.prize;
+    assert.ok({ gear: GEAR, face: FACES }[part][i] && f.how.length > 8 && featFor(part, i) === f);
+    assert.ok(!mayUse(100, { [part]: i }, 100) && mayUse(0, { [part]: i }, 1, new Set([f.prize.join(':')])));
+    assert.ok(f.at({})[0] === 0 && f.at(all)[0] === f.at(all)[1] && !f.left?.(all).length);
+  }
+  assert.ok(!FEATS.some((f) => f.prize.join() === `face,${GOGGLES}`), 'nobody can win the goggles');
+  for (let i = 0; i < GEAR.length; i++) for (const face of [0, 1, 2]) { const list = []; dress(list, i, [0, 0, 0], [0, 0, 0], [1, 1, 1], { face, bend: [0.4, 5, 0, 1] }); assert.ok(list.every(Number.isFinite) && list.length / 24 < 130, `${GEAR[i]}: ${list.length / 24}`); }
+});
+test('a minute in a match counts as having tried it', () => {
+  const at = triedIn({ map: { id: 'city' }, rules: { mode: 'flag' } }, true);
+  assert.deepEqual(at, ['on.city', 'in.flag', 'in.ranked']);
+  assert.equal(triedIn({ map: { id: 'mabc', doc: {} }, rules: { mode: 'solo' } })[0], 'on.made');
+  assert.equal(reckon({ facts: {} }, 61, false, false, at).facts['on.city'], 1);
+  assert.equal(reckon({ facts: {} }, 30, true, false, at).facts['on.city'], undefined);
+});
+test('the ski goggles are for accounts that were there at the start, and nobody else, whatever their page says', async () => {
+  const goggled = { ...THEMES[2][1], face: GOGGLES }, app = await serve({ port: 0, origins: ['https://game.example'], owner: 'boss' });
+  const ask = async (path, token, body) => (await fetch(`http://127.0.0.1:${app.port}/api/${path}`, { method: body ? 'POST' : 'GET', headers: { origin: 'https://game.example', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) })).json();
+  try {
+    const old = await app.accounts.signUp('Early', 'password one'), late = await app.accounts.signUp('Late', 'password one'), made = app.accounts.db.prepare('UPDATE people SET made = ? WHERE id = ?');
+    made.run(FOUNDED, old.me.id); made.run(FOUNDED + 1, late.me.id);
+    assert.deepEqual([(await ask('skin', old.token, { skin: goggled })).skin.face, (await ask('skin', late.token, { skin: goggled })).skin.face], [GOGGLES, undefined]);
+    assert.deepEqual([(await ask('stats', old.token)).founder, (await ask('stats', late.token)).founder], [true, undefined]);
+    const room = new Room('XXXXX', app.accounts), on = (who, s = goggled) => room.fitting(s, who).face;
+    assert.deepEqual([on({ id: old.me.id }), on({ id: late.me.id }), on({ id: null }), on(undefined), on(null, { ...goggled, face: 2 })], [GOGGLES, undefined, undefined, undefined, 2]);
+    await app.accounts.leave(old.token, 'password one');
+    const again = await app.accounts.signUp('Early', 'password one');
+    assert.equal(on({ id: again.me.id }), undefined, 'the name alone brings nothing');
   } finally { app.close(); }
 });
