@@ -23,7 +23,7 @@ export function unlock() {
       tries = 0;
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       out = ctx.createGain();
-      out.gain.value = muted ? 0 : 0.6;
+      out.gain.value = full();
       out.connect(ctx.destination);
       hiss = ctx.createBuffer(1, ctx.sampleRate / 2, ctx.sampleRate);
       const d = hiss.getChannelData(0);
@@ -66,9 +66,9 @@ export function music(name) {
     fetch(SONGS[name].file).then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)).then((a) => { mine.data = a; }).catch(() => { /* no music, then */ });
   }
   if (!song.data || ctx.state !== 'running') return; // it is fetched before it may be played, so that the first tap is enough
-  const source = ctx.createBufferSource(), gain = ctx.createGain(), { loop: [from, till], gain: volume } = SONGS[name];
+  const source = ctx.createBufferSource(), gain = ctx.createGain(), { loop: [from, till], gain: loud } = SONGS[name];
   Object.assign(source, { buffer: song.data, loop: true, loopStart: from, loopEnd: Math.min(till, song.data.duration) });
-  gain.gain.value = volume;
+  gain.gain.value = loud * songLevel * songLevel;
   source.connect(gain).connect(out);
   source.start();
   tune = { source, gain, at: ctx.currentTime, name };
@@ -86,7 +86,15 @@ export function thumpAt(name, t) {
   const n = Math.floor((t - from) / step), of = (i) => (+kicks[i] || 0) / 9 * Math.exp(-(t - from - i * step) * 11);
   return Math.max(of(n), of(n - 1), of(n - 2));
 }
-export function mute(m) { muted = m; if (ctx) out.gain.value = m ? 0 : 0.6; }
+let level = 1, songLevel = 1; // from 0 to 1. Squared, since that is nearer to how loud it seems
+const full = () => (muted ? 0 : 0.6 * level * level);
+export function mute(m) { muted = m; if (ctx) out.gain.value = full(); }
+/** How loud everything is, and how loud the menu song is besides. */
+export function volume(all, menu) {
+  [level, songLevel] = [all, menu];
+  if (ctx) out.gain.value = full();
+  if (tune) tune.gain.gain.value = SONGS[tune.name].gain * songLevel * songLevel;
+}
 export const isMuted = () => muted;
 function tone(from, to, len, vol, type = 'sine', wait = 0) {
   if (!ctx || ctx.state !== 'running' || vol < 0.004) return;

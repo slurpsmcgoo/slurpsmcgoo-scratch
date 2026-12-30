@@ -9,7 +9,10 @@ export const FREE = 12, FREE_GEAR = 2; // the ones after these have to be won: s
 /** Builds: how much wider, taller and longer. Only looks: everyone is as easy to hit. */
 export const BUILDS = [['Regular', 1, 1, 1], ['Slim', 0.78, 0.88, 1.08], ['Chonky', 1.28, 1.16, 0.94], ['Long', 0.9, 0.84, 1.2], ['Flat', 0.62, 1.22, 1]];
 /** What it wears, drawn by gear.js. */
-export const GEAR = ['Nothing', 'Santa suit', 'Ice spikes', 'Flames', 'Horns and wings', 'Crown', 'Party hat', 'Top hat', 'Scarf', 'Halo', 'Knight’s helmet'];
+export const GEAR = ['Nothing', 'Santa suit', 'Ice spikes', 'Flames', 'Horns and wings', 'Crown', 'Party hat', 'Top hat', 'Scarf', 'Halo', 'Knight’s helmet',
+  'Cod cap', 'Backwards cap', 'Fedora', 'Beret', 'Hard hat', 'Captain’s hat', 'Cowboy hat', 'Chef’s hat', 'Propeller beanie', 'Headphones', 'Wizard hat']; // these are won: feats.js
+/** What it has over its eyes, whatever else it wears. */
+export const FACES = ['Nothing', 'Ski goggles', 'Sunglasses'];
 /** Finishes for the cod gun, and what it fires: name, colour, and how much it glows. The last one changes colour. */
 export const FINISHES = [['Cod', null], ['Copper', '#d9743a'], ['Mint', '#7fe0b4'], ['Midnight', '#34407f'], ['Bubblegum', '#ff86c4'], ['Ice', '#a8ecff', 0.25], ['Toxic', '#7dff3a', 0.35], ['Magma', '#ff5a1f', 0.4], ['Chrome', '#e4ebf2', 0.12], ['Gold', '#ffc72e', 0.25], ['Rainbow', '#ff5fae', 0.3]];
 /** What comes out of whoever you cod, as well as the usual: name, colours, and how it flies. */
@@ -47,17 +50,22 @@ export const TROPHIES = [
 /** The halo is codgod's: the owner's account wears it, and nobody can win it. The server takes it off anyone else. */
 export const HALO = 9;
 export const unhallowed = (skin) => (skin?.gear === HALO ? { ...skin, gear: 0 } : skin);
+/** The ski goggles are for those who had an account by this moment, 29 December 2026, 7:26 in the evening in Detroit. Never for
+ *  anyone else, and it never changes. The server takes them off anyone who came later. */
+export const GOGGLES = 1, FOUNDED = Date.UTC(2026, 11, 30, 0, 26, 59);
+export const ungoggled = (skin) => { if (skin?.face !== GOGGLES) return skin; const { face, ...rest } = skin; return rest; };
 /** Which patterns, gear and so on somebody who has beaten so many waves and reached this level may use. */
 const brought = (level, part, i) => REWARDS.some(([n, p, v]) => n <= level && p === part && v === i);
-export const mayUse = (beaten, { pattern = 0, gear = 0, gun = 0, burst = 0 }, level = 1) => (!gun || brought(level, 'gun', gun)) && (!burst || brought(level, 'burst', burst)) && (pattern < FREE || brought(level, 'pattern', pattern) || TROPHIES.some(([w, , t]) => w <= beaten && t.pattern === pattern)) && (gear < FREE_GEAR || brought(level, 'gear', gear) || TROPHIES.some(([w, , t]) => w <= beaten && t.gear === gear));
+/** won: what feats have brought, as feats.js has it. */
+export const mayUse = (beaten, { pattern = 0, gear = 0, gun = 0, burst = 0, face = 0 }, level = 1, won = new Set()) => (!face || won.has(`face:${face}`)) && (!gun || brought(level, 'gun', gun)) && (!burst || brought(level, 'burst', burst)) && (pattern < FREE || brought(level, 'pattern', pattern) || TROPHIES.some(([w, , t]) => w <= beaten && t.pattern === pattern)) && (gear < FREE_GEAR || won.has(`gear:${gear}`) || brought(level, 'gear', gear) || TROPHIES.some(([w, , t]) => w <= beaten && t.gear === gear));
 /** The next one to win: [wave, name, skin], or undefined with nothing left. */
 export const nextTrophy = (beaten) => TROPHIES.find(([w]) => w > beaten);
 const isColour = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const within = (v, list) => (Number.isInteger(v) && v >= 0 && v < list.length ? v : 0);
-/** The gun's finish and the burst, left out when there is none. They stay when the colours change. */
-export const extras = (from) => { const gun = within(from?.gun, FINISHES), burst = within(from?.burst, BURSTS); return { ...(gun ? { gun } : {}), ...(burst ? { burst } : {}) }; };
+/** The gun's finish, the burst and the glasses, left out when there is none. They stay when the colours change. */
+export const extras = (from) => { const gun = within(from?.gun, FINISHES), burst = within(from?.burst, BURSTS), face = within(from?.face, FACES); return { ...(gun ? { gun } : {}), ...(burst ? { burst } : {}), ...(face ? { face } : {}) }; };
 /** The name of a level's reward. */
-export const rewardName = ([, part, i]) => ({ gun: `${FINISHES[i]?.[0]} cod gun`, burst: `${BURSTS[i]?.[0]} when you cod someone`, gear: GEAR[i], pattern: `${PATTERNS[i]} pattern` })[part];
+export const rewardName = ([, part, i]) => ({ gun: `${FINISHES[i]?.[0]} cod gun`, burst: `${BURSTS[i]?.[0]} when you cod someone`, gear: GEAR[i], face: FACES[i], pattern: `${PATTERNS[i]} pattern` })[part];
 /** A whole skin from a saved, old or untrusted one; null if there is nothing usable. */
 export function cleanSkin(from) {
   if (!from || typeof from !== 'object' || !isColour(from.body)) return null;

@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { VERSION } from '../online.js';
 import { Refusal, openAccounts } from './accounts.js';
-import { unhallowed } from '../skin.js';
 import { openFights } from './fights.js';
 import { openUsage } from './usage.js';
 import { openSetups } from './setups.js';
@@ -85,7 +84,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/email': async (req) => { const b = await body(req); if (often(`mail ${from(req)}`, 5)) throw new Refusal(429, 'Slow down a little, then try again.'); return accounts.askEmail(token(req), b.email, b.password, from(req)); },
     'POST /api/confirm': async (req) => { const b = await body(req); return accounts.addEmail(token(req), b.code, from(req)); },
     'POST /api/noemail': async (req) => accounts.dropEmail(token(req)),
-    'POST /api/skin': async (req) => { const b = await body(req), { id } = known(req); return { skin: accounts.wear(id, accounts.crowned(id) ? b.skin : unhallowed(b.skin)) }; },
+    'POST /api/skin': async (req) => { const b = await body(req), { id } = known(req); return { skin: accounts.wear(id, accounts.dressed(b.skin, id)) }; },
     'GET /api/rooms': async () => ({ rooms: rooms.listed() }),
     'GET /api/ranked': async () => ({ ...ranked.list(), waiting: line.size, people: rooms.people }),
     'GET /api/setups': async (req) => { const me = accounts.whose(token(req)); return { setups: setups.list(me?.id), ...(me && accounts.owns(me.id, owner) ? { owner: true } : {}) }; },
@@ -94,7 +93,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/unsetup': async (req) => { const b = await body(req), { id } = known(req); return setups.remove(id, b.id, accounts.owns(id, owner)); },
     'GET /api/made': async (req) => { const me = accounts.whose(token(req)); return { made: mades.list(me?.id), ...(me && accounts.owns(me.id, owner) ? { owner: true } : {}) }; },
     'GET /api/arena': async (req) => mades.get(new URLSearchParams(req.url.split('?')[1]).get('id'), accounts.whose(token(req))?.id),
-    'POST /api/made': async (req) => { const { id } = known(req), b = await body(req, 40000); if (often(`made ${id}`, 8)) throw new Refusal(429, 'Slow down a little, then try again.'); return mades.save(id, b); },
+    'POST /api/made': async (req) => { const { id } = known(req), b = await body(req, 40000); if (often(`made ${id}`, 8)) throw new Refusal(429, 'Slow down a little, then try again.'); const done = mades.save(id, b); if (b.shared !== false) accounts.record(id, { facts: { 'best.shared': 1 }, points: 0 }); return done; },
     'POST /api/ratemade': async (req) => { const b = await body(req), { id } = known(req); if (often(`rate ${id}`, 40)) throw new Refusal(429, 'Slow down a little, then try again.'); return mades.rate(id, b.id, b.vote); },
     'POST /api/unmade': async (req) => { const b = await body(req), { id } = known(req); return mades.remove(id, b.id, accounts.owns(id, owner)); },
     'GET /api/friends': async (req) => friends(known(req).id),
@@ -102,7 +101,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/unfriend': async (req) => { const b = await body(req), { id } = known(req); accounts.unfriend(id, b.id); return friends(id); },
     'GET /api/records': async () => ({ records: records.list() }),
     'GET /api/ranks': async () => ({ ranks: accounts.ranks() }),
-    'GET /api/stats': async (req) => { const { id } = known(req); return { ...accounts.stats(id), ...(accounts.owns(id, owner) ? { owner: true } : {}) }; },
+    'GET /api/stats': async (req) => { const { id } = known(req); const s = accounts.stats(id); if (mades.has(id)) s.stats['best.shared'] = 1; return { ...s, ...(accounts.founder(id) ? { founder: true } : {}), ...(accounts.owns(id, owner) ? { owner: true } : {}) }; },
     /** For the first page: how much has been cooked, who cooked the most, and where the one asking comes. */
     'GET /api/world': async (req) => {
       if (performance.now() - cooksAt > 20e3) [cooks, cooksAt] = [accounts.cooks(), performance.now()];

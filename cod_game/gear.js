@@ -77,14 +77,83 @@ const HELMET = fit([ // steel plates over the skull and down the cheeks, a gold 
   { hat: true, at: [0, 0.075, -0.43], out: [0, 0.55, -1], back: [0, 1, 0.62], size: [0.12, 0.1, 0.4], tint: STEEL[0], plain: 1 },
   ...Array.from({ length: 8 }, (_, i) => { const t = i / 7; return { hat: true, at: [0, 0.215 + Math.sin(0.5 + t * 2.3) * 0.055, -0.36 + t * 0.34], out: [1, 0, 0], back: [0, 0.75 - t * 1.05, 0.75 + t * 0.3], size: [0.13, 0.3, 0.46 + 0.12 * Math.sin(t * 3.1)], tint: i % 2 ? RED : [1, 0.3, 0.25], team: true, wiggle: 0.35 + t * 0.4 }; }),
 ]);
-const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET];
+// ---------- hats for feats ----------
+// Measured in metres from the top of the head: across, up and forward. The model is stretched, so at() undoes that. All of it is
+// rings of small cod nose to tail: laid any other way, their tails stick out. plain: -1 folds their fins in.
+/** Sizes here are in model lengths: how many cod wide and high, and metres long. */
+const sized = (list) => fit(list.map((p) => ({ ...p, size: [p.size[0] * 0.236, p.size[1] * 0.316, p.size[2]] })));
+const TOP = unit([0, 1, 0.16]), FORE = unit([0, TOP[2], -TOP[1]]);
+const at = (r, u, f) => [r / 3.05, 0.146 + (u * TOP[1] + f * FORE[1]) / 3, -0.285 + (u * TOP[2] + f * FORE[2]) / 2.1];
+const way = (r, u, f) => [r, u * TOP[1] + f * FORE[1], u * TOP[2] + f * FORE[2]];
+const hat = (p, out, back, size, tint, more) => ({ hat: true, at: at(...p), out: way(...out), back: way(...back), size, tint, plain: -1, ...more });
+const hued = (tint, a) => (typeof tint === 'function' ? tint(a) : tint);
+/** Part of a ring r metres out. up: how high, or how high at an angle, 0 being the front. lie: 0 flat like a brim, 1 upright like a wall. from, to: which part. mid: where its middle is. */
+const hoop = (r, up, wide, tint, { lie = 1, thick = 0.26, from = 0, to = TAU, mid = [0, 0], more } = {}) => {
+  const n = Math.max(3, Math.round((r * (to - from)) / 0.27)), step = (to - from) / n;
+  return Array.from({ length: n }, (_, i) => {
+    const a = from + (i + 0.5) * step, high = typeof up === 'function' ? up(a) : up, [s, c] = [Math.sin(a), Math.cos(a)], size = [(wide / 0.236) * (lie > 0.6 ? 1.25 : 1.75), thick, r * step * 1.5];
+    return hat([mid[0] + s * r, high, mid[1] + c * r], [s * lie, 1.001 - lie, c * lie], [c, 0, -s], lie > 0.6 ? [thick, (wide / 0.316) * 1.25, size[2]] : size, hued(tint, a), more);
+  }).map((p) => (lie > 0.6 ? { ...p, out: way(0, 1, 0) } : p));
+};
+/** A round top, r wide and high tall, in rings one above the other. */
+const dome = (r, high, tint, more) => [0.1, 0.42, 0.74, 1.05].flatMap((t) => hoop(r * Math.cos(t), high * Math.sin(t) - 0.03, 0.15 + r * 0.05, tint, { lie: t < 0.8 ? 1 : 0.4, thick: 0.34, more })).concat(hat([0, high - 0.04, 0], [0, 1, 0], [0, 0, -1], [0.7, 0.22, 0.3], hued(tint, 0), more));
+/** The same in panels: cod side by side, their tails together at the top under a button. */
+const panels = (n, r, high, tint, more) => [...Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n) * TAU, [s, c] = [Math.sin(a), Math.cos(a)]; return [[0.16, 0.5, 0.62], [0.62, 0.42, 0.42]].map(([t, w, long], k) => hat([s * r * Math.cos(t + 0.12), high * Math.sin(t + 0.12) - 0.03, c * r * Math.cos(t + 0.12)], [s * Math.cos(t), Math.sin(t) + 0.1, c * Math.cos(t)], [-s * Math.sin(t), Math.cos(t), -c * Math.sin(t)], [((TAU * r) / n / 0.236) * (k ? 1.25 : 1.6), 0.3, long * r * 1.5], hued(tint, a), more)); }).flat(), ...hoop(r * 0.42, high * 0.86, 0.13, tint, { lie: 0.4, thick: 0.3, more }), hat([0, high - 0.03, 0], [0, 1, 0], [0, 0, -1], [0.9, 0.24, 0.3], hued(tint, 0), more)];
+/** Straight sides, from u0 to u1, r0 wide below and r1 above. */
+const sides = (r0, r1, u0, u1, tint, more) => { const n = Math.max(1, Math.round((u1 - u0) / 0.13)), one = (u1 - u0) / n; return Array.from({ length: n }, (_, i) => hoop(r0 + ((r1 - r0) * (i + 0.5)) / n, u0 + (i + 0.5) * one, one, tint, { thick: 0.34, more })).flat(); };
+/** A brim, or a flat top. */
+const flat = (r0, r1, up, tint, more) => { const n = Math.max(1, Math.round((r1 - r0) / 0.1)), one = (r1 - r0) / n; return Array.from({ length: n }, (_, i) => { const r = r0 + (i + 0.5) * one, t = (i + 1) / n; return hoop(r, typeof up === 'function' ? (a) => up(a, t) : up, one, tint, { lie: 0, thick: 0.14, more }); }).flat(); };
+/** What keeps the sun off: s is 1 in front and -1 behind. */
+const peak = (s, tint, r = 0.33, long = 0.24) => [0, 1, 2].flatMap((i) => hoop(r + ((i + 0.5) * long) / 3, (a) => (s > 0 ? -0.03 - i * 0.02 : 0.05 + i * 0.015) - 0.05 * Math.sin(a) ** 2, long / 3, tint, { lie: 0, thick: 0.14, from: (s > 0 ? 0 : Math.PI) - 0.95 + i * 0.16, to: (s > 0 ? 0 : Math.PI) + 0.95 - i * 0.16 }));
+/** A little cod on the front, side on. */
+const badge = (s, u, r, k, tint, more) => hat([0, u, s * r], [0, 1, 0], [1, 0, 0], [0.12, 0.42 * k, 0.32 * k], tint, more);
+const BLUE = [0.16, 0.36, 0.86], DEEP = [0.1, 0.2, 0.5], FELT = [0.46, 0.35, 0.26], TAN = [0.8, 0.58, 0.34], NAVY = [0.12, 0.17, 0.38], WINE = [0.76, 0.1, 0.18], VIOLET = [0.4, 0.22, 0.74], SAFE = [1, 0.8, 0.12];
+const cap = (s) => sized([...panels(9, 0.35, 0.33, BLUE, { team: true }), ...peak(s, DEEP, 0.33, s > 0 ? 0.24 : 0.32), badge(s, 0.12, 0.38, 1, WHITE), hat([0, 0.31, 0], [0, 1, 0], [0, 0, 1], [0.3, 0.3, 0.1], WHITE), ...(s < 0 ? hoop(0.37, -0.02, 0.05, DEEP, { from: -0.6, to: 0.6 }) : [])]); // backwards, the strap shows in front
+/** A crown with a dent along the top. */
+const pinched = (tint, r, high) => [...sides(r, r * 0.86, -0.03, high, tint), ...[-1, 1].map((s) => hat([s * r * 0.45, high + 0.01, 0.02], [0, 1, 0], [0, 0.04, -1], [r * 2.4, 0.3, r * 1.9], tint)), hat([0, high - 0.035, 0.02], [0, 1, 0], [0, 0.04, -1], [0.3, 0.2, r * 1.6], tint.map((v) => v * 0.6))];
+const FEDORA = sized([...flat(0.24, 0.55, (a, t) => -0.02 + t * (0.07 * Math.sin(a) ** 2 - 0.08 * Math.max(0, Math.cos(a))), FELT), ...pinched(FELT, 0.29, 0.31), ...hoop(0.31, 0.03, 0.08, BLACK), hat([0.31, 0.12, 0.02], [0, 0, 1], [0.1, -1, 0.25], [0.24, 0.08, 0.32], [0.95, 0.5, 0.25], { wiggle: 0.2 })]);
+const COWBOY = sized([...flat(0.24, 0.68, (a, t) => -0.02 + t * t * (0.14 * Math.sin(a) ** 4 - 0.06 * Math.cos(a) ** 2), TAN), ...pinched(TAN, 0.29, 0.38), ...hoop(0.31, 0.03, 0.06, [0.4, 0.2, 0.1]), badge(1, 0.05, 0.34, 0.8, GOLD, { glow: 0.15 })]);
+const BERET = sized([...hoop(0.31, -0.02, 0.07, WINE.map((v) => v * 0.5)), ...[[0.38, 0.06, 0.13, 0.75], [0.31, 0.13, 0.13, 0.3], [0.19, 0.17, 0.14, 0], [0.08, 0.185, 0.12, 0]].flatMap(([r, u, w, lie]) => hoop(r, (a) => u - 0.14 * Math.sin(a) * r, w, WINE, { lie, thick: 0.3, mid: [0.09, -0.02], more: { team: true } })), hat([0.09, 0.23, -0.02], [1, 0, 0], [0, -1, 0], [0.12, 0.12, 0.13], WINE.map((v) => v * 0.5))]);
+const HARDHAT = sized([...dome(0.38, 0.37, SAFE), ...flat(0.36, 0.46, -0.05, SAFE.map((v) => v * 0.92)), ...peak(1, SAFE, 0.42, 0.14), ...[-0.4, 0, 0.4, 0.8, 1.2].map((t) => hat([0, Math.cos(t - 0.4) * 0.37 - 0.01, -Math.sin(t - 0.4) * 0.36], [0, Math.cos(t - 0.4), -Math.sin(t - 0.4)], [0, -Math.sin(t - 0.4), -Math.cos(t - 0.4)], [0.4, 0.26, 0.22], [1, 0.92, 0.5])), hat([0, 0.13, 0.41], [0, 1, 0], [1, 0, 0], [0.3, 0.5, 0.17], [1, 1, 0.8], { glow: 0.6 }), hat([0, 0.13, 0.4], [1, 0, 0], [0, 1, 0], [0.3, 0.5, 0.17], [1, 1, 0.8], { glow: 0.6 })]);
+const CAPTAIN = sized([...sides(0.33, 0.35, -0.05, 0.11, NAVY), ...hoop(0.42, (a) => 0.19 + 0.04 * Math.cos(a), 0.15, WHITE, { thick: 0.34 }), ...[0.36, 0.25, 0.13].flatMap((r) => hoop(r, (a) => 0.27 + r * 0.12 * Math.cos(a), 0.13, WHITE, { lie: 0, thick: 0.2 })), ...peak(1, BLACK, 0.34, 0.18), ...hoop(0.365, -0.03, 0.04, GOLD, { from: -1.1, to: 1.1 }), badge(1, 0.06, 0.39, 0.9, GOLD, { glow: 0.2 }), badge(1, 0.17, 0.45, 0.6, GOLD, { glow: 0.2 })]);
+const CHEF = sized([...sides(0.3, 0.3, -0.04, 0.24, WHITE), ...hoop(0.32, -0.02, 0.05, [0.9, 0.28, 0.24]), ...[[0.38, 0.34, 0.2, 1], [0.36, 0.45, 0.18, 0.7], [0.24, 0.53, 0.18, 0], [0.09, 0.56, 0.16, 0]].flatMap(([r, u, w, lie]) => hoop(r, (a) => u + 0.02 * Math.sin(a * 5), w, (a) => (Math.sin(a * 5) > 0 ? WHITE : [0.88, 0.88, 0.86]), { lie, thick: 0.45 }))]);
+const PIE = [[0.95, 0.28, 0.25], [1, 0.8, 0.2], [0.3, 0.75, 0.4], [0.25, 0.55, 0.95], [0.95, 0.5, 0.15], [0.6, 0.35, 0.85]];
+const BEANIE = sized([...panels(12, 0.35, 0.33, (a) => PIE[Math.floor(((a % TAU) / TAU) * 6 + 6) % 6]), ...hoop(0.36, -0.03, 0.06, PIE[0]), hat([0, 0.4, 0], [1, 0, 0], [0, -1, 0], [0.1, 0.1, 0.2], [0.85, 0.86, 0.9]), ...[1, -1].map((s) => hat([0, 0.5, 0], [0, 1, 0], [s, s * 0.04, 0], [0.3, 0.1, 0.6], s > 0 ? PIE[1] : PIE[0], { spin: 7 }))]);
+const PHONES = sized([...[-3, -2, -1, 0, 1, 2, 3].map((i) => { const a = i * 0.42; return { at: [Math.sin(a) * 0.135, 0.03 + Math.cos(a) * 0.15, -0.215], out: [0, 0, 1], back: [Math.cos(a), -Math.sin(a), 0], size: [0.3, 0.12, 0.26], tint: BLACK, plain: -1 }; }),
+  ...both((s) => [0, 1, 2, 3, 4, 5].map((i) => { const a = (i / 6) * TAU; return { at: [s * 0.142, 0.045 + (Math.sin(a) * 0.12) / 3, -0.215 + (Math.cos(a) * 0.12) / 2.1], out: [s, 0, 0], back: [0, Math.cos(a), -Math.sin(a)], size: [0.5, 0.4, 0.17], tint: [0.14, 0.15, 0.2], plain: -1 }; })),
+  ...both((s) => [{ at: [s * 0.165, 0.045, -0.215], out: [0, 1, 0], back: [0, 0, 1], size: [0.2, 0.5, 0.2], tint: [0.2, 0.95, 1], glow: 0.5, plain: -1 }])]);
+const WIZARD = sized([...flat(0.2, 0.52, (a, t) => -0.02 + t * 0.05 * Math.sin(a * 3), VIOLET), ...sides(0.3, 0.05, -0.02, 0.62, VIOLET), hat([0, 0.68, -0.05], [0, 1, 0.5], [0, -0.7, 1], [0.3, 0.26, 0.28], VIOLET, { wiggle: 0.3 }), ...hoop(0.315, 0.03, 0.07, GOLD),
+  ...[[0.22, 0.17, 0.16], [-0.17, 0.25, 0.14], [0.03, 0.36, 0.17], [0.17, 0.3, -0.08], [-0.22, 0.16, -0.14], [-0.1, 0.44, 0.02]].map(([r, u, f]) => hat([r, u, f], [0, 1, 0], [f, 0, -r], [0.1, 0.24, 0.13], [1, 0.9, 0.4], { glow: 0.5 }))]);
+const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET, cap(1), cap(-1), FEDORA, BERET, HARDHAT, CAPTAIN, COWBOY, CHEF, BEANIE, PHONES, WIZARD];
+/** Those that stand up well above the head: the camera steps back for them. */
+export const tall = (skin) => [6, 7, 9, 10, 13, 15, 16, 17, 18, 19, 21].includes(skin?.gear);
+
+// ---------- over the eyes ----------
+const EYE = [0.114, 0.066, -0.392];
+/** Cod in a ring round each eye, r metres out from it. */
+const rims = (n, r, over, size, tint, more) => both((s) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU; return { at: [s * (EYE[0] + over), EYE[1] + (Math.sin(a) * r) / 3, EYE[2] + (Math.cos(a) * r) / 2.1], out: [s, 0, 0], back: [0, Math.cos(a), -Math.sin(a)], size, tint, plain: -1, ...more }; }));
+/** Something round over each eye: three stout cod, one above the other. */
+const panes = (over, r, tint, more) => both((s) => [[0, 1.95, 2.3], [0.5, 1.5, 2.1], [-0.5, 1.5, 2.1]].map(([up, w, l]) => ({ at: [s * (EYE[0] + over), EYE[1] + (up * r * 0.62) / 3, EYE[2] + (r * 0.12) / 2.1], out: [s, 0, 0], back: [0, 0, 1], size: [(r / 0.236) * w * 0.62, 0.2, r * l * (up ? 0.85 : 1)], tint, plain: -1, ...more })));
+const glint = (over, size, tint, glow) => both((s) => [{ at: [s * (EYE[0] + over), EYE[1] + 0.026, EYE[2] - 0.022], out: [s, 0, 0], back: [0, 0.6, 1], size, tint, glow, plain: -1 }]);
+const SKI = sized([
+  ...panes(0.012, 0.2, [1, 0.5, 0.1], { glow: 0.2 }), ...glint(0.022, [0.2, 0.06, 0.2], [1, 0.95, 0.6], 0.5), // the glass, and the sky in it
+  ...rims(11, 0.225, 0.008, [0.3, 0.3, 0.17], WHITE),
+  ...[-1.5, -0.5, 0.5, 1.5].map((i) => ({ at: [i * 0.045, 0.125 - Math.abs(i) * 0.012, -0.405], out: [0, 1, -0.4], back: [1, -i * 0.12, 0], size: [0.34, 0.2, 0.2], tint: WHITE, plain: -1 })), // over the nose
+  ...Array.from({ length: 11 }, (_, i) => { const a = (i / 10 - 0.5) * 4.6, z = -0.26; return { at: skinAt(z, a, 0.012), out: [Math.sin(a), Math.cos(a), 0], back: [Math.cos(a), -Math.sin(a), 0], size: [0.55, 0.16, 0.27], tint: i % 2 ? [0.1, 0.78, 0.88] : [0.95, 0.25, 0.5], plain: -1 }; }), // the strap
+]);
+const SHADES = sized([
+  ...panes(0.01, 0.185, [0.05, 0.05, 0.08]), ...glint(0.02, [0.12, 0.05, 0.15], [0.75, 0.88, 1], 0.4),
+  ...both((s) => [-0.33, -0.28, -0.23].map((z) => ({ at: [s * 0.124, EYE[1] + 0.035, z], out: [0, 1, 0], back: [0, 0, 1], size: [0.12, 0.14, 0.15], tint: BLACK, plain: -1 }))),
+  ...[-1, 0, 1].map((i) => ({ at: [i * 0.055, 0.12 - Math.abs(i) * 0.012, -0.4], out: [0, 1, -0.3], back: [1, -i * 0.2, 0], size: [0.18, 0.18, 0.22], tint: BLACK, plain: -1 })),
+]);
+const OVER = [null, SKI, SHADES];
 
 /** Dress a cod in outfit number `gear`. at, turn, size: as given to put for the cod itself.
  *  team: a colour for the coat. bare: it has lost its hat. bend: how it is swimming, so the clothes
- *  move with it: [wiggle, speed, phase, time], as gl.js does for the body. */
-export function dress(list, gear, at, [yaw, pitch, roll], [w, h, l], { team, bare, bend, flash = 0, phase = 0 } = {}) {
-  const outfit = OUTFITS[gear];
-  if (!outfit) return;
+ *  move with it: [wiggle, speed, phase, time], as gl.js does for the body. face: what is over its eyes. */
+export function dress(list, gear, at, [yaw, pitch, roll], [w, h, l], { team, bare, bend, flash = 0, phase = 0, face = 0 } = {}) {
+  const outfit = [...(OUTFITS[gear] ?? []), ...(OVER[face] ?? [])];
+  if (!outfit.length) return;
   const [cy, sy, cp, sp, cr, sr] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch), Math.cos(roll), Math.sin(roll)];
   const X = [cy * cr + sy * sp * sr, cp * sr, -sy * cr + cy * sp * sr], Y = [-cy * sr + sy * sp * cr, cp * cr, sy * sr + cy * sp * cr], Z = [sy * cp, -sp, cy * cp]; // as in put
   const to = (v) => [0, 1, 2].map((k) => X[k] * v[0] + Y[k] * v[1] + Z[k] * v[2]);
@@ -99,6 +168,10 @@ export function dress(list, gear, at, [yaw, pitch, roll], [w, h, l], { team, bar
       const lean = ((Math.sin(turn) * 2 * far - Math.cos(turn) * 5 * far * far) * wiggle * w) / (0.236 * l); // sideways, for each metre towards the tail
       const swing = ([a, b, c]) => { const k = Math.hypot(1, lean); return [(a + c * lean) / k, b, (c - a * lean) / k]; };
       [bx, by, bz] = [swing(bx), swing(by), swing(bz)];
+    }
+    if (p.spin && bend) { // round and round, on the top of the head
+      const a = bend[3] * p.spin + bend[2], [c, d] = [Math.cos(a), Math.sin(a)], turn = (v) => { const k = cross(TOP, v), m = (v[0] * TOP[0] + v[1] * TOP[1] + v[2] * TOP[2]) * (1 - c); return v.map((q, i) => q * c + k[i] * d + TOP[i] * m); };
+      [bx, by, bz] = [turn(bx), turn(by), turn(bz)];
     }
     const o = to([(x * w) / 0.236, (p.at[1] * h) / 0.316, p.at[2] * l]), [a, b, c] = [bx, by, bz].map(to);
     const along = Math.abs(p.basis[2][2]) > 0.8 && !p.hat ? long : wide;

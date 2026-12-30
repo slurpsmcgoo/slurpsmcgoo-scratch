@@ -88,6 +88,8 @@ export const copterIcon = `<svg viewBox="0 0 100 70" aria-hidden="true"><g strok
 export const salvoIcon = `<svg viewBox="0 0 100 70" aria-hidden="true"><g stroke="#2a1c10" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
 ${[[20, 0, '#ff8a5c'], [50, 10, '#ff5a3d'], [80, 2, '#ff8a5c']].map(([x, y, c]) => `<path fill="${c}" d="M${x - 9} ${y + 3}l9 9 9-9v8l-4 5c7 10 6 24-5 34-11-10-12-24-5-34l-4-5z"/><circle cx="${x + 3}" cy="${y + 40}" r="4.5" fill="#fff"/><circle cx="${x + 3}" cy="${y + 42}" r="2" fill="#2a1c10"/>`).join('')}</g></svg>`;
 /** The same fish as a flat drawing, for buttons and gauges. Faces left. */
+/** Small, for beside a name: a cod with an aerial and a square eye, because nobody is in there. In the colour of the words. */
+export const botIcon = '<svg class="bot-mark" viewBox="0 0 34 26" role="img" aria-label="bot"><path fill="currentColor" d="M1 17c0-5 5-8 11-8 5 0 9 3 12 6l8-6-2 8 2 8-8-5c-3 3-7 5-12 5C6 25 1 22 1 17z"/><path d="M12 10V4" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="3" r="2.6" fill="currentColor"/><path fill="#04121c" d="M6 13h5v5H6z"/></svg>';
 export const codIcon = (body = '#c98f3c', extra = '') => `<svg viewBox="0 0 100 52" aria-hidden="true" ${extra}>
 <g stroke="#2a1c10" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
 <path fill="${body}" d="M27 11 38 2l10 9zM50 12l9-7 9 9zM70 17l8-5 6 8zM50 40l9 9 7-11zM70 36l7 8 6-10zM84 26l14-13v26z"/>

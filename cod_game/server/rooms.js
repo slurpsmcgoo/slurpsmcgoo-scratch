@@ -6,8 +6,7 @@ import { Host, SEATS, cleanName } from '../online.js';
 import { RANKED, standard } from '../rules.js';
 import { LEVELS, conclude } from '../sim.js';
 import { fought } from '../fights.js';
-import { unhallowed } from '../skin.js';
-import { codOf, count, newTally, reckon } from '../stats.js';
+import { codOf, count, newTally, reckon, triedIn } from '../stats.js';
 import { isMade, openMade } from '../made.js';
 import { arenaFor } from './ranked.js';
 
@@ -44,8 +43,8 @@ export class Room extends Host {
     if (doc) try { this.setup = this.mades?.played(doc, this.guests.size, this.guests.get(this.boss)?.id) ?? null; } catch (err) { console.error('made', err); }
     if (this.setup) this.tell({ k: 'setup', ...this.setup });
   }
-  /** The halo is for the owner's account alone. */
-  fitting(skin, who) { const s = super.fitting(skin, who); return this.accounts.crowned?.(who?.id) ? s : unhallowed(s); }
+  /** The halo is for the owner's account alone, and the goggles for the first ones. */
+  fitting(skin, who) { return this.accounts.dressed(super.fitting(skin, who), who?.id); }
   everyone(seat) { return { ...super.everyone(seat), open: this.open }; }
   hear(seat, m) {
     if (CHATTY.includes(m.k)) { // these go out to everyone, so nobody may send them by the hundred
@@ -93,7 +92,7 @@ export class Room extends Host {
     if (!this.playing || seconds < 5 || (g.winner && !ended)) return; // or came in when it was over
     const e = g.ents[seat], won = !!g.winner && (g.won === null ? g.winner === e : g.won === e.team);
     try {
-      const done = reckon(t, seconds, ended, won);
+      const done = reckon(t, seconds, ended, won, triedIn(g, !!this.kind));
       this.accounts.cooked?.(codOf(done.facts));
       const total = this.accounts.record(t.id, done);
       if (ended && total !== null) t.link.send({ k: 'earned', points: done.points, total });
