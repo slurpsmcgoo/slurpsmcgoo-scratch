@@ -2,6 +2,8 @@
 // PeerJS's free public matchmaking server, which only passes on introductions: once
 // connected, the match itself never goes through it. This speaks that server's small
 // message format directly, so there is no library to load.
+import { fromWire, toWire } from './wire.js';
+
 const BROKER = globalThis.__codBroker ?? 'wss://0.peerjs.com/peerjs?key=peerjs';
 const PREFIX = 'slurps-cod-1-';
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ23456789'; // no vowels or look-alikes: easy to read out, no words
@@ -98,16 +100,18 @@ function connect(signal, ice) {
     send(m, quick) {
       const c = quick ? fast : sure;
       if (over || c.readyState !== 'open' || (quick && c.bufferedAmount > 32000)) return;
-      try { c.send(JSON.stringify(m)); } catch { /* closing */ }
+      try { c.send(m?.k === 'now' ? toWire(m) : JSON.stringify(m)); } catch { /* closing */ }
     },
     onMessage: (f) => heard.push(f),
     onClose: (f) => gone.push(f),
     close: finish,
   };
+  sure.binaryType = fast.binaryType = 'arraybuffer';
   for (const c of [sure, fast]) c.onmessage = ({ data }) => {
-    if (typeof data !== 'string' || data.length > 40000) return;
+    if ((data.length ?? data.byteLength) > 60000) return;
     let m;
-    try { m = JSON.parse(data); } catch { return; }
+    try { m = typeof data === 'string' ? JSON.parse(data) : fromWire(data); } catch { return; }
+    if (!m) return;
     heard.forEach((f) => f(m));
   };
   sure.onclose = finish;

@@ -1,6 +1,7 @@
 // The server side of WebSocket (RFC 6455), just the parts Cod needs: text messages, pings
 // and closing. Written out so the server has nothing to install.
 import { createHash } from 'node:crypto';
+import { toWire } from '../wire.js';
 
 const MAGIC = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MOST = 64 * 1024; // bytes in one message from a player
@@ -19,7 +20,7 @@ let said = null, framed = null;
 function written(m) {
   if (m !== said) {
     if (!said) queueMicrotask(() => { said = framed = null; });
-    [said, framed] = [m, frame(1, Buffer.from(JSON.stringify(m)))];
+    [said, framed] = [m, m.k === 'now' ? frame(2, Buffer.from(toWire(m).buffer)) : frame(1, Buffer.from(JSON.stringify(m)))];
   }
   return framed;
 }

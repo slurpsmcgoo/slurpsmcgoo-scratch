@@ -2,7 +2,7 @@
 
 Runs matches, accounts and rankings. Plain Node with nothing to install.
 
-- **Matches:** someone hosts, gets a five-letter code, and up to 32 can join. The server runs the match, so nobody's phone has to. Whoever has been there longest is in charge.
+- **Matches:** someone hosts, gets a five-letter code, and up to 64 can join. The server runs the match, so nobody's phone has to. Whoever has been there longest is in charge.
 - **Accounts:** a name and a password. Forgotten passwords need the recovery code shown at sign-up, or a code by email for those who have added an address, which is optional. People can delete their account from the game.
 - **Ranked:** the line for ranked matches, the matches, and their own ratings (`ranked.js`). `GET /api/ranked` gives the ladders and how many are waiting. Two people who keep playing each other move each other's rating less and less in a day.
 - **Rankings:** Elo ratings, from matches with two or more signed-in people.
@@ -52,7 +52,7 @@ Bot matches on someone's own device, and matches hosted on a phone, don't count:
 | 1 GB disk for accounts | $0.25 |
 | Traffic past the first 5 GB | $0.15 a GB |
 
-One person playing for an hour uses about 35 MB in a match of seven, and 100 MB in a match of 32, so an hour with 32 people is about 3 GB, or $0.50. In tests a full match took about a tenth of one processor core. When the month's traffic reaches `MONTHLY_GB` (75, which makes the total about $17.75), no new matches start on the server until the next month, and the game goes back to connecting phones directly. That limit is the server's own; Render doesn't have a spending cap, so check the bill now and then. Prices were checked in December 2026.
+One person playing for an hour uses about 15 MB in a match of seven, and 35 to 60 MB in a match of 32 or 64, so an hour with 64 people is about 2 to 4 GB, or $0.35 to $0.60. In tests 64 people took about a twentieth of one processor core, and 64 bots about a sixth. When the month's traffic reaches `MONTHLY_GB` (75, which makes the total about $17.75), no new matches start on the server until the next month, and the game goes back to connecting phones directly. That limit is the server's own; Render doesn't have a spending cap, so check the bill now and then. Prices were checked in December 2026.
 
 ## Settings
 

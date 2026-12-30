@@ -4,14 +4,15 @@ import { SONGS } from './party.js';
 import { HELPERS } from './zombies.js';
 
 export const OPTIONS = [
-  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Teams'], ['flag', 'Capture the cod'], ['bomb', 'Search and destroy'], ['party', 'Cod party (experimental)'], ['zombies', 'Zombies']] },
+  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Teams'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['party', 'Cod party (experimental)'], ['zombies', 'Zombies']] },
   { id: 'song', name: 'Song', normal: 'techno', choices: SONGS.map((q) => [q.id, q.name]) },
   { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },
   { id: 'rounds', name: 'Rounds to win', normal: 4, choices: [[2, '2'], [4, '4'], [6, '6'], [8, '8']] },
+  { id: 'tickets', name: 'Tickets for each team', normal: 0, choices: [[0, 'Suits the number of cod'], [50, '50'], [100, '100'], [200, '200'], [300, '300'], [500, '500'], [800, '800'], [1200, '1,200']] }, // sector capture
   { id: 'friendly', name: 'Friendly fire', normal: 0, choices: [[0, 'Off'], [1, 'On']] },
-  { id: 'goal', name: 'Win at', normal: 15, choices: [[5, '5'], [10, '10'], [15, '15'], [25, '25'], [50, '50']] },
-  { id: 'time', name: 'Time limit', normal: 0, choices: [[0, 'None'], [3, '3 minutes'], [5, '5 minutes'], [10, '10 minutes']] },
-  { id: 'cods', name: 'Cod in the match', normal: 7, choices: [[2, '2'], [4, '4'], [7, '7'], [10, '10'], [12, '12'], [16, '16'], [24, '24'], [32, '32']] },
+  { id: 'goal', name: 'Win at', normal: 0, choices: [[0, 'Suits the number of cod'], [5, '5'], [10, '10'], [15, '15'], [25, '25'], [50, '50'], [100, '100'], [200, '200'], [300, '300'], [500, '500']] },
+  { id: 'time', name: 'Time limit', normal: 0, choices: [[0, 'None'], [3, '3 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [20, '20 minutes'], [30, '30 minutes']] },
+  { id: 'cods', name: 'Cod in the match', normal: 7, choices: [[2, '2'], [4, '4'], [7, '7'], [10, '10'], [12, '12'], [16, '16'], [24, '24'], [32, '32'], [48, '48'], [64, '64']] },
   { id: 'arms', name: 'Weapons in the match', normal: 1023, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG', 'Sniper', 'Chainsaw'] }, // one bit each, in the order of WEAPONS. None: slaps only
   { id: 'guns', name: 'Getting weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['streaks', 'Earn them with kills'], ['all', 'Start with all']] },
   { id: 'hands', name: 'Guns you can carry', normal: 2, choices: [[2, 'Two'], [0, 'All you find']] }, // means nothing if you start with all
@@ -28,7 +29,7 @@ export const OPTIONS = [
   { id: 'gravity', name: 'Gravity', normal: 1, choices: [[0.3, 'Moon'], [0.6, 'Low'], [1, 'Normal'], [1.6, 'Heavy']] },
   { id: 'slide', name: 'Sliding', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'damage', name: 'Damage', normal: 1, choices: [[0.5, 'Half'], [1, 'Normal'], [2, 'Double'], [5, 'One hit']] },
-  { id: 'respawn', name: 'Respawn after', normal: 2.2, choices: [[1, '1 second'], [2.2, '2 seconds'], [5, '5 seconds']] },
+  { id: 'respawn', name: 'Respawn after', normal: 2.2, choices: [[1, '1 second'], [2.2, '2 seconds'], [5, '5 seconds'], [8, '8 seconds']] },
   { id: 'copter', name: 'Cod copter for whoever is behind', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'salvo', name: 'Artillery for seven in one life', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
@@ -49,6 +50,7 @@ export const PRESETS = [
   ['Sharpshooters', { arms: 256, guns: 'all', nades: 0, armor: 0 }],
   ['Codsaw massacre', { arms: 512, guns: 'all', nades: 0, speed: 1.3, respawn: 1 }],
   ['Slapfest', { arms: 0, nades: 0, speed: 1.3 }],
+  ['Big battle', { cods: 64 }],
 ];
 const OLD = { gun: 1, rails: 2, rockets: 4, shells: 8, plates: 16, watts: 32, slaps: 0 }; // how these were once saved
 const fits = (o, v) => (o.flags ? Number.isInteger(v) && v >= 0 && v < 1 << o.flags.length : o.choices.some(([c]) => c === v));
@@ -60,19 +62,26 @@ export function cleanRules(from) {
 /** Settings kept on a device, perhaps since before there were as many weapons. Someone who had them all still does. */
 export function keptRules(from) {
   const weapons = OPTIONS.find((o) => o.flags), had = from?.weapons ?? 6;
+  if (from && !from.crowd && from.goal === 15) from = { ...from, goal: 0 }; // it was the normal one before there were crowds
   return cleanRules(from?.arms === (1 << had) - 1 ? { ...from, arms: weapons.normal } : from);
 }
-export const toKeep = (rules) => ({ ...rules, weapons: OPTIONS.find((o) => o.flags).flags.length });
+export const toKeep = (rules) => ({ ...rules, crowd: 1, weapons: OPTIONS.find((o) => o.flags).flags.length });
 /** Only what differs from normal: shorter to send, and cleanRules puts the rest back. */
 export const briefRules = (rules) => Object.fromEntries(OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => [o.id, rules[o.id]]));
-const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)[1]).toLowerCase();
+const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)?.[1] ?? String(v)).toLowerCase();
 // In a party the song decides these, whatever was picked for other modes. No rockets, and no barrels.
 const PARTY = { arms: 127 - 4, copter: 0, salvo: 0, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
-const UNUSED = ['goal', 'caps', 'rounds', 'back', 'few']; // and these mean nothing there
-export const settled = (rules, id) => (rules.mode === 'party' ? id in PARTY || UNUSED.includes(id) : id === 'song' || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'time', 'respawn', 'cods', 'few'].includes(id) : false));
+const UNUSED = ['goal', 'caps', 'rounds', 'tickets', 'back', 'few']; // and these mean nothing there
+export const settled = (rules, id) => (rules.mode === 'party' ? id in PARTY || UNUSED.includes(id) : id === 'song' || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'tickets', 'time', 'respawn', 'cods', 'few'].includes(id) : false));
+// What is left to the number of cod: how much it takes to win. With seven it is 15, as it always was.
+const GOALS = { solo: (n) => 15 + Math.max(0, n - 7) * 1.05, teams: (n) => 15 * Math.max(1, n / 7) ** 1.48 }, neat = (n) => (n < 40 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10);
+export const TICKETS = 12; // for each cod in the match
+const filled = (rules) => ({ ...rules, goal: rules.goal || neat((GOALS[rules.mode] ?? GOALS.solo)(rules.cods)), tickets: rules.tickets || Math.max(60, neat(rules.cods * TICKETS)), respawn: rules.mode === 'sectors' && rules.respawn === 2.2 ? 5 : rules.respawn });
 /** The rules as they are played. */
-export const played = (rules) => (rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules);
+export const played = (rules) => filled(rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules);
+/** Is this what it is when nobody touches it? What goes with the number of cod may have been worked out already. */
+const usual = (rules, o) => rules[o.id] === o.normal || (o.id !== 'cods' && rules[o.id] === filled({ ...cleanRules(), mode: rules.mode, cods: rules.cods })[o.id]);
 /** Is nothing that matters in this mode changed? Records are only for those. */
-export const standard = (rules) => OPTIONS.every((o) => o.id === 'mode' || rules[o.id] === o.normal || settled(rules, o.id));
+export const standard = (rules) => OPTIONS.every((o) => o.id === 'mode' || usual(rules, o) || settled(rules, o.id));
 /** What differs from normal, in words. */
-export const describeRules = (rules, mode = true) => OPTIONS.filter((o) => rules[o.id] !== o.normal && !settled(rules, o.id) && (mode || o.id !== 'mode')).map((o) => `${o.name}: ${said(o, rules[o.id])}`);
+export const describeRules = (rules, mode = true) => OPTIONS.filter((o) => (o.id === 'mode' ? rules.mode !== o.normal : !usual(rules, o)) && !settled(rules, o.id) && (mode || o.id !== 'mode')).map((o) => `${o.name}: ${said(o, rules[o.id])}`);

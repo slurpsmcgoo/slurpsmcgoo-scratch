@@ -8,7 +8,7 @@ const WITH = { shot: 0, rail: 1, deep: 1, rocket: 2, lob: 2, shell: 3, both: 3, 
 /** Who fought: two people, somebody who beat a bot, or somebody who lost to one. */
 export const KINDS = ['p', 'b', 'l'];
 /** Do these rules say anything about the weapons? */
-export const telling = (g) => ['solo', 'teams', 'flag', 'bomb'].includes(g.rules.mode) && !g.range && ['damage', 'speed', 'gravity'].every((k) => g.rules[k] === 1);
+export const telling = (g) => ['solo', 'teams', 'flag', 'bomb', 'sectors'].includes(g.rules.mode) && !g.range && ['damage', 'speed', 'gravity'].every((k) => g.rules[k] === 1);
 /** Note the fights that have just ended. into: 'kind won held band' → how many. person(e): is it one? */
 export function fought(into, events, g, person = (e) => !e.bot) {
   if (!telling(g)) return into;

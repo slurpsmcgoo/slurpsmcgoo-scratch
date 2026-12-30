@@ -2,6 +2,7 @@
 // Metres and seconds. Yaw 0 looks along -z, and yaw grows to the left.
 
 import { dug, holds, DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
+import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders } from './sectors.js';
 import { RANGE as YARD, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
@@ -82,7 +83,7 @@ export const LEVELS = {
   expert: { reaction: 0.24, error: 0.036, every: 0.42, turn: 11, lead: 1, toss: 0.25, fancy: 0.75, onPlayer: 4, wits: 2, plan: 1, pace: 0.94 },
   master: { reaction: 0.16, error: 0.024, every: 0.3, turn: 15, lead: 1, toss: 0.4, fancy: 0.95, onPlayer: 6, wits: 3, plan: 1, pace: 1 },
 };
-export const NAMES = ['Codrick', 'Codette', 'Codwin', 'Codelia', 'Codney', 'Codimir', 'Codrey', 'Codfrey', 'Codwina', 'Coddington', 'Codrum', 'Codsworth', 'Codbury', 'Codrina', 'Codstance', 'Codmund', 'Codabel', 'Codolph', 'Codbeard', 'Codzilla', 'Codina', 'Codlet', 'Codston', 'Codwyn', 'Codeline', 'Codthony', 'Codith', 'Codgar', 'Codessa', 'Codvin', 'Codley', 'Codmilla'];
+export const NAMES = ['Codrick', 'Codette', 'Codwin', 'Codelia', 'Codney', 'Codimir', 'Codrey', 'Codfrey', 'Codwina', 'Coddington', 'Codrum', 'Codsworth', 'Codbury', 'Codrina', 'Codstance', 'Codmund', 'Codabel', 'Codolph', 'Codbeard', 'Codzilla', 'Codina', 'Codlet', 'Codston', 'Codwyn', 'Codeline', 'Codthony', 'Codith', 'Codgar', 'Codessa', 'Codvin', 'Codley', 'Codmilla', 'Codsby', 'Codetta', 'Codwell', 'Codella', 'Codford', 'Codrietta', 'Codcliffe', 'Codwig', 'Codbert II', 'Codlin', 'Codhilda', 'Codson', 'Codworth', 'Codabella', 'Codgate', 'Codriana', 'Codmore', 'Codfish', 'Codlaide', 'Codbrook', 'Codrey II', 'Codingham', 'Codissa', 'Codstock', 'Codlyn', 'Codmarsh', 'Codnelia', 'Codhart', 'Codvira', 'Codstead', 'Codrow', 'Codwick'];
 
 const random = (g) => {
   g.seed = (g.seed + 0x6d2b79f5) | 0;
@@ -213,6 +214,8 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   const size = [0, 1].map((t) => g.ents.filter((e) => !e.off && sides[e.id] === t).length);
   for (const e of g.ents) if (sides[e.id] === undefined) { e.team = size[0] <= size[1] ? 0 : 1; if (!e.off) size[e.team]++; }
   if (rules.mode === 'flag') g.flags = place.bases.map(([x, z], team) => ({ team, x, y: groundAt(place, x, z), z, home: [x, z], by: -1, out: false, wait: 0 }));
+  g.sectors = [];
+  if (rules.mode === 'sectors') layOut(g);
   if (rules.mode === 'bomb') g.bomb = { round: 0, attack: 0, over: 0, by: -1, x: 0, y: -50, z: 0, planted: -1, fuse: 0, left: ROUND, who: -1, work: 0, aim: 0, idle: true };
   if (g.wave) { // the seats nobody defends from are where they come from
     g.home = g.map.spawns[seed % g.map.spawns.length];
@@ -371,7 +374,7 @@ function earn(g, e) {
 }
 /** Anywhere on the ground that can be swum to from a spawn, with a little room round it. */
 const open = new WeakMap();
-function clearings(map) {
+export function clearings(map) {
   const whole = map.whole ?? map;
   if (!open.has(whole)) {
     const N = whole.size * 2, { L } = levels(whole), from = flood(whole, ...whole.spawns[0]), list = [];
@@ -395,6 +398,9 @@ export function spawn(g, e) {
     const by = g.ents.find((o) => o !== e && !o.zombie && !o.off && !o.dead), [hx, hz] = by ? [by.x, by.z] : g.home;
     const close = clearings(g.map).filter(([x, z]) => Math.hypot(x - hx, z - hz) < 7 && !(by && Math.abs(groundAt(g.map, x, z) - groundAt(g.map, hx, hz)) > 2));
     near.splice(0, near.length, ...(close.length ? Array.from({ length: 6 }, () => close[Math.floor(random(g) * close.length)]) : [g.home]));
+  } else if (g.sectors.length) {
+    const all = placesAt(g, e.team, g.t < 1 ? -1 : returnTo(g, e));
+    if (all.length) near.splice(0, near.length, ...Array.from({ length: 14 }, () => all[Math.floor(random(g) * all.length)]));
   } else if (!e.dummy && g.ents.filter((o) => !o.off).length > CROWD) {
     const all = clearings(g.map), edge = g.map.size * 0.45, early = g.teams && (g.t < 1 || g.bomb);
     const mine = near.length === g.map.spawns.length ? all : all.filter(([, z]) => (e.team ? z > (early ? edge : 0) : z < (early ? -edge : 0)));
@@ -848,6 +854,7 @@ function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   if (e.zombie && e.score === PUFFER && !(e.fuse > 9)) (g.pops ??= []).push({ x: e.x, y: e.y + 0.8, z: e.z, by });
   giveBack(g, e);
   dropFlag(g, e);
+  if (g.sectors.length) lose(g, e);
   const ended = e.streak;
   e.streak = 0;
   if (ended >= 3 && g.rules.streaks && who !== e) g.events.push({ type: 'ended', id: by, who: e.id, n: ended });
@@ -1031,6 +1038,7 @@ function runFlags(g, dt) {
 /** Where a bot should go for its team, or null to do as it likes. Two in three attack. */
 function orders(g, e) {
   if (g.bomb) return bombOrders(g, e);
+  if (g.sectors.length) return sectorOrders(g, e);
   if (!g.flags.length) return null;
   const mine = g.flags[e.team], theirs = g.flags[1 - e.team], H = habits(g, e), home = (e.id % 3) * 0.34 + (((e.id / 3) | 0) % 4) * 0.08 < H.guard; // one that stays
   if (theirs.by === e.id) return mine.home;
@@ -1314,8 +1322,9 @@ function padSquares(map) {
   return padded.get(map);
 }
 let trail = new Int32Array(0); // squares still to look at: kept, since a new one for every way found is what takes the time
-/** How many steps from everywhere to a point, or -1. You can drop down, but only climb steps. */
-export function flood(map, x, z, y) {
+/** How many steps from everywhere to a point, or -1. You can drop down, but only climb steps. near: a place it is wanted for: it stops a
+ *  little beyond that, and says so (`field.part`). */
+export function flood(map, x, z, y, near = -1) {
   const N = map.size * 2, { L, h, shut, cliff } = levels(map), field = new Int16Array(N * N * L).fill(-1);
   if (trail.length < N * N * L) trail = new Int32Array(N * N * L);
   const queue = trail;
@@ -1325,6 +1334,7 @@ export function flood(map, x, z, y) {
   const jumps = map.pads?.length ? padSquares(map) : null, soon = []; // pads whose far end we have come to, and how many steps off that makes them
   for (let n = 0; n < end; n++) {
     const q = queue[n], c = (q / L) | 0, i = c % N, j = (c / N) | 0, on = field[q] + 1, high = h[q], up = q % L;
+    if (near >= 0 && field[near] >= 0 && on > field[near] + 8) { field.part = true; break; }
     if (jumps) {
       for (const p of jumps.to.get(q) ?? []) soon.push([field[q] + 10, p]);
       while (soon.length && soon[0][0] <= field[q] + 1) { const [at, p] = soon.shift(); for (const o of p) if (field[o] < 0) { field[o] = at; queue[end++] = o; } }
@@ -1354,13 +1364,14 @@ const drop = (map, i, j, y) => roomAt(map, i + 0.5 - map.size, y, j + 0.5 - map.
 const toil = (g, v) => { if (g.toil?.t !== g.t) g.toil = { t: g.t, v: 0 }; g.toil.v += v; };
 const weary = (g) => g.toil?.t === g.t && g.toil.v >= 2;
 /** The same, remembered: bots often want the same places, and keep wanting them. */
-function route(g, goal) {
+function route(g, goal, e) {
   if (g.routes?.digs !== g.map.digs.length) g.routes = { digs: g.map.digs.length, to: new Map() };
-  const { to } = g.routes, at = placeAt(g.map, ...goal);
-  if (!to.has(at)) {
+  const { to } = g.routes, at = placeAt(g.map, ...goal), from = e ? placeAt(g.map, e.x, e.z, e.y) : -1, known = to.get(at);
+  if (!known || (known.part && !(known[from] >= 0))) {
     if (to.size > 60) to.delete(to.keys().next().value);
-    to.set(at, flood(g.map, ...goal));
-    toil(g, 1);
+    const field = flood(g.map, ...goal.slice(0, 2), goal[2], known ? -1 : from); // only as far as it has to go, unless somebody further off wants it as well
+    to.set(at, field);
+    toil(g, (field.part ? 0.4 : 1) * Math.max(1, (g.map.size / 62) ** 2)); // the biggest arenas take longer
   }
   return to.get(at);
 }
@@ -1578,13 +1589,16 @@ function runBot(g, e, dt) {
     else if (prize && !best) e.goal = [prize.x, prize.z, prize.y];
     else if (find && !roaming && (Math.hypot(find.x - e.x, find.z - e.z) < H.fetch || (!e.goal && random(g) < 0.5))) e.goal = [find.x, find.z, find.y];
     else if (!e.goal || (Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 2 && Math.abs((e.goal[2] ?? e.y) - e.y) < 1.5) || random(g) < 0.04) {
-      const { L, h } = levels(g.map);
-      let i, c;
-      do i = Math.floor(random(g) * N * N * L); while (Number.isNaN(h[i]));
-      c = (i / L) | 0;
-      e.goal = [(c % N) + 0.5 - g.map.size, ((c / N) | 0) + 0.5 - g.map.size, h[i]];
+      const { L, h } = levels(g.map), many = g.ents.length > 33 && !g.wave, k = many ? Math.floor(random(g) * 14) : 0;
+      if (!many || !(g.haunts?.[k]?.[3] > g.t)) { // in a crowd they share a few places to look, so that the way there needn't be found for each
+        let i, c;
+        do i = Math.floor(random(g) * N * N * L); while (Number.isNaN(h[i]));
+        c = (i / L) | 0;
+        e.goal = [(c % N) + 0.5 - g.map.size, ((c / N) | 0) + 0.5 - g.map.size, h[i]];
+        if (many) (g.haunts ??= [])[k] = [...e.goal, g.t + 40];
+      } else e.goal = g.haunts[k].slice(0, 3);
     }
-    e.field = e.plan?.to && e.goal === e.plan.to ? e.plan.field : route(g, e.goal);
+    e.field = e.plan?.to && e.goal === e.plan.to ? e.plan.field : route(g, e.goal, e);
     e.sly = !!e.plan && !e.busy && ((e.plan.kind === 'perch' && e.goal?.[0] === e.plan.at[0] && near > 9) || (!!e.plan.to && e.goal === e.plan.to));
     if (e.field[placeAt(g.map, e.x, e.z, e.y)] < 0) e.goal = null; // no way there: think of somewhere else
   }
@@ -2125,6 +2139,7 @@ export function step(g, input, dt) {
   if (g.copter) runCopter(g, dt);
   if (g.salvo) runSalvo(g);
   if (!g.winner) runFlags(g, dt);
+  if (g.sectors.length && !g.winner) runSectors(g, dt);
   if (g.bomb && !g.winner) runBomb(g, dt);
   if (g.wave && !g.winner) runWaves(g, dt);
   if (g.drops.length) { g.drops = g.drops.filter((s) => g.t - s.t < LAST); for (const s of g.drops) s.y = Math.max(floorAt(g.map, s.x, s.z, s.y), s.y - 9 * dt); }

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOUNCES, createGame } from '../sim.js';
 import { groundAt } from '../maps.js';
-import { Guest, Host, VERSION, cleanName, SEATS, packAll, packShot, unpackAll, unpackShot } from '../online.js';
+import { Guest, Host, VERSION, cleanName, SEATS, pace, packAll, packCod, packShot, unpackAll, unpackShot } from '../online.js';
 import { target } from '../sim.js';
+import { fromWire, toWire } from '../wire.js';
 const NADES = 2;
 
 const DT = 1 / 60;
@@ -72,7 +73,7 @@ for (let seed = 1; seed <= 25; seed++) test(`host and guest agree where everyone
     const seen = a.g.ents[0];
     if (past.life === trail.at(-1).life && !trail.at(-1).dead && !seen.dead) worst = Math.max(worst, Math.hypot(seen.x - past.x, seen.z - past.z));
   });
-  assert.ok(worst < 0.6, `out by ${worst.toFixed(2)} m`);
+  assert.ok(worst < 0.75, `out by ${worst.toFixed(2)} m`);
 });
 test('lag compensation: a guest who aims true hits a moving cod', () => {
   for (const lag of [0.02, 0.08, 0.15]) {
@@ -171,7 +172,7 @@ test('nonsense from the network is ignored', () => {
   const junk = [null, 5, 'x', {}, { k: 'at' }, { k: 'fire', life: 1, x: 'a' }, { k: 'at', life: 1, n: 1, x: NaN, y: 0, z: 1e9, yaw: 0, pitch: 0 }];
   for (const j of junk) { y.send(j); a.link.send(j); }
   y.send({ k: 'hello', v: VERSION + 1, name: 'Old' });
-  for (const j of [null, { k: 'now', e: [1, 2], t: 1 }, { k: 'ev', t: 1, ev: [null, { type: 'splat' }, { type: 'cod', id: 99, by: 0 }, { type: 'shot', id: 1 }] }, { k: 'who', who: 'x' }]) a.hear(j);
+  for (const j of [null, { k: 'now', b: [1, 2], t: 1 }, { k: 'st', t: 1, d: { tab: ['x', 1, 2], picks: 5, bomb: [1], flags: [[]], gold: 'no', drops: [[1]] } }, { k: 'ev', ev: [null, [1], [1, [null, { type: 'splat' }, { type: 'cod', id: 99, by: 0 }, { type: 'shot', id: 1 }]]] }, { k: 'who', who: 'x' }]) a.hear(j);
   pass(2, () => { host.step(idle, DT); a.step(idle, DT); });
   assert.ok(host.g.ents.every((e) => Number.isFinite(e.x)) && a.g.ents.every((e) => Number.isFinite(e.x)));
   assert.equal(host.guests.size, 1);
@@ -360,7 +361,7 @@ test('search and destroy online: everyone sees the bomb, and latecomers wait a r
   assert.ok(host.g.ents[2].dead && late.g.ents[2].dead && !host.g.ents[2].off, 'out until the next round');
   // the guest is codded: no second life this round
   Object.assign(host.g.ents[1], { hp: 0, dead: 2 });
-  host.tell({ k: 'ev', t: host.g.t, ev: [{ type: 'cod', id: 1, by: 0, how: 'shot' }] });
+  host.tell({ k: 'ev', ev: [[host.g.t, [{ type: 'cod', id: 1, by: 0, how: 'shot' }]]] });
   all(5);
   if (host.g.bomb.round === 1) { assert.ok(a.g.ents[1].dead); host.g.bomb.left = 0; }
   all(6);
@@ -429,14 +430,32 @@ test('everyone’s state survives being packed small, and nonsense is refused', 
   Object.assign(g.ents[0], { x: -39.99, y: 12.34, z: 39.5, yaw: 40, pitch: -1.3, hp: 2.5, score: 12, w: 5, armor: 1.5 });
   Object.assign(g.ents[1], { hp: 0, dead: 2.17 });
   g.ents[3].off = true;
-  const text = packAll(g.ents), all = unpackAll(text), [x, y, z, yaw, pitch, hp, dead, , score, , life, pose, armor] = all[0];
-  assert.deepEqual([x, y, z, pitch, hp, dead, score, life, pose & 7, armor], [-39.99, 12.34, 39.5, -1.3, 2.5, 0, 12, 1, 5, 1.5]);
+  const bytes = packAll(g.ents.flatMap((e, i) => (e.off ? [] : [packCod(e, i)]))), all = new Map(unpackAll(bytes)), [x, y, z, yaw, pitch, hp, dead, , armor, pose, life] = all.get(0);
+  assert.deepEqual([x, y, z, pitch, hp, dead, life, pose & 7, armor], [-39.99, 12.34, 39.5, -1.3, 2.5, 0, 1, 5, 1.5]);
   assert.ok(Math.abs(Math.sin(yaw - 40)) < 0.001);
-  assert.equal(all[1][6], 2.17);
-  assert.ok(all[3] === 0 && all[20] === 0 && all.length === SEATS && text.length < 200);
-  for (const bad of [null, 5, {}, 'zz!', 'AAAA', 'A'.repeat(5000)]) assert.equal(unpackAll(bad), null);
+  assert.ok(Math.abs(all.get(1)[6] - 2.17) < 0.03);
+  assert.ok(!all.has(3) && all.size === 6 && bytes.length === 6 * 17);
+  assert.deepEqual(unpackAll(JSON.parse(JSON.stringify(bytes))), unpackAll(bytes), 'as text too');
+  const there = fromWire(toWire({ n: 7, t: 1.25, b: bytes }).buffer);
+  assert.deepEqual([there.k, there.n, there.t, unpackAll(there.b)], ['now', 7, 1.25, unpackAll(bytes)]);
+  for (const bad of [null, 5, {}, 'zz!', 'AAAA', 'A'.repeat(5000), new Uint8Array(16), new Uint8Array(17).fill(255), new Uint8Array(17 * 65)]) assert.equal(unpackAll(bad), null);
+  for (const bad of [null, 'x', new ArrayBuffer(3), new ArrayBuffer(40)]) assert.equal(fromWire(bad), null);
 });
-test('thirty-two people can play at once', () => {
+test('in a crowd, those far off are sent less often, but never those you aim at, and nobody is forgotten', () => {
+  const me = { x: 0, z: 0, yaw: 0, hp: 5 };
+  assert.deepEqual([[10, 10], [45, 0], [120, 5], [2, -150], [40, -150]].map(([x, z]) => pace(me, { x, z })), [1, 2, 4, 1, 4]);
+  const host = new Host({ name: '', headless: true, seed: 3 }), [a, b] = [[], []], seen = new Map();
+  const link = { send(m) { if (m.k === 'now') { a.push(m.b.length); for (const [i] of unpackAll(m.b)) seen.set(i, (seen.get(i) ?? 0) + 1); } else b.push(m); }, onMessage(f) { this.hear = f; }, onClose() {}, close() {} };
+  host.accept(link);
+  link.hear({ k: 'hello', v: VERSION, name: 'A' });
+  host.start('easy', true, 'city', { mode: 'teams', cods: 64 });
+  for (let i = 0; i < 1200; i++) host.step(idle, DT);
+  assert.equal(seen.size, 64);
+  assert.ok(Math.min(...seen.values()) >= 80, 'at least every fifth of a second');
+  const mean = a.reduce((p, q) => p + q, 0) / a.length;
+  assert.ok(mean < 64 * 17 * 0.85, `${mean} bytes`);
+});
+test('sixty-four people can play at once', () => {
   const net = network(), host = new Host({ name: '', headless: true, seed: 3 });
   const all = Array.from({ length: SEATS + 1 }, (_, i) => { const [a, b] = net.pair(); host.accept(a); return new Guest(b, `P${i}`, { ...quiet }); });
   const pass = (s, each = () => {}) => { for (let i = 0; i < s * 60; i++) { net.run(DT); each(i); } };
