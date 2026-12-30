@@ -34,6 +34,7 @@ export const OPTIONS = [
   { id: 'copter', name: 'Cod copter for whoever is behind', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'salvo', name: 'Artillery for seven in one life', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'tanks', name: 'Tanks, where there are any', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
+  { id: 'dark', name: 'Time of day', normal: 0, choices: [[0, 'Day'], [1, 'Night']] },
   { id: 'tour', name: 'Look round the arena first', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
 ];
@@ -74,7 +75,7 @@ export const toKeep = (rules) => ({ ...rules, crowd: 1, weapons: OPTIONS.find((o
 export const briefRules = (rules) => Object.fromEntries(OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => [o.id, rules[o.id]]));
 const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)?.[1] ?? String(v)).toLowerCase();
 // In a party the song decides these, whatever was picked for other modes. No rockets, and no barrels.
-const PARTY = { tour: 0, arms: 127 - 4, copter: 0, salvo: 0, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
+const PARTY = { dark: 0, tour: 0, arms: 127 - 4, copter: 0, salvo: 0, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
 // A microwave dinner: tanks, sniper rifles and microwaves, which never run out. Nothing else.
 const DINNER = { arms: 32 | 256, guns: 'all', ammo: 'endless', nades: 0, tanks: 1, copter: 0, salvo: 0, kegs: 0, streaks: 0 };
 // Cod School: the guns are earned by knowing about cod, so there are none lying about.
@@ -92,6 +93,6 @@ const teamed = (rules) => ({ ...rules, sides: SIDED.includes(rules.mode) ? Math.
 /** Is this what it is when nobody touches it? What goes with the number of cod may have been worked out already. */
 const usual = (rules, o) => rules[o.id] === o.normal || (!['cods', 'sides'].includes(o.id) && rules[o.id] === filled({ ...cleanRules(), mode: rules.mode, cods: rules.cods, sides: rules.sides })[o.id]);
 /** Is nothing that matters in this mode changed? Records are only for those. */
-export const standard = (rules) => OPTIONS.every((o) => ['mode', 'sides', 'tour'].includes(o.id) || usual(rules, o) || settled(rules, o.id));
+export const standard = (rules) => OPTIONS.every((o) => ['mode', 'sides', 'tour', 'dark'].includes(o.id) || usual(rules, o) || settled(rules, o.id));
 /** What differs from normal, in words. */
 export const describeRules = (rules, mode = true) => OPTIONS.filter((o) => (o.id === 'mode' ? rules.mode !== o.normal : !usual(rules, o)) && !settled(rules, o.id) && (mode || o.id !== 'mode')).map((o) => `${o.name}: ${said(o, rules[o.id])}`);

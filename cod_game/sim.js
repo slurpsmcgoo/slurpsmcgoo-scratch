@@ -1626,7 +1626,7 @@ function runBot(g, e, dt) {
     // Nearest opponent in sight, but only a few bots may gang up on one player.
     const crowd = (id) => g.ents.filter((o) => o !== e && o.bot && o.aim?.id === id && !o.dead).length;
     let best = null;
-    let near = 45;
+    let near = g.rules.dark ? 32 : 45; // nor can they see as far at night
     for (const o of g.ents) {
       if (o === e || o.dead || allies(g, o, e) || (!o.bot && crowd(o.id) >= L.onPlayer)) continue;
       let d = Math.hypot(o.x - e.x, o.z - e.z) - (e.aim?.id === o.id ? 4 : 0);

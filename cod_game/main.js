@@ -721,7 +721,7 @@ $('elsewhere').addEventListener('click', () => {
   wanting.length = 0;
   const box = $('arenas');
   box.innerHTML = `<button type="button" data-p="" aria-current="${!wished}"><b>A different one each time</b><small>In a shuffled order</small></button><div>${RANKED[k].maps.map((id) => `<button type="button" data-p="${id}" aria-current="${wished === id}"><b>${mapById(id).name}</b><small>${id === here ? 'You’re on it now' : ''}</small></button>`).join('')}</div>`;
-  for (const b of box.querySelectorAll(':scope>div [data-p]')) b.prepend(pictured(b.dataset.p));
+  for (const b of box.querySelectorAll(':scope>div [data-p]')) b.prepend(pictured(b.dataset.p, false));
   $('menu').scrollTop = 0;
 });
 /** Every ranked arena once, in a shuffled order that outlives the page, before any comes round again. */
@@ -1428,7 +1428,7 @@ const showMap = () => {
   const songs = rules.mode === 'party';
   $('arena').parentElement.hidden = !songs;
   $('arena-open').hidden = songs;
-  if (!songs) { const m = mapById(arenaId()); $('arena-open').innerHTML = `<span>Arena<b>${safe(m.name)}</b></span>`; $('arena-open').prepend(pictured(m.id)); }
+  if (!songs) { const m = mapById(arenaId()); $('arena-open').innerHTML = `<span>Arena${rules.dark ? ', at night' : ''}<b>${safe(m.name)}</b></span>`; $('arena-open').prepend(pictured(m.id)); }
   if (songs) $('arena').innerHTML = SONGS.map((q) => `<option value="${q.id}"${q.id === rules.song ? ' selected' : ''}>${q.name}</option>`).join('');
   for (const b of $('levels').children) b.hidden = rules.mode === 'zombies' && ['expert', 'master'].includes(b.dataset.l); // zombies have three
   showFar();
@@ -1441,7 +1441,8 @@ $('arena').addEventListener('change', () => setRules({ ...rules, song: $('arena'
 const pictures = new Map(), wanting = []; // arena → its canvas; and those still to take
 let studio = null, taken = 0;
 /** A picture of an arena: at once if there is one, and otherwise as soon as it is taken. */
-function pictured(id) {
+function pictured(id, dark = !!rules.dark && !mapById(id).night) {
+  if (dark) id = `${id}*`; // taken at night
   const c = document.createElement('canvas');
   [c.width, c.height] = [PICTURE.w, PICTURE.h];
   c.setAttribute('aria-hidden', 'true');
@@ -1453,13 +1454,14 @@ const PICTURE = { w: 320, h: 200 };
 function photograph(w, h) {
   while (wanting.length && (pictures.has(wanting[0][0]) || (taken && !wanting[0][1].isConnected))) { const [id, c] = wanting.shift(); if (pictures.has(id)) c.getContext('2d').drawImage(pictures.get(id), 0, 0); }
   if (!wanting.length || clock - taken < 0.06 || mode === 'play') return;
-  const [id, c] = wanting.shift(), map = ownMap(mapById(id)), a = buildArena(map), eyeFar = map.size * (map.size > 50 ? 1.2 : 1.32) + 4, turn = 0.6, crop = Math.min(w / PICTURE.w, h / PICTURE.h), aspect = w / h;
+  const [id, c] = wanting.shift(), dark = String(id).endsWith('*'), map = ownMap(mapById(dark ? (/^\d+\*$/.test(id) ? +id.slice(0, -1) : id.slice(0, -1)) : id)), a = buildArena(map), eyeFar = map.size * (map.size > 50 ? 1.2 : 1.32) + 4, turn = 0.6, crop = Math.min(w / PICTURE.w, h / PICTURE.h), aspect = w / h;
   studio ??= [gfx.rough(false), gfx.rough()];
   studio[0].set(a.floor, true);
   studio[1].set(a.solid, true);
-  const eye = [Math.sin(turn) * eyeFar, eyeFar * 0.72, Math.cos(turn) * eyeFar], vp = viewProjection(eye, turn, -0.66, 0, 2 * Math.atan((0.46 * h) / (crop * PICTURE.h)), aspect, 0.5, 400), light = map.night ? [1, 0.6, 0, 0] : null;
+  const eye = [Math.sin(turn) * eyeFar, eyeFar * 0.72, Math.cos(turn) * eyeFar], vp = viewProjection(eye, turn, -0.66, 0, 2 * Math.atan((0.46 * h) / (crop * PICTURE.h)), aspect, 0.5, 400), light = map.night ? [1, 0.6, 0, 0] : dark ? MOON : null, glow = new Float32Array(64);
+  if (dark) lampsOf(map).slice(0, 16).forEach((l, i) => glow.set([...l, map.size > 50 ? 26 : 12], i * 4));
   gfx.begin(w, h, 0.2, 1, light);
-  gfx.draw(vp, eye, 0, { plain: [studio[0]], inked: [studio[1]], fog: 0.12, club: light, ink: 0.002 });
+  gfx.draw(vp, eye, 0, { plain: [studio[0]], inked: [studio[1]], fog: 0.12, club: light, ink: 0.002, hot: dark ? glow : null });
   c.getContext('2d').drawImage(canvas, (w - crop * PICTURE.w) / 2, (h - crop * PICTURE.h) / 2, crop * PICTURE.w, crop * PICTURE.h, 0, 0, PICTURE.w, PICTURE.h);
   const keep = document.createElement('canvas');
   [keep.width, keep.height] = [PICTURE.w, PICTURE.h];
@@ -1476,12 +1478,20 @@ $('arena-open').addEventListener('click', () => {
   if (over && !net) { seat = 0; watch(); }
   wanting.length = 0;
   const box = $('arenas');
-  box.innerHTML = `<button type="button" id="to-made"><b>Made by cod</b><small>Arenas people have made. Make your own</small></button>` + KINDS.map(([name]) => `<h2>${name}</h2><div>${MAPS.filter((m) => (rules.mode !== 'dinner' || placeFor('dinner', m.id) === m.id) && KINDS.find(([, fits]) => fits(m))[0] === name).map((m) => { const [, word] = SIZES.find(([n]) => m.size <= n); return `<button type="button" data-a="${m.id}" aria-current="${m.id === arenaId()}"><b>${m.name}</b><small>${word}</small></button>`; }).join('')}</div>`).join('');
+  box.innerHTML = `<div class="pick" id="when" role="radiogroup" aria-label="Time of day">${[[0, 'Day'], [1, 'Night']].map(([v, n]) => `<button type="button" role="radio" data-w="${v}" aria-checked="${rules.dark === v}">${n}</button>`).join('')}</div><button type="button" id="to-made"><b>Made by cod</b><small>Arenas people have made. Make your own</small></button>` + KINDS.map(([name]) => `<h2>${name}</h2><div>${MAPS.filter((m) => (rules.mode !== 'dinner' || placeFor('dinner', m.id) === m.id) && KINDS.find(([, fits]) => fits(m))[0] === name).map((m) => { const [, word] = SIZES.find(([n]) => m.size <= n); return `<button type="button" data-a="${m.id}" aria-current="${m.id === arenaId()}"><b>${m.name}</b><small>${word}</small></button>`; }).join('')}</div>`).join('');
   if (rules.mode === 'dinner') { $('to-made').remove(); for (const d of box.querySelectorAll('div:empty')) { d.previousElementSibling.remove(); d.remove(); } }
   for (const b of box.querySelectorAll('[data-a]')) b.prepend(pictured(b.dataset.a));
   box.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'center' });
 });
 $('arenas').addEventListener('click', (e) => {
+  const when = e.target.closest('[data-w]')?.dataset.w;
+  if (when !== undefined) { // the same arenas, by day or by night: new pictures of all of them
+    setRules({ ...rules, dark: +when });
+    wanting.length = 0;
+    for (const b of $('when').children) b.setAttribute('aria-checked', b.dataset.w === when);
+    for (const b of $('arenas').querySelectorAll('[data-a]')) b.querySelector('canvas')?.replaceWith(pictured(b.dataset.a));
+    return;
+  }
   const spot = e.target.closest('[data-p]');
   if (spot) { if (line?.found) return; if (!line) return goHome(); wished = spot.dataset.p || null; return practise(); }
   if (e.target.closest('#to-made')) { homeward = false; return openMades(); }
@@ -2544,7 +2554,7 @@ function react(events, playing) {
     const who = g.ents[e.id], by = g.ents[e.by];
     if (['shot', 'scatter', 'rail', 'snipe'].includes(e.type) && !e.shot?.smg) noises.set(e.id, clock);
     if (e.type === 'load' && e.id === seat && playing) { sound.reopen(); tell(tankOf(g, who)?.ap ? 'Loading armour-piercing: for tanks, and through walls' : 'Loading high explosive: for cod and buildings'); }
-    if (['shot', 'scatter', 'rail', 'snipe', 'zap', 'saw'].includes(e.type) && who) { const [fx, , fz] = heading(who.yaw); heatUp(who.x + fx * 1.2, who.y + 0.8, who.z + fz * 1.2, e.type === 'shot' && e.shot?.smg ? 0.5 : e.type === 'scatter' || e.type === 'snipe' ? 1.9 : 1.2, 0.16); } // a muzzle
+    if (['shot', 'scatter', 'rail', 'snipe', 'zap', 'saw'].includes(e.type) && who) { const [fx, , fz] = heading(who.yaw); const f = firing.get(who.id); if (f) f.t = clock; else firing.set(who.id, { t: clock, k: 0 }); heatUp(who.x + fx * 1.2, who.y + 0.8, who.z + fz * 1.2, e.type === 'shot' && e.shot?.smg ? 0.5 : e.type === 'scatter' || e.type === 'snipe' ? 1.9 : 1.2, 0.16); } // a muzzle
     if (e.type === 'splat' && e.id === -1 && g.copter && !e.pop) heatUp(e.x, e.y, e.z, 0.9, 3);
     if (e.type === 'shot') {
       if (e.shot.tank || e.shot.dart) { cannonShot(e, playing, near); continue; }
@@ -2895,7 +2905,42 @@ function night(menu) {
   return [1, song.beatAt(t) * (still ? 0.45 : 1), Math.floor(song.pulseAt(t) / (on && !still ? 1 : 4)) % 97, t];
 }
 // ---------- infrared, from behind the copter's gun ----------
-const INFRARED = [3, 0, 0, 0], COLD = new Float32Array(64), spots = []; // where it is hot: { x, y, z, r, t, life }
+const MOON = [2.25, 0, 0, 0];
+const firing = new Map(); // who has just fired, for the light of it at night: id → { t, k }
+let lamps = null; // where they hang on this arena: { map, list: [[x, y, z]] }
+/** Lamps for the night: over the places cod come back to and the golden cod, not too close together. */
+function lampsOf(map) {
+  if (lamps?.map === map) return lamps.list;
+  const list = [], apart = map.size > 50 ? 16 : 9;
+  for (const [x, z] of [...map.golds, ...map.spawns, ...map.picks.map((p) => p.slice(1))]) {
+    if (list.length >= 40 || list.some((q) => Math.hypot(q[0] - x, q[2] - z) < apart)) continue;
+    const ground = groundAt(map, x, z), top = topAt(map, x, z);
+    list.push([x, (top - ground > 1.2 ? top : ground) + 3.1, z]);
+  }
+  lamps = { map, list };
+  return list;
+}
+/** The sixteen lights that matter most from where we look, as the shader wants them. */
+function nightLights(eye) {
+  const out = new Float32Array(64), all = [];
+  for (let i = spots.length; i--;) if (clock - spots[i].t > spots[i].life) spots.splice(i, 1);
+  for (const s of spots) { const left = 1 - (clock - s.t) / Math.min(s.life, 1.6); if (left > 0 && s.life > 0.3 && !calm) all.push([s.x, s.y, s.z, (3 + s.r * 2.2) * Math.sqrt(left)]); }
+  const dt = Math.min(0.1, Math.max(0, clock - (firing.at ?? clock)));
+  firing.at = clock;
+  for (const [id, f] of firing) { // a gun lights what is near it: a steady glow while it fires, not a flash a shot, which would flicker too fast
+    f.k += ((clock - f.t < 0.35 ? 1 : 0) - f.k) * Math.min(1, dt * 7);
+    const e = g.ents[id];
+    if (!e || (f.k < 0.03 && clock - f.t > 0.35) || clock < f.t) { firing.delete(id); continue; }
+    const [x, , z] = heading(e.yaw);
+    all.push([e.x + x * 1.2, e.y + 0.8, e.z + z * 1.2, 5.5 * f.k]);
+  }
+  for (const [x, y, z] of lampsOf(g.map)) all.push([x, y, z, 11]);
+  for (const t of g.tanks) if (runs(t) && t.by >= 0) all.push([t.x - Math.sin(t.hull) * 6, t.y + 1.2, t.z - Math.cos(t.hull) * 6, 10]); // headlights
+  for (const s of g.shots) if (s.rocket || s.dart) all.push([s.x, s.y, s.z, 7]);
+  all.map((l) => [l, l[3] / (Math.hypot(l[0] - eye[0], l[1] - eye[1], l[2] - eye[2]) + 6)]).sort((a, b) => b[1] - a[1]).slice(0, 16).forEach(([l], i) => out.set(l, i * 4));
+  return out;
+}
+const INFRARED = [3, 0, 0, 0], COLD = new Float32Array(64), LAMP = Float32Array.from({ length: 64 }, (_, i) => [0.3, 0.6, -0.2, 2.6][i] ?? 0), spots = []; // where it is hot: { x, y, z, r, t, life }
 const heatUp = (x, y, z, r, life) => { spots.push({ x, y, z, r, life, t: clock }); if (spots.length > 80) spots.shift(); };
 /** The sixteen that matter most, as the shader wants them. They shrink as they cool. */
 function heatMap() {
@@ -2914,7 +2959,7 @@ function draw() {
   const mix = (a, b) => a + (b - a) * f;
   const me = self();
   const menu = demo(), followed = !menu && fly ? g.ents[fly.on] : null, cam = (!menu && watched()) || (followed && fly.eyes && !followed.dead ? followed : me);
-  const talking = !menu && partying() && cutscene(g) && !g.winner, club = g.map.night ? night(menu) : g.wave && !menu ? [2, 0.35, 0, clock] : null; // zombies come at dusk
+  const talking = !menu && partying() && cutscene(g) && !g.winner, dark = !g.map.night && !!(menu ? rules.dark && !net : g.rules.dark), club = g.map.night ? night(menu) : dark ? MOON : g.wave && !menu ? [2, 0.35, 0, clock] : null; // zombies come at dusk
   const wide = aspect > 1 ? 1.12 : 2 * Math.atan(Math.tan(0.56) / aspect), fov = menu ? wide : 2 * Math.atan(Math.tan(wide / 2) * (1 - 0.8 * zoom));
   const tour = menu ? null : lookRound(me);
   let eye, yaw, pitch, roll = 0;
@@ -3205,6 +3250,10 @@ function draw() {
     if (t === 1) continue;
     for (let i = 0; i < 12; i++) { const a = i * 2.4, up = 1 - (i + 0.5) / 6, r = Math.sqrt(Math.max(0, 1 - up * up)); put(list, [b.x + Math.cos(a) * r * k * 0.6, b.y + Math.max(-0.2, up * k * 0.6), b.z + Math.sin(a) * r * k * 0.6], [a, up * 1.4, a], [k * 0.5 * thin, k * 0.55 * thin, k * 0.95 * thin], t < 0.45 ? [1, 0.75, 0.25] : [1, 0.5, 0.25], { flash: t < 0.45 ? (0.45) : 0, plain: 1 }); }
   }
+  if (dark) for (const [x, y, z] of lampsOf(g.map)) { // round glowing ones, hanging in the water with their tails down
+    const sway = calm ? 0 : Math.sin(clock * 0.8 + x) * 0.12;
+    put(list, [x, y + sway, z], [clock * 0.3 + x, HALF_PI, 0], [0.62, 0.66, 0.9], [1, 0.8, 0.42], { flash: 0.7, wiggle: 0.2, speed: 3, phase: x });
+  }
   if (g.map.night) drawDJ(list, menu ? null : g.song, g.t, clock, calm);
   crowd.set(list, false, eye);
   outfits.set(worn, false, eye);
@@ -3212,22 +3261,25 @@ function draw() {
   if (spilt) pools.set(spilt);
 
   // Up above: a cod for a sun, cod for clouds, and a passing school.
-  put(sky, [-62, 58, -95], [-0.8, 0.1, 0], [15, 20, 40], [1, 0.8, 0.22], { flash: 0.25 });
-  for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 0.006; put(sky, [Math.cos(a) * (75 + (i % 3) * 18), 32 + (i * 7) % 19, Math.sin(a) * (75 + (i % 3) * 18)], [-a, 0, 0], [9 + (i % 4), 7, 24 + (i % 3) * 7], [1, 1, 1], { wiggle: 0.06, phase: i, speed: 0.8, flash: 0.45 }); }
+  if (dark) { // a pale one for a moon, and small bright ones for stars
+    put(sky, [-62, 58, -95], [-0.8, 0.1, 0], [13, 17, 30], [0.86, 0.9, 1], { flash: 0.55 });
+    for (let i = 0; i < 90; i++) { const a = i * 2.39996, up = 0.14 + ((i * 37) % 90) / 78, far = 150, k = 0.5 + ((i * 13) % 7) * 0.13; put(sky, [Math.cos(a) * Math.cos(up) * far, Math.sin(up) * far, Math.sin(a) * Math.cos(up) * far], [a, 0.6, 0], [0.45 * k, 0.5 * k, 1.1 * k], [1, 1, 1], { plain: -1, flash: 0.75 + 0.2 * Math.sin(clock * 1.3 + i * 5) * (calm ? 0 : 1) }); }
+  } else put(sky, [-62, 58, -95], [-0.8, 0.1, 0], [15, 20, 40], [1, 0.8, 0.22], { flash: 0.25 });
+  for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 0.006; put(sky, [Math.cos(a) * (75 + (i % 3) * 18), 32 + (i * 7) % 19, Math.sin(a) * (75 + (i % 3) * 18)], [-a, 0, 0], [9 + (i % 4), 7, 24 + (i % 3) * 7], dark ? [0.5, 0.56, 0.75] : [1, 1, 1], { wiggle: 0.06, phase: i, speed: 0.8, flash: dark ? 0 : 0.45 }); }
   for (let i = 0; i < 16; i++) { const a = clock * 0.22 - i * 0.09 + (i % 3) * 0.05; put(sky, [Math.cos(a) * 28, 15 + Math.sin(i * 2.1 + clock) * 1.6, Math.sin(a) * 28], [Math.PI - a, 0, 0], [0.7, 0.9, 2.1], [0.5, 0.68, 0.74], { wiggle: 0.5, phase: i, speed: 6 }); }
-  if (club) sky.length = 0;
+  if (club && !dark) sky.length = 0;
   aloft.set(sky);
   const fight = [];
-  if (!club && warring) battle.draw(fight, clock);
+  if ((!club || dark) && warring) battle.draw(fight, clock);
   war.set(fight);
   if (built !== g.map) build(g.map);
   mend(g.map);
 
   const vp = viewProjection(eye, yaw, pitch, roll, fov, aspect, 0.08, 260);
   mark(vp, eye, mix, tour ? tour.tags : cam);
-  if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0 });
-  if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12 });
-  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, rubble, pools, loose] : [floor, rubble, pools, loose, roof], inked: [solid, crowd, outfits], glass: [glass], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : null });
+  if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0, club: dark ? MOON : null, hot: dark ? COLD : null });
+  if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12, club: dark ? MOON : null, hot: dark ? COLD : null });
+  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, rubble, pools, loose] : [floor, rubble, pools, loose, roof], inked: [solid, crowd, outfits], glass: [glass], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null });
 
   if (dressing || champion) { // our own cod, turning round above the editor, or the winner beside the result
     const s = champion ? champion.skin : skin, beside = champion && aspect > 1, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), low = $('head').getBoundingClientRect().top, room = low - notch; // between the clock and the menu
@@ -3346,7 +3398,7 @@ function draw() {
     if (me.armor > 0) drawOwnWard(front, me.armor, Math.max(0, 0.5 - (clock - (guarded.get(me.id) ?? -9)) * 3));
     ownGlass.set(front);
     const o = [0, 0, 0];
-    gfx.draw(viewProjection(o, 0, 0, 0, touch ? 1.22 : 1, aspect, 0.05, 10), o, clock, { inked: [hand], glass: [ownGlass], onTop: true, fog: 0, ink: 0.006, club: aloftNow ? INFRARED : club && [2, club[1], 0, 0], hot: aloftNow ? COLD : null });
+    gfx.draw(viewProjection(o, 0, 0, 0, touch ? 1.22 : 1, aspect, 0.05, 10), o, clock, { inked: [hand], glass: [ownGlass], onTop: true, fog: 0, ink: 0.006, club: aloftNow ? INFRARED : dark ? MOON : club && [2, club[1], 0, 0], hot: aloftNow ? COLD : dark ? LAMP : null });
   }
 }
 

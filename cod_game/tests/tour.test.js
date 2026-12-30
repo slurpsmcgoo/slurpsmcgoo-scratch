@@ -55,12 +55,13 @@ test('online: they all look round together, a second person stops it being skipp
     for (let i = 0; i < n; i++) join();
     const pass = (s) => { for (let i = 0; i < s * 60; i++) { now += DT; while (air[0]?.at <= now) air.shift().go(); if (host.playing) host.step(idle, DT); for (const p of guests) if (p.playing) p.step({ ...idle, z: 1, fire: true }, DT); } };
     pass(0.3);
-    host.start('easy', true, 'reef', cleanRules({ mode: 'solo', cods: 4 }));
+    host.start('easy', true, 'reef', cleanRules({ mode: 'solo', cods: 4, dark: 1 }));
     pass(1);
     return { host, guests, pass, join };
   };
   const two = start(2), where = () => two.host.g.ents.map((e) => [e.x, e.z]);
   assert.ok(touring(two.host.g) && two.guests.every((p) => touring(p.g)));
+  assert.ok(two.guests.every((p) => p.g.rules.dark === 1), 'it is night for everybody');
   const was = where();
   two.guests[0].wire.send({ k: 'skip' });
   two.pass(1);

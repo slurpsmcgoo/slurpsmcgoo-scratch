@@ -40,7 +40,7 @@ precision highp float;
 in vec3 local, n, world; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds, blind; in vec3 seed;
 flat in vec3 belly, marks, fins, eyes; flat in float pattern;
 uniform float line, fog, solid; uniform highp float time; uniform highp vec3 eye; uniform vec3 haze; uniform vec4 hot[16]; // infrared: where it is hot, and how far round
-uniform vec4 club; // 3: infrared. Otherwise night: how much, the beat, which beat it is, and time
+uniform vec4 club; // 3: infrared. 2.25: a moonlit night, with lamps at hot. Otherwise a night club, or dusk (2): how much, the beat, which beat it is, and time
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -51,6 +51,11 @@ float noise(vec2 p) {
 vec3 hue(float h) { return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
 /** The lights of a night club: dim violet, four roaming spots, and a floor of squares that light up. */
 vec3 lit(vec3 c) {
+  if (club.x > 2.1) { // moonlight, and warm light round every lamp, blast and gun going off
+    vec3 light = vec3(0.30, 0.38, 0.62) * (0.86 + 0.24 * smoothstep(-0.3, 0.9, normalize(n).y));
+    for (int i = 0; i < 16; i++) { if (hot[i].w <= 0.0) break; float near = 1.0 - min(1.0, distance(world, hot[i].xyz) / hot[i].w); light += vec3(1.0, 0.70, 0.36) * near * near * 1.5; }
+    return c * min(light, vec3(1.25));
+  }
   vec3 light = vec3(0.60, 0.53, 0.86) * (0.9 + 0.22 * club.y);
   if (club.x < 1.5) {
     for (int i = 0; i < 4; i++) {
@@ -297,6 +302,7 @@ void main() {
   vec3 c = a > 0.0 ? mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.52, 0.80), smoothstep(0.0, 0.9, a)) : mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.45, 0.52), smoothstep(0.0, 0.35, -a));
   if (night.x > 0.5) c = mix(vec3(0.20, 0.10, 0.34) * (1.0 + 0.35 * night.y), vec3(0.03, 0.02, 0.10), smoothstep(0.0, 0.7, abs(a)));
   if (night.x > 1.5) c = vec3(0.05);
+  if (night.x > 2.5) c = mix(vec3(0.10, 0.17, 0.33), vec3(0.015, 0.03, 0.09), smoothstep(0.0, 0.7, abs(a)));
   o = vec4(c, 1.0);
 }`;
 
@@ -396,7 +402,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform2f(sky.u.res, w, h);
       gl.uniform1f(sky.u.tilt, tilt);
       gl.uniform1f(sky.u.span, span);
-      gl.uniform2f(sky.u.night, club ? (club[0] > 2.5 ? 2 : 1) : 0, club?.[1] ?? 0);
+      gl.uniform2f(sky.u.night, club ? (club[0] > 2.5 ? 2 : club[0] > 2.1 ? 3 : 1) : 0, club?.[1] ?? 0);
       gl.bindVertexArray(empty);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.DEPTH_TEST);
@@ -408,7 +414,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.useProgram(cod.p);
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
       gl.uniform3fv(cod.u.eye, eye);
-      gl.uniform3f(cod.u.haze, ...(club ? [0.16, 0.09, 0.28] : [0.62, 0.86, 0.92]));
+      gl.uniform3f(cod.u.haze, ...(club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : [0.62, 0.86, 0.92]));
       gl.uniform4f(cod.u.club, ...(club ?? [0, 0, 0, 0]));
       if (hot) gl.uniform4fv(cod.u['hot[0]'], hot);
       gl.uniform1f(cod.u.time, time);
