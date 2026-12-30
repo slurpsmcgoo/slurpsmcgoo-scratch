@@ -14,7 +14,7 @@ export const OPTIONS = [
   { id: 'goal', name: 'Win at', normal: 0, choices: [[0, 'Suits the number of cod'], [5, '5'], [10, '10'], [15, '15'], [25, '25'], [50, '50'], [100, '100'], [200, '200'], [300, '300'], [500, '500']] },
   { id: 'time', name: 'Time limit', normal: 0, choices: [[0, 'None'], [3, '3 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [20, '20 minutes'], [30, '30 minutes']] },
   { id: 'cods', name: 'Cod in the match', normal: 7, choices: [[2, '2'], [4, '4'], [7, '7'], [10, '10'], [12, '12'], [16, '16'], [24, '24'], [32, '32'], [48, '48'], [64, '64']] },
-  { id: 'arms', name: 'Weapons in the match', normal: 1023, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG', 'Sniper', 'Chainsaw'] }, // one bit each, in the order of WEAPONS. None: slaps only
+  { id: 'arms', name: 'Weapons in the match', normal: 2047, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG', 'Sniper', 'Chainsaw', 'Codsket'] }, // one bit each, in the order of WEAPONS. None: slaps only
   { id: 'guns', name: 'Getting weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['streaks', 'Earn them with kills'], ['all', 'Start with all']] },
   { id: 'hands', name: 'Guns you can carry', normal: 2, choices: [[2, 'Two'], [0, 'All you find']] }, // means nothing if you start with all
   { id: 'ammo', name: 'Ammo', normal: 'normal', choices: [['normal', 'Normal'], ['bottomless', 'Bottomless clip'], ['endless', 'Endless everything']] },
@@ -37,7 +37,7 @@ export const OPTIONS = [
   { id: 'dark', name: 'Time of day', normal: 0, choices: [[0, 'Day'], [1, 'Night']] },
   { id: 'tour', name: 'Look round the arena first', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
-  { id: 'hard', name: 'Hard Cod', normal: 0, choices: [[0, 'Off'], [1, 'On']] }, // see HARD
+  { id: 'hard', name: 'Hard Cod', normal: 0, choices: [[0, 'Off'], [1, 'On'], [2, 'Codterloo: codskets only']] }, // see HARD
 ];
 /** Ranked matches: the same for everyone, nothing for whoever is behind, and nothing left to luck but where you start.
  *  Small arenas that treat all sides alike, most of them made for this (`tight` in maps.js). least and most: how many people. */
@@ -85,19 +85,21 @@ const SCHOOL = { guns: 'pickups', nades: 0, copter: 0, salvo: 0, streaks: 0, tan
 // win it back. A cod gun, shotgun, SMG, minigun, sniper rifle, rockets and grenades, and nothing else that kills from above or inside. The rest
 // of it is on the screen: no crosshair, no help with aiming, sights to look down (`deep` says so), and no colour to speak of.
 const HARD = { arms: 1 | 4 | 8 | 64 | 128 | 256, armor: 0, gold: 0, copter: 0, salvo: 0, tanks: 0, pads: 0, streaks: 0 };
+const TERLOO = { ...HARD, arms: 1024, guns: 'all', nades: 0, few: 0, hands: 0, kegs: 0 }; // 1815, with nothing but Codskets, and hats (main.js)
+const harsh = (rules) => (rules.hard === 2 ? TERLOO : HARD);
 export const HARDER = 2.5;
 const FIXED = ['party', 'dinner', 'school'];
 export const hardly = (rules) => !!rules.hard && !FIXED.includes(rules.mode);
 const UNUSED = ['goal', 'caps', 'rounds', 'tickets', 'back', 'few']; // and these mean nothing there
 const SIDED = ['teams', 'sectors']; // what more than two teams can play
-export const settled = (rules, id) => (hardly(rules) && id in HARD) || (id === 'hard' && FIXED.includes(rules.mode)) || (rules.mode === 'party' ? id in PARTY || id === 'sides' || UNUSED.includes(id) : rules.mode === 'school' ? id in SCHOOL || ['song', 'sides', 'caps', 'rounds', 'tickets', 'back', 'few', 'respawn'].includes(id) : rules.mode === 'dinner' ? id in DINNER || ['song', 'sides', 'caps', 'rounds', 'tickets', 'hands', 'back', 'few'].includes(id) : id === 'song' || (id === 'sides' && !SIDED.includes(rules.mode)) || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'tickets', 'time', 'respawn', 'cods', 'few'].includes(id) : false));
+export const settled = (rules, id) => (hardly(rules) && id in harsh(rules)) || (id === 'hard' && FIXED.includes(rules.mode)) || (rules.mode === 'party' ? id in PARTY || id === 'sides' || UNUSED.includes(id) : rules.mode === 'school' ? id in SCHOOL || ['song', 'sides', 'caps', 'rounds', 'tickets', 'back', 'few', 'respawn'].includes(id) : rules.mode === 'dinner' ? id in DINNER || ['song', 'sides', 'caps', 'rounds', 'tickets', 'hands', 'back', 'few'].includes(id) : id === 'song' || (id === 'sides' && !SIDED.includes(rules.mode)) || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'tickets', 'time', 'respawn', 'cods', 'few'].includes(id) : false));
 // What is left to the number of cod: how much it takes to win. With seven it is 15, as it always was.
 const GOALS = { solo: (n) => 15 + Math.max(0, n - 7) * 1.05, teams: (n) => 15 * Math.max(1, n / 7) ** 1.48, dinner: (n) => 15 * Math.max(1, n / 7) ** 1.48 }, neat = (n) => (n < 40 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10);
 export const TICKETS = 12; // for each cod in the match
 const filled = (rules) => ({ ...rules, goal: rules.goal || neat(((GOALS[rules.mode] ?? GOALS.solo)(rules.cods) * (rules.mode === 'teams' ? 2 : rules.sides)) / rules.sides), tickets: rules.tickets || Math.max(60, neat((rules.cods * TICKETS * 2) / rules.sides)), respawn: rules.mode === 'sectors' && rules.respawn === 2.2 ? 5 : rules.respawn });
 /** The rules as they are played. */
 export const played = (rules) => stern(filled(teamed(rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'school' ? { ...rules, ...SCHOOL } : rules.mode === 'dinner' ? { ...rules, ...DINNER } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules)));
-const stern = (rules) => (hardly(rules) ? { ...rules, ...HARD } : { ...rules, hard: 0 });
+const stern = (rules) => (hardly(rules) ? { ...rules, ...harsh(rules) } : { ...rules, hard: 0 });
 const teamed = (rules) => ({ ...rules, sides: SIDED.includes(rules.mode) ? Math.max(2, Math.min(rules.sides, rules.cods)) : 2 });
 /** Is this what it is when nobody touches it? What goes with the number of cod may have been worked out already. */
 const usual = (rules, o) => rules[o.id] === o.normal || (!['cods', 'sides'].includes(o.id) && rules[o.id] === filled({ ...cleanRules(), mode: rules.mode, cods: rules.cods, sides: rules.sides })[o.id]);

@@ -16,6 +16,7 @@ export const LISTS = {
   zombies: { name: 'Zombies', says: 'All together, wave by wave', most: 8, dark: 0.5, of: [[{ mode: 'zombies' }, ['forest', 'city', 'fort', 'harbour', 'atlantis', 'reef']]] },
   dinner: { name: 'Microwave dinner', says: 'Tanks, sniper rifles and microwaves', most: 16, dark: DARK, of: [[{ mode: 'dinner', cods: 16, time: 10 }, [...STREETS, ...WIDE]]] },
   hard: { name: 'Hard Cod', says: 'No crosshair, no aim help, less health', most: 12, dark: DARK, of: [[{ mode: 'teams', cods: 12, goal: 50, time: 10, hard: 1 }, [...MIDDLING, ...STREETS]], [{ mode: 'solo', cods: 10, time: 10, hard: 1 }, TIGHT]] },
+  terloo: { name: 'Codterloo', says: 'Codskets, codonets and hats', most: 24, dark: 0, of: [[{ mode: 'teams', cods: 24, goal: 50, time: 10, hard: 2 }, ['dunes', 'highlands', 'trenches', 'terraces', 'trench', 'fort', 'canyon', 'flats']]] },
   school: { name: 'Cod School', says: 'Right answers get you guns', most: 10, dark: 0, of: [[{ mode: 'school', cods: 10, time: 15 }, TIGHT]] },
   party: { name: 'Cod party', says: 'Fire on the beat. Experimental', most: 12, dark: 0, of: [[{ mode: 'party', cods: 12, song: 'techno' }, ['club']], [{ mode: 'party', cods: 12, song: 'breaks' }, ['club']]] },
 };

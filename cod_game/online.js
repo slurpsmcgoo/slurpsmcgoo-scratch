@@ -13,9 +13,9 @@ import { cleanSkin, unlaurelled } from './skin.js';
 import { volley } from './copter.js';
 import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as roost, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
-import { BOUNCES, CHUNK, NAMES, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { BOUNCES, CHUNK, NAMES, RAM, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 52; // raise when the messages change
+export const VERSION = 53; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -302,6 +302,7 @@ export class Host {
       }
       if (e.w === w && [7, 9].includes(w) && m.k === 'fire') { if (e.due > g.t) return; e.due = Math.max(e.due ?? 0, g.t - 0.4) + (w === 9 ? 0.115 : 0.065); }
       for (const c of ['cool', 'tossed', 'slapped']) if (e[c] < 0.12) e[c] = 0;
+      if (e.ram < 0.6) e.ram = 0;
       if (e.reload < 0.3 && e.reload > 0) { e.reload = 0; e.mag = 12; }
       if (m.k === 'toss') toss(g, e, dir);
       if (m.k === 'slap') slap(g, e, ago);
@@ -669,6 +670,7 @@ export class Guest {
       if (e.lost) who[WEAPONS[e.lost].special] = 0; else if (e.lost === 0) who.gun = false;
       give(who, e.kind, g, e.n);
       if (e.kind === 'shell') who.barrels = 2;
+      if (e.kind === 'musket' && e.n !== undefined) who.ram = RAM;
     }
     if (e.type === 'streak') who.streak = e.n;
     if (e.type === 'splat') {
