@@ -2275,6 +2275,7 @@ function react(events, playing) {
       slaps.set(e.id, clock);
       if (e.id === seat) swing = 1;
       sound.slap(e.id === seat ? +playing : near(who.x, who.z));
+    } else if (['streak', 'rush', 'ended'].includes(e.type) && playing && e.id !== seat && e.who !== seat && !(e.n >= 7 && e.type === 'streak') && folk(g).length > 16) { /* in a crowd somebody always has one: only yours, and the great ones */
     } else if (e.type === 'streak') { if (playing && !events.some((o) => o.type === 'rush' && o.id === e.id)) shout(who, e.n); } else if (e.type === 'rush') { if (playing) shout(who, 'dayum'); } else if (e.type === 'ended') {
       if (playing) tell(`${label(who)} ended ${e.who === seat ? 'your' : `${g.ents[e.who].name}’s`} streak of ${e.n}`);
     } else if (e.type === 'wave') { if (playing) waveNews(e); } else if (e.type === 'bite') {

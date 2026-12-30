@@ -515,7 +515,7 @@ export class Guest {
       if (!track?.length || e.off) return;
       while (track.length > 2 && track[1].t <= t) track.shift();
       const [A, B = A] = track, p = A.r, q = B.r, gap = B.t - A.t;
-      const f = gap > 0 ? Math.max(0, Math.min(gap > 0.08 ? 2 : 1.5, (t - A.t) / gap)) : 0; // may run on a little past the last word, further for those we hear of less often
+      const f = gap > 0 ? Math.max(0, Math.min(gap > 0.12 ? 2 : 1.5, (t - A.t) / gap)) : 0; // may run on a little past the last word, further for those we hear of less often
       const now = t >= B.t ? q : p;
       e.hp = now[5];
       e.armor = now[8];

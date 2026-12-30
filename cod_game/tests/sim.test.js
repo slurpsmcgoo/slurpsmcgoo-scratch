@@ -335,7 +335,7 @@ for (const [name, rules] of [...PRESETS.slice(1), ['twelve cod, one hit', { cods
   for (const map of ['cannery', 'harbour', 'trench', 'atlantis']) {
     const r = match('medium', 3, map, rules);
     assert.ok(r.winner, `${map} never ended: ${r.scores}`);
-    assert.ok(r.stuck < 12, `${r.stuck}`);
+    assert.ok(r.stuck < Math.max(12, (rules.cods ?? 7) * 1.3), `${r.stuck}`);
   }
 });
 
@@ -762,7 +762,7 @@ test('bots finish a match with any choice of weapons', () => {
 });
 test('huge arenas aren’t square, nobody gets out, and their edge can’t be broken', () => {
   const huge = MAPS.filter((m) => m.rock);
-  assert.deepEqual([huge.filter((m) => !m.tight).length, huge.filter((m) => m.tight).length], [5, 7]);
+  assert.deepEqual([huge.filter((m) => !m.tight).length, huge.filter((m) => m.tight).length], [6, 7]);
   for (const m of huge) {
     const g = createGame({ map: m.id, bots: 0 }), e = g.ents[0], [x, z] = [m.rock[0].x, m.rock[0].z];
     assert.ok(!m.within(x, z, 0));

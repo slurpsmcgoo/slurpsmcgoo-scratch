@@ -19,10 +19,10 @@ export function sectorsOf(map) {
     const s = whole.size, R = ringOf(whole), all = clearings(whole), out = [], roomy = new Set(all.map(([x, z]) => `${x},${z}`));
     let room = 2;
     const good = ([x, z]) => Math.hypot(...slopeAt(whole, x, z)) < 0.5 && [[room, 0], [-room, 0], [0, room], [0, -room]].every(([a, b]) => roomy.has(`${x + a},${z + b}`));
-    const near = (x, z) => { let best = null, least = Infinity; for (const p of all) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < least && good(p) && out.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > R * 2 + 1)) [least, best] = [d, p]; } return best && least < s * 0.4 ? best : null; };
+    const near = (x, z, two = false) => { let best = null, least = Infinity; for (const p of all) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < least && !(two && Math.hypot(...p) < R + 0.6) && good(p) && out.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > R * 2 + 1)) [least, best] = [d, p]; } return best && least < s * 0.4 ? best : null; };
     if (whole.posts) out.push(...whole.posts);
     else {
-      const pair = (x, z) => { const p = near(x, z); if (!p) return false; out.push(p); const q = near(-p[0], -p[1]); if (q) out.push(q); else out.pop(); return !!q; };
+      const pair = (x, z) => { const p = near(x, z, true); if (p) out.push(p, [-p[0], -p[1]]); return !!p; };
       const middle = near(0, 0);
       if (middle && Math.hypot(...middle) < 3.8) out.push(middle); else pair(0, -R - 1); // something stands there: one on each side of it, or neither team is nearer
       for (const [x, z] of s < 44 ? [[0.3, -0.45]] : s < 76 ? [[0.3, -0.5], [-0.52, -0.1]] : [[0.3, -0.55], [-0.55, -0.35], [0.55, -0.1]]) {

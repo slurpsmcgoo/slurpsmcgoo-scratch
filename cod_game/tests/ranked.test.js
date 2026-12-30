@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { fromWire } from '../wire.js';
 import { after, before, test } from 'node:test';
 import { Guest, VERSION } from '../online.js';
-import { RANKED, cleanRules } from '../rules.js';
+import { RANKED, cleanRules, played } from '../rules.js';
 import { LEVELS, backIn, createGame, step } from '../sim.js';
 import { MAPS } from '../maps.js';
 import { openAccounts } from '../server/accounts.js';
@@ -91,7 +91,7 @@ test('a duel from the line to the ratings, and leaving is losing', async () => {
   await until(() => p.on && q.on && p.heard('versus'), 'it starts by itself');
   assert.equal(p.heard('versus').who.length, 2);
   const room = app.rooms.get(a.found.code);
-  assert.deepEqual(room.g.rules, cleanRules(RANKED.duel.rules));
+  assert.deepEqual(room.g.rules, played(cleanRules(RANKED.duel.rules)));
   assert.ok(room.g.ents.filter((e) => !e.off).length === 2 && !room.g.ents.some((e) => e.bot && !e.off));
   assert.ok(!(await ask('/api/rooms')).rooms.some((m) => m.code === a.found.code), 'not in the list');
   p.guest.link.send({ k: 'start', level: 'easy', bots: true, map: 'city', rules: { goal: 5 } });

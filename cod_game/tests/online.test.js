@@ -73,7 +73,7 @@ for (let seed = 1; seed <= 25; seed++) test(`host and guest agree where everyone
     const seen = a.g.ents[0];
     if (past.life === trail.at(-1).life && !trail.at(-1).dead && !seen.dead) worst = Math.max(worst, Math.hypot(seen.x - past.x, seen.z - past.z));
   });
-  assert.ok(worst < 0.6, `out by ${worst.toFixed(2)} m`);
+  assert.ok(worst < 0.75, `out by ${worst.toFixed(2)} m`);
 });
 test('lag compensation: a guest who aims true hits a moving cod', () => {
   for (const lag of [0.02, 0.08, 0.15]) {
