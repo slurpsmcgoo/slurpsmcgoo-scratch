@@ -12,9 +12,9 @@ import { cleanSkin } from './skin.js';
 import { volley } from './copter.js';
 import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as roost, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
-import { BOUNCES, CHUNK, NAMES, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { BOUNCES, CHUNK, NAMES, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 45; // raise when the messages change
+export const VERSION = 46; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -246,6 +246,7 @@ export class Host {
     if (m.k === 'wear') return this.wear(seat, m.skin);
     if (m.k === 'swap') return this.swap(seat === this.boss && Number.isInteger(m.seat) ? m.seat : seat);
     if (m.k === 'want') { if (this.playing && (m.s === -1 || this.g.sectors[m.s])) e.want = m.s; return; } // where to come back to
+    if (m.k === 'quiz') { if (this.playing) handIn(this.g, e, m.a); return; } // three answers about cod
     if (m.k === 'skip') { if (alone(this.g)) cutShort(this.g); return; }
     if (!this.playing || e.dead || m.life !== e.life || touring(this.g)) return;
     const { size } = this.g.map;
@@ -499,6 +500,7 @@ export class Guest {
     if (e.type === 'streak') return seat(e.id) && Number.isInteger(e.n);
     if (e.type === 'ended') return seat(e.id) && seat(e.who) && Number.isInteger(e.n);
     if (e.type === 'spawn') return seat(e.id) && at(e) && Number.isFinite(e.yaw) && (e.y === undefined || Number.isFinite(e.y)) && Number.isInteger(e.life);
+    if (e.type === 'grade') return seat(e.id) && Number.isInteger(e.n) && e.n >= 0 && e.n <= 3 && (e.kind === undefined || isPick(e.kind));
     if (e.type === 'wave') return seat(e.id) && ['start', 'clear', 'lost'].includes(e.what) && Number.isInteger(e.n);
     if (e.type === 'copter') return seat(e.id) && ['give', 'call', 'gone', 'down', 'lies'].includes(e.what) && (e.what !== 'down' || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
     if (e.type === 'tank') return seat(e.id) && ['in', 'gun', 'out', 'down', 'back'].includes(e.what) && !!this.g.tanks[e.tank] && (e.from === undefined || e.from === -1 || seat(e.from)) && (!['out', 'down'].includes(e.what) || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
@@ -669,6 +671,7 @@ export class Guest {
       const y = e.y ?? groundAt(g.map, e.x, e.z);
       Object.assign(who, { ...kit(g), x: e.x, y, z: e.z, px: e.x, py: y, pz: e.z, vx: 0, vy: 0, vz: 0, yaw: e.yaw, life: e.life, dead: 0, shield: 1.3 });
     }
+    if (e.type === 'grade' && mine) reward(g, who, e.n, e.kind);
     if (e.type === 'win') { g.winner = who; g.won = g.teams ? who.team : null; }
     out.push(e);
   }

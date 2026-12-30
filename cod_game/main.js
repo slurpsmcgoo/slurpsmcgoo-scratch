@@ -20,6 +20,7 @@ import { tourAt, tourOf } from './tour.js';
 import { letter, returnTo, ringOf } from './sectors.js';
 import { begin, createEditor } from './editor.js';
 import { cleanMade, openMade } from './made.js';
+import { EACH, QUESTIONS, READ, THINK, deal } from './trivia.js';
 import { MAPS, groundAt, mapById, placeFor, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
 import { ALPHA, SERVER, ask, askPatiently, dial, serverVersion } from './live.js';
@@ -29,7 +30,7 @@ import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled
 import { STAY, sway } from './copter.js';
 import { HIGH, LOAD, SWITCH, LONG, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rayTank, rideOf, sighted, tankOf, usable as runs } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
-import { LEVELS as SKILL, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
+import { LEVELS as SKILL, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, ungoggled, unhallowed } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -906,7 +907,7 @@ let sided = false; // is it a team match?
 function people() {
   if (!net?.g) return;
   const hosting = leading();
-  if (hosting) sided = !['solo', 'party', 'zombies'].includes(rules.mode);
+  if (hosting) sided = !['solo', 'party', 'zombies', 'school'].includes(rules.mode);
   $('who').innerHTML = net.g.ents.filter((e) => !e.off && !e.bot).map((e) => {
     const inside = `${codIcon(css(sided ? TEAMS[e.team].tints[0] : e.skin ? rgb(e.skin.body) : TINTS[e.id]))}${safe(e.name)}${e.id === net.seat ? ' (you)' : ''}`;
     return sided && (hosting || e.id === net.seat) ? `<button type="button" data-s="${e.id}" aria-label="${safe(e.name)}, ${TEAMS[e.team].name}. Change sides">${inside} ⇄</button>` : `<span>${inside}</span>`;
@@ -943,7 +944,7 @@ function sitDown(link, mine, me) {
     },
     ranked: (board, change) => (SERVER && guest.code ? rated(board, change) : ranked(board, change)),
     earned: (n, total) => { if (!account) return; const was = allPoints(); served = { ...(theirs() ?? { id: account.id, stats: {} }), points: Math.max(total, theirs()?.points ?? 0) }; levelled(n, was); askServed(); },
-    plan: (r, m) => { planned = `${OPTIONS[0].choices.find(([v]) => v === r.mode)[1]}, ${mapById(m).name}`; sided = !['solo', 'party', 'zombies'].includes(r.mode); people(); if (mode === 'lobby' && !leading()) $('help').textContent = `Host picked: ${planned}`; },
+    plan: (r, m) => { planned = `${OPTIONS[0].choices.find(([v]) => v === r.mode)[1]}, ${mapById(m).name}`; sided = !['solo', 'party', 'zombies', 'school'].includes(r.mode); people(); if (mode === 'lobby' && !leading()) $('help').textContent = `Host picked: ${planned}`; },
     contest: (m) => { if (net === guest || contest) contestNews(m); },
     gone: (why) => { if (mine === attempt && contest && g?.winner && mode === 'over') { net = null; $('leave').textContent = 'Main menu'; return; } if (mine === attempt) { busy(false); leave(WHY[why]); } },
   }, me);
@@ -1693,6 +1694,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat) input.grab = true;
   if (e.code === 'KeyH' && !e.repeat) input.call = true;
   if (e.code === 'KeyB' && !e.repeat) point();
+  if (study && !study.done) { if (/^(Digit|Numpad)[1-4]$/.test(e.code) && !e.repeat) { e.preventDefault(); return reply(+e.code.slice(-1) - 1); } if (['Space', 'Enter'].includes(e.code) && !e.repeat) { e.preventDefault(); return onwards(); } }
   if (/^Digit\d$/.test(e.code) && self().dead && g.sectors.length) return choose(+e.code[5] - 1);
   if (/^Digit\d$/.test(e.code)) take((+e.code[5] + 9) % 10);
   keys.add(e.code);
@@ -2254,6 +2256,78 @@ function bombNews(e, who) {
 const playingNow = () => mode === 'play' || mode === 'paused';
 /** Once you are out for the round, whose eyes you see through. */
 let diedAt = 0;
+// ---------- Educational: three questions about cod before you are back ----------
+let learnt = null; // when we last looked
+let study = null; // { life, list: [question], n: which we are at, order: how its answers are shown, left: seconds, picked, answers, done }
+const QUIZ = Object.fromEntries(['top', 'time', 'ask', 'picks', 'fact', 'next'].map((k) => [k, $(`quiz-${k}`)]));
+/** Every frame: start when we are codded, count down, and put it away when we are back. */
+function learn(me) {
+  const at = performance.now() / 1000, dt = Math.min(1, at - (learnt ?? at)); // by the clock on the wall, as the server does, however slow this device is
+  learnt = mode === 'play' ? at : null;
+  const on = school(g) && mode === 'play' && !!me.dead && !g.winner && !fly && !demo();
+  if (!on) { if (study && (!me.dead || !school(g) || g.winner || demo())) study = null; if (mode === 'play' || !study) { $('quiz').hidden = !study || study.done || mode !== 'play'; document.body.classList.toggle('studying', !$('quiz').hidden); } return; }
+  if (study && study.life !== me.life) study = null;
+  if (!study) {
+    if (clock - diedAt < 0.9) return; // see what happened first
+    const asked = (saved('cod-asked') ?? []).filter?.((i) => QUESTIONS[i]) ?? [], list = deal(asked);
+    store('cod-asked', JSON.stringify(asked));
+    study = { life: me.life, by: me.killer, list, n: -1, answers: [] };
+    onwards();
+  }
+  if (study.done) return;
+  const all = study.picked === undefined ? THINK : READ;
+  study.left -= dt;
+  QUIZ.time.firstElementChild.style.transform = `scaleX(${Math.max(0, study.left / all)})`;
+  QUIZ.time.classList.toggle('late', study.picked === undefined && study.left < 5);
+  QUIZ.top.lastElementChild.textContent = study.picked === undefined ? `${Math.max(0, Math.ceil(study.left))} s` : '';
+  if (study.left <= 0) { if (study.picked === undefined) reply(-1); else onwards(); }
+}
+/** The next question, or hand them in. */
+function onwards() {
+  if (!study || study.done || (study.n >= 0 && study.picked === undefined)) return;
+  if (++study.n >= EACH) {
+    study.done = true;
+    if (net && !(net instanceof Host)) net.link.send({ k: 'quiz', a: study.answers }); else handIn(g, self(), study.answers);
+    $('quiz').hidden = true;
+    document.body.classList.remove('studying');
+    return;
+  }
+  const [, , ask, picks] = QUESTIONS[study.list[study.n]], order = [0, 1, 2, 3];
+  for (let i = 3; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  Object.assign(study, { order, left: THINK, picked: undefined });
+  const right = study.answers.filter((a) => a[1] === 0).length;
+  QUIZ.top.innerHTML = `<span>Question ${study.n + 1} of ${EACH}${study.n ? ` · ${right} right so far` : ` · ${study.by ? (study.by === 'You' ? 'You codded yourself' : `${safe(study.by)} got you`) : 'Codded'}`}</span><span></span>`;
+  QUIZ.ask.textContent = ask;
+  QUIZ.picks.innerHTML = order.map((k, i) => `<button type="button" data-i="${i}">${touch ? '' : `<kbd>${i + 1}</kbd>`}${safe(picks[k])}</button>`).join('');
+  QUIZ.fact.textContent = '';
+  QUIZ.next.hidden = true;
+  $('quiz').hidden = false;
+  $('quiz').scrollTop = 0;
+  document.body.classList.add('studying');
+}
+/** An answer: which of those shown, or -1 when time is up. */
+function reply(i) {
+  if (!study || study.done || study.picked !== undefined) return;
+  const q = study.list[study.n], k = i < 0 ? -1 : study.order[i], right = k === 0;
+  study.picked = i;
+  study.left = READ;
+  study.answers.push([q, k]);
+  [...QUIZ.picks.children].forEach((b, n) => { b.disabled = true; b.classList.toggle('yes', study.order[n] === 0); b.classList.toggle('no', n === i && !right); });
+  QUIZ.fact.innerHTML = `<b>${right ? 'Right!' : i < 0 ? 'Time’s up.' : 'Not quite.'}</b> ${safe(QUESTIONS[q][4])}`;
+  QUIZ.next.textContent = `${study.n + 1 < EACH ? 'Next' : 'Back to the match'}${touch ? '' : ' (Space)'}`;
+  QUIZ.next.hidden = false;
+  if (right) sound.gold(); else sound.change();
+}
+$('quiz').addEventListener('pointerdown', (e) => e.stopPropagation());
+QUIZ.picks.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) reply(+b.dataset.i); });
+QUIZ.next.addEventListener('click', onwards);
+const EARNED = [['None right', 'Just the cod gun this time'], ['One right', 'Grenades'], ['Two right!', 'A shield, grenades and'], ['All three!', 'A shield, grenades and']];
+/** Back in the water, with what we have earned. */
+function graded(e) {
+  if (e.kind) { input.w = numberOf(e.kind); sound.change(); }
+  if (e.n === 3) sound.gold();
+  banner(EARNED[e.n][0], `${EARNED[e.n][1]}${e.kind ? ` ${{ smg: 'the silenced SMG', plate: 'plates', shell: 'the shotgun', zap: 'the microwave', rocket: 'rockets', mini: 'the minigun', snipe: 'the sniper rifle', rail: 'the Railcod' }[e.kind] ?? 'a gun'}` : ''}`);
+}
 const watched = () => { const me = self(); return !fly && oneLife() && me.dead && !demo() && clock - diedAt > 1.8 && !g.winner ? g.ents.find((e) => !e.off && !e.dead && allies(g, e, me)) ?? null : null; };
 let hush = 0;
 /** A killstreak, shouted to everyone. */
@@ -2589,6 +2663,7 @@ function react(events, playing) {
       gore.heal(e.id);
       if (who.zombie) { if (playing) sound.bubble(near(who.x, who.z) * 1.4, 9); risen.set(e.id, clock); if (!demo()) burst(who.x, who.y + 0.2, who.z, 10, 4, g.map.floor); }
       if (e.id === seat && !demo()) Object.assign(input, { yaw: who.yaw, pitch: 0, w: who.w });
+    } else if (e.type === 'grade') { if (e.id === seat && playing) graded(e);
     } else if (e.type === 'dent') {
       if (e.tank !== undefined) dented = `${r1(e.amount)} of a tank’s ${TANK}${e.left > 0 ? `, ${r1(e.left)} left` : ', wrecked'}`;
       else if (e.id !== seat) dented = `${r1(e.amount)} of ${MAX_HP} health at ${Math.round(Math.hypot(who.x - me.x, who.z - me.z))} m${e.left > 0 ? `, ${r1(e.left)} left` : ', codded'}`;
@@ -2753,6 +2828,7 @@ function update(dt) {
   }
   if (demo() && g.winner) watch();
   if (!me.dead) diedAt = clock;
+  learn(me);
   if (g.bomb?.planted >= 0 && !g.bomb.over && playing && clock > beeped) {
     const left = g.bomb.fuse / BOMB, at = watched() ?? self();
     beeped = clock + Math.max(0.09, left);
