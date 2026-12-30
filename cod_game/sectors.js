@@ -1,46 +1,88 @@
-// Sector capture: both teams have a number of tickets. Every cod codded costs its team one, and so does time spent holding
-// fewer sectors than the others. A sector is taken by being in its ring with more of your side than of theirs. You come back at
+// Sector capture, for two to four teams, each with a number of tickets. Every cod codded costs its team one, and so does time spent holding
+// fewer sectors than another team. The match is over when a team runs out, and whoever has most left has won. A sector is taken by being in its ring with more of your side than of any other. You come back at
 // one your team holds, or at home. Pure, like sim.js, which runs it.
 import { groundAt, slopeAt } from './maps.js';
-import { clearings, conclude } from './sim.js';
+import { clearings, conclude, flood, placeAt } from './sim.js';
 
 export const TAKE = 8; // seconds for one cod to undo what the others have, and as many again to make it their own
 const HANDS = 3; // more than this many at once make it no quicker
 const DRAIN = 14; // how much of all the tickets goes in a minute, in hundredths, when the others hold everything
-export const letter = (i) => 'ABCDEFGH'[i];
+export const letter = (i) => 'ABCDEFGHI'[i];
 /** How wide a sector's ring is. */
 export const ringOf = (map) => (map.size < 30 ? 4.5 : 6.5);
 
+const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const found = new WeakMap();
-/** Where the sectors are, the first nearest red's home: [x, z] each. From the unbroken arena, so everyone agrees. An arena may say (`posts`). */
-export function sectorsOf(map) {
+// Two teams live at opposite ends. Three are a third of the way round from each other, and four have a side each.
+const HOMES = { 2: [[0, -1], [0, 1]], 3: [[0, -1], [0.87, 0.5], [-0.87, 0.5]], 4: [[0, -1], [0, 1], [-1, 0], [1, 0]] };
+const BETWEEN = { 3: [[0, 1], [-0.87, -0.5], [0.87, -0.5]], 4: [[-1, -1], [1, 1], [1, -1], [-1, 1]] }; // and between each two of them
+/** Who lives where: a place in HOMES for each team. With three or four no arena is quite fair, so it is drawn for every match. */
+export const settleIn = (teams, luck) => { const left = [...Array(teams).keys()]; return teams < 3 ? left : Array.from({ length: teams }, () => left.splice(Math.floor(luck() * left.length), 1)[0]); };
+/** Which way a team's home is from the middle: [x, z], each from -1 to 1. */
+export const homeward = (g, team) => { const n = g.teams?.length ?? 2; return HOMES[n][g.homes?.[team] ?? team] ?? HOMES[2][0]; };
+/** Where the sectors are, from red's side to blue's: [x, z] each. From the unbroken arena, so everyone agrees. An arena may say (`posts`) where they are for two teams. */
+export function sectorsOf(map, teams = 2) {
   const whole = map.whole ?? map;
-  if (!found.has(whole)) {
-    const s = whole.size, R = ringOf(whole), all = clearings(whole), out = [], roomy = new Set(all.map(([x, z]) => `${x},${z}`));
-    let room = 2;
-    const good = ([x, z]) => Math.hypot(...slopeAt(whole, x, z)) < 0.5 && [[room, 0], [-room, 0], [0, room], [0, -room]].every(([a, b]) => roomy.has(`${x + a},${z + b}`));
-    const near = (x, z, two = false) => { let best = null, least = Infinity; for (const p of all) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < least && !(two && Math.hypot(...p) < R + 0.6) && good(p) && out.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > R * 2 + 1)) [least, best] = [d, p]; } return best && least < s * 0.4 ? best : null; };
-    if (whole.posts) out.push(...whole.posts);
-    else {
-      const pair = (x, z) => { const p = near(x, z, true); if (p) out.push(p, [-p[0], -p[1]]); return !!p; };
-      const middle = near(0, 0);
-      if (middle && Math.hypot(...middle) < 3.8) out.push(middle); else pair(0, -R - 1); // something stands there: one on each side of it, or neither team is nearer
-      for (const [x, z] of s < 44 ? [[0.3, -0.45]] : s < 76 ? [[0.3, -0.5], [-0.52, -0.1]] : [[0.3, -0.55], [-0.55, -0.35], [0.55, -0.1]]) {
-        if (!pair(x * s, z * s)) { room = 1; pair(x * s, z * s); room = 2; }
-      }
-      out.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
-    }
-    found.set(whole, out.length ? out : [[0.5, 0.5]]);
-  }
-  return found.get(whole);
+  if (!found.has(whole)) found.set(whole, {});
+  return (found.get(whole)[teams] ??= seek(whole, teams));
 }
-/** What a match starts with: the sector nearest each home is that team's. */
+function seek(whole, teams) {
+  if (whole.posts && teams < 3) return whole.posts;
+  const s = whole.size, R = ringOf(whole), all = clearings(whole), out = [], roomy = new Set(all.map(([x, z]) => `${x},${z}`));
+  let room = 2;
+  const good = ([x, z]) => Math.hypot(...slopeAt(whole, x, z)) < 0.5 && [[room, 0], [-room, 0], [0, room], [0, -room]].every(([a, b]) => roomy.has(`${x + a},${z + b}`));
+  const near = (x, z, two = false) => { let best = null, least = Infinity; for (const p of all) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < least && !(two && Math.hypot(...p) < R + 0.6) && good(p) && out.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > R * 2 + 1)) [least, best] = [d, p]; } return best && least < s * 0.4 ? best : null; };
+  const wide = (put) => { let p = put(); if (!p) { room = 1; p = put(); room = 2; } return p; };
+  if (teams > 2) {
+    // No arena is the same from three or four sides, so these are measured in steps to swim, not by the eye: one in the middle that
+    // is as far for everybody, one as far from each home as the others are from theirs, and on big arenas one between each two homes.
+    const homes = HOMES[teams].map(([x, z]) => all.reduce((b, p) => (apart(p, [x * s * 0.85, z * s * 0.85]) < apart(b, [x * s * 0.85, z * s * 0.85]) ? p : b)));
+    const ways = homes.map((h) => flood(whole, ...h)), steps = (p) => { const k = placeAt(whole, ...p); return ways.map((w) => w[k]); };
+    const add = (at, reach, cost) => wide(() => {
+      let best = null, least = Infinity;
+      for (const p of all) {
+        const off = apart(p, at);
+        if (off > reach || !good(p) || out.some((q) => apart(p, q) <= R * 2 + 1)) continue;
+        const d = steps(p), c = Math.min(...d) < 0 ? Infinity : cost(d) + off * 0.5;
+        if (c < least) [least, best] = [c, p];
+      }
+      if (best) out.push(best);
+      return best;
+    });
+    add([0, 0], s * 0.35, (d) => (Math.max(...d) - Math.min(...d)) * 1.5);
+    const mine = [], far = Math.min(...steps(out[0] ?? all.reduce((b, p) => (Math.hypot(...p) < Math.hypot(...b) ? p : b)))) * 0.5; // half way out
+    HOMES[teams].forEach(([x, z], t) => {
+      const cost = (d) => Math.abs(d[t] - far) * 2, twin = teams === 4 && t % 2 && mine[t - 1]; // with four, facing teams get the same, turned round: so nobody is hemmed in by both neighbours
+      mine[t] = (twin && add([-twin[0], -twin[1]], 2.5, cost)) || add([x * s * 0.52, z * s * 0.52], s * 0.4, cost);
+    });
+    if (s > 76) for (const [x, z] of BETWEEN[teams]) add([x * s * 0.55, z * s * 0.55], s * 0.3, (d) => { const [p, q] = [...d].sort((m, n) => m - n); return (q - p) * 1.5; });
+  } else {
+    const pair = (x, z) => { const p = near(x, z, true); if (p) out.push(p, [-p[0], -p[1]]); return !!p; };
+    const middle = near(0, 0);
+    if (middle && Math.hypot(...middle) < 3.8) out.push(middle); else pair(0, -R - 1); // something stands there: one on each side of it, or neither team is nearer
+    for (const [x, z] of s < 44 ? [[0.3, -0.45]] : s < 76 ? [[0.3, -0.5], [-0.52, -0.1]] : [[0.3, -0.55], [-0.55, -0.35], [0.55, -0.1]]) wide(() => pair(x * s, z * s));
+  }
+  out.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+  return out.length ? out : [[0.5, 0.5]];
+}
+/** Who has each to begin with: a team the one nearest its home, if there is one for everybody and one over. */
+function firstOwners(all, g) {
+  const own = all.map(() => -1);
+  const teams = g.teams.length;
+  if (all.length < 2 || all.length < teams) return own;
+  for (let t = 0; t < teams; t++) {
+    const home = homeward(g, t).map((v) => v * g.map.size * 0.85), i = teams < 3 ? (t ? all.length - 1 : 0) : all.map((p, k) => [apart(p, home), k]).filter(([, k]) => own[k] < 0).sort((p, q) => p[0] - q[0])[0][1];
+    own[i] = t;
+  }
+  return own;
+}
+/** What a match starts with. own: whose it is. lead: whose flag is on the mast. lean: how far up, from 0 to 1. who: how many of each are in the ring. */
 export function layOut(g) {
-  const all = sectorsOf(g.map), n = all.length;
-  g.sectors = all.map(([x, z], i) => { const own = n < 2 ? -1 : i === 0 ? 0 : i === n - 1 ? 1 : -1; return { x, z, y: groundAt(g.map, x, z), own, lean: own < 0 ? 0 : own ? 1 : -1, who: [0, 0] }; });
-  g.teams = [g.rules.tickets, g.rules.tickets];
-  g.owed = [0, 0]; // parts of a ticket
-  g.squads = [[], []];
+  const n = g.teams.length, all = sectorsOf(g.map, n), owners = firstOwners(all, g), each = (v) => Array.from({ length: n }, () => v);
+  g.sectors = all.map(([x, z], i) => ({ x, z, y: groundAt(g.map, x, z), own: owners[i], lead: owners[i], lean: owners[i] < 0 ? 0 : 1, who: each(0) }));
+  g.teams = each(g.rules.tickets);
+  g.owed = each(0); // parts of a ticket
+  g.squads = g.teams.map(() => []);
 }
 const inRing = (g, s, e) => !e.dead && !e.off && Math.hypot(e.x - s.x, e.z - s.z) < ringOf(g.map) && Math.abs(e.y - s.y) < 4.5;
 const spend = (g, team, n) => { g.owed[team] += n; const whole = Math.floor(g.owed[team]); g.owed[team] -= whole; g.teams[team] = Math.max(0, g.teams[team] - whole); };
@@ -48,62 +90,80 @@ const spend = (g, team, n) => { g.owed[team] += n; const whole = Math.floor(g.ow
 export const lose = (g, e) => { if (!g.winner) spend(g, e.team, 1); };
 export function runSectors(g, dt) {
   if (g.guest) return;
+  const teams = g.teams.map((_, t) => t);
   g.sectors.forEach((s, i) => {
     const near = g.ents.filter((e) => inRing(g, s, e));
-    s.who = [0, 1].map((t) => near.filter((e) => e.team === t).length);
-    const more = s.who[1] - s.who[0], was = s.lean, side = more > 0 ? 1 : 0;
-    if (more) s.lean = Math.max(-1, Math.min(1, s.lean + (Math.sign(more) * Math.min(HANDS, Math.abs(more)) * dt) / TAKE));
-    else if (!near.length) { const to = s.own < 0 ? 0 : s.own ? 1 : -1; s.lean += Math.max(-dt / 20, Math.min(dt / 20, to - s.lean)); } // left alone, it goes back
+    s.who = teams.map((t) => near.filter((e) => e.team === t).length);
+    const [side, next] = [...teams].sort((p, q) => s.who[q] - s.who[p]), more = s.who[side] - s.who[next];
     const crew = near.filter((e) => e.team === side), tell = (what, team) => g.events.push({ type: 'sector', what, team, s: i, id: crew[0]?.id ?? -1, ids: crew.map((e) => e.id) });
-    if (s.own >= 0 && s.own !== side && more && was * s.lean <= 0) { tell('lose', s.own); s.own = -1; }
-    if (more && s.own !== side && Math.abs(s.lean) === 1 && Math.sign(s.lean) === (side ? 1 : -1)) { s.own = side; for (const e of crew) e.score += 2; tell('take', side); }
+    if (more) { // down comes whatever flag is up, and then up goes theirs
+      const by = (Math.min(HANDS, more) * dt) / TAKE;
+      if (s.lead !== side && s.lean > by) s.lean -= by;
+      else if (s.lead !== side) {
+        if (s.own >= 0) { tell('lose', s.own); s.own = -1; }
+        [s.lead, s.lean] = [side, by - s.lean];
+      } else s.lean = Math.min(1, s.lean + by);
+      if (s.own !== side && s.lead === side && s.lean === 1) { s.own = side; for (const e of crew) e.score += 2; tell('take', side); }
+    } else if (!near.length) { s.lean = s.own < 0 ? Math.max(0, s.lean - dt / 20) : Math.min(1, s.lean + dt / 20); if (!s.lean) s.lead = -1; } // left alone, it goes back
   });
-  const held = [0, 1].map((t) => g.sectors.filter((s) => s.own === t).length), behind = held[0] < held[1] ? 0 : 1, gap = Math.abs(held[0] - held[1]);
-  if (gap) spend(g, behind, (g.rules.tickets * (DRAIN / 100) * (gap / g.sectors.length) * dt) / 60);
-  const out = g.teams.findIndex((n) => n <= 0);
-  if (out >= 0) conclude(g, g.ents.filter((e) => !e.off && e.team === 1 - out).sort((p, q) => q.score - p.score)[0] ?? g.ents.find((e) => !e.off));
+  // Time costs whoever holds fewer than the team with the most. A team with nobody in it is not in the match, unless there is only one other.
+  const here = teams.filter((t) => teams.length < 3 || g.ents.some((e) => !e.off && e.team === t)), held = teams.map((t) => g.sectors.filter((s) => s.own === t).length), most = Math.max(...held);
+  for (const t of here) if (held[t] < most) spend(g, t, (g.rules.tickets * (DRAIN / 100) * ((most - held[t]) / g.sectors.length) * dt) / 60);
+  if (here.some((t) => g.teams[t] <= 0)) { // somebody has run out: whoever has most left has won
+    const won = here.sort((p, q) => g.teams[q] - g.teams[p] || held[q] - held[p])[0];
+    conclude(g, g.ents.filter((e) => !e.off && e.team === won).sort((p, q) => q.score - p.score)[0] ?? g.ents.find((e) => !e.off));
+  }
 }
 
 // ---------- coming back ----------
+/** How many there are of whichever other team has most there. */
+const against = (s, team) => Math.max(...s.who.map((n, t) => (t === team ? 0 : n)));
 /** Where somebody comes back: the one they chose if it is still their team's, or the one nearest the fighting. -1: home. */
 export function returnTo(g, e) {
-  const ours = (i) => g.sectors[i]?.own === e.team && g.sectors[i].who[1 - e.team] <= g.sectors[i].who[e.team];
+  const ours = (i) => g.sectors[i]?.own === e.team && against(g.sectors[i], e.team) <= g.sectors[i].who[e.team];
   if (e.want === -1 || ours(e.want)) return e.want;
   const mine = g.sectors.map((_, i) => i).filter(ours), theirs = g.sectors.filter((s) => s.own !== e.team);
   if (!mine.length) return -1;
-  const to = e.bot ? g.sectors[g.squads[e.team][squadOf(e)]?.to] ?? theirs[0] : null;
+  const to = e.bot ? g.sectors[g.squads[e.team][squadOf(g, e)]?.to] ?? theirs[0] : null;
   const off = (i) => { const s = g.sectors[i], far = (o) => Math.hypot(o.x - s.x, o.z - s.z); return to ? far(to) : Math.min(...theirs.map(far)); };
   return mine.sort((p, q) => off(p) - off(q))[0];
 }
-/** Clear places to come back to: round a sector, or at that team's end of the arena. */
-export function placesAt(g, team, i) {
-  const whole = g.map.whole ?? g.map, key = `${team}:${i}`, R = ringOf(whole);
+/** Clear places to come back to: round a sector, or at that team's home (-1). all: when the match starts, close together there. */
+export function placesAt(g, team, i, all = false) {
+  const whole = g.map.whole ?? g.map, key = `${team}:${i}:${all}`, R = ringOf(whole);
   g.places ??= new Map();
   if (!g.places.has(key)) {
-    const s = g.sectors[i], all = clearings(whole), edge = whole.size * 0.72;
-    const some = s ? all.filter(([x, z]) => { const d = Math.hypot(x - s.x, z - s.z); return d > R * 0.6 && d < R + 12; }) : all.filter(([, z]) => (team ? z > edge : z < -edge));
-    g.places.set(key, some.length ? some : all.filter(([, z]) => (team ? z > 0 : z < 0)));
+    const s = g.sectors[i], open = clearings(whole), home = homeward(g, team).map((v) => v * whole.size * 0.85);
+    const by = (at, list = open) => list.map((p) => [apart(p, at), p]).sort((p, q) => p[0] - q[0]), first = by(home)[0][1];
+    // How many there is room for goes with how many are coming, and later there is more, so that nobody can wait for them.
+    const room = all ? 24 + 8 * g.ents.filter((e) => !e.off && e.team === team).length : Math.max(80, open.length * 0.08);
+    const some = s ? open.filter(([x, z]) => { const d = Math.hypot(x - s.x, z - s.z); return d > R * 0.6 && d < R + 12; }) : [];
+    g.places.set(key, some.length ? some : by(first).slice(0, room).map(([, p]) => p));
   }
   return g.places.get(key);
 }
 
 // ---------- bots ----------
 // Four squads to a team, each after one sector at a time. One bot in five does as it likes: those are the ones up at windows.
-const squadOf = (e) => (e.id >> 1) % 4;
+const turnOf = (g, e) => Math.floor(e.id / g.teams.length); // teams are dealt out in turn
+const squadOf = (g, e) => turnOf(g, e) % 4;
 /** Where a bot should go, or null to do as it likes. */
 export function sectorOrders(g, e) {
-  const k = squadOf(e), mine = g.squads[e.team], foes = 1 - e.team;
+  const k = squadOf(g, e), mine = g.squads[e.team];
   let q = mine[k];
-  const quiet = (s) => s.own === e.team && Math.abs(s.lean) === 1 && !s.who[foes];
+  const quiet = (s) => s.own === e.team && s.lean === 1 && !against(s, e.team);
+  // Against two or three, go for whoever is ahead rather than whoever is nearest, and leave those who are nearly out.
+  const rest = g.teams.filter((_, t) => t !== e.team), usual = rest.reduce((a, b) => a + b, 0) / rest.length;
+  const fat = (t) => (rest.length < 2 || t < 0 || t === e.team ? 1 : 1 + Math.max(-0.45, Math.min(0.8, ((usual - g.teams[t]) / g.rules.tickets) * 6)));
   if (!q || g.t > q.until || (quiet(g.sectors[q.to]) && g.t > q.from + 4)) {
     const worth = g.sectors.map((s, i) => {
       const far = Math.hypot(s.x - e.x, s.z - e.z) + 14, others = mine.filter((o, j) => o && j !== k && o.to === i).length;
-      return far * (quiet(s) ? 4 : s.own === e.team ? 0.7 : 1) + others * g.map.size * 0.3;
+      return far * (quiet(s) ? 4 : s.own === e.team ? 0.7 : fat(s.own)) + others * g.map.size * 0.3;
     }), to = worth.indexOf(Math.min(...worth));
     q = mine[k] = { to, from: g.t, until: g.t + 25 };
   }
   const s = g.sectors[q.to];
-  if ((e.id >> 3) % 5 === 4 && !(s.who[foes] && Math.hypot(s.x - e.x, s.z - e.z) < 25)) return null;
+  if ((turnOf(g, e) >> 2) % 5 === 4 && !(against(s, e.team) && Math.hypot(s.x - e.x, s.z - e.z) < 25)) return null;
   if (quiet(s) && inRing(g, s, e)) return null; // it is ours: look about for them
   // One of three places in the ring, so that few ways have to be found.
   const a = (e.id % 3) * 2.1 + q.to, r = ringOf(g.map) * 0.5, p = [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r], open = placesNear(g, q.to);
@@ -111,7 +171,7 @@ export function sectorOrders(g, e) {
 }
 const inside = new WeakMap();
 function placesNear(g, i) {
-  const whole = g.map.whole ?? g.map;
-  if (!inside.has(whole)) inside.set(whole, sectorsOf(whole).map(([x, z]) => clearings(whole).filter(([a, b]) => Math.hypot(a - x, b - z) < ringOf(whole) * 0.8)));
-  return inside.get(whole)[i];
+  const whole = g.map.whole ?? g.map, n = g.teams.length;
+  if (!inside.has(whole)) inside.set(whole, {});
+  return (inside.get(whole)[n] ??= sectorsOf(whole, n).map(([x, z]) => clearings(whole).filter(([a, b]) => Math.hypot(a - x, b - z) < ringOf(whole) * 0.8)))[i];
 }

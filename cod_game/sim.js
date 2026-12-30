@@ -2,7 +2,7 @@
 // Metres and seconds. Yaw 0 looks along -z, and yaw grows to the left.
 
 import { dug, holds, DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
-import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders } from './sectors.js';
+import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders, settleIn } from './sectors.js';
 import { RANGE as YARD, groundAt, mapById, slopeAt } from './maps.js';
 import { cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
@@ -205,15 +205,16 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   const place = ownMap(mapById(rules.mode === 'party' ? 'club' : map));
   place.pads = rules.pads ? (place.jumps ?? []).map(([x, z, tx, tz, time]) => ({ x, z, y: groundAt(place, x, z), tx, tz, ty: groundAt(place, tx, tz), time })) : [];
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], drops: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies'].includes(rules.mode) ? null : [0, 0], won: null, bomb: null, copter: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], drops: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies'].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, copter: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
   }
   // Even up the teams: those who chose stay, and the rest fill the smaller side.
-  const size = [0, 1].map((t) => g.ents.filter((e) => !e.off && sides[e.id] === t).length);
-  for (const e of g.ents) if (sides[e.id] === undefined) { e.team = size[0] <= size[1] ? 0 : 1; if (!e.off) size[e.team]++; }
+  const size = Array.from({ length: g.teams?.length ?? 2 }, (_, t) => g.ents.filter((e) => !e.off && sides[e.id] === t).length);
+  for (const e of g.ents) if (!(sides[e.id] < size.length)) { e.team = size.indexOf(Math.min(...size)); if (!e.off) size[e.team]++; }
   if (rules.mode === 'flag') g.flags = place.bases.map(([x, z], team) => ({ team, x, y: groundAt(place, x, z), z, home: [x, z], by: -1, out: false, wait: 0 }));
+  if (g.teams) g.homes = settleIn(g.teams.length, () => random(g));
   g.sectors = [];
   if (rules.mode === 'sectors') layOut(g);
   if (rules.mode === 'bomb') g.bomb = { round: 0, attack: 0, over: 0, by: -1, x: 0, y: -50, z: 0, planted: -1, fuse: 0, left: ROUND, who: -1, work: 0, aim: 0, idle: true };
@@ -392,14 +393,14 @@ export function spawn(g, e) {
   let best = g.map.spawns[0];
   let far = -1;
   // With flags, or at the start, a team appears on its own side.
-  const near = e.dummy ? [e.dummy.at] : g.teams && (g.flags.length || g.bomb || g.t < 1) ? g.map.spawns.filter(([x, z]) => (e.team ? z > 0 : z < 0) && (x || g.t < 1 || g.bomb)) // later, not right beside their cod
+  const near = e.dummy ? [e.dummy.at] : g.teams?.length === 2 && (g.flags.length || g.bomb || g.t < 1) ? g.map.spawns.filter(([x, z]) => (e.team ? z > 0 : z < 0) && (x || g.t < 1 || g.bomb)) // later, not right beside their cod
      : [...g.map.spawns];
   if (g.wave) { // together, by whoever is still standing
     const by = g.ents.find((o) => o !== e && !o.zombie && !o.off && !o.dead), [hx, hz] = by ? [by.x, by.z] : g.home;
     const close = clearings(g.map).filter(([x, z]) => Math.hypot(x - hx, z - hz) < 7 && !(by && Math.abs(groundAt(g.map, x, z) - groundAt(g.map, hx, hz)) > 2));
     near.splice(0, near.length, ...(close.length ? Array.from({ length: 6 }, () => close[Math.floor(random(g) * close.length)]) : [g.home]));
-  } else if (g.sectors.length) {
-    const all = placesAt(g, e.team, g.t < 1 ? -1 : returnTo(g, e));
+  } else if (g.sectors.length || (g.t < 1 && g.teams?.length > 2)) {
+    const all = g.t < 1 ? placesAt(g, e.team, -1, true) : placesAt(g, e.team, returnTo(g, e));
     if (all.length) near.splice(0, near.length, ...Array.from({ length: 14 }, () => all[Math.floor(random(g) * all.length)]));
   } else if (!e.dummy && g.ents.filter((o) => !o.off).length > CROWD) {
     const all = clearings(g.map), edge = g.map.size * 0.45, early = g.teams && (g.t < 1 || g.bomb);
@@ -2153,7 +2154,7 @@ export function step(g, input, dt) {
   const limit = timeOf(g);
   if (limit && !g.bomb && !g.winner && g.t >= limit) { // out of time: the leader wins, or the next to lead
     const best = g.ents.filter((e) => !e.off).sort((p, q) => q.score - p.score);
-    if (!g.teams) { if (!best[1] || best[0].score > best[1].score) win(g, best[0]); } else if (g.teams[0] !== g.teams[1]) win(g, best.find((e) => e.team === +(g.teams[1] > g.teams[0])) ?? best[0]);
+    if (!g.teams) { if (!best[1] || best[0].score > best[1].score) win(g, best[0]); } else { const most = Math.max(...g.teams); if (g.teams.filter((n) => n === most).length === 1) win(g, best.find((e) => e.team === g.teams.indexOf(most)) ?? best[0]); }
   }
   return g;
 }

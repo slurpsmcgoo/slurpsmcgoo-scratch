@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAPS, mapById } from '../maps.js';
 import { Guest, Host } from '../online.js';
+import { onPlan } from '../plan.js';
 import { cleanRules, describeRules, keptRules, played, standard, toKeep } from '../rules.js';
-import { TAKE, placesAt, returnTo, ringOf, sectorsOf } from '../sectors.js';
+import { TAKE, homeward, placesAt, returnTo, ringOf, sectorsOf } from '../sectors.js';
 import { createGame, flood, placeAt, step } from '../sim.js';
 import { count, newTally } from '../stats.js';
 
@@ -50,7 +51,7 @@ test('tickets go with every cod, and with time for whoever holds fewer', () => {
   assert.deepEqual(g.teams, [100, 100]);
   for (let i = 0; i < 60 * 10; i++) { g.ents.forEach((e, k) => away(g, e, k)); step(g, idle, DT); }
   assert.deepEqual(g.teams, [100, 100], 'even: nothing lost');
-  for (const s of g.sectors) Object.assign(s, { own: 1, lean: 1 });
+  for (const s of g.sectors) Object.assign(s, { own: 1, lead: 1, lean: 1 });
   for (let i = 0; i < 60 * 60; i++) { g.ents.forEach((e, k) => away(g, e, k)); step(g, idle, DT); }
   assert.equal(g.teams[1], 100);
   assert.ok(g.teams[0] > 80 && g.teams[0] < 90, `${g.teams[0]}`);
@@ -62,7 +63,7 @@ test('tickets go with every cod, and with time for whoever holds fewer', () => {
 test('you come back where you chose, while it is yours, and otherwise near the fighting or at home', () => {
   const g = field(4, {}, 'city'), e = g.ents.find((q) => q.team === 0);
   g.t = 5; // at the very start everyone is at home
-  Object.assign(g.sectors[2], { own: 0, lean: -1 });
+  Object.assign(g.sectors[2], { own: 0, lead: 0, lean: 1 });
   const back = () => { Object.assign(e, { hp: 0, dead: 0.01 }); step(g, idle, DT); return [e.x, e.z]; };
   const near = ([x, z], s) => Math.hypot(x - s.x, z - s.z) < ringOf(g.map) + 14;
   e.want = 0; assert.ok(near(back(), g.sectors[0]));
@@ -110,4 +111,79 @@ test('what it takes to win goes with the number of cod, unless somebody says', (
   for (const mode of ['solo', 'teams', 'sectors', 'zombies']) for (const cods of [7, 64]) { const r = createGame({ map: 'flats', bots: 1, rules: { mode, cods } }).rules; assert.deepEqual(describeRules(r, false).filter((t) => !/^Cod in/.test(t)), [], `${mode} ${cods}`); assert.equal(standard(r), mode === 'zombies' || cods === 7); }
   assert.equal(keptRules({ goal: 15, arms: 1023 }).goal, 0, 'the old normal is the new one');
   assert.equal(keptRules(toKeep(cleanRules({ goal: 15 }))).goal, 15);
+});
+
+test('three and four teams: every arena has room for them, each starts together, apart from the others, with as many sectors', () => {
+  for (const m of MAPS) for (const sides of [2, 3, 4]) {
+    const cods = m.size > 70 ? 64 : m.size < 30 ? 12 : 32, g = createGame({ map: m.id, bots: cods - 1, rules: { mode: 'sectors', sides, cods }, seed: 5 }), say = `${m.id} ${sides}`;
+    assert.equal(g.teams.length, sides);
+    const size = g.teams.map((_, t) => g.ents.filter((e) => e.team === t).length), held = g.teams.map((_, t) => g.sectors.filter((s) => s.own === t).length);
+    assert.ok(Math.max(...size) - Math.min(...size) <= 1 && new Set(held).size === 1, `${say} ${size} ${held}`);
+    assert.ok(g.sectors.length >= 2 && g.sectors.length <= 9, say);
+    for (const s of g.sectors) { const way = flood(m, s.x, s.z); assert.ok(g.teams.every((_, t) => placesAt(g, t, -1, true).every(([x, z]) => way[placeAt(m, x, z)] >= 0)), `${say} ${s.x},${s.z}`); }
+    for (let t = 0; t < sides; t++) {
+      const us = g.ents.filter((e) => e.team === t), x = us.reduce((n, e) => n + e.x, 0) / us.length, z = us.reduce((n, e) => n + e.z, 0) / us.length;
+      const off = us.map((e) => Math.hypot(e.x - x, e.z - z)).sort((p, q) => p - q);
+      assert.ok(off[Math.floor(off.length * 0.8)] < 17, `${say}: spread over ${off.at(-1)}`);
+      const [u, v] = onPlan(g, t, ...homeward(g, t).map((h) => h * m.size));
+      assert.ok(v > 0.9 && u > 0.1 && u < 0.9, `${say}: home is at the bottom of the map: ${u} ${v}`);
+    }
+  }
+});
+test('with four teams: taking one off another, the most tickets wins, and an empty team is not in it', () => {
+  const g = field(8, { sides: 4, tickets: 100 }), s = g.sectors.find((q) => q.own === 3), reds = g.ents.filter((e) => e.team === 0), news = [];
+  const run = (secs, ours, theirs = 0) => { for (let i = 0; i < secs * 60; i++) { g.ents.forEach((e, k) => away(g, e, k)); reds.slice(0, ours).forEach((e, k) => put(g, e, s, k * 1.2)); g.ents.filter((e) => e.team === 1).slice(0, theirs).forEach((e, k) => put(g, e, s, -1.5 - k)); step(g, idle, DT); news.push(...g.events.splice(0).filter((e) => e.type === 'sector')); } };
+  run(TAKE + 0.2, 1);
+  assert.deepEqual([s.own, s.lead], [-1, 0]);
+  run(2, 1, 1);
+  assert.ok(s.lean < 0.1, 'contested by a third team');
+  run(TAKE + 0.2, 1);
+  assert.deepEqual([s.own, s.lead, s.lean], [0, 0, 1]);
+  assert.deepEqual(news.map((e) => [e.what, e.team]), [['lose', 3], ['take', 0]]);
+  for (const e of g.ents) if (e.team === 2) e.off = true;
+  g.teams = [50, 60, 100, 0.0];
+  run(0.1, 0);
+  assert.equal(g.won, 1, 'not the empty one, though it has most');
+});
+test('team deathmatch with three: first to the goal, shorter with fewer in each, and time up goes to the one leader', () => {
+  const g = createGame({ map: 'flats', bots: 8, rules: { mode: 'teams', sides: 3, cods: 9, time: 3 }, seed: 2 });
+  for (const e of g.ents) Object.assign(e, { bot: false, remote: true });
+  g.teams = [4, 4, 2]; g.t = 180;
+  step(g, idle, DT);
+  assert.equal(g.winner, null, 'a tie goes on');
+  g.teams = [4, 4, 6];
+  step(g, idle, DT);
+  assert.equal(g.won, 2);
+  const of = (r) => played(cleanRules(r));
+  assert.ok(of({ mode: 'teams', sides: 4, cods: 32 }).goal < of({ mode: 'teams', cods: 32 }).goal);
+  assert.equal(of({ mode: 'flag', sides: 4 }).sides, 2);
+  assert.equal(of({ mode: 'teams', sides: 4, cods: 2 }).sides, 2);
+  assert.deepEqual(describeRules(of({ mode: 'teams', sides: 3 }), false), ['Teams: three']);
+  assert.deepEqual(describeRules(cleanRules({ mode: 'bomb', sides: 3 }), false), []);
+});
+test('online with four teams: people are spread out, can change, and everybody is told where home is', () => {
+  let now = 0;
+  const air = [], host = new Host({ name: 'Host', bots: false, seed: 3 }), guests = [];
+  for (let n = 0; n < 3; n++) {
+    const ends = [[], []], [a, b] = [0, 1].map((i) => ({ send: (m) => air.push({ at: now + 0.05, go: () => ends[1 - i].forEach((f) => f(JSON.parse(JSON.stringify(m)))) }), onMessage: (f) => ends[i].push(f), onClose() {}, close() {} }));
+    host.accept(a);
+    guests.push(Object.assign(new Guest(b, `Guest${n}`, { joined() {}, go() {}, who() {}, gone() {}, ranked() {}, plan() {} }), { b }));
+  }
+  const pass = (s) => { for (let i = 0; i < s * 60; i++) { now += DT; while (air[0]?.at <= now) air.shift().go(); if (host.playing) host.step(idle, DT); for (const q of guests) if (q.playing) q.step(idle, DT); } };
+  pass(0.3);
+  const rules = { mode: 'sectors', sides: 4, cods: 24 };
+  host.plan(rules, 'city');
+  pass(0.3);
+  assert.deepEqual(Object.values(host.sides).sort(), [0, 1, 2, 3]);
+  assert.deepEqual(guests[0].g.ents.slice(0, 4).map((e) => e.team), host.g.ents.slice(0, 4).map((e) => e.team));
+  const was = host.sides[1];
+  guests[0].b.send({ k: 'swap' });
+  pass(0.2);
+  assert.equal(host.sides[1], (was + 1) % 4);
+  host.start('hard', true, 'city', rules);
+  pass(6);
+  for (const q of guests) { assert.deepEqual(q.g.homes, host.g.homes); assert.equal(q.g.teams.length, 4); assert.deepEqual(q.g.sectors.map((s) => s.own), host.g.sectors.map((s) => s.own)); assert.ok(q.g.sectors.some((s) => s.own > 1)); }
+  host.g.winner = host.g.ents[0];
+  host.plan({ mode: 'teams' }, 'city');
+  assert.ok(Object.values(host.sides).every((s) => s < 2), 'back to two');
 });
