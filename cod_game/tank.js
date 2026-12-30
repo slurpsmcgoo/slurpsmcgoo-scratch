@@ -1,0 +1,354 @@
+// Tanks: they stand in the street, and whoever climbs in drives. The device that drives one moves it (`roll`), as with any
+// cod; the host decides who is in, what it runs over and how much it can take. Whoever is inside can't be hurt, except by a
+// microwave. Bots drive too, along the streets, and a person can turn out a bot on their own team. Pure.
+import { around, floorAt } from './dig.js';
+import { CHUNK, EYE, MAX_HP, allies, blow, carrying, heading, hurtKeg, kegs, middle, rayWorld, sees, wound } from './sim.js';
+
+export const TOUGH = 40; // what one can take
+export const LONG = 2.15, WIDE = 1.4, HIGH = 2.2; // half its length, half its width, and how high it is
+export const LOAD = 1.7; // seconds between shells
+export const REACH = 1.7; // how near its side you have to be to climb in
+const FAST = 8.5, BACKWARDS = 5, SHOVE = 7, SWING = 1.9; // metres a second, how quickly it gets there, and radians a second
+const SHELL = 62, MOUTH = 3.2, RISE = 1.85; // how fast a shell goes, and where the mouth of its gun is from the middle
+const BACK = 40, LEFT = 45; // seconds until a wrecked one is replaced, and until one left somewhere goes home
+const HOLDOFF = 12; // seconds a free one is kept for people before a bot takes it
+/** What each weapon does to it. A shot from the cod gun does 1 to a cod; one from a rocket, 5. */
+const DENT = { shot: 0.25, smg: 0.12, mini: 0.16, shell: 0.12, both: 0.12, plate: 1.5, snipe: 2.5, rail: 8, deep: 14, copter: 0.12, saw: 0.5, slap: 0.3, rocket: 10, lob: 18, nade: 8, keg: 8, salvo: 20, tank: 12 };
+const r2 = (v) => Math.round(v * 100) / 100;
+const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/** The tanks of a match, each at home. */
+export const park = (g) => (g.rules.tanks && ['solo', 'teams', 'flag', 'sectors'].includes(g.rules.mode) ? (g.map.tanks ?? []).map(([x, z, hull], i) => fresh(g, { i, home: [x, z, hull] })) : []);
+const fresh = (g, t) => Object.assign(t, { x: t.home[0], z: t.home[1], y: floorAt(g.map, t.home[0], t.home[1], 0.3), hull: t.home[2], v: 0, hp: TOUGH, by: -1, wait: 0, free: g.t, crunch: 0, went: 0, plan: null });
+export const usable = (t) => t.hp > 0 && !(t.wait > 0);
+/** The one somebody is in. */
+export const tankOf = (g, e) => (e.tank ? g.tanks[e.tank - 1] : undefined);
+/** A place as the tank sees it: [to its right, ahead of it]. */
+const local = (t, x, z) => { const s = Math.sin(t.hull), c = Math.cos(t.hull), dx = x - t.x, dz = z - t.z; return [dx * c - dz * s, -dx * s - dz * c]; };
+/** How far a place is from its sides. 0 inside. */
+export const offTank = (t, x, z) => { const [r, a] = local(t, x, z); return Math.hypot(Math.max(0, Math.abs(r) - WIDE), Math.max(0, Math.abs(a) - LONG)); };
+export const within = (t, x, y, z, more = 0) => usable(t) && y > t.y - 0.1 - more && y < t.y + HIGH + more && offTank(t, x, z) <= more;
+/** Would shots of `by` go through it? Their own does, and their team's. */
+const ours = (g, t, by) => t.by === by || (t.by >= 0 && !g.rules.friendly && allies(g, g.ents[t.by], g.ents[by]));
+/** The first tank a line meets: [how far, which], or [max, null]. */
+export function rayTank(g, x, y, z, d, max, by) {
+  let best = [max, null];
+  for (const t of g.tanks) {
+    if (!usable(t) || ours(g, t, by)) continue;
+    const s = Math.sin(t.hull), c = Math.cos(t.hull), o = [...local(t, x, z), y - t.y - HIGH / 2], w = [d[0] * c - d[2] * s, -d[0] * s - d[2] * c, d[1]], half = [WIDE, LONG, HIGH / 2];
+    let near = 0, far = best[0];
+    for (let k = 0; k < 3; k++) {
+      if (Math.abs(w[k]) < 1e-9) { if (Math.abs(o[k]) > half[k]) far = -1; continue; }
+      const p = (-half[k] - o[k]) / w[k], q = (half[k] - o[k]) / w[k];
+      near = Math.max(near, Math.min(p, q)); far = Math.min(far, Math.max(p, q));
+    }
+    if (near <= far && near < best[0]) best = [near, t];
+  }
+  return best;
+}
+/** The tank a shot at x, y, z has met. */
+export const metTank = (g, x, y, z, by) => g.tanks.find((t) => within(t, x, y, z, 0.15) && !ours(g, t, by));
+
+// ---------- getting in and out ----------
+/** The tank somebody could climb into: an empty one, or one with a bot from their own team in it. */
+export function boardable(g, e, reach = REACH) {
+  if (!g.tanks.length || e.tank || e.dead || e.off || g.winner || e.charge > 0 || carrying(g, e)) return null;
+  return g.tanks.find((t) => usable(t) && (t.by < 0 || (!e.bot && g.ents[t.by].bot && allies(g, e, g.ents[t.by]))) && Math.abs(e.y - t.y) < 3 && offTank(t, e.x, e.z) < reach) ?? null;
+}
+export function sit(g, t, e) {
+  t.by = e.id;
+  Object.assign(e, { tank: t.i + 1, x: t.x, y: t.y, z: t.z, vx: 0, vy: 0, vz: 0, slide: 0, low: 0, burst: 0, shield: 0, grounded: true, launch: false, fly: 0, heat: 0, hull: t.hull, nx: undefined, goal: null, aim: null });
+  e.cool = Math.max(e.cool, 0.5);
+}
+export function board(g, e, t) {
+  const from = t.by;
+  if (from >= 0) leave(g, g.ents[from]);
+  sit(g, t, e);
+  Object.assign(t, { v: 0, plan: null });
+  g.events.push({ type: 'tank', what: 'in', id: e.id, tank: t.i, from });
+}
+/** Out, beside it, wherever there is room. */
+export function leave(g, e) {
+  const t = tankOf(g, e), s = Math.sin(t.hull), c = Math.cos(t.hull), lim = g.map.size - 0.6;
+  let at = [t.x, t.y + HIGH + 0.05, t.z]; // on top, if it is hemmed in
+  for (const [r, a] of [[-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1.5], [0, 1.5]]) {
+    const x = t.x + c * r * (WIDE + 0.75) - s * a * (LONG * 0.62), z = t.z - s * r * (WIDE + 0.75) - c * a * (LONG * 0.62);
+    if (Math.abs(x) > lim || Math.abs(z) > lim || (r === 0 && offTank(t, x, z) < 0.5) || around(g.map, x, z).some((b) => b.h > t.y + 0.4 && (b.under ?? -9) < t.y + 1.5 && Math.abs(x - b.x) < b.w + 0.58 && Math.abs(z - b.z) < b.d + 0.58)) continue;
+    at = [x, floorAt(g.map, x, z, t.y + 0.4), z];
+    break;
+  }
+  out(g, t, e);
+  Object.assign(e, { x: at[0], y: at[1], z: at[2], px: at[0], py: at[1], pz: at[2], vx: 0, vy: 0, vz: 0, nx: undefined });
+  g.events.push({ type: 'tank', what: 'out', id: e.id, tank: t.i, x: r2(at[0]), y: r2(at[1]), z: r2(at[2]) });
+}
+function out(g, t, e) { if (e) e.tank = 0; Object.assign(t, { by: -1, free: g.t, v: 0, plan: null }); }
+
+// ---------- driving ----------
+/** What it can't push aside: rock, and anything taller than a car that reaches down to it. */
+const solid = (t, b) => b.h > t.y + 0.45 && (b.under ?? -9) < t.y + HIGH + 0.25;
+/** One step, wanting to go along wx, wz (0 to 1). It turns its hull that way, and backs up if that is behind it. */
+export function roll(g, t, wx, wz, dt) {
+  const want = Math.min(1, Math.hypot(wx, wz));
+  let speed = 0;
+  if (want > 0.08) {
+    const way = Math.atan2(-wx, -wz), off = turnTo(t.hull, way), back = Math.abs(off) > (t.v < -0.3 ? 1.5 : 2.1), aim = back ? turnTo(t.hull, way + Math.PI) : off;
+    t.hull += Math.max(-SWING * dt, Math.min(SWING * dt, aim));
+    speed = want * g.rules.speed * (back ? -BACKWARDS : FAST) * Math.max(0, Math.cos(aim)) ** 2;
+  }
+  t.hull = turnTo(0, t.hull);
+  const most = SHOVE * dt * (want > 0.08 ? 1 : 1.6);
+  t.v += Math.max(-most, Math.min(most, speed - t.v));
+  const s = Math.sin(t.hull), c = Math.cos(t.hull), was = [t.x, t.z];
+  t.x -= s * t.v * dt;
+  t.z -= c * t.v * dt;
+  for (let k = 0; k < 2; k++) for (const a of [LONG - WIDE + 0.05, 0, WIDE - LONG - 0.05]) { // three circles along it
+    const x = t.x - s * a, z = t.z - c * a;
+    let px = 0, pz = 0;
+    const push = (cx, cz, room) => { const dx = x + px - cx, dz = z + pz - cz, d = Math.hypot(dx, dz); if (d < room && d > 1e-6) { px += (dx / d) * (room - d); pz += (dz / d) * (room - d); } };
+    const seen = new Set();
+    for (const [i, j] of [[0, 0], [1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3]]) for (const b of around(g.map, x + i, z + j)) if (!seen.has(b) && solid(t, b)) { seen.add(b); push(Math.max(b.x - b.w, Math.min(b.x + b.w, x)), Math.max(b.z - b.d, Math.min(b.z + b.d, z)), WIDE); }
+    for (const o of g.tanks) if (o !== t && usable(o)) for (const q of [LONG - WIDE, 0, WIDE - LONG]) push(o.x - Math.sin(o.hull) * q, o.z - Math.cos(o.hull) * q, WIDE * 2);
+    t.x += px; t.z += pz;
+  }
+  const lim = g.map.size - LONG;
+  t.x = Math.max(-lim, Math.min(lim, t.x));
+  t.z = Math.max(-lim, Math.min(lim, t.z));
+  if (Math.hypot(t.x - was[0], t.z - was[1]) < Math.abs(t.v) * dt * 0.4) t.v *= Math.exp(-3 * dt); // up against something, and pushing
+  const floor = floorAt(g.map, t.x, t.z, t.y + 0.3);
+  t.y = floor > t.y ? Math.min(floor, t.y + 3 * dt) : Math.max(floor, t.y - 8 * dt);
+}
+/** Put its driver where it is. */
+export function carry(t, e) { Object.assign(e, { x: t.x, y: t.y, z: t.z, vx: -Math.sin(t.hull) * t.v, vy: 0, vz: -Math.cos(t.hull) * t.v, hull: t.hull, grounded: true }); }
+/** Where its driver looks from: above and behind, nearer if something is in the way. */
+export function lookout(map, t, yaw, pitch) {
+  const d = heading(yaw, pitch), to = [-d[0] * 7.8, 2.7 - d[1] * 5.5, -d[2] * 7.8], far = Math.hypot(...to), at = [t.x, t.y + 2.4, t.z];
+  const free = Math.max(1.2, rayWorld(map, ...at, ...to.map((v) => v / far), far) - 0.35);
+  return at.map((v, i) => v + (to[i] / far) * Math.min(far, free));
+}
+export const mouth = (t, d) => [t.x + d[0] * MOUTH, t.y + RISE + d[1] * MOUTH, t.z + d[2] * MOUTH];
+/** Fire at what is in the middle of the driver's view, or at a place. */
+export function cannon(g, e, dir, ago = 0, at = null) {
+  const t = tankOf(g, e);
+  if (!t || e.cool > 0) return null;
+  if (!at) {
+    const eye = lookout(g.map, t, e.yaw, e.pitch), skip = Math.hypot(eye[0] - t.x, eye[2] - t.z) + 2, from = eye.map((v, i) => v + dir[i] * skip);
+    let far = rayWorld(g.map, ...from, ...dir, 160);
+    [far] = rayTank(g, ...from, dir, far, e.id);
+    for (const o of g.ents) {
+      if (o === e || o.dead || o.off || o.tank || allies(g, o, e)) continue;
+      const q = [o.x - from[0], o.y + middle(o) - from[1], o.z - from[2]], along = q[0] * dir[0] + q[1] * dir[1] + q[2] * dir[2];
+      if (along > 0 && along < far && Math.hypot(...q.map((v, i) => v - dir[i] * along)) < 0.8) far = along;
+    }
+    at = from.map((v, i) => v + dir[i] * far);
+  }
+  const top = [t.x, t.y + RISE, t.z], to = at.map((v, i) => v - top[i]), len = Math.hypot(...to) || 1, way = to.map((v) => v / len), free = rayWorld(g.map, ...top, ...way, MOUTH + 0.3) - 0.3;
+  const from = top.map((v, i) => v + way[i] * Math.max(0.2, Math.min(MOUTH, free)));
+  e.cool = LOAD;
+  e.loud = g.t;
+  const s = { id: ++g.shotId, ago, by: e.id, x: from[0], y: from[1], z: from[2], vx: way[0] * SHELL, vy: way[1] * SHELL, vz: way[2] * SHELL, life: 2.8, spin: 0, rocket: true, tank: true };
+  g.shots.push(s);
+  g.events.push({ type: 'shot', id: e.id, shot: { ...s } });
+  return 'fire';
+}
+/** Whoever is nearest the middle of the driver's view, like `target` for somebody on foot: how far off, and how big they look. */
+export function sighted(g, e, cone) {
+  const t = tankOf(g, e), eye = lookout(g.map, t, e.yaw, e.pitch);
+  let best = null;
+  for (const o of g.ents) {
+    if (o === e || o.dead || o.off || o.shield > 0 || allies(g, o, e)) continue;
+    const d = [o.x - eye[0], o.y + (o.tank ? 1.1 : middle(o)) - eye[1], o.z - eye[2]], dist = Math.hypot(...d), wide = o.tank ? 1.5 : 0.8;
+    const yaw = turnTo(e.yaw, Math.atan2(-d[0], -d[2])), pitch = Math.asin(d[1] / dist) - e.pitch, off = Math.hypot(yaw, pitch);
+    if (off < cone + wide / dist && (!best || off < best.off) && offTank(t, o.x, o.z) > 3 && sees(g.map, { x: t.x, y: t.y + RISE - EYE, z: t.z }, o)) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(wide / dist) };
+  }
+  return best;
+}
+/** What the driver's controls do for one step. */
+export function drive(g, e, input, dt, told) {
+  const t = tankOf(g, e), [fx, , fz] = heading(input.yaw);
+  Object.assign(e, { yaw: input.yaw, pitch: input.pitch });
+  roll(g, t, fx * input.z - fz * input.x, fz * input.z + fx * input.x, dt);
+  carry(t, e);
+  if (input.fire && cannon(g, e, heading(e.yaw, e.pitch))) told('fire');
+  if (input.grab) { if (!g.guest) leave(g, e); told('grab'); }
+}
+
+// ---------- what it does to others, and they to it ----------
+/** Something has hit it. amount: how many shots, bites or pellets, or how much of the blast. */
+export function dent(g, t, by, how, amount = 1) {
+  if (g.guest || !usable(t) || ours(g, t, by)) return;
+  const driver = g.ents[t.by];
+  t.hp -= amount * (DENT[how] ?? 0.2) * g.rules.damage;
+  t.hurt = g.t;
+  if (driver?.bot && !driver.aim) driver.aim = { id: by, wait: 0.6 };
+  if (t.hp > 0) return;
+  Object.assign(t, { hp: 0, wait: BACK });
+  if (driver) { driver.tank = 0; driver.shield = 0; }
+  out(g, t, driver);
+  g.events.push({ type: 'tank', what: 'down', id: by, tank: t.i, x: r2(t.x), y: r2(t.y), z: r2(t.z) });
+  if (driver) wound(g, driver, by, 99, Math.atan2(driver.x - g.ents[by].x, driver.z - g.ents[by].z), how, { tank: true });
+  (g.bangs ??= []).push({ by, x: t.x, y: t.y + 1, z: t.z });
+}
+/** A blast near one. reach: how far it goes. */
+export function rock(g, n, how, reach, weak = 1) {
+  for (const t of g.tanks) {
+    if (!usable(t) || Math.abs(n.y - t.y - 1) > reach + 1) continue;
+    const d = offTank(t, n.x, n.z), up = Math.max(0, n.y - t.y - HIGH, t.y - n.y), off = Math.hypot(d, up);
+    if (off < reach * 0.9) dent(g, t, n.by, how, weak * (off < 0.8 ? 1 : 0.6 * (1 - off / reach)));
+  }
+}
+/** On the host, each step: the drivers who are elsewhere, what is run over, and wrecks. */
+export function runTanks(g, dt) {
+  for (const t of g.tanks) {
+    if (t.wait > 0) {
+      if ((t.wait -= dt) > 0) continue;
+      if (g.ents.some((e) => !e.off && !e.dead && Math.hypot(e.x - t.home[0], e.z - t.home[1]) < 4)) t.wait = 1; else { fresh(g, t); g.events.push({ type: 'tank', what: 'back', id: 0, tank: t.i }); }
+      continue;
+    }
+    const e = g.ents[t.by];
+    if (e && (e.dead || e.off || e.tank !== t.i + 1)) out(g, t, e.tank === t.i + 1 ? e : null);
+    if (t.by < 0) {
+      t.y = Math.max(floorAt(g.map, t.x, t.z, t.y + 0.3), t.y - 8 * dt);
+      if (g.t - t.free > LEFT && Math.hypot(t.x - t.home[0], t.z - t.home[1]) > 6 && !g.ents.some((o) => !o.off && !o.dead && Math.hypot(o.x - t.x, o.z - t.z) < 14)) fresh(g, t);
+      continue;
+    }
+    if (e.remote) Object.assign(t, { x: e.x, y: e.y, z: e.z, hull: e.hull ?? t.hull, v: -e.vx * Math.sin(e.hull ?? t.hull) - e.vz * Math.cos(e.hull ?? t.hull) });
+    crush(g, t, e, dt);
+  }
+}
+function crush(g, t, e, dt) {
+  t.crunch = Math.max(0, t.crunch - dt);
+  const s = Math.sin(t.hull), c = Math.cos(t.hull), way = Math.sign(t.v), fast = Math.abs(t.v);
+  if (fast > 2) for (const o of g.ents) {
+    if (o === e || o.dead || o.off || o.tank || o.shield > 0 || Math.abs(o.y - t.y) > 1.5 || (!g.rules.friendly && allies(g, o, e)) || offTank(t, o.x, o.z) > 0.62) continue;
+    if (local(t, o.x, o.z)[1] * way < LONG * 0.4) continue; // beside it or behind
+    g.events.push({ type: 'splat', x: r2(o.x), y: r2(o.y + 0.6), z: r2(o.z), id: o.id, by: e.id, shot: -1, hurt: true });
+    wound(g, o, e.id, 99, Math.atan2(-s * way, -c * way), 'squash');
+  }
+  for (const k of kegs(g)) if (Math.abs(k.y - t.y) < 1.5 && offTank(t, k.x, k.z) < 0.7 && fast > 1) hurtKeg(g, k, e.id, 9);
+  if (!g.rules.dig || t.crunch > 0 || fast < 1) return;
+  for (const r of [0, -0.95, 0.95]) { // cars, crates, hedges and trees give way
+    const x = t.x - s * way * (LONG + 0.35) + c * r, z = t.z - c * way * (LONG + 0.35) - s * r;
+    const b = around(g.map, x, z).find((q) => !q.rock && Math.abs(x - q.x) < q.w + 0.1 && Math.abs(z - q.z) < q.d + 0.1 && q.h > t.y + 0.45 && (q.under ?? -9) < t.y + HIGH && (q.h < t.y + 2.4 || q.leaf || q.bark));
+    if (!b) continue;
+    t.crunch = 0.16;
+    const at = [x, Math.max(t.y + 0.7, (b.under ?? -9) + 0.2), z].map(r2);
+    g.events.push({ type: 'chip', id: e.id, x: at[0], y: at[1], z: at[2] });
+    blow(g, ...at, false, CHUNK);
+    break;
+  }
+}
+
+// ---------- bots at the wheel ----------
+// They keep to the streets: a net of crossings, `roads` metres apart, and the stretches between them that are wide enough.
+const nets = new WeakMap();
+function netOf(map) {
+  const whole = map.whole ?? map;
+  if (!nets.has(whole)) {
+    const w = whole.roads ?? 34, n = Math.floor((whole.size - 8) / w), nodes = [], links = [];
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { nodes.push([i * w, j * w]); links.push([]); }
+    const tall = (x, z) => { for (const [i, j] of [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) if (around(whole, x + i, z + j).some((b) => solid({ y: 0 }, b) && (b.rock || (b.h > 2.4 && !b.leaf && !b.bark) || b.under !== undefined) && Math.abs(x - b.x) < b.w + WIDE + 0.15 && Math.abs(z - b.z) < b.d + WIDE + 0.15)) return true; return false; };
+    const m = n * 2 + 1;
+    nodes.forEach(([x, z], k) => { for (const [i, j] of [[1, 0], [0, 1]]) {
+      const o = k + i + j * m;
+      if ((i && (k % m) === m - 1) || !nodes[o]) continue;
+      const side = [0, 1.6, -1.6, 2.6, -2.6].find((q) => { for (let a = 0; a <= w; a++) if (tall(x + i * a + j * q, z + j * a + i * q)) return false; return true; });
+      if (side !== undefined) { links[k].push([o, side]); links[o].push([k, side]); }
+    } });
+    nets.set(whole, { nodes, links });
+  }
+  return nets.get(whole);
+}
+export const streets = netOf;
+const nearest = (net, x, z) => { let best = 0, least = Infinity; net.nodes.forEach(([a, b], k) => { const d = Math.hypot(a - x, b - z); if (net.links[k].length && d < least) [least, best] = [d, k]; }); return best; };
+/** The next crossing on the way from one to another. */
+function towards(net, from, to) {
+  if (from === to) return null;
+  const back = new Map([[to, null]]), queue = [to];
+  while (queue.length) { const k = queue.shift(); for (const [o] of net.links[k]) if (!back.has(o)) { back.set(o, k); if (o === from) return k; queue.push(o); } }
+  return null;
+}
+/** A free one that a bot might fetch. */
+export function spare(g, e) {
+  if (!g.tanks.length || e.tank || e.only !== undefined || carrying(g, e)) return null;
+  const t = g.tanks.find((q) => usable(q) && q.by < 0 && g.t - q.free > HOLDOFF && Math.hypot(q.x - e.x, q.z - e.z) < 34);
+  if (!t) return null;
+  const o = g.ents[t.fetch];
+  if (o && o !== e && !o.dead && !o.off && !o.tank && t.asked > g.t - 2) return null; // somebody is on their way
+  Object.assign(t, { fetch: e.id, asked: g.t });
+  return t;
+}
+export function botDrive(g, e, dt, random) {
+  const t = tankOf(g, e), L = e.level ?? g.level, net = netOf(g.map), p = (t.plan ??= { at: nearest(net, t.x, t.z), to: -1, side: 0, look: 0, stuck: [t.x, t.z, g.t], back: 0 });
+  if ((p.look -= dt) <= 0) {
+    p.look = 0.4 + random() * 0.3;
+    let best = null, near = 58;
+    for (const o of g.ents) {
+      if (o === e || o.dead || o.off || o.shield > 0 || allies(g, o, e)) continue;
+      const d = Math.hypot(o.x - t.x, o.z - t.z) - (o.tank ? 15 : 0) - (e.aim?.id === o.id ? 5 : 0);
+      if (d < near && sees(g.map, { x: t.x, y: t.y + RISE - EYE, z: t.z }, o)) [near, best] = [d, o];
+    }
+    if (!best) e.aim = null; else if (e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction + 0.5 + random() * 0.6 };
+  }
+  // The way: from crossing to crossing, to a sector that isn't ours, or to where the others are.
+  const [ax, az] = net.nodes[p.at], there = Math.hypot(ax - t.x, az - t.z);
+  if (p.to < 0 && there < 5) {
+    const far = (q) => Math.hypot(q.x - t.x, q.z - t.z), goals = g.sectors.length ? g.sectors.filter((s) => s.own !== e.team) : g.ents.filter((o) => o !== e && !o.dead && !o.off && !allies(g, o, e)), goal = goals.sort((a, b) => far(a) - far(b))[0];
+    const next = goal ? towards(net, p.at, nearest(net, goal.x, goal.z)) : null, ways = net.links[p.at].map(([k]) => k), others = ways.filter((k) => k !== p.from);
+    p.to = next ?? (others.length ? others : ways)[Math.floor(random() * (others.length || ways.length))] ?? p.at;
+    p.side = net.links[p.at].find(([k]) => k === p.to)?.[1] ?? 0;
+  }
+  let wx, wz;
+  if (p.to < 0) [wx, wz] = [ax - t.x, az - t.z]; else {
+    const [bx, bz] = net.nodes[p.to], len = Math.hypot(bx - ax, bz - az) || 1, u = [(bx - ax) / len, (bz - az) / len], along = (t.x - ax) * u[0] + (t.z - az) * u[1];
+    if (along > len - 3) [p.from, p.at, p.to] = [p.at, p.to, -1];
+    const a = Math.min(len + 1, along + 6); // for a point a little further along the street
+    [wx, wz] = [ax + u[0] * a + Math.abs(u[1]) * p.side - t.x, az + u[1] * a + Math.abs(u[0]) * p.side - t.z];
+  }
+  const foe = e.aim && g.ents[e.aim.id], len = Math.hypot(wx, wz) || 1, d = foe ? Math.hypot(foe.x - t.x, foe.z - t.z) : 0;
+  let pace = foe && d > 14 ? 0.35 : 0.75;
+  if (g.t < p.back) { [wx, wz] = [Math.sin(t.hull), Math.cos(t.hull)].map((v) => v * len); pace = 0.8; }
+  if (Math.hypot(t.x - p.stuck[0], t.z - p.stuck[1]) > 1) p.stuck = [t.x, t.z, g.t];
+  else if (g.t - p.stuck[2] > 3) { Object.assign(p, { stuck: [t.x, t.z, g.t], back: g.t + 1.3, to: -1, at: random() < 0.5 && p.from >= 0 ? p.from : nearest(net, t.x, t.z) }); }
+  roll(g, t, (wx / len) * pace, (wz / len) * pace, dt);
+  carry(t, e);
+  // The gun.
+  let want = t.hull;
+  if (foe && !foe.dead) {
+    e.aim.wait -= dt;
+    const at = [foe.x, foe.y + (foe.tank ? 1.1 : 0.45), foe.z], q = [at[0] - t.x, at[1] - t.y - RISE, at[2] - t.z];
+    want = Math.atan2(-q[0], -q[2]);
+    e.pitch = Math.atan2(q[1], d);
+    if (e.aim.wait <= 0 && e.cool <= 0 && d > 5 && Math.abs(turnTo(e.yaw, want)) < 0.06 && !(foe.shield > 0) && sees(g.map, { x: t.x, y: t.y + RISE - EYE, z: t.z }, foe)) {
+      const miss = () => (random() + random() - 1) * L.error * d * 0.9;
+      cannon(g, e, null, 0, [at[0] + foe.vx * (d / SHELL) * L.lead + miss(), at[1] + miss() * 0.3, at[2] + foe.vz * (d / SHELL) * L.lead + miss()]);
+      e.cool = LOAD + 1 + random() * 1.2; // slower than a person could
+    }
+  }
+  const most = Math.min(L.turn, 2.2) * dt;
+  e.yaw += Math.max(-most, Math.min(most, turnTo(e.yaw, want)));
+}
+/** Which way to jump out of the way of one: [x, z], or null. */
+export function dodge(g, e) {
+  for (const t of g.tanks) {
+    if (t.by < 0 || Math.abs(t.v) < 1.5 || Math.abs(e.y - t.y) > 1.5 || allies(g, g.ents[t.by], e)) continue;
+    const [r, a] = local(t, e.x, e.z), ahead = a * Math.sign(t.v);
+    if (ahead < 0 || ahead > 10 || Math.abs(r) > WIDE + 1.2) continue;
+    const k = r < 0 ? -1 : 1;
+    return [Math.cos(t.hull) * k, -Math.sin(t.hull) * k];
+  }
+  return null;
+}
+/** For somebody on foot: pushed out of the side of any they are in, and what they stand on if they are on top. */
+export function beside(g, e) {
+  let top = -Infinity;
+  for (const t of g.tanks) {
+    if (!usable(t) || e.y > t.y + HIGH + 3) continue;
+    const [r, a] = local(t, e.x, e.z), room = 0.5, over = [WIDE + room - Math.abs(r), LONG + room - Math.abs(a)];
+    if (over[0] <= 0 || over[1] <= 0) continue;
+    if (e.y > t.y + HIGH - 0.35) { top = Math.max(top, t.y + HIGH); continue; }
+    if (e.y < t.y - 1.5) continue;
+    const s = Math.sin(t.hull), c = Math.cos(t.hull);
+    if (over[0] < over[1]) { const k = (r < 0 ? -1 : 1) * over[0]; e.x += c * k; e.z -= s * k; } else { const k = (a < 0 ? -1 : 1) * over[1]; e.x -= s * k; e.z -= c * k; }
+  }
+  return top;
+}

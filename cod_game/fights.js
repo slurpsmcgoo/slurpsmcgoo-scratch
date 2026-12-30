@@ -13,7 +13,7 @@ export const telling = (g) => ['solo', 'teams', 'flag', 'bomb', 'sectors'].inclu
 export function fought(into, events, g, person = (e) => !e.bot) {
   if (!telling(g)) return into;
   for (const e of events) {
-    if (e.type !== 'cod' || e.by === e.id) continue;
+    if (e.type !== 'cod' || e.by === e.id || e.tank) continue;
     const by = g.ents[e.by], who = g.ents[e.id], won = WITH[e.how];
     if (won === undefined || !by || !who || (g.teams && by.team === who.team) || (!person(by) && !person(who))) continue;
     const kind = person(by) ? (person(who) ? 'p' : 'b') : 'l', key = `${kind} ${won} ${who.w ?? 0} ${bandOf(Math.hypot(by.x - who.x, by.y - who.y, by.z - who.z))}`;

@@ -233,6 +233,46 @@ export const saw = gunfire((near, hit) => { if (hit) { wet(420, 0.12, 0.9 * near
 /** The cod copter, for as long as this keeps being called. near: how loud. inside: are we in it? firing: is its gun going?
  *  Its gun is one long tearing note, not separate shots: a hundred a second is faster than ears can count. Under it is the
  *  thump of each round, and when it stops the noise rolls away over the arena. */
+/** A tank's engine and its tracks, for as long as this keeps being called. pace: 0 standing, 1 at full speed. */
+const motors = new Map();
+export function tracks(id, near, pace) {
+  if (!ctx || ctx.state !== 'running' || dancing) return;
+  let m = motors.get(id);
+  const t = ctx.currentTime;
+  if (!m) {
+    if (near < 0.01) return;
+    const all = ctx.createGain(), low = ctx.createBiquadFilter(), low2 = ctx.createBiquadFilter(), rattle = ctx.createGain(), beat = ctx.createGain(), a = ctx.createOscillator(), b = ctx.createOscillator(), clack = ctx.createOscillator(), noise = ctx.createBufferSource();
+    all.gain.value = 0.0001;
+    all.connect(out);
+    low.type = 'lowpass'; low.frequency.value = 260;
+    low.connect(all);
+    a.type = b.type = 'sawtooth';
+    for (const o of [a, b]) o.connect(low);
+    noise.buffer = hiss; noise.loop = true;
+    low2.type = 'bandpass'; low2.frequency.value = 900; low2.Q.value = 0.8;
+    clack.type = 'square'; beat.gain.value = 0.12; rattle.gain.value = 0;
+    clack.connect(beat).connect(rattle.gain);
+    noise.connect(low2).connect(rattle).connect(all);
+    m = { all, low, rattle, beat, a, b, clack, noise, ctx };
+    for (const o of [a, b, clack, noise]) o.start(t);
+    motors.set(id, m);
+  }
+  m.last = t;
+  m.all.gain.setTargetAtTime(near * 0.34 + 0.0001, t, 0.08);
+  m.a.frequency.setTargetAtTime(34 + pace * 30, t, 0.15);
+  m.b.frequency.setTargetAtTime(51.6 + pace * 45, t, 0.15);
+  m.low.frequency.setTargetAtTime(220 + pace * 260, t, 0.15);
+  m.clack.frequency.setTargetAtTime(2 + pace * 13, t, 0.1);
+  m.beat.gain.setTargetAtTime(pace * 0.4, t, 0.1);
+}
+export function tracksOff() {
+  for (const [id, m] of motors) if (!ctx || m.ctx !== ctx || ctx.currentTime - m.last > 0.2 || dancing) {
+    motors.delete(id);
+    try { m.all.gain.setTargetAtTime(0.0001, m.ctx.currentTime, 0.06); for (const o of [m.a, m.b, m.clack, m.noise]) o.stop(m.ctx.currentTime + 0.4); } catch { /* that sound has closed */ }
+  }
+}
+/** Its gun. */
+export const tankGun = gunfire((near) => { clip('boom', 1.15 * near, 1.25); clip('launch', 0.7 * near, 0.7); tone(95, 30, 0.35, 0.5 * near, 'sine'); });
 let ship = null;
 export function gunship(near, inside, firing) {
   if (!ctx || ctx.state !== 'running' || dancing) return;

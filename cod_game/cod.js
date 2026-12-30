@@ -85,6 +85,9 @@ export const copterIcon = `<svg viewBox="0 0 100 70" aria-hidden="true"><g strok
 <path fill="#6f9a5a" d="M4 42C8 26 24 21 44 22c18 1 26 7 34 12l16-13v25l-16-6c-10 8-20 14-36 15C20 57 8 53 4 42z"/><path fill="#fff4dc" stroke="none" d="M7 45c12 3 32 3 52 0-10 6-14 8-24 8-17 1-25-3-28-8z"/>
 <path fill="none" d="M20 56v8M50 55v9M10 65h52M4 44h9"/><circle cx="23" cy="35" r="7" fill="#fff"/><circle cx="21" cy="35" r="3" fill="#2a1c10"/></g></svg>`;
 /** Three shells coming down, each a cod on its nose. */
+export const tankIcon = `<svg viewBox="0 0 100 70" aria-hidden="true"><g stroke="#2a1c10" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+<path d="M58 24l34-9 5 7-34 12z" fill="#8a96a3"/><path d="M28 34c2-14 14-20 26-18 10 2 15 9 14 18z" fill="#9aa85c"/><path d="M6 44c10-14 60-14 84 0l8-7-2 10 3 9-9-6C66 58 16 58 6 44z" fill="#7e8f49"/><circle cx="24" cy="41" r="4" fill="#fff"/><circle cx="23" cy="41" r="1.4" fill="#2a1c10"/>
+${[16, 34, 52, 70].map((x) => `<ellipse cx="${x + 3}" cy="59" rx="9" ry="6" fill="#59636e"/>`).join('')}</g></svg>`;
 export const salvoIcon = `<svg viewBox="0 0 100 70" aria-hidden="true"><g stroke="#2a1c10" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
 ${[[20, 0, '#ff8a5c'], [50, 10, '#ff5a3d'], [80, 2, '#ff8a5c']].map(([x, y, c]) => `<path fill="${c}" d="M${x - 9} ${y + 3}l9 9 9-9v8l-4 5c7 10 6 24-5 34-11-10-12-24-5-34l-4-5z"/><circle cx="${x + 3}" cy="${y + 40}" r="4.5" fill="#fff"/><circle cx="${x + 3}" cy="${y + 42}" r="2" fill="#2a1c10"/>`).join('')}</g></svg>`;
 /** The same fish as a flat drawing, for buttons and gauges. Faces left. */
