@@ -59,6 +59,7 @@ const paint = (id) => packSkin(g.ents[id].skin, g.teams ? tint(id) : undefined);
 /** Put on whatever it wears. */
 /** Is it 1815? Then everybody wears a shako, and whoever leads each side a bicorne. */
 const codterloo = () => g?.rules.hard === 2;
+const skies = () => warring && !codterloo(); // nobody had aeroplanes in 1815
 const chief = (id) => { const e = g.ents[id]; return !g.ents.some((o) => !o.off && o !== e && (!g.teams || o.team === e.team) && (o.score > e.score || (o.score === e.score && o.id < id))); };
 const outfit = (list, id, at, turn, size, more) => { const { skin: s, zombie } = g.ents[id], gear = codterloo() && !zombie ? (chief(id) ? CHIEF : RANKS) : s?.gear; if (gear || s?.face) dress(list, gear, at, turn, size, { face: s?.face, team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
 /** Its size: some are chonkier than others. */
@@ -2967,7 +2968,7 @@ function update(dt) {
   const stage = live ? net.g : g; // the one in a party, not the menu's
   sound.dance(!demo() && stage.song && !stage.winner && (mode !== 'paused' || live) ? stage.t : null, stage.ents[seat]?.w ?? 0, stage.song);
   if (mode === 'paused' && !live) return;
-  if (warring) for (const n of battle.update(dt, g.map.size)) if (mode === 'play' && !g.map.night && !g.wave) sound.distant(n.type, n.far);
+  if (skies()) for (const n of battle.update(dt, g.map.size)) if (mode === 'play' && !g.map.night && !g.wave) sound.distant(n.type, n.far);
   if (net?.quiet > 20) return net.end('lost');
   if (live) g = net.g;
   const me = self();
@@ -3460,7 +3461,7 @@ function draw() {
   if (club && !dark) sky.length = 0;
   aloft.set(sky);
   const fight = [];
-  if ((!club || dark) && warring) battle.draw(fight, clock);
+  if ((!club || dark) && skies()) battle.draw(fight, clock);
   war.set(fight);
   if (built !== g.map) build(g.map);
   mend(g.map);
