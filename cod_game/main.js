@@ -26,7 +26,7 @@ import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
-import { HIGH, LOAD, LONG, TOUGH as TANK, WIDE as BROAD, boardable, lookout, sighted, tankOf, usable as runs } from './tank.js';
+import { HIGH, LOAD, LONG, TOUGH as TANK, WIDE as BROAD, boardable, lean, lookout, sighted, tankOf, usable as runs } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
 import { LEVELS as SKILL, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, costOf, gunning, spotted, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, ungoggled, unhallowed } from './skin.js';
@@ -2275,10 +2275,15 @@ function tank(list, t, mix, hot) {
   if (t.hp < r.hp) r.hit = clock;
   r.hp = t.hp;
   if (by) [r.yaw, r.pitch] = [by.id === seat && !fly && !demo() ? input.yaw : by.yaw, by.id === seat && !fly && !demo() ? input.pitch : by.pitch]; else r.pitch += (-0.06 - r.pitch) * Math.min(1, dt * 3);
-  const at = (right, up, ahead) => [x + c * right - s * ahead, y + up, z - s * right - c * ahead], own = by && g.teams ? TEAMS[by.team].tints[0].map((v) => v * 0.85) : [0.46, 0.54, 0.28], glow = hot ? 1 : clock - r.hit < 0.1 ? 0.4 : 0, more = { flash: glow };
-  for (const q of [-0.62, 0, 0.62]) put(list, at(q, 1.12, q ? -0.1 : 0.12), [r.hull, 0, 0], [1.35, 0.95, 3.7], own.map((v) => v * (q ? 0.92 : 1)), { plain: -1, ...more });
-  for (const q of [-1, 1]) put(list, at(q * (BROAD - 0.16), 1.2, 0), [r.hull, 0, 0], [1.1, 0.34, 4.3], own.map((v) => v * 0.7), { plain: -1, ...more }); // over the tracks
-  put(list, at(0, 0.7, 0), [r.hull, 0, 0], [3, 0.7, 3.4], own.map((v) => v * 0.5), { plain: -1, ...more });
+  // On a slope all of it leans. sx, sz: how the ground rises along x and z.
+  const under = lean(g.map, { x, z, hull: r.hull });
+  r.lean = r.lean ? r.lean.map((v, i) => v + (under[i] - v) * Math.min(1, dt * 10)) : under;
+  const [sx, sz] = r.lean, tall = Math.hypot(sx, 1, sz), top = [-sx / tall, 1 / tall, -sz / tall], flat = lie(sx, sz, r.hull);
+  const place = (yaw) => { const p = Math.sin(yaw), q = Math.cos(yaw), len = [Math.hypot(1, q * sx - p * sz), Math.hypot(1, -p * sx - q * sz)]; return (right, up, ahead) => [x + (q * right) / len[0] - (p * ahead) / len[1] + top[0] * up, y + ((q * sx - p * sz) * right) / len[0] + ((-p * sx - q * sz) * ahead) / len[1] + top[1] * up, z - (p * right) / len[0] - (q * ahead) / len[1] + top[2] * up]; };
+  const at = place(r.hull), own = by && g.teams ? TEAMS[by.team].tints[0].map((v) => v * 0.85) : [0.46, 0.54, 0.28], glow = hot ? 1 : clock - r.hit < 0.1 ? 0.4 : 0, more = { flash: glow };
+  for (const q of [-0.62, 0, 0.62]) put(list, at(q, 1.12, q ? -0.1 : 0.12), flat, [1.35, 0.95, 3.7], own.map((v) => v * (q ? 0.92 : 1)), { plain: -1, ...more });
+  for (const q of [-1, 1]) put(list, at(q * (BROAD - 0.16), 1.2, 0), flat, [1.1, 0.34, 4.3], own.map((v) => v * 0.7), { plain: -1, ...more }); // over the tracks
+  put(list, at(0, 0.7, 0), flat, [3, 0.7, 3.4], own.map((v) => v * 0.5), { plain: -1, ...more });
   const half = LONG - 0.42, high = 0.42, round = Math.PI * high, all = half * 4 + round * 2, n = 14; // along the ground, up, back over the top, and down
   for (const q of [0, 1]) for (let i = 0; i < n; i++) {
     let a = ((((i / n) * all + r.gone[q]) % all) + all) % all, up, ahead, tip;
@@ -2286,12 +2291,12 @@ function tank(list, t, mix, hot) {
     else if ((a -= half * 2) < round) [ahead, up, tip] = [-half - Math.sin(a / high) * high, 0.12 + high - Math.cos(a / high) * high, Math.PI - a / high];
     else if ((a -= round) < half * 2) [ahead, up, tip] = [a - half, 0.12 + high * 2, 0];
     else { a -= half * 2; [ahead, up, tip] = [half + Math.sin(a / high) * high, 0.12 + high + Math.cos(a / high) * high, -a / high]; }
-    put(list, at((q ? 1 : -1) * (BROAD - 0.22), up, ahead), [r.hull, tip, 0], [0.9, 0.24, 0.66], i % 2 ? [0.3, 0.33, 0.38] : [0.42, 0.45, 0.5], { plain: -1, ...more });
+    put(list, at((q ? 1 : -1) * (BROAD - 0.22), up, ahead), [r.hull, tip + (tip > 1.6 || tip < -1.6 ? -flat[1] : flat[1]), flat[2]], [0.9, 0.24, 0.66], i % 2 ? [0.3, 0.33, 0.38] : [0.42, 0.45, 0.5], { plain: -1, ...more });
   }
   const way = heading(r.yaw, Math.max(-0.3, Math.min(0.7, r.pitch))), kicked = Math.max(0, 1 - (clock - (r.fired ?? -9)) / 0.35) * 0.5;
-  const sit = (right, up, ahead) => [x + Math.cos(r.yaw) * right - Math.sin(r.yaw) * ahead, y + up, z - Math.sin(r.yaw) * right - Math.cos(r.yaw) * ahead], along = (far) => [x + way[0] * (far - kicked), y + 1.85 + way[1] * (far - kicked), z + way[2] * (far - kicked)], aim = [Math.atan2(-way[0], -way[2]), Math.asin(way[1]), 0];
-  put(list, sit(0, 1.8, -0.15), [r.yaw, 0, 0], [2.5, 1.2, 2.3], own.map((v) => Math.min(1, v * 1.12)), { plain: -1, ...more });
-  put(list, sit(0.35, 2.38, -0.3), [r.yaw, 0, 0], [0.8, 0.35, 0.7], own.map((v) => v * 0.65), { plain: -1, ...more }); // the hatch
+  const sit = place(r.yaw), turned2 = lie(sx, sz, r.yaw), root = at(0, 1.85, 0), along = (far) => root.map((v, i) => v + way[i] * (far - kicked)), aim = [Math.atan2(-way[0], -way[2]), Math.asin(way[1]), 0];
+  put(list, sit(0, 1.8, -0.15), turned2, [2.5, 1.2, 2.3], own.map((v) => Math.min(1, v * 1.12)), { plain: -1, ...more });
+  put(list, sit(0.35, 2.38, -0.3), turned2, [0.8, 0.35, 0.7], own.map((v) => v * 0.65), { plain: -1, ...more }); // the hatch
   put(list, along(2), aim, [0.62, 0.6, 2.7], [0.36, 0.4, 0.45], { plain: -1, ...more });
   put(list, along(3), aim, [0.85, 0.8, 0.7], [0.27, 0.3, 0.34], { plain: -1, ...more });
   if (t.hp < TANK * 0.5 && Math.random() < dt * (t.hp < TANK * 0.25 ? 22 : 9)) bits.push({ x, y: y + 1.9, z, vx: Math.random() - 0.5, vy: 2 + Math.random() * 1.5, vz: Math.random() - 0.5, spin: Math.random() * TAU, life: 1.1, tint: t.hp < TANK * 0.25 && Math.random() < 0.3 ? [1, 0.55, 0.15] : [0.24, 0.23, 0.24], size: 0.55, lift: 6 });
@@ -2477,7 +2482,8 @@ function react(events, playing) {
       if (who.zombie) { if (playing) sound.bubble(near(who.x, who.z) * 1.4, 9); risen.set(e.id, clock); if (!demo()) burst(who.x, who.y + 0.2, who.z, 10, 4, g.map.floor); }
       if (e.id === seat && !demo()) Object.assign(input, { yaw: who.yaw, pitch: 0, w: who.w });
     } else if (e.type === 'dent') {
-      if (e.id !== seat) dented = `${r1(e.amount)} of ${MAX_HP} health at ${Math.round(Math.hypot(who.x - me.x, who.z - me.z))} m${e.left > 0 ? `, ${r1(e.left)} left` : ', codded'}`;
+      if (e.tank !== undefined) dented = `${r1(e.amount)} of a tank’s ${TANK}${e.left > 0 ? `, ${r1(e.left)} left` : ', wrecked'}`;
+      else if (e.id !== seat) dented = `${r1(e.amount)} of ${MAX_HP} health at ${Math.round(Math.hypot(who.x - me.x, who.z - me.z))} m${e.left > 0 ? `, ${r1(e.left)} left` : ', codded'}`;
     } else if (e.type === 'pick') {
       if (e.id === seat && playing && e.earned && !(e.full && g.t - refilled < 1)) { refilled = e.full ? g.t : -9; tell(e.full ? 'Everything refilled' : `Earned: ${WEAPONS[{ rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9 }[e.kind]].name}`); }
       if (e.id === seat && playing && e.kind === 'salvo') banner('Artillery ready!', `${touch ? 'Tap the red badge' : 'Press B'}, point, and fire`);

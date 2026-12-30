@@ -576,6 +576,80 @@ HUGE.push({
   ],
   floor: [0.68, 0.67, 0.66], wall: [0.42, 0.46, 0.56], crates: HUGE.find((m) => m.id === 'city').crates,
 });
+// The widest: farmland, rolling, for 64 cod and eight tanks. Half of it, and the other half is the same turned round.
+/** A barn, open at both ends for something as big as a tank, with a hayloft and a stepped roof. along: which way it runs. a: half its length, b: half its width. */
+function barn(x, z, along, look = 0, a = 9, b = 6) {
+  const gap = 2.7, out = [
+    ...[-1, 1].flatMap((s) => [...wall(s * a, -b, s * a, -gap, 5, [], 0, look), ...wall(s * a, gap, s * a, b, 5, [], 0, look), ...wall(s * a, -gap, s * a, gap, 5, [], 4, look)]), // its ends
+    ...[-1, 1].flatMap((s) => wall(-a + 0.2, s * b, a - 0.2, s * b, 5, [s * 4], 0, look)),
+    ...deck(-a + 0.2, b - 3, a - 0.2, b - 0.2, 3.3, { size: 3.6, look: 2 }), ...[-0.7, 0, 0.7].map((t) => post(a * t, b - 2.6, 2.9)), ...stairs(-a + 1, -b + 1.5, 1, 0, 3.3), ...deck(-a + 7, -b + 0.2, -a + 10, -b + 2.8, 3.3, { size: 3, look: 2 }), // the loft, and a landing for whoever is quick
+    ...deck(-a - 0.2, -b - 0.2, a + 0.2, b + 0.2, 5.4, { size: 5, roof: true, look: 9 }),
+    ...[-1, 1].flatMap((s) => [[b - 1.6, 5.4, 6.4], [b - 3.4, 6.4, 7.4]].map(([d, low, top]) => ({ x: (s * a) / 2, z: 0, w: a / 2, d, h: top, under: low, look: 9, coarse: 1.8 }))),
+    crate(a - 2, b - 1.4, 1.1, 0.8, 1.1, 3.3), crate(2.5, b - 1.3, 1.1, 0.8, 1.1, 3.3), crate(a - 1.6, -b + 1.5, 1.1, 1, 1.1),
+  ];
+  return out.map((q) => ({ ...q, ...(along ? { x: x + q.x, z: z + q.z } : { x: x + q.z, z: z - q.x, w: q.d, d: q.w }) }));
+}
+/** A silo, near enough round, and the ladder up it. */
+const silo = (x, z, top = 10) => [{ x, z, w: 1.9, d: 1.25, h: top, look: 10 }, { x, z, w: 1.25, d: 1.9, h: top, look: 10 }, { x, z, w: 1.1, d: 1.1, h: top + 0.7, under: top, look: 9 }];
+const siloLadder = (x, z, top) => [{ x: x + 3.4, z, dx: -1, dz: 0, top }, { x: -x - 3.4, z: -z, dx: 1, dz: 0, top }];
+const waterTower = (x, z) => [...grid([-1.7, 1.7]).map(([i, j]) => post(x + i, z + j, 5.6, 0, 0.3)), { x, z, w: 2.4, d: 2.4, h: 6, under: 5.6, look: 2 }, { x, z, w: 2, d: 2, h: 8.6, under: 6, look: 9 }];
+/** A fence in lengths that follow the ground. gaps: how far along each opening is. */
+function fence(x0, z0, x1, z1, gaps = [], look = 2, h = 1.05, thick = 0.13) {
+  const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 4)), u = [(x1 - x0) / len, (z1 - z0) / len], out = [];
+  for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n) * len; if (!gaps.some((g) => Math.abs(g - t) < 3)) out.push({ x: x0 + u[0] * t, z: z0 + u[1] * t, w: u[0] ? len / n / 2 : thick, d: u[1] ? len / n / 2 : thick, h, look }); }
+  return out;
+}
+const bale = (x, z, two = false) => [crate(x, z, 1.05, 1.05, 1.3), ...(two ? [crate(x, z, 0.9, 0.9, 1.1, 1.3)] : [])];
+const tractor = (x, z, along) => [{ x, z, w: along ? 1.9 : 0.95, d: along ? 0.95 : 1.9, h: 1.4, look: 11 }, { x: x + (along ? 0.8 : 0), z: z + (along ? 0 : 0.8), w: along ? 0.75 : 0.8, d: along ? 0.8 : 0.75, h: 2.3, look: GLASS }];
+/** A wall with a window in it, for somebody to stand behind. */
+const hallWindow = (x, z) => front(x - 5, z + 2.4, x + 5, z + 2.4, 0, [], [x]);
+const DALES = (x, z) => 1.7 * (1 + Math.cos(x * 0.062 + z * 0.028)) + 1.5 * (1 + Math.cos(x * 0.034 - z * 0.071)) + twinHills(x, z, 4, -38, 4.6, 17) + twinHills(x, z, -92, -58, 5, 17) + twinHills(x, z, 100, -22, 5.4, 16) + twinHills(x, z, 34, -86, 4.4, 14) + twinHills(x, z, -30, -16, 3.4, 13);
+const YARDS = [[-78, -84, -30, -50, 3], [40, -62, 88, -34, 3.4], [6, -116, 30, -96, 2.6], [-116, -30, -84, -4, 3], [84, -98, 108, -76, 3]]; // flat ground for each farm, and how high
+const lane = (x, z) => Math.min(Math.abs(x - 9 * Math.sin(z * 0.05)), Math.abs(z - 8 * Math.sin(x * 0.045)), Math.abs(Math.abs(x - z * 0.9) - 78));
+const FIELDS = [[-26, -112, 2, -72, 0], [44, -28, 82, -4, 1], [-80, -44, -46, -18, 2], [56, -116, 80, -70, 3], [-112, -76, -84, -36, 1], [14, -70, 38, -46, 2]];
+const CROPS = [[[0.86, 0.72, 0.34], [0.78, 0.62, 0.28]], [[0.5, 0.36, 0.24], [0.42, 0.3, 0.2]], [[0.42, 0.62, 0.26], [0.34, 0.52, 0.22]], [[0.8, 0.78, 0.4], [0.7, 0.7, 0.34]]];
+const COPSE = [[-8, -52], [-14, -47], [10, -54], [16, -30], [-104, -92], [-98, -98], [-90, -104], [-118, -48], [-114, -88], [118, -52], [112, -60], [116, -8], [108, -40], [40, -78], [46, -84], [38, -98], [-36, -104], [-44, -108], [-52, -98], [-20, -30], [-40, -10], [-46, -4], [-62, -10], [26, -16], [34, -8], [92, -8], [-26, -120], [48, -120], [-70, -112], [-10, -92], [98, -66], [62, -66]];
+HUGE.push({
+  id: 'farm', name: 'Codfield Farm', levels: true, size: 130, rim: 2, tile: 3, grain: 1.7,
+  ...outline(130, (x, z) => Math.abs(x) + Math.abs(z) < 212),
+  height: flattened(DALES, YARDS, 9),
+  paint: (x, z) => {
+    if (lane(x, z) < 3) return lane(x, z) < 0.9 ? [0.56, 0.5, 0.32] : [0.66, 0.54, 0.36];
+    for (const s of [1, -1]) {
+      for (const [a, b, c, d] of YARDS) if (x * s > a + 2 && x * s < c - 2 && z * s > b + 2 && z * s < d - 2) return [0.68, 0.58, 0.42];
+      for (const [a, b, c, d, k] of FIELDS) if (x * s > a && x * s < c && z * s > b && z * s < d) return CROPS[k][Math.abs(Math.floor((k % 2 ? x : z) / 3)) % 2];
+    }
+    return Math.sin(x * 0.11) * Math.cos(z * 0.09) > 0.3 ? [0.44, 0.64, 0.3] : [0.5, 0.7, 0.34];
+  },
+  boxes: both([
+    // the big farm
+    ...barn(-60, -74, true), ...house(-41, -60, 7, 6, 2, 1), ...silo(-74, -60), ...silo(-74, -65), ...waterTower(-56, -56), ...tractor(-48, -72, false), ...bale(-66, -56), ...bale(-66, -53.5, true), ...bale(-34, -74), ...bale(-36.5, -74, true), ...car(-34, -68, false, 5),
+    // the one with two barns
+    ...barn(54, -48, false), ...barn(80, -46, false, 1), ...silo(66, -58), ...silo(70.5, -58), ...tractor(67, -48, true), ...bale(66, -39), ...bale(68.5, -39, true), ...bale(44, -58), ...bale(63, -36.5), ...waterTower(72, -38),
+    // home, with a farmhouse
+    ...house(18, -106, 7, 6, 2, 1), crate(29, -98, 0.8, 1.6, 1.3), ...bale(-14, -110), ...bale(-16.5, -110, true), ...bale(-6, -104), ...tractor(-22, -106, true),
+    // out by the edge
+    ...barn(-100, -18, true, 3), ...bale(-88, -24, true), ...bale(-90.5, -24), ...bale(-112, -8), ...silo(-112, -26), ...tractor(-88, -10, false),
+    ...hall(96, -87, 9, 7, 3), ...bale(88, -77), ...bale(104, -78, true),
+    // fences and walls round the fields, with ways through
+    ...fence(-26, -72, 2, -72, [14]), ...fence(-26, -112, -26, -72, [18, 34]), ...fence(44, -28, 82, -28, [10, 28]), ...fence(82, -28, 82, -4, [12]), ...fence(-80, -44, -46, -44, [6, 26]), ...fence(-80, -44, -80, -18, [14]), ...fence(-80, -18, -46, -18, [18]), ...fence(56, -70, 80, -70, [12]), ...fence(56, -116, 56, -70, [10, 32]), ...fence(-84, -76, -84, -36, [8, 28]), ...fence(-112, -36, -84, -36, [14]),
+    ...fence(14, -70, 38, -70, [12], 3, 1.2, 0.35), ...fence(14, -46, 38, -46, [8], 3, 1.2, 0.35), ...fence(14, -70, 14, -46, [12], 3, 1.2, 0.35), ...fence(8, -8, 28, -8, [10], 3, 1.2, 0.35), ...fence(-14, -14, -14, -2, [], 3, 1.2, 0.35),
+    ...[[-20, -80], [-12, -86], [-20, -96], [-4, -78], [52, -20], [62, -14], [74, -20], [-70, -38], [-56, -26], [-66, -24], [62, -80], [74, -92], [64, -104], [-104, -44], [-92, -66], [-106, -68], [22, -52], [32, -64], [24, -62]].flatMap(([x, z], i) => bale(x, z, i % 4 === 3)), // hay in the fields
+    ...COPSE.flatMap(([x, z], i) => tree(x, z, 3 + (i % 3) * 0.5, 1.9 + (i % 4) * 0.25, 2.6, 0.45)),
+    hedge(-6, -24, 4, -24, 1.5), hedge(-34, -92, -34, -84, 1.5), hedge(92, -34, 92, -26, 1.5), hedge(-60, -96, -50, -96, 1.5), hedge(44, -108, 44, -100, 1.5),
+    boulder(5, -4, 1.6, 1.2, 1.5), boulder(-6, -40, 1.5, 1.9, 1.7), boulder(14, -36, 1.4, 1.2, 1.4), boulder(-96, -56, 1.6, 1.3, 1.6), boulder(102, -20, 1.5, 1.8, 1.7), boulder(30, -90, 1.4, 1.4, 1.5), log(-24, -44, true), log(26, -34, false), log(108, -30, true), log(-76, -96, false), log(-30, -34, true),
+    ...car(4, -84, false, 4), ...car(34, -40, true, 5),
+  ]),
+  ladders: [...siloLadder(-74, -60, 13), ...siloLadder(70.5, -58, 13.4), ...siloLadder(-112, -26, 13)],
+  beds: beds([[-16, -106, 2.6], [-10, -98, 2.8], [-18, -88, 2.6], [-6, -86, 2.6], [50, -12, 2.6], [70, -10, 2.8], [-74, -30, 2.6], [-60, -38, 2.8], [-52, -22, 2.4], [60, -90, 2.8], [72, -80, 2.6], [68, -110, 2.8], [-98, -72, 2.6], [-108, -50, 2.6], [20, -58, 2.6], [30, -52, 2.4]]),
+  spawns: [[0, -118], [0, 118], [-34, -114], [34, 114], [38, -114], [-38, 114], [12, -122], [-12, 122]], bases: [[-2, -120], [2, 120]],
+  tanks: [[-38, -94, Math.PI], [36, -108, Math.PI], [-96, -31, Math.PI], [90, -66, Math.PI]].flatMap(([x, z, a]) => [[x, z, a], [-x, -z, a - Math.PI]]), roads: 24,
+  golds: [[-62.5, -105.5], [128.5, -14.5], [-54.5, -63.5], [107.5, -94.5], [53.5, -84.5], [-21.5, -35.5], [-8.5, -127.5], [-103.5, -19.5], [-30.5, -63.5], [20.5, -128.5], [-83.5, -98.5]].flatMap(([x, z]) => [[x, z], [-x, -z]]),
+  kegs: [[79.5, -35.5], [-17.5, -105.5], [-61.5, -82.5], [-127.5, -48.5], [-96.5, -5.5], [108.5, -55.5], [31.5, -14.5], [-77.5, -60.5], [66.5, -30.5], [17.5, -114.5], [23.5, -48.5], [-55.5, -126.5], [53.5, -49.5], [-95.5, -81.5], [83.5, -13.5], [67.5, -102.5], [80.5, -61.5], [-43.5, -100.5]].flatMap(([x, z]) => [[x, z], [-x, -z]]),
+  picks: [...twins('smg', 40.5, -34.5), ...twins('plate', -74.5, -75.5), ...twins('zap', 6.5, -106.5), ...twins('rail', -84.5, -12.5), ...twins('armor', 87.5, -96.5), ...twins('shell', -40.5, -51.5), ...twins('rocket', -114.5, -29.5), ...twins('smg', 84.5, -49.5), ...twins('saw', -47.5, -77.5), ...twins('mini', 43.5, -61.5), ...twins('armor', 47.5, -109.5), ...twins('rocket', -29.5, -6.5), ...twins('rail', -66.5, -50.5), ...twins('armor', -80.5, -126.5), ...twins('shell', 127.5, -43.5), ...twins('snipe', -128.5, -71.5), ...twins('shell', -110.5, -4.5), ...twins('plate', -33.5, -122.5), ...twins('smg', 0.5, -45.5), ...twins('armor', 27.5, -103.5), ...twins('zap', 62.5, -39.5), ...twins('rail', -107.5, -99.5), ...twins('rocket', 114.5, -76.5), ...twins('armor', -13.5, -77.5), ...twins('rocket', 5.5, -12.5), ...twins('rail', 93.5, -76.5), ...twins('zap', 59.5, -8.5), ...twins('snipe', 72.5, -128.5), ...twins('saw', 64.5, -61.5), ...twins('snipe', 102.5, -23.5), ...twins('mini', -98.5, -58.5), ...twins('rocket', -51.5, -23.5), ...twins('snipe', 19.5, -73.5), ...twins('armor', -30.5, -83.5), ...twins('rocket', -86.5, -29.5)],
+  floor: [0.5, 0.7, 0.34], wall: [0.44, 0.5, 0.34], leaves: [[0.32, 0.56, 0.24], [0.42, 0.62, 0.24], [0.62, 0.56, 0.2], [0.3, 0.5, 0.28]],
+  crates: [[0.72, 0.2, 0.16], [0.94, 0.92, 0.84], [0.56, 0.42, 0.3], [0.62, 0.6, 0.56], [0.92, 0.76, 0.32], [0.86, 0.66, 0.26], [0.56, 0.78, 0.9], [0.4, 0.6, 0.26], [0.46, 0.34, 0.26], [0.42, 0.4, 0.42], [0.76, 0.8, 0.82], [0.24, 0.56, 0.26]],
+});
 for (const m of HUGE) m.boxes.push(...m.rock);
 MAPS.push(...HUGE);
 
@@ -867,21 +941,46 @@ MAPS.push(BARREL);
 
 /** The test range: not one of the arenas to pick. targets: cod that stay put. sway: how far one goes to and fro. */
 export const RANGE = {
-  id: 'range', name: 'The Test Range', levels: true, size: 30,
+  id: 'range', name: 'The Test Range', levels: true, size: 70, rim: 2, tile: 1.9, grain: 1.35,
+  // Level in the middle and the west; to the east, hills to roll over, a bank too steep for comfort, and a trench; to the north, a long lane.
+  height: (x, z) => {
+    const out = shore(x, z, 70, 9), east = ease((x - 33) / 9) * out, line = Math.abs(z - 47 - 3 * Math.sin(x * 0.13));
+    const hills = 1.5 * (1 + Math.cos(x * 0.2 + z * 0.06)) + 1.3 * (1 + Math.cos(z * 0.17 - x * 0.05)) + 5 * Math.exp(-((x - 54) ** 2 + (z + 36) ** 2) / 170) + 3.4 * ease((x - 52) / 5) * ease((22 - Math.abs(z - 12)) / 6);
+    return east * hills + 2.2 * ease((line - 1.5) / 1.8) * ease((12 - line) / 4) * ease((22 - Math.abs(x - 6)) / 5) * out;
+  },
+  paint: (x, z) => (Math.abs(x + 33) < 4.5 && z > -60 && z < 58 ? (Math.abs(x + 33) < 0.35 ? [0.8, 0.78, 0.6] : [0.42, 0.43, 0.47]) : Math.abs(x) < 9 && z < -20 && Math.abs(((z + 200) % 10) - 5) < 0.45 ? [0.86, 0.84, 0.72] : x > 38 ? [0.44, 0.62, 0.36] : null), // a street, and a stripe every ten metres down the lane
   boxes: [
     ...wall(-19, 12, -11, 12, 3.3, [-13]), // walls to knock about
     ...wall(-19, 6, -11, 6, 3.3), ...wall(-19, 6.2, -19, 11.8, 3.3), ...wall(-11, 6.2, -11, 11.8, 3.3),
     ...grid([-3, 3]).map(([x, z]) => post(-17 + x, -13 + z, 2.9, 0, 0.5)), ...deck(-21, -17, -13, -9, 3.3), ...stairs(-7, -12.5, -1, 0, 3.3), // a floor to bring down
     crate(8, 13, 1.4, 0.8, 1.1), crate(19, -8, 1.6, 1.6, 2.2), crate(16, -8, 1, 1, 1.1), crate(22.2, -8, 1, 1, 1.1), crate(-4, 17.5, 1.2, 0.6, 1.1), crate(10, -20, 2.5, 1, 1.7),
+    // the west: a street with a house, a tall building with ladders, a barn with room for a tank, and cars to drive over
+    ...house(-49, -24, 7, 6, 2, 9), ...tower(-50, 6, 8, 7, 4, 10), ...barn(-50, 38, false, 11).map((b) => ({ ...b, look: { 9: 3, 11: 11, 2: 1 }[b.look] ?? b.look })),
+    ...car(-35.5, -12, false, 9), ...car(-31, -2, false, 4), ...car(-35, 16, false, 11), ...car(-31, 27, false, 10, 1.2), ...car(-41, -42, true, 9), ...car(-46.5, -42, true, 5),
+    ...fence(-58, -52, -40, -52, [], 1), ...fence(-28, 34, -28, 54, [], 1),
+    // the long lane
+    crate(-7, -34, 1.2, 0.8, 1.1), crate(7, -46, 0.8, 1.6, 1.7), ...hallWindow(0, -64),
+    // the east
+    ...tree(44, 24), ...tree(49, 30, 3.8, 2.4), ...tree(42, 33, 3.2, 1.8), ...tree(40, -14), ...tree(63, -56, 3.8, 2.3), ...tree(58, 40), boulder(47, -8, 1.6, 1.3, 1.5), boulder(60, -14, 1.3, 1.6, 1.8), log(46, 14, true), hedge(37, 4, 37, 12, 1.6),
+    // the tank yard
+    crate(24, -30, 1.6, 1.6, 2.2), crate(28, -30, 1.6, 1.6, 1.1), boulder(34, -44, 1.5, 1.2, 1.5),
   ],
+  ladders: [{ x: -40.3, z: 10.2, dx: -1, dz: 0, top: 14 }, { x: -59.7, z: 1.8, dx: 1, dz: 0, top: 14 }],
+  beds: [[52, 20, 2.6], [47, 38, 2.4], [24, 24, 2.4]],
   golds: [], picks: [],
-  kegs: [[15, 5], [16.6, 4], [21, 14], [21, 11.5], [21, 9], [22.5, 6.8], [-14.4, -10.4], [-19.6, -15.6], [-13, 8.5], [6, -12]],
+  kegs: [[15, 5], [16.6, 4], [21, 14], [21, 11.5], [21, 9], [22.5, 6.8], [-14.4, -10.4], [-19.6, -15.6], [-13, 8.5], [6, -12], [-37, -6], [-29, 8], [-41, 24], [30, -24], [48, -20]],
+  tanks: [[12, 30, 0], [26, -36, Math.PI / 2], [34, -44, 0]], // one to drive, one to shoot at, and one that somebody drives round and round
   targets: [
     { at: [-7, 18] }, { at: [-3.5, 14] }, { at: [3, 9], armor: 3 }, { at: [6, 3] }, { at: [2, -6] }, { at: [7, -15] }, // further and further off
     { at: [0, 0], sway: 7 }, { at: [10, 17], armor: 3, turn: 0.7 },
     { at: [16.6, 6] }, { at: [-15, 9] }, { at: [-17, -13, 3.3] }, // by the barrels, behind a wall, and up on the deck
+    { at: [-3, -26] }, { at: [4, -36], armor: 3 }, { at: [-5, -46], sway: 3 }, { at: [3, -56] }, { at: [0, -63.2] }, // down the lane, every ten metres, and one at a window
+    { at: [-45.5, -25] }, { at: [-46, 6, 3.3] }, { at: [-50, 6, 14] }, // in the house, up in the tall building, and on its roof
+    { at: [54, -36] }, { at: [62, 12] }, { at: [44, 4], sway: 4 }, { at: [6, 47], sway: 8 }, // on the hill, on the bank, in a dip, and in the trench
+    { at: [38, -30], tank: 2, round: 9 }, // waits there until there is a tank for them
   ],
-  floor: [0.55, 0.66, 0.5], wall: [0.62, 0.5, 0.36], crates: PAINT,
+  floor: [0.55, 0.66, 0.5], wall: [0.62, 0.5, 0.36], leaves: [[0.32, 0.56, 0.24], [0.42, 0.62, 0.24]],
+  crates: [...PAINT, [0.56, 0.78, 0.9], [0.4, 0.6, 0.26], [0.46, 0.34, 0.26], [0.3, 0.52, 0.72], [0.82, 0.76, 0.6], [0.72, 0.24, 0.18]],
 };
 // Jump pads, on the big arenas only: where each is, where it throws you, and for how many seconds. Each has a twin half way round.
 // The whole flight has to be clear, with room to land: tests/pads.test.js flies them all.
@@ -896,6 +995,7 @@ const JUMPS = {
   fort: [[33.5, 59.5, -6.5, 17.5, 2.23], [23.5, -46.5, -16.5, -4.5, 2.7]],
   city: [[-36.5, 55.5, 3.5, 13.5, 2.23], [5.5, 55.5, -26.5, 7.5, 2.3]],
   metro: [[68.5, -62.5, 68.5, -16.5, 2.3], [-34.5, -91.5, -34.5, -41.5, 2.3], [0.5, -70.5, 0.5, -27.5, 2.2]],
+  farm: [[-23.5, -117.5, -23.5, -58.5, 2.3], [31.5, -124.5, 50.5, -66.5, 2.7], [-82.5, -94.5, -98.5, -42.5, 2.3], [104.5, -55.5, 93.5, -3.5, 2.3]],
   forest: [[25.5, 41.5, -8.5, 5.5, 2.7], [-32.5, 41.5, 5.5, 9.5, 2.7]],
 };
 /** The last touches to any arena: what it doesn't say, and its boxes measured from the ground. */
@@ -923,6 +1023,7 @@ for (const m of [...MAPS, RANGE]) {
   finish(m);
 }
 RANGE.spawns = [[0, 24]];
+RANGE.jumps = [[-10.5, 26.5, -24.5, -6.5, 1.9]];
 // Arenas people have made (made.js), by a number worked out from what is in them. They are let go of when no match, page or room has one.
 const made = new Map();
 export function keepMap(map) {

@@ -16,7 +16,7 @@ const fly = (map, p, off = [0, 0], rules = {}) => {
 };
 test('only the big arenas have them, and none that ranked matches use', () => {
   const has = MAPS.filter((m) => m.jumps.length).map((m) => m.id);
-  assert.equal(has.length, 11);
+  assert.equal(has.length, 12);
   assert.ok(MAPS.every((m) => !m.jumps.length || (m.size >= 34 && !m.inside)));
   assert.ok(Object.values(RANKED).every((r) => r.maps.every((id) => !has.includes(id))));
 });

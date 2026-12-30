@@ -2,6 +2,7 @@
 // cod; the host decides who is in, what it runs over and how much it can take. Whoever is inside can't be hurt, except by a
 // microwave. Bots drive too, along the streets, and a person can turn out a bot on their own team. Pure.
 import { around, floorAt } from './dig.js';
+import { groundAt } from './maps.js';
 import { CHUNK, EYE, MAX_HP, allies, blow, carrying, heading, hurtKeg, kegs, middle, rayWorld, sees, wound } from './sim.js';
 
 export const TOUGH = 40; // what one can take
@@ -11,6 +12,7 @@ export const REACH = 1.7; // how near its side you have to be to climb in
 const FAST = 8.5, BACKWARDS = 5, SHOVE = 7, SWING = 1.9; // metres a second, how quickly it gets there, and radians a second
 const SHELL = 62, MOUTH = 3.2, RISE = 1.85; // how fast a shell goes, and where the mouth of its gun is from the middle
 const BACK = 40, LEFT = 45; // seconds until a wrecked one is replaced, and until one left somewhere goes home
+export const FRESH = 6; // the same on the test range
 const HOLDOFF = 12; // seconds a free one is kept for people before a bot takes it
 /** What each weapon does to it. A shot from the cod gun does 1 to a cod; one from a rocket, 5. */
 const DENT = { shot: 0.25, smg: 0.12, mini: 0.16, shell: 0.12, both: 0.12, plate: 1.5, snipe: 2.5, rail: 8, deep: 14, copter: 0.12, saw: 0.5, slap: 0.3, rocket: 10, lob: 18, nade: 8, keg: 8, salvo: 20, tank: 12 };
@@ -93,7 +95,9 @@ export function roll(g, t, wx, wz, dt) {
   if (want > 0.08) {
     const way = Math.atan2(-wx, -wz), off = turnTo(t.hull, way), back = Math.abs(off) > (t.v < -0.3 ? 1.5 : 2.1), aim = back ? turnTo(t.hull, way + Math.PI) : off;
     t.hull += Math.max(-SWING * dt, Math.min(SWING * dt, aim));
-    speed = want * g.rules.speed * (back ? -BACKWARDS : FAST) * Math.max(0, Math.cos(aim)) ** 2;
+    const [a, b] = lean(g.map, t); // slower uphill
+    const up = (back ? 1 : -1) * (a * Math.sin(t.hull) + b * Math.cos(t.hull));
+    speed = Math.max(0.35, Math.min(1.15, 1 - up * 0.9)) * want * g.rules.speed * (back ? -BACKWARDS : FAST) * Math.max(0, Math.cos(aim)) ** 2;
   }
   t.hull = turnTo(0, t.hull);
   const most = SHOVE * dt * (want > 0.08 ? 1 : 1.6);
@@ -114,9 +118,18 @@ export function roll(g, t, wx, wz, dt) {
   t.x = Math.max(-lim, Math.min(lim, t.x));
   t.z = Math.max(-lim, Math.min(lim, t.z));
   if (Math.hypot(t.x - was[0], t.z - was[1]) < Math.abs(t.v) * dt * 0.4) t.v *= Math.exp(-3 * dt); // up against something, and pushing
-  const floor = floorAt(g.map, t.x, t.z, t.y + 0.3);
+  const floor = bed(g.map, t);
   t.y = floor > t.y ? Math.min(floor, t.y + 3 * dt) : Math.max(floor, t.y - 8 * dt);
 }
+/** How the ground under it slopes, from end to end and side to side: how much it rises along x and along z. */
+export function lean(map, t) {
+  if (!map.height) return [0, 0];
+  const s = Math.sin(t.hull), c = Math.cos(t.hull), at = (r, a) => groundAt(map, t.x + c * r - s * a, t.z - s * r - c * a);
+  const ahead = (at(0, LONG) - at(0, -LONG)) / (LONG * 2), side = (at(WIDE, 0) - at(-WIDE, 0)) / (WIDE * 2);
+  return [-s * ahead + c * side, -c * ahead - s * side];
+}
+/** How high it stands: over a hump on the hump, over a dip on its two ends. */
+const bed = (map, t) => { const mid = floorAt(map, t.x, t.z, t.y + 0.3); if (!map.height) return mid; const s = Math.sin(t.hull) * LONG * 0.8, c = Math.cos(t.hull) * LONG * 0.8; return Math.max(mid, (groundAt(map, t.x - s, t.z - c) + groundAt(map, t.x + s, t.z + c)) / 2); };
 /** Put its driver where it is. */
 export function carry(t, e) { Object.assign(e, { x: t.x, y: t.y, z: t.z, vx: -Math.sin(t.hull) * t.v, vy: 0, vz: -Math.cos(t.hull) * t.v, hull: t.hull, grounded: true }); }
 /** Where its driver looks from: above and behind, nearer if something is in the way. */
@@ -177,11 +190,13 @@ export function drive(g, e, input, dt, told) {
 export function dent(g, t, by, how, amount = 1) {
   if (g.guest || !usable(t) || ours(g, t, by)) return;
   const driver = g.ents[t.by];
+  const was = t.hp;
   t.hp -= amount * (DENT[how] ?? 0.2) * g.rules.damage;
+  if (g.range && by === 0) g.events.push({ type: 'dent', id: 0, tank: t.i, amount: was - Math.max(0, t.hp), left: Math.max(0, t.hp) });
   t.hurt = g.t;
   if (driver?.bot && !driver.aim) driver.aim = { id: by, wait: 0.6 };
   if (t.hp > 0) return;
-  Object.assign(t, { hp: 0, wait: BACK });
+  Object.assign(t, { hp: 0, wait: g.range ? FRESH : BACK });
   if (driver) { driver.tank = 0; driver.shield = 0; }
   out(g, t, driver);
   g.events.push({ type: 'tank', what: 'down', id: by, tank: t.i, x: r2(t.x), y: r2(t.y), z: r2(t.z) });
@@ -207,7 +222,7 @@ export function runTanks(g, dt) {
     const e = g.ents[t.by];
     if (e && (e.dead || e.off || e.tank !== t.i + 1)) out(g, t, e.tank === t.i + 1 ? e : null);
     if (t.by < 0) {
-      t.y = Math.max(floorAt(g.map, t.x, t.z, t.y + 0.3), t.y - 8 * dt);
+      t.y = Math.max(bed(g.map, t), t.y - 8 * dt);
       if (g.t - t.free > LEFT && Math.hypot(t.x - t.home[0], t.z - t.home[1]) > 6 && !g.ents.some((o) => !o.off && !o.dead && Math.hypot(o.x - t.x, o.z - t.z) < 14)) fresh(g, t);
       continue;
     }
@@ -226,9 +241,9 @@ function crush(g, t, e, dt) {
   }
   for (const k of kegs(g)) if (Math.abs(k.y - t.y) < 1.5 && offTank(t, k.x, k.z) < 0.7 && fast > 1) hurtKeg(g, k, e.id, 9);
   if (!g.rules.dig || t.crunch > 0 || fast < 1) return;
-  for (const r of [0, -0.95, 0.95]) { // cars, crates, hedges and trees give way
+  for (const r of [0, -0.95, 0.95]) { // cars, crates, fences, hedges, trees and thin posts give way
     const x = t.x - s * way * (LONG + 0.35) + c * r, z = t.z - c * way * (LONG + 0.35) - s * r;
-    const b = around(g.map, x, z).find((q) => !q.rock && Math.abs(x - q.x) < q.w + 0.1 && Math.abs(z - q.z) < q.d + 0.1 && q.h > t.y + 0.45 && (q.under ?? -9) < t.y + HIGH && (q.h < t.y + 2.4 || q.leaf || q.bark));
+    const b = around(g.map, x, z).find((q) => !q.rock && Math.abs(x - q.x) < q.w + 0.1 && Math.abs(z - q.z) < q.d + 0.1 && q.h > t.y + 0.45 && (q.under ?? -9) < t.y + HIGH && (q.h < t.y + 2.4 || q.leaf || q.bark || (q.w < 0.6 && q.d < 0.6)));
     if (!b) continue;
     t.crunch = 0.16;
     const at = [x, Math.max(t.y + 0.7, (b.under ?? -9) + 0.2), z].map(r2);
@@ -246,7 +261,7 @@ function netOf(map) {
   if (!nets.has(whole)) {
     const w = whole.roads ?? 34, n = Math.floor((whole.size - 8) / w), nodes = [], links = [];
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { nodes.push([i * w, j * w]); links.push([]); }
-    const tall = (x, z) => { for (const [i, j] of [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) if (around(whole, x + i, z + j).some((b) => solid({ y: 0 }, b) && (b.rock || (b.h > 2.4 && !b.leaf && !b.bark) || b.under !== undefined) && Math.abs(x - b.x) < b.w + WIDE + 0.15 && Math.abs(z - b.z) < b.d + WIDE + 0.15)) return true; return false; };
+    const tall = (x, z) => { for (const [i, j] of [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) if (around(whole, x + i, z + j).some((b) => solid({ y: groundAt(whole, x, z) }, b) && (b.rock || (b.h > groundAt(whole, x, z) + 2.4 && !b.leaf && !b.bark) || b.under !== undefined) && Math.abs(x - b.x) < b.w + WIDE + 0.15 && Math.abs(z - b.z) < b.d + WIDE + 0.15)) return true; return false; };
     const m = n * 2 + 1;
     nodes.forEach(([x, z], k) => { for (const [i, j] of [[1, 0], [0, 1]]) {
       const o = k + i + j * m;
@@ -326,6 +341,16 @@ export function botDrive(g, e, dt, random) {
   }
   const most = Math.min(L.turn, 2.2) * dt;
   e.yaw += Math.max(-most, Math.min(most, turnTo(e.yaw, want)));
+}
+/** On the test range: somebody who drives round and round, `far` metres from home. */
+export function circle(g, e, i, far, dt) {
+  const t = g.tanks[i];
+  if (!t) return;
+  if (!e.tank) { if (usable(t) && t.by < 0) { Object.assign(t, { x: t.home[0] + far, z: t.home[1], hull: 0, v: 0 }); sit(g, t, e); } return; }
+  const dx = t.x - t.home[0], dz = t.z - t.home[1], d = Math.hypot(dx, dz) || 1, pull = (far - d) * 0.25;
+  roll(g, t, ((dz + dx * pull) / d) * 0.6, ((-dx + dz * pull) / d) * 0.6, dt);
+  carry(t, e);
+  e.yaw = t.hull;
 }
 /** Which way to jump out of the way of one: [x, z], or null. */
 export function dodge(g, e) {
