@@ -1957,7 +1957,7 @@ $('knob').innerHTML = codIcon('#ffd76a');
 $('fire').innerHTML = codIcon('#ff7a70');
 $('jump').innerHTML = codIcon('#7ad0ff');
 /** The gun in hand, brought up to the eye: turned straight, moved to the middle, and with sights, a post between two others. */
-const EYED = { 0: [-0.01, 0.01, -0.68, 0.2, 0.12, 0.17], 2: [0.02, -0.02, -0.74, 0.09, 0.05, 0.215], 6: [0, 0.02, -1.02, 0.05, 0.03, 0.17], 7: [0, 0, -0.62, 0.07, 0.03, 0.125] }; // where it is held, how it is turned, and how far its top is above its middle
+const EYED = { 0: [-0.01, 0.01, -0.68, 0.2, 0.12, 0.17], 2: [0.02, -0.02, -0.74, 0.09, 0.05, 0.215], 3: [0.01, -0.01, -0.86, 0.06, 0.05, 0.15], 6: [0, 0.02, -1.02, 0.05, 0.03, 0.17], 7: [0, 0, -0.62, 0.07, 0.03, 0.125] }; // where it is held, how it is turned, and how far its top is above its middle
 function toEye(gun, w, [gx, gy], k) {
   const [x, y, z, yaw, pitch, top] = EYED[w], u = k * k * (3 - 2 * k), c = Math.cos(-yaw * u), s = Math.sin(-yaw * u), a = Math.cos(-pitch * u), b = Math.sin(-pitch * u);
   const turn = (v) => { const p = c * v[0] + s * v[2], q = -s * v[0] + c * v[2]; return [p, a * v[1] - b * q, b * v[1] + a * q]; };
@@ -3470,7 +3470,7 @@ function draw() {
       const s = 1 - swing, a = 1 - 2.3 * Math.min(1, s * 1.7), reach = aspect > 1 ? 0.5 : 0.3;
       put(gun, [Math.sin(a) * reach, -0.1 - Math.max(0, s - 0.6) * 1.2, -0.85], [-a * 1.1, 0.35, 1.1], [0.2, 0.3, 0.85], SLAPPER, { wiggle: 1.3, speed: 30, wounds: gory ? 0.3 : 0 });
     }
-    if (hard() && zoom > 0.01 && [0, 2, 6, 7].includes(w) && !slapping(g, me)) toEye(gun, w, [gx, gy], zoom);
+    if (hard() && zoom > 0.01 && [0, 2, 3, 6, 7].includes(w) && !slapping(g, me)) toEye(gun, w, [gx, gy], zoom);
     hand.set(gun);
     const front = []; // your own shield, along the bottom
     if (me.armor > 0) drawOwnWard(front, me.armor, Math.max(0, 0.5 - (clock - (guarded.get(me.id) ?? -9)) * 3));
