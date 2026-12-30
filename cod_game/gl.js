@@ -19,6 +19,7 @@ void main() {
   float e = floor((raw[3].w - 2.0) / 64.0);
   eyes = vec3(floor(e / 1024.0), floor(mod(e, 1024.0) / 32.0), mod(e, 32.0)) / 31.0;
   vec3 p = pos;
+  if (misc.w < -0.5 && part > 0.5 && part < 1.5) p.xy *= 0.45; // clothes: its fins folded in
   float bend = (p.z + 0.45) * (p.z + 0.45) * tint.w;
   p.x += sin(time * mod(misc.z, 1000.0) + misc.x - p.z * 5.0) * bend; // swim
   vec4 w = m * vec4(p, 1.0);
@@ -31,7 +32,7 @@ void main() {
     float l = length(d);
     if (l > 1e-5) gl_Position.xy += d / l * vec2(1.0 / aspect, 1.0) * line * min(gl_Position.w, 14.0);
   }
-  local = pos; vpart = part; colour = tint.rgb; flash = max(misc.y, 0.0); wounds = max(-misc.y, 0.0); plain = misc.w > 1.5 ? 0.0 : misc.w; cut = misc.w > 1.5 ? misc.w : 0.0;
+  local = pos; vpart = part; colour = tint.rgb; flash = max(misc.y, 0.0); wounds = max(-misc.y, 0.0); plain = misc.w > 1.5 ? 0.0 : abs(misc.w); cut = misc.w > 1.5 ? misc.w : 0.0;
   seed = vec3(misc.x); blind = floor(misc.z / 1000.0); // which eyes are gone: 1 the right, 2 the left
 }`;
 const FRAG = `#version 300 es

@@ -4,7 +4,7 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { START, settle } from '../rank.js';
-import { cleanSkin } from '../skin.js';
+import { FOUNDED, cleanSkin, ungoggled, unhallowed } from '../skin.js';
 
 const DAY = 86400e3;
 const STAY = 180 * DAY; // how long a sign-in lasts without being used
@@ -203,6 +203,10 @@ export function openAccounts(file, now = Date.now, mail = null) {
       if (kept && !getSetting.get('owner')) setSetting.run('owner', kept);
       return kept === id;
     },
+    /** Did they have an account while the game was new? */
+    founder: (id) => !!id && (byId.get(id)?.made ?? Infinity) <= FOUNDED,
+    /** A skin without what this account may not wear. */
+    dressed(skin, id) { const s = self.crowned?.(id) ? skin : unhallowed(skin); return self.founder(id) ? s : ungoggled(s); },
     taken: (name) => !!byName.get(name),
     wear(id, skin) { const s = cleanSkin(skin); setSkin.run(s && JSON.stringify(s), id); return s; },
     /** Friends, people who have asked, and people who have been asked. Only a yes from both makes a friend. */

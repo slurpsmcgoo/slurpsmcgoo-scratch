@@ -32,6 +32,8 @@ export function openMades(db, now = Date.now) {
       for (const s of [...best.all(), ...newest.all(), ...(me ? own.all(me) : [])]) seen.set(s.id, s);
       return [...seen.values()].map((s) => ({ id: s.id, name: s.name, by: s.owner, size: s.size, up: s.up, down: s.down, plays: s.plays, made: s.at, ...(s.person === me ? { mine: true, shared: !!s.shared } : {}), ...(votes.has(s.id) ? { vote: votes.get(s.id) } : {}) }));
     },
+    /** Has this person shared any? */
+    has: (person) => own.all(person).some((s) => s.shared),
     /** One, to play on or start from. */
     get(id, me) {
       const s = one.get(String(id));

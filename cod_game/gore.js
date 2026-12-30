@@ -179,7 +179,7 @@ export function createGore() {
       const facing = { rot: [e.yaw, 0, 0] };
       const lodged = stuck.get(e.id) ?? [];
       stuck.delete(e.id);
-      const corpse = (part, v, more) => chunk(part, tint, 2.1, at, v, { ...facing, wounds: 0.62, corpse: true, twitch: rnd(1.5, 4), lodged, life: rnd(12, 16), gear: part === WHOLE ? theirs?.gear : 0, team: theirs?.team, ...more });
+      const corpse = (part, v, more) => chunk(part, tint, 2.1, at, v, { ...facing, wounds: 0.62, corpse: true, twitch: rnd(1.5, 4), lodged, life: rnd(12, 16), gear: part === WHOLE ? theirs?.gear : 0, face: part === WHOLE ? theirs?.face : 0, team: theirs?.team, ...more });
       for (const [colour, size, form] of loosened(theirs?.gear, theirs?.team)) chunk(WHOLE, colour, size, spot(rnd(0.4, 0.8)), go(rnd(0, 2), rnd(1, 3), 4.5), { skin: null, shape: form, plain: 0 }); // the hat comes off, whatever happens
       const { along: where = 0, up: high = 0 } = struck.get(e.id) ?? {};
       struck.delete(e.id);
@@ -451,7 +451,7 @@ export function createGore() {
         if (c.slab) put(solid, at, c.rot, [k * w * 0.98, 0.012, k * 0.98], c.tint, { cut: 23, phase: c.phase }); // the same, for a cut along the level
         if (c.open) put(solid, at, c.rot, [0.012, k * h, k], c.tint, { cut: 16, phase: c.phase, flash }); // the inside, on show
         put(solid, at, c.rot, [k * w, k * h, k], c.tint, { cut: c.kind, mid: c.mid, blind: c.blind, phase: c.phase, skin: c.skin && !c.plain && c.kind !== 9 ? c.skin : null, wiggle: c.twitch > 0 && !c.gear ? Math.min(0.32, c.twitch * 0.2) : 0, speed: 26, wounds: c.wounds ?? ((c.kind && c.kind < 9) || c.kind > 16 ? 0.55 : 0), plain: c.plain ?? 0, flash });
-        if (c.gear) dress(solid, c.gear, at, c.rot, [k * w, k * h, k], { team: c.team, bare: true });
+        if (c.gear || c.face) dress(solid, c.gear, at, c.rot, [k * w, k * h, k], { face: c.face, team: c.team, bare: true });
         if (c.lodged?.length) { // the ammo rolls over with them
           const [cr, sr] = [Math.cos(c.rot[2]), Math.sin(c.rot[2])];
           spine(c.lodged.map((q) => ({ ...q, side: q.side * cr - q.up * sr, up: q.side * sr + q.up * cr })), c.x, c.y, c.z, c.rot[0]);

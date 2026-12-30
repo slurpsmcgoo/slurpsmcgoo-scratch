@@ -29,13 +29,16 @@ export function count(tallies, events, ents, teams, fair = true) { // fair: with
     else if (e.type === 'bomb' && ['plant', 'defuse'].includes(e.what)) add(mine, `${e.what}s`);
   }
 }
+/** What a match shows somebody has tried: names for reckon. */
+export const triedIn = (g, ranked = false) => [`on.${g.map.doc ? 'made' : g.map.id}`, `in.${g.rules.mode}`, ...(ranked ? ['in.ranked'] : [])];
 export const POUNDS = 10; // what a cod weighs, near enough: a grown one is 5 to 15
 /** Everyone somebody has codded, however they did it: people, bots and zombies. */
 export const codOf = (facts) => ['people', 'bots', 'zombies'].reduce((n, k) => n + (Number(facts?.[`kills.${k}`]) || 0), 0);
-/** The facts of a match to keep, and the points for it. ended: it was played to the end. */
-export function reckon(tally, seconds, ended, won) {
+/** The facts of a match to keep, and the points for it. ended: it was played to the end. at: the arena and kind of match, which
+ *  count as tried after a minute. */
+export function reckon(tally, seconds, ended, won, at = null) {
   const f = tally.facts, n = (name) => f[name] ?? 0, stayed = ended && seconds >= PLAYED;
-  const facts = { ...f, seconds: Math.round(seconds), ...(ended || seconds >= PLAYED ? { matches: 1 } : {}), ...(stayed ? { finished: 1 } : {}), ...(ended && won ? { wins: 1 } : {}) };
+  const facts = { ...f, seconds: Math.round(seconds), ...(ended || seconds >= PLAYED ? { matches: 1 } : {}), ...(stayed ? { finished: 1 } : {}), ...(ended && won ? { wins: 1 } : {}), ...(at && seconds >= PLAYED ? Object.fromEntries(at.map((k) => [k, 1])) : {}) };
   const points = n('kills.people') * POINTS.kill + Math.min(BOTS_AT_MOST, n('kills.bots') * POINTS.bot) + n('captures') * POINTS.capture + n('sectors') * POINTS.sector + n('plants') * POINTS.plant + n('defuses') * POINTS.defuse + n('waves') * POINTS.wave + (stayed ? POINTS.finish + (won ? POINTS.win : 0) : 0);
   return { facts, points };
 }

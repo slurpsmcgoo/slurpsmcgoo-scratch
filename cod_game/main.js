@@ -6,10 +6,11 @@ import { BAND, SONGS } from './party.js';
 import { BOSS, KINDS as BREEDS, RISE, TIERS } from './zombies.js';
 import { creature } from './creatures.js';
 import { REWARDS, nextReward, levelOf, titleAt, together } from './levels.js';
-import { count, newTally, reckon, POUNDS, codOf } from './stats.js';
+import { count, newTally, reckon, triedIn, POUNDS, codOf } from './stats.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
-import { dress } from './gear.js';
+import { dress, tall as towering } from './gear.js';
+import { FEATS, featFor, wonBy } from './feats.js';
 import { floorAt, ownMap } from './dig.js';
 import { AMMO, createGore } from './gore.js';
 import { drawOwnWard, drawPad, drawWard, rifle } from './props.js';
@@ -27,7 +28,7 @@ import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled
 import { STAY, sway } from './copter.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
 import { LEVELS as SKILL, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, costOf, gunning, spotted, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
-import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, unhallowed } from './skin.js';
+import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, ungoggled, unhallowed } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
 
@@ -49,7 +50,7 @@ const tint = (id) => { const e = g?.ents[id]; return g?.teams ? TEAMS[e.team].ti
 /** The rest of its skin, for put. In team matches the body and fins stay the team's colour. */
 const paint = (id) => packSkin(g.ents[id].skin, g.teams ? tint(id) : undefined);
 /** Put on whatever it wears. */
-const outfit = (list, id, at, turn, size, more) => { const { skin: s } = g.ents[id]; if (s?.gear) dress(list, s.gear, at, turn, size, { team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
+const outfit = (list, id, at, turn, size, more) => { const { skin: s } = g.ents[id]; if (s?.gear || s?.face) dress(list, s.gear, at, turn, size, { face: s.face, team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
 /** Its size: some are chonkier than others. */
 const shape = (id, k = 1) => { const [, w, h, l] = BUILDS[g.ents[id].skin?.build ?? 0]; k *= g.ents[id].big ?? 1; return [0.72 * w * k, 0.95 * h * k, 2.1 * l * k]; };
 /** The finish on somebody's cod gun: [colour, glow], or null for a plain one. Rainbow goes round slowly. */
@@ -391,6 +392,27 @@ let master = true; // read when the page is ready
 const owner = () => !!theirs()?.owner;
 const waves = () => (owner() && master ? 100 : beaten);
 const rank = () => (owner() && master ? 100 : levelOf(allPoints()).level);
+/** Whether we are one of the first, who have the goggles. */
+const founder = () => !!theirs()?.founder;
+/** What we have won by trying things (feats.js). What was won stays won, on this device at least. */
+const tried = () => together(career.stats, theirs()?.stats);
+let prized = new Set();
+const feats = () => { const all = wonBy(tried()); for (const w of prized) all.add(w); return all; };
+const prizes = () => (owner() && master ? new Set(FEATS.map((f) => f.prize.join(':'))) : feats());
+const may = (part, level = rank()) => mayUse(waves(), part, level, prizes());
+/** Anything won since we last looked? Says so, and remembers it. */
+function lookFeats() {
+  const fresh = [...wonBy(tried())].filter((w) => !prized.has(w));
+  if (founder() && !prized.has(`face:${GOGGLES}`)) fresh.push(`face:${GOGGLES}`);
+  if (!fresh.length) return;
+  for (const w of fresh) prized.add(w);
+  store('cod-feats', JSON.stringify([...prized].filter((w) => w !== `face:${GOGGLES}` || founder())));
+  const names = fresh.map((w) => w.split(':')).map(([part, i]) => rewardName([0, part, +i]).toLowerCase());
+  const says = fresh.includes(`face:${GOGGLES}`) ? `You were here from the start, so you get ski goggles nobody else can have.${names.length > 1 ? ` Also new: ${names.filter((n) => n !== 'ski goggles').join(', ')}.` : ''} Put them on in My cod.` : `You won ${names.length > 1 ? names.join(', ') : `the ${names[0]}`}. Put it on in My cod.`;
+  levelNews = [levelNews, says].filter(Boolean).join(' ');
+  sound.trophy();
+  if (['over', 'menu'].includes(mode) && !$('menu').hidden && ($('nav').hidden === false || mode === 'over')) { $('note').textContent = [rankNews, levelNews].filter(Boolean).join(' '); if (mode === 'menu') levelNews = ''; }
+}
 const showLevel = () => { $('dress').innerHTML = `My cod<small>Level ${levelOf(allPoints()).level}</small>`; };
 /** Say what a match was worth. was: the points before it. */
 function levelled(points, was) {
@@ -400,9 +422,10 @@ function levelled(points, was) {
   if (got.length) levelNews += ` Unlocked: ${got.join(', ')}. Find it in My cod.`;
   if (b.level > a.level) sound.trophy();
   showLevel();
+  lookFeats();
   if (mode === 'over' && !$('menu').hidden && levelNews) $('note').textContent = [rankNews, levelNews].filter(Boolean).join(' ');
 }
-const worth = (ended) => { const { game, tally, from, seat: at } = run, e = game.ents[at]; return reckon(tally, game.t - from, ended, !!game.winner && (game.won === null ? game.winner === e : game.won === e.team)); };
+const worth = (ended) => { const { game, tally, from, seat: at } = run, e = game.ents[at]; return reckon(tally, game.t - from, ended, !!game.winner && (game.won === null ? game.winner === e : game.won === e.team), triedIn(game)); };
 function add({ facts, points }) {
   career = { points: career.points + points, stats: together(career.stats, facts) };
   store('cod-career', JSON.stringify(career));
@@ -416,6 +439,7 @@ function bank(ended) {
   const was = allPoints(), done = worth(ended), mine = !run.served && run.game.t - run.from >= 5;
   run = null;
   if (!mine) return;
+  if (trying && done.facts['on.made']) done.facts['made.own'] = 1; // an arena of our own, from the editor
   add(done);
   levelled(done.points, was);
 }
@@ -425,7 +449,7 @@ const jot = () => { if (run && !run.served && run.game.t - run.from >= 5) store(
 async function askServed() { // also finds out whether we own the game
   if (!account || !SERVER) return;
   const { id } = account;
-  try { const { earned, stats, owner } = await ask('stats', null, account.token); if (account?.id !== id) return; served = { id, points: Number(earned) || 0, stats: together(stats), owner: owner === true }; store('cod-served', JSON.stringify(served)); know(Math.min(100, served.stats['best.wave'] ?? 0)); showLevel(); } catch { /* what we knew will do */ }
+  try { const { earned, stats, owner, founder } = await ask('stats', null, account.token); if (account?.id !== id) return; served = { id, points: Number(earned) || 0, stats: together(stats), owner: owner === true, founder: founder === true }; store('cod-served', JSON.stringify(served)); lookFeats(); know(Math.min(100, served.stats['best.wave'] ?? 0)); showLevel(); } catch { /* what we knew will do */ }
 }
 const pounds = (cod) => `${Math.round((Number(cod) || 0) * POUNDS).toLocaleString('en')} lb`;
 /** Rows of what somebody has done. */
@@ -614,7 +638,7 @@ $('rankings').addEventListener('click', async () => {
   $('ladder').innerHTML = worldCard();
   worldAt = -Infinity;
   const [, own, boards, casual] = await Promise.all([lookWorld(), account ? ask('stats', null, account.token).catch(() => null) : null, ask('ranked').catch(() => null), ask('ranks').catch(() => null), askFar(() => {})]);
-  if (own && account) { served = { id: account.id, points: Number(own.earned) || 0, stats: together(own.stats), owner: own.owner === true }; store('cod-served', JSON.stringify(served)); }
+  if (own && account) { served = { id: account.id, points: Number(own.earned) || 0, stats: together(own.stats), owner: own.owner === true, founder: own.founder === true }; store('cod-served', JSON.stringify(served)); }
   if ($('ladder').hidden) return; // they have gone elsewhere
   if (casual) ladder(casual.ranks, account?.id, 'Everyone with an account. Matches between two or more of them count.'); else { here(); $('note').textContent = 'The server didn’t answer, so these are the ones saved on this device.'; }
   $('ladder').insertAdjacentHTML('afterbegin', '<h2>Casual matches</h2>');
@@ -1245,6 +1269,7 @@ let skin = cleanSkin(saved('cod-skin')); // null: whatever colour the seat has
 function wear(s) {
   skin = cleanSkin(s);
   if (!account || (theirs() && !owner())) skin = unhallowed(skin);
+  if (!account || (theirs() && !founder())) skin = ungoggled(skin);
   store('cod-skin', JSON.stringify(skin));
   if (net instanceof Host) net.wear(0, skin);
   else net?.link.send({ k: 'wear', skin });
@@ -1253,15 +1278,18 @@ const saveSkin = () => { if (account && !ALPHA) ask('skin', { skin }, account.to
 /** Is this what we have on, whatever the gun looks like? */
 const wearing = (t) => !!skin && JSON.stringify({ ...cleanSkin(t), gear: t.gear || skin.gear, ...extras(skin) }) === JSON.stringify(skin);
 // One of each at a time: picking another takes the place of the one before.
-const SLOTS = [['gear', 'Wearing', GEAR], ['gun', 'Cod gun', FINISHES], ['burst', 'Kill effect', BURSTS], ['pattern', 'Pattern', PATTERNS]];
+const SLOTS = [['gear', 'Wearing', GEAR], ['face', 'Glasses', FACES], ['gun', 'Cod gun', FINISHES], ['burst', 'Kill effect', BURSTS], ['pattern', 'Pattern', PATTERNS]];
 let slot = 'gear'; // the one that is open
 const nameOf = (v) => (Array.isArray(v) ? v[0] : v);
-const swatch = (part, i) => ({ gun: FINISHES[i]?.[1] ?? '#f4c761', burst: BURSTS[i]?.[1]?.[0] ?? '#8fa1b3', gear: i ? '#ffd76a' : '#8fa1b3', pattern: '#7ad0ff' })[part];
+const swatch = (part, i) => ({ gun: FINISHES[i]?.[1] ?? '#f4c761', burst: BURSTS[i]?.[1]?.[0] ?? '#8fa1b3', gear: i ? '#ffd76a' : '#8fa1b3', face: ['#8fa1b3', '#ff8c1f', '#2a2a33'][i], pattern: '#7ad0ff' })[part];
 /** What there is for the open slot: [which, what it still takes, if anything], those you have first. */
 function choices(level) {
   const need = (i) => {
     if (slot === 'gear' && i === HALO) return owner() ? '' : 'codgod only';
-    if (mayUse(waves(), { [slot]: i }, level)) return '';
+    if (slot === 'face' && i === GOGGLES) return founder() ? '' : 'First cod only';
+    if (may({ [slot]: i }, level)) return '';
+    const feat = featFor(slot, i);
+    if (feat) return feat.at(tried()).join(' of ');
     const won = REWARDS.find(([, p, v]) => p === slot && v === i), trophy = TROPHIES.find(([, , t]) => t[slot] === i);
     return won ? `Level ${won[0]}` : trophy ? `Wave ${trophy[0]}` : 'Locked';
   };
@@ -1270,13 +1298,20 @@ function choices(level) {
 }
 /** Another whole skin, keeping what you wear unless it came with the last one, or the new one brings its own. */
 const dressed = (t, was) => ({ ...t, gear: t.gear || ([...THEMES.map(([, q]) => q), ...TROPHIES.map(([, , q]) => q)].some((q) => q.gear && q.gear === was?.gear) ? 0 : was?.gear ?? 0) });
+let allFeats = false; // is the list of hats to win open?
+/** Every hat there is to win by trying things, those nearest first. */
+function featList() {
+  const have = feats(), stats = tried(), rows = FEATS.map((f) => { const [n, of] = have.has(f.prize.join(':')) ? [1, 1] : f.at(stats), rest = f.left?.(stats) ?? []; return { f, n, of, rest, done: n >= of }; }).sort((a, b) => a.done - b.done || b.n / b.of - a.n / a.of), won = rows.filter((r) => r.done).length;
+  return `<details id="feats"${allFeats ? ' open' : ''}><summary>Hats to win: ${won} of ${rows.length}</summary><ul>${rows.map(({ f, n, of, rest, done }) => `<li${done ? ' class="done"' : ''}><b>${rewardName([0, ...f.prize])}</b><span>${done ? '✓' : of > 1 ? `${n} of ${of}` : ''}</span><small>${f.how}${!done && rest.length && rest.length <= 12 && n ? `. Left: ${rest.join(', ')}` : ''}</small>${done || of < 2 ? '' : `<progress max="${of}" value="${n}"></progress>`}</li>`).join('')}</ul></details>`;
+}
 function showSkin() {
   const s = skin ?? THEMES[0][1], level = rank(), next = nextReward(level);
-  const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => (id === 'build' || i === at || mayUse(waves(), { [id]: i }, level) ? `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>` : '')).join('')}</select></label>`;
+  const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => (id === 'build' || i === at || may({ [id]: i }, level) ? `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>` : '')).join('')}</select></label>`;
   $('skin').innerHTML = `${levelCard()}${owner() ? `<button type="button" class="alt" id="master" role="switch" aria-checked="${master}">Owner: everything unlocked, ${master ? 'on' : 'off'}</button>` : ''}<div id="themes"><button type="button" data-t="-1" aria-pressed="${!skin}">${codIcon(css(TINTS[0]))}Default</button>${THEMES.map(([n, t], i) => `<button type="button" data-t="${i}" aria-pressed="${wearing(t)}">${codIcon(t.body)}${n}</button>`).join('')}</div>
     <p class="prizes">${next ? `Next, at level ${next[0]}: ${rewardName(next)}.` : 'You have everything levels bring. Good cod.'}</p>
     <div id="slots" role="group" aria-label="What goes with it">${SLOTS.map(([part, name, list]) => `<button type="button" data-slot="${part}" aria-expanded="${slot === part}">${codIcon(swatch(part, s[part] ?? 0))}<span><small>${name}</small>${nameOf(list[s[part] ?? 0])}</span></button>`).join('')}</div>
     <div class="shelf" id="rewards" role="radiogroup" aria-label="${SLOTS.find(([p]) => p === slot)[1]}">${choices(level).map(([i, need]) => `<button type="button" role="radio" data-r="${slot}:${i}" ${need ? 'disabled ' : ''}aria-checked="${(s[slot] ?? 0) === i}">${codIcon(need ? '#4a5560' : swatch(slot, i))}${nameOf(SLOTS.find(([p]) => p === slot)[2][i])}${need ? `<small>${need}</small>` : ''}</button>`).join('')}</div>
+    ${featList()}
     <p class="prizes">${nextTrophy(waves()) ? `Beat wave ${nextTrophy(waves())[0]} of zombies for the next one. ${beaten ? `Your best is ${beaten}.` : ''}` : 'You have won them all. Good cod.'}</p><div class="shelf">${TROPHIES.map(([w, n, t], i) => { const mine = w <= waves(); return `<button type="button" data-t="${100 + i}" ${mine ? '' : 'disabled '}aria-pressed="${wearing(t)}">${codIcon(mine ? t.body : '#4a5560')}${mine ? n : `Wave ${w}`}</button>`; }).join('')}</div>
     <div id="dyes">${COLOURS.map(([k, n]) => `<label><input type="color" data-k="${k}" value="${s[k]}">${n}</label>`).join('')}</div>
     <div id="cuts">${pick('build', 'Build', BUILDS.map(([n]) => n), s.build)}</div>
@@ -1293,7 +1328,7 @@ for (const id of ['dress', 'dress-too']) $(id).addEventListener('click', () => {
 });
 $('skin').addEventListener('click', (e) => {
   if (e.target.id === 'master') { master = !master; store('cod-master', master ? '' : 'off'); return showSkin(); }
-  if (e.target.closest('summary')) allDeeds = !allDeeds;
+  if (e.target.closest('summary')) { if (e.target.closest('#feats')) allFeats = !allFeats; else allDeeds = !allDeeds; }
   const open = e.target.closest('[data-slot]')?.dataset.slot;
   if (open) { slot = open; showSkin(); const on = $('rewards').querySelector('[aria-checked=true]'); $('rewards').scrollLeft = on.offsetLeft - $('rewards').offsetLeft - 90; return $('skin').querySelector(`[data-slot=${open}]`).focus({ preventScroll: true }); }
   const won = e.target.closest('[data-r]')?.dataset.r;
@@ -1310,7 +1345,7 @@ $('skin').addEventListener('click', (e) => {
   if (t === 'done') { saveSkin(); return backTo(); }
   const kept = extras(skin), then = t === '-1' ? null : t === '-2' ? randomSkin() : +t >= 100 ? TROPHIES[t - 100][0] <= waves() ? TROPHIES[t - 100][2] : skin : THEMES[t][1];
   const look = t === '-1' || +t >= 0 ? dressed(then ?? THEMES[0][1], skin) : then;
-  wear(then || kept.gun || kept.burst || look.gear ? { ...look, ...kept } : null);
+  wear(then || kept.gun || kept.burst || kept.face || look.gear ? { ...look, ...kept } : null);
   const { scrollLeft } = $('themes');
   showSkin();
   $('themes').scrollLeft = scrollLeft;
@@ -2332,8 +2367,8 @@ function react(events, playing) {
       if (gory) {
         if (e.ward !== undefined && e.how !== 'zap') gore.ward(who, e.ward);
         const b = blasts.at(-1), from = ['rocket', 'lob', 'nade', 'keg', 'salvo'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : d;
-        if (e.how === 'plate' || e.how === 'saw') gore.kill(who, 'plate', Number(e.dx) || dx / d, Number(e.dz) || dz / d, tint(e.id), e.edge || (e.how === 'saw' && who.id % 2) ? 1 : 0, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, team: g.teams ? tint(e.id) : undefined });
-        else gore.kill(who, ['keg', 'lob', 'salvo'].includes(e.how) ? 'rocket' : ['mini', 'smg', 'copter', 'bite', 'spit', 'snipe', 'slam', 'sting'].includes(e.how) ? 'shot' : e.how === 'pop' ? 'rocket' : e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, team: g.teams ? tint(e.id) : undefined });
+        if (e.how === 'plate' || e.how === 'saw') gore.kill(who, 'plate', Number(e.dx) || dx / d, Number(e.dz) || dz / d, tint(e.id), e.edge || (e.how === 'saw' && who.id % 2) ? 1 : 0, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
+        else gore.kill(who, ['keg', 'lob', 'salvo'].includes(e.how) ? 'rocket' : ['mini', 'smg', 'copter', 'bite', 'spit', 'snipe', 'slam', 'sting'].includes(e.how) ? 'shot' : e.how === 'pop' ? 'rocket' : e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
         if (e.how === 'rail') gore.smear(g.map, e.at, e.dir);
         if (e.how === 'zap') { feedCod(); continue; } // cooked: nothing wet about it
         sound.gore(e.id === seat ? +playing : near(who.x, who.z));
@@ -2859,24 +2894,24 @@ function draw() {
   if (dressing || champion) { // our own cod, turning round above the editor, or the winner beside the result
     const s = champion ? champion.skin : skin, beside = champion && aspect > 1, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), low = $('head').getBoundingClientRect().top, room = low - notch; // between the clock and the menu
     const pose = [[0, 0, 0], [champion ? 2 + (calm ? 0 : Math.sin(clock * 0.7) * 0.5) : 1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
-    if (s?.gear) dress(one, s.gear, ...pose, { bend: [0.5, 6, 0, clock] });
+    if (s?.gear || s?.face) dress(one, s.gear, ...pose, { face: s.face, bend: [0.5, 6, 0, clock] });
     put(one, ...pose, s ? rgb(s.body) : champion?.tint ?? TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
     if (s?.gun || champion) { const [c, glow] = finish({ skin: s }) ?? [[0.96, 0.78, 0.38], 0]; rifle(one, [0.62, -0.78, 0.45], 1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 0.4), 0.1, 0.85, c, { flash: glow }); } // and its gun
     const since = champion ? (calm ? 9 : clock % 3) : clock - popped, [, hues, how] = BURSTS[s?.burst ?? 0];
     if (hues && since < 1.5) for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 0.5 + ((i * 7) % 10) / 20, up = how.power * (0.25 + ((i * 3) % 8) / 10); put(one, [Math.cos(a) * how.power * u * since * 0.5, (up * since - (13 - (how.lift ?? 0)) * since * since / 2) * 0.5, Math.sin(a) * how.power * u * since * 0.3], [i + since * 6, i, 0], [0.09, 0.12, 0.27].map((v) => v * Math.min(1, (1.5 - since) * 3)), rgb(hues[i % hues.length]), { plain: 1, flash: how.flash ? 0.5 : 0 }); }
     title.set(one);
-    let far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * tall) / (2 * half * room) : 2.4) + ([6, 7, 9, 10].includes(s?.gear) ? 1.9 : 0.9);
-    const from = beside ? [half * (far = Math.max(3.1, 3 / (half * aspect))) * aspect * 0.5, 0, far] : [0, ([6, 7, 9, 10].includes(s?.gear) ? 0.25 : 0) - half * far * (room > 50 ? 1 - (low + notch) / tall : 0), far]; // a tall hat needs room too
+    let far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * tall) / (2 * half * room) : 2.4) + (towering(s) ? 1.9 : 0.9);
+    const from = beside ? [half * (far = Math.max(3.1, 3 / (half * aspect))) * aspect * 0.5, 0, far] : [0, (towering(s) ? 0.25 : 0) - half * far * (room > 50 ? 1 - (low + notch) / tall : 0), far]; // a tall hat needs room too
     gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.1, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
   } else if (lineup) { // everyone about to play, each in their own place on the page, seen from far off so that none is bent
     const all = [], half = Math.tan(0.15), far = 20, high = 2 * half * far, stages = document.querySelectorAll('#lineup .stage');
     lineup.cods.forEach((c, i) => {
       const r = stages[i]?.getBoundingClientRect();
       if (!r?.width) return;
-      const s = c.skin, [, bw, bh, bl] = BUILDS[s?.build ?? 0], hat = [6, 7, 9, 10].includes(s?.gear), k = Math.min((r.width / innerWidth) * high * aspect / 2.3, (r.height / tall) * high / (hat ? 1.75 : 1.35));
+      const s = c.skin, [, bw, bh, bl] = BUILDS[s?.build ?? 0], hat = towering(s), k = Math.min((r.width / innerWidth) * high * aspect / 2.3, (r.height / tall) * high / (hat ? 1.75 : 1.35));
       const at = [((r.left + r.width / 2) / innerWidth - 0.5) * high * aspect, (0.5 - (r.top + r.height / 2) / tall) * high - (hat ? 0.3 * k : 0.05 * k), 0], left = i % 2 ? 1 : -1; // the first looks right, the next left
       const pose = [at, [left * (2.05 + (calm ? 0 : Math.sin(clock * 0.8 + i) * 0.18)), 0.06, 0], [0.72 * bw * k, 0.95 * bh * k, 2.1 * bl * k]], [tint, glow] = finish({ skin: s }) ?? [[0.96, 0.78, 0.38], 0];
-      if (s?.gear) dress(all, s.gear, ...pose, { bend: [0.4, 5, i, clock] });
+      if (s?.gear || s?.face) dress(all, s.gear, ...pose, { face: s.face, bend: [0.4, 5, i, clock] });
       put(all, ...pose, s ? rgb(s.body) : c.tint, { skin: packSkin(s), wiggle: 0.4, speed: 5, phase: i });
       rifle(all, [at[0] - left * 0.28 * k, at[1] - 0.42 * k, 0.75 * k], left * 1.85, 0.06, 0.62 * k, tint, { flash: glow });
     });
@@ -3010,6 +3045,7 @@ if (gfx) {
   showMap();
   career = { points: Number(saved('cod-career')?.points) || 0, stats: together(saved('cod-career')?.stats) };
   served = saved('cod-served');
+  prized = new Set((saved('cod-feats') ?? []).filter?.((w) => typeof w === 'string') ?? []);
   if (!store('cod-heaped')) { store('cod-heaped', '1'); if (codOf(career.stats)) report({ k: 'cod', n: Math.min(20000, codOf(career.stats)), before: true }); } // from before there was a count
   if (saved('cod-pending')?.facts) add(saved('cod-pending'));
   { const w = saved('cod-world'); if (!world && Array.isArray(w?.top)) { world = { ...w, today: 0, top: w.top.filter(cook) }; showWorld(); } }
