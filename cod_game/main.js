@@ -141,7 +141,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lineup', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'leave', 'back'];
+const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'nav', 'levels', 'spy', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   unpeek();
@@ -485,8 +485,9 @@ $('resume').addEventListener('click', play);
 function pause() {
   if (mode !== 'play') return;
   mode = 'paused';
-  showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice waits while you’re here, but we’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(g.range ? ['reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row', 'feel', 'sizes');
+  showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice waits while you’re here, but we’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(line && !line.found ? ['elsewhere'] : []), ...(g.range ? ['reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row', 'feel', 'sizes');
   sizes();
+  if (line) sayElsewhere(g.map.id);
   if (fly) markLevel();
 }
 $('pause').addEventListener('click', pause);
@@ -693,6 +694,22 @@ async function lookRanked() {
   try { const { waiting, people } = await ask('ranked'); $('ranked-say').textContent = waiting > 0 ? `${+waiting} waiting for a match now` : people > 0 ? `${+people} playing now. Practise until you’re matched` : 'Practise with bots until you’re matched'; } catch { /* it says enough */ }
 }
 function stopLine() { const l = line; line = null; l?.link?.close(); $('queue').hidden = true; }
+/** The arena to practise on, until we stop looking: one we picked, or null for a different one each time. */
+let wished = null;
+const strictOf = (l) => (l.kind === 'dm' ? 'dm' : 'duel');
+const sayElsewhere = (id) => { $('elsewhere').textContent = `Arena: ${mapById(id).name}. Change it`; };
+/** Pick where to practise, from the arenas this kind of match is played on. */
+$('elsewhere').addEventListener('click', () => {
+  if (!line || line.found) return;
+  const was = mode, here = g.map.id, again = lineup?.again, k = strictOf(line);
+  backTo = was === 'paused' ? () => { mode = 'play'; pause(); } : again ?? (() => practise());
+  showMenu('Where to practise', `The arenas ranked ${k === 'dm' ? 'deathmatches' : 'duels'} are played on. We’re still looking for a match.`, 'arenas', 'back');
+  wanting.length = 0;
+  const box = $('arenas');
+  box.innerHTML = `<button type="button" data-p="" aria-current="${!wished}"><b>A different one each time</b><small>In a shuffled order</small></button><div>${RANKED[k].maps.map((id) => `<button type="button" data-p="${id}" aria-current="${wished === id}"><b>${mapById(id).name}</b><small>${id === here ? 'You’re on it now' : ''}</small></button>`).join('')}</div>`;
+  for (const b of box.querySelectorAll(':scope>div [data-p]')) b.prepend(pictured(b.dataset.p));
+  $('menu').scrollTop = 0;
+});
 /** Every ranked arena once, in a shuffled order that outlives the page, before any comes round again. */
 function nextMap(k, maps) {
   let left = (saved(`cod-deck-${k}`) ?? []).filter?.((id) => maps.includes(id)) ?? [];
@@ -705,8 +722,8 @@ function nextMap(k, maps) {
 }
 /** A match against bots with the ranked rules. */
 function practise(note = '') {
-  const k = line.kind === 'dm' ? 'dm' : 'duel', { rules: strict, maps } = RANKED[k];
-  const game = createGame({ level: LEVELS[spar][0], seed: (Date.now() % 1e9) | 0, map: nextMap(k, maps), rules: strict, bots: k === 'dm' ? 5 : 1 });
+  const k = strictOf(line), { rules: strict, maps } = RANKED[k];
+  const game = createGame({ level: LEVELS[spar][0], seed: (Date.now() % 1e9) | 0, map: maps.includes(wished) ? wished : nextMap(k, maps), rules: strict, bots: k === 'dm' ? 5 : 1 });
   game.ents[0].skin = skin;
   mode = 'menu';
   seat = 0;
@@ -715,10 +732,12 @@ function practise(note = '') {
   muster({ kind: k, map: game.map.id, note, cods: game.ents.map((e, i) => ({ name: i ? e.name : account?.name ?? myName(), skin: e.skin, tint: TINTS[i % TINTS.length], me: !i, level: i ? 0 : level, rating: i ? `Bot, ${LEVELS[spar][0]}` : '', ready: !!i })), go: () => enter(game, 0) });
 }
 /** Who is about to play, side by side, so that everyone can see everyone. It starts when all are ready. go: what the button does. */
-function muster({ kind: k, map, cods, note = '', until = 0, go }) {
+function muster(how) {
+  const { kind: k, map, cods, note = '', until = 0, go } = how, practice = !!line;
   const said = !!until && !!lineup?.until && lineup.said; // for this very match we may have pressed it already
-  showMenu(rankedName(k) === 'duel' ? 'Duel' : 'Deathmatch', `${mapById(map).name}. ${RANKED[k].says}`, 'lineup', 'leave');
-  lineup = { cods, until, go, note, said };
+  showMenu(rankedName(k) === 'duel' ? 'Duel' : 'Deathmatch', `${mapById(map).name}. ${RANKED[k].says}`, 'lineup', ...(practice ? ['elsewhere'] : []), 'leave');
+  if (practice) sayElsewhere(map);
+  lineup = { cods, until, go, note, said, again: () => muster(how) };
   if (!line) $('leave').textContent = 'Leave';
   $('lineup').style.setProperty('--n', cods.length > 6 ? Math.ceil(cods.length / 2) : cods.length);
   $('lineup').innerHTML = `<ol class="${cods.length > 6 ? 'many' : cods.length > 2 ? '' : 'two'}">${cods.map((c) => `<li class="${c.me ? 'me ' : ''}${c.ready ? 'set' : ''}"><i class="stage"></i><b>${safe(c.name)}${c.me ? ' (you)' : ''}</b><small>${c.level ? `Level ${c.level}, ${titleAt(c.level)}` : ''}${c.level && c.rating ? '<br>' : ''}${c.rating}</small><span>${c.ready ? 'Ready' : 'Getting ready…'}</span></li>`).join('')}</ol><button type="button" class="big" id="ready"${said ? ' disabled' : ''}>${said ? 'Waiting for the others…' : 'Ready'}</button>`;
@@ -747,6 +766,7 @@ function seek(k) {
   attempt++;
   contest = null;
   sound.unlock();
+  wished = null;
   const me = line = { kind: k, since: clock, link: null, n: 1, trouble: '', found: false };
   practise();
   wait(me);
@@ -778,6 +798,7 @@ function called(me, { code, kind: k }) {
   if (document.hidden) { stopLine(); goHome('A match came up while you were away.'); return; } // they will look for somebody else
   sound.horn(true);
   shown = '';
+  if (mode !== 'play') { $('elsewhere').hidden = true; $('note').textContent = 'Match found!'; }
   if (mode === 'play') banner('Match found!', `Ranked ${rankedName(k)}. Here we go`);
   setTimeout(() => {
     if (line !== me) return;
@@ -1444,6 +1465,8 @@ $('arena-open').addEventListener('click', () => {
   box.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'center' });
 });
 $('arenas').addEventListener('click', (e) => {
+  const spot = e.target.closest('[data-p]');
+  if (spot) { if (line?.found) return; if (!line) return goHome(); wished = spot.dataset.p || null; return practise(); }
   if (e.target.closest('#to-made')) { homeward = false; return openMades(); }
   const id = e.target.closest('[data-a]')?.dataset.a;
   if (!id) return;
