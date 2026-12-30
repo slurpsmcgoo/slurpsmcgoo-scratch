@@ -31,6 +31,11 @@ export function drawPlan(c, g, me, { big = false, want, team = me.team, watching
   p.restore();
   const dot = (x, y, r, fill, edge = '#04121c', line = 1.5) => { p.beginPath(); p.arc(x, y, r, 0, 7); p.fillStyle = fill; p.fill(); if (edge) { p.lineWidth = line * unit; p.strokeStyle = edge; p.stroke(); } };
   for (const e of g.ents) if (!e.off && !e.dead && e !== me && (watching || e.team === me.team)) dot(...at(e.x, e.z), (big ? 3.2 : 2.1) * unit, TEAM[e.team] ?? NOBODY, '#fff', 0.7);
+  for (const t of g.tanks ?? []) if (t.hp > 0 && !(t.wait > 0) && (t.by < 0 || watching || t.by === me.id || g.ents[t.by].team === me.team)) { // a small square, for one that is free or ours
+    const [x, y] = at(t.x, t.z), r = (big ? 5 : 3.4) * unit;
+    p.fillStyle = t.by < 0 ? '#c9d67a' : g.teams ? TEAM[g.ents[t.by].team] : NOBODY; p.strokeStyle = '#04121c'; p.lineWidth = 1.4 * unit;
+    p.fillRect(x - r, y - r, r * 2, r * 2); p.strokeRect(x - r, y - r, r * 2, r * 2);
+  }
   (g.sectors ?? []).forEach((s, i) => {
     const [x, y] = at(s.x, s.z), r = (big ? 13 : 7.5) * unit;
     if (want === i) dot(x, y, r + 5 * unit, '#0000', '#ffe28a', 4);
