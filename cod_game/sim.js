@@ -9,7 +9,7 @@ import { cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
-import { beside, board, boardable, botDrive, botGun, man, circle, dent, dodge, drive, metTank, park, rayGround, rayTank, rock, runTanks, spare } from './tank.js';
+import { beside, board, boardable, botDrive, botGun, man, circle, dent, dodge, drive, metTank, park, rayGround, rayTank, rock, runTanks, skewer, spare } from './tank.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
 import { SLUMP, STAY, TOUGH, busy, copterAt, sway, volley } from './copter.js';
 
@@ -2305,9 +2305,15 @@ function flyPlate(g, s, dt, onHit) {
     onHit(o, s);
   }
 }
-/** A tank's dart: through walls and through cod, but not through another tank, the ground or the rock. */
+/** A tank's dart: through walls, cod and tanks, hurting each once, but not through the ground or the rock. */
 function flyDart(g, s, dt) {
-  const v = Math.hypot(s.vx, s.vy, s.vz), d = [s.vx / v, s.vy / v, s.vz / v], far = v * dt, [until, t] = rayTank(g, s.x, s.y, s.z, d, rayGround(g.map, s.x, s.y, s.z, d, far), s.by);
+  const v = Math.hypot(s.vx, s.vy, s.vz), d = [s.vx / v, s.vy / v, s.vz / v], far = v * dt, until = rayGround(g.map, s.x, s.y, s.z, d, far);
+  for (const [near, t] of skewer(g, s.x, s.y, s.z, d, until, s.by, s.holed)) {
+    (s.holed ??= []).push(t.i);
+    if (g.guest) continue;
+    g.events.push({ type: 'splat', x: r2(s.x + d[0] * near), y: r2(s.y + d[1] * near), z: r2(s.z + d[2] * near), id: -1, by: s.by, shot: -5 });
+    dent(g, t, s.by, 'dart');
+  }
   for (const o of g.ents) {
     if (o.id === s.by || o.dead || o.off || o.tank || s.cut?.includes(o.id) || spared(g, o, s.by)) continue;
     const q = seenAs(g, o, s.ago), along = Math.max(0, Math.min(until, (q.x - s.x) * d[0] + (q.y + middle(q) - s.y) * d[1] + (q.z - s.z) * d[2]));
@@ -2318,10 +2324,9 @@ function flyDart(g, s, dt) {
     wound(g, o, s.by, 99, Math.atan2(d[0], d[2]), 'dart');
   }
   [s.x, s.y, s.z] = [s.x + d[0] * until, s.y + d[1] * until, s.z + d[2] * until];
-  if (until >= far - 1e-6 && !t) return;
+  if (until >= far - 1e-6) return;
   s.life = 0;
   g.events.push({ type: 'splat', x: r2(s.x), y: r2(s.y), z: r2(s.z), id: -1, by: s.by, shot: s.id });
-  if (t) dent(g, t, s.by, 'dart');
 }
 export function flyShots(g, tick, onHit) {
   const up = copterNow(g);

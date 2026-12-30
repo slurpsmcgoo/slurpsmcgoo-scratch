@@ -28,7 +28,7 @@ import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
-import { HIGH, LOAD, SWITCH, LONG, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rayTank, rideOf, sighted, tankOf, usable as runs } from './tank.js';
+import { HIGH, LOAD, SWITCH, LONG, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, usable as runs } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
 import { LEVELS as SKILL, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
@@ -2507,7 +2507,8 @@ function cannonShot(e, playing, near) {
   const s = e.shot, v = Math.hypot(s.vx, s.vy, s.vz), d = [s.vx / v, s.vy / v, s.vz / v], t = tankOf(g, g.ents[e.id]), r = t && rolled.get(t.i), mine = e.id === seat && playing;
   if (r) r.fired = clock;
   if (s.dart) { // all it will go through, worked out now, and shown as it gets there
-    const from = [s.x, s.y, s.z], [far] = rayTank(g, ...from, d, rayGround(g.map, ...from, d, DART * 2), s.by);
+    const from = [s.x, s.y, s.z], far = rayGround(g.map, ...from, d, DART * 2);
+    for (const [near, , away] of skewer(g, ...from, d, far, s.by)) for (const k of [near - 0.3, away + 0.3]) if (k > 0 && k < far) punches.push({ t: clock + k / DART, at: from.map((q, i) => q + d[i] * k), d, end: true }); // sparks from both sides of a tank
     [...pierces(g.map, from, d, far).slice(0, 24), far].forEach((k, n) => punches.push({ t: clock + k / DART, at: from.map((q, i) => q + d[i] * (k + (n % 2 && k !== far ? 0.35 : -0.35))), d, end: k === far })); // just clear of the cod it is made of
   }
   heatUp(s.x, s.y, s.z, 3, 1.5);
