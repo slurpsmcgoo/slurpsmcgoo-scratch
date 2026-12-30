@@ -40,6 +40,7 @@ precision highp float;
 in vec3 local, n, world; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds, blind; in vec3 seed;
 flat in vec3 belly, marks, fins, eyes; flat in float pattern;
 uniform float line, fog, solid; uniform highp float time; uniform highp vec3 eye; uniform vec3 haze; uniform vec4 hot[16]; // infrared: where it is hot, and how far round
+uniform float grit; // Hard Cod: 1
 uniform vec4 club; // 3: infrared. 2.25: a moonlit night, with lamps at hot. Otherwise a night club, or dusk (2): how much, the beat, which beat it is, and time
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -278,7 +279,7 @@ void main() {
       if (part && min(abs(local.z - lo), abs(local.z - hi)) < 0.032) c = min(abs(local.z - lo), abs(local.z - hi)) < 0.016 ? vec3(0.80, 0.12, 0.13) : vec3(0.42, 0.01, 0.03); // the ragged edge
     }
     float l = dot(normalize(n), normalize(vec3(0.35, 0.9, 0.3)));
-    c *= l > 0.45 ? 1.0 : l > -0.05 ? 0.84 : 0.66; // three flat tones
+    c *= grit > 0.5 ? 0.50 + 0.62 * smoothstep(-0.7, 1.0, l) : l > 0.45 ? 1.0 : l > -0.05 ? 0.84 : 0.66; // three flat tones, or in Hard Cod, rounded
     if (blood || lump) c += l > 0.955 ? 0.4 : l > 0.9 ? 0.12 : 0.0; // wet
   }
   if (club.x > 2.5) { // infrared: cold things dark grey, anything alive or lately on fire white
@@ -293,11 +294,17 @@ void main() {
   if (club.x > 0.5 && line == 0.0) c = mix(lit(c), c * 1.15, hotter);
   if (line == 0.0) c = mix(c, shine, glow);
   c = mix(c, vec3(1.0, 0.95, 0.85), flash);
-  c = mix(c, haze, fog * smoothstep(26.0, 90.0, dist) * (1.0 - 0.8 * hotter));
+  if (grit > 0.5 && line == 0.0) { // no colour to speak of, brown over grey, and dirt on everything
+    float grey = dot(c, vec3(0.3, 0.59, 0.11)), dirt = noise(world.xz * 1.7 + world.y * 1.3) * 0.6 + noise(world.zy * 6.1 + world.x * 5.3) * 0.4;
+    vec3 worn = mix(vec3(grey), c, 0.36) * vec3(1.02, 0.94, 0.80);
+    worn = pow(worn, vec3(1.22)) * (0.72 + 0.42 * dirt);
+    c = mix(worn, mix(vec3(grey), c, 0.75), min(1.0, flash * 1.4)); // fire keeps its colour
+  }
+  c = mix(c, haze, fog * smoothstep(grit > 0.5 ? 14.0 : 26.0, grit > 0.5 ? 78.0 : 90.0, dist) * (1.0 - 0.8 * hotter) * (grit > 0.5 ? 0.85 : 1.0));
   o = vec4(c * mix(solid, 1.0, hotter), solid * (1.0 - hotter));
 }`;
 const SKY = `#version 300 es
-precision highp float; uniform vec2 res; uniform float tilt, span; uniform vec2 night; out vec4 o;
+precision highp float; uniform vec2 res; uniform float tilt, span; uniform vec2 night; uniform float grit; out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
   float a = tilt + (gl_FragCoord.y / res.y - 0.5) * span;
@@ -305,6 +312,7 @@ void main() {
   if (night.x > 0.5) c = mix(vec3(0.20, 0.10, 0.34) * (1.0 + 0.35 * night.y), vec3(0.03, 0.02, 0.10), smoothstep(0.0, 0.7, abs(a)));
   if (night.x > 1.5) c = vec3(0.05);
   if (night.x > 2.5) c = mix(vec3(0.10, 0.17, 0.33), vec3(0.015, 0.03, 0.09), smoothstep(0.0, 0.7, abs(a)));
+  if (grit > 0.5) { float grey = dot(c, vec3(0.3, 0.59, 0.11)); c = night.x > 0.5 ? mix(vec3(grey), c, 0.45) * 0.8 : mix(vec3(0.60, 0.575, 0.52), vec3(0.34, 0.345, 0.34), smoothstep(-0.05, 0.9, a)) * (0.94 + 0.1 * sin(gl_FragCoord.x * 0.004 + a * 5.0)); } // overcast
   o = vec4(c, 1.0);
 }`;
 
@@ -338,6 +346,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     return { buffer, count: data.length / 7 };
   });
 
+  let grit = 0;
   /** How far off things are drawn in full, and outlined, times this. Less when the device can't keep up. */
   let detail = 1;
   /** A group of cod drawn together. Each is drawn with one of three models, simpler further off: own, middle and far. */
@@ -404,19 +413,24 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform2f(sky.u.res, w, h);
       gl.uniform1f(sky.u.tilt, tilt);
       gl.uniform1f(sky.u.span, span);
+      gl.uniform1f(sky.u.grit, grit);
       gl.uniform2f(sky.u.night, club ? (club[0] > 2.5 ? 2 : club[0] > 2.1 ? 3 : 1) : 0, club?.[1] ?? 0);
       gl.bindVertexArray(empty);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.DEPTH_TEST);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     },
+    /** Hard Cod's colours, or the usual ones. */
+    set gritty(on) { grit = on ? 1 : 0; },
     /** inked cod get an outline, plain ones don't. onTop draws over what is there. You can see through glass. */
     draw(vp, eye, time, { inked = [], plain = [], glass = [], onTop = false, fog = 1, ink = 0.0032, club = null, hot = null }) {
       if (onTop) gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(cod.p);
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
       gl.uniform3fv(cod.u.eye, eye);
-      gl.uniform3f(cod.u.haze, ...(club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : [0.62, 0.86, 0.92]));
+      gl.uniform3f(cod.u.haze, ...(club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : grit ? [0.55, 0.53, 0.48] : [0.62, 0.86, 0.92]));
+      gl.uniform1f(cod.u.grit, grit);
+      if (grit) ink *= 0.3; // hardly any outline
       gl.uniform4f(cod.u.club, ...(club ?? [0, 0, 0, 0]));
       if (hot) gl.uniform4fv(cod.u['hot[0]'], hot);
       gl.uniform1f(cod.u.time, time);

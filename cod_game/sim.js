@@ -5,7 +5,7 @@ import { dug, holds, DEEPEST, along, around, dig, floorAt, ownMap } from './dig.
 import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders, settleIn } from './sectors.js';
 import { EACH, LESSON, QUESTIONS, mark } from './trivia.js';
 import { RANGE as YARD, groundAt, mapById, placeFor, slopeAt } from './maps.js';
-import { cleanRules, played } from './rules.js';
+import { HARDER, cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
@@ -560,7 +560,7 @@ export function fire(g, e, dir, ago = 0) {
     return 'charge';
   }
   if (e.w === 2) {
-    if (e.deep) {
+    if (e.deep && !g.rules.hard) {
       if (!endless(g) && e.rockets < costOf(e)) { e.cool = 0.4; g.events.push({ type: 'short', id: e.id }); return null; }
       if (!endless(g)) e.rockets -= costOf(e);
       e.cool = 1.7;
@@ -569,7 +569,7 @@ export function fire(g, e, dir, ago = 0) {
     }
     if (!endless(g)) e.rockets--;
     e.cool = 0.95;
-    launch(g, e, dir, ago, ROCKET_SPEED, { rocket: true, life: 3 });
+    launch(g, e, g.rules.hard && !e.bot ? stray(e, dir, true) : dir, ago, ROCKET_SPEED, { rocket: true, life: 3 });
     return 'fire';
   }
   if (e.w === 3) {
@@ -599,13 +599,13 @@ export function fire(g, e, dir, ago = 0) {
   if (e.w === 7) {
     if (!endless(g)) e.slugs--;
     e.cool = HUSH;
-    launch(g, e, stray(e, dir), ago, SHOT_SPEED, { smg: true, life: CLOSE, at: g.t - ago });
+    launch(g, e, stray(e, dir, g.rules.hard), ago, SHOT_SPEED, { smg: true, life: CLOSE, at: g.t - ago });
     return 'fire';
   }
   if (e.w === 8) { // scoped, it goes exactly where you look
     if (!endless(g)) e.rounds--;
     e.cool = BOLT;
-    snipe(g, e, e.deep || e.bot ? dir : stray(e, dir), ago);
+    snipe(g, e, e.deep || e.bot ? dir : stray(e, dir, g.rules.hard), ago);
     return 'fire';
   }
   if (e.w === 9) {
@@ -615,30 +615,32 @@ export function fire(g, e, dir, ago = 0) {
     return 'fire';
   }
   if (e.w === 6) { // it has to be spinning, and the other trigger only spins it
-    if (e.deep || (!e.remote && e.spin < 1)) return null;
+    if ((e.deep && !g.rules.hard) || (!e.remote && e.spin < 1)) return null;
     if (!endless(g)) e.belt--;
     e.cool = 0.06;
-    launch(g, e, stray(e, dir), ago, SHOT_SPEED, { mini: true });
+    launch(g, e, stray(e, dir, g.rules.hard), ago, SHOT_SPEED, { mini: true });
     return 'fire';
   }
   if (e.burst > 0) e.burst--;
-  else if (e.deep && !e.bot) e.burst = 2;
-  e.cool = e.bot ? (e.level ?? g.level).every * (0.8 + random(g) * 0.5) : e.burst > 0 ? 0.06 : e.deep ? 0.4 : 0.15;
-  if (!e.bot || e.only !== undefined) dir = stray(e, dir);
+  else if (e.deep && !e.bot && !g.rules.hard) e.burst = 2;
+  e.cool = e.bot ? (e.level ?? g.level).every * (0.8 + random(g) * 0.5) : e.burst > 0 ? 0.06 : e.deep && !g.rules.hard ? 0.4 : 0.15;
+  if (!e.bot || e.only !== undefined) dir = stray(e, dir, g.rules.hard);
   if (g.rules.ammo === 'normal') e.mag--;
   if (e.mag <= 0) {
     e.burst = 0;
     e.reload = RELOAD;
     g.events.push({ type: 'reload', id: e.id });
   }
-  launch(g, e, dir, ago, SHOT_SPEED, { tight: !!e.deep });
+  launch(g, e, dir, ago, SHOT_SPEED, { tight: !!e.deep && !g.rules.hard });
   return 'fire';
 }
 /** How far, in radians, the cod gun may stray: more the longer it is held, hardly at all in a burst. */
-export const spreadOf = (e) => (e.ride ? 0.02 : e.w === 6 ? 0.026 : e.w === 7 ? 0.05 : e.w === 8 ? (e.deep ? 0 : 0.14) : e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
+export const spreadOf = (e, hard = false) => (hard && !e.ride ? HIP[e.w]?.[e.deep ? 1 : 0] * (e.w ? 1 : 1 + 0.18 * e.bloom) || 0 : e.ride ? 0.02 : e.w === 6 ? 0.026 : e.w === 7 ? 0.05 : e.w === 8 ? (e.deep ? 0 : 0.14) : e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
+/** In Hard Cod: from the hip, and down the sights. */
+const HIP = { 0: [0.05, 0.004], 2: [0.05, 0], 6: [0.065, 0.02], 7: [0.075, 0.014], 8: [0.16, 0] };
 /** The same shot strays the same way for everyone, since it depends only on how many came before it. */
-function stray(e, dir) {
-  const wide = spreadOf(e), n = ++e.fired, luck = (k) => { const v = Math.sin(n * k + e.life * 7.3) * 43758.5453; return v - Math.floor(v); };
+function stray(e, dir, hard = false) {
+  const wide = spreadOf(e, hard), n = ++e.fired, luck = (k) => { const v = Math.sin(n * k + e.life * 7.3) * 43758.5453; return v - Math.floor(v); };
   const r = wide * luck(12.9898), a = luck(78.233) * 6.2832, right = [Math.cos(e.yaw), 0, -Math.sin(e.yaw)];
   const up = [right[1] * dir[2] - right[2] * dir[1], right[2] * dir[0] - right[0] * dir[2], right[0] * dir[1] - right[1] * dir[0]];
   e.bloom = Math.min(6, e.bloom + 1);
@@ -894,6 +896,7 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
     if (how === 'plate') amount = 3; // one a second is too many to be fatal every time
   }
   if (amount < MAX_HP && by !== e.id) amount *= g.rules.damage;
+  if (g.rules.hard && !e.zombie) amount *= HARDER;
   if (e.zombie && BREEDS[e.score]?.shell && Math.cos(from - e.yaw) > 0.35 && ['shot', 'smg', 'mini', 'shell', 'both', 'plate', 'slap', 'saw', 'copter', 'snipe'].includes(how)) { // on its shell
     amount *= 0.2;
     g.events.push({ type: 'clink', x: r2(e.x), y: r2(e.y + 1), z: r2(e.z), last: false });
@@ -1250,7 +1253,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   const len = Math.hypot(mx, mz);
   const [sx, sz] = slopeAt(map, e.x, e.z);
   const climb = len ? (mx * sx + mz * sz) / len : 0; // hills slow you down going up
-  const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (carrying(g, e) ? 0.9 : 1) * (e.charge > 0 || (e.w === 8 && (e.deep || (e.bot && e.aim))) ? 0.5 : e.w === 9 ? 1.4 : e.w === 5 ? 1.15 : 1) * (e.w === 6 ? 0.75 - 0.2 * Math.min(1, e.spin) : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
+  const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (carrying(g, e) ? 0.9 : 1) * (e.charge > 0 || (e.w === 8 && (e.deep || (e.bot && e.aim))) ? 0.5 : rules.hard && e.deep ? 0.65 : e.w === 9 ? 1.4 : e.w === 5 ? 1.15 : 1) * (e.w === 6 ? 0.75 - 0.2 * Math.min(1, e.spin) : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
   const pace = Math.hypot(e.vx, e.vz);
   const pad = e.grounded && padAt(map, e);
   if (pad) spring(g, e, pad);
@@ -1742,6 +1745,7 @@ function runBot(g, e, dt) {
     want = Math.atan2(-tx, -tz);
     e.pitch = Math.atan2(aim.y + (e.w === 2 ? 0.15 : middle(foe)) - e.y - eyes(e), keg ? Math.hypot(tx, tz) : d);
     if (e.w === 4 && !e.deep) e.pitch += Math.atan((SAG * d) / (2 * PLATE_SPEED ** 2)); // it will sink
+    if (g.rules.hard) e.deep = d > 6; // up to the eye, as people do
     const off = turnTo(e.yaw, want);
     if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slaps && !party(g) && sees(g.map, e, foe)) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt * (foe.tank ? 5 : 1)) toss(g, e, heading(want, 0.1), d * 0.95);
@@ -1750,7 +1754,7 @@ function runBot(g, e, dt) {
       if (e.w === 3) e.deep = d < 4;
       if (e.w === 4 && e.cool <= 0) e.deep = random(g) < 0.4;
       if (e.w === 2 && e.cool <= 0) { // the big one, now and then, with room to get clear
-        e.deep = (endless(g) || e.rockets >= SPECIALS) && !g.map.inside && d > 8 && d < 17 && random(g) < 0.35;
+        e.deep = !g.rules.hard && (endless(g) || e.rockets >= SPECIALS) && !g.map.inside && d > 8 && d < 17 && random(g) < 0.35;
         if (e.deep) e.pitch = lobAt(d, foe.y - e.y - eyes(e));
       }
       if (e.w !== 9 || d < 7) fire(g, e, heading(want + wobble(), e.pitch + wobble() * 0.7));

@@ -205,10 +205,10 @@ $('makers').firstElementChild.innerHTML = codIcon('#8a6238');
 $('play').firstElementChild.innerHTML = $('onward').firstElementChild.innerHTML = codIcon('#ffd76a');
 // ---------- one tap to play (lists.js) ----------
 let quickly = null; // what we are playing that way, on this device: { list, last }
-const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
+const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
 const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
 $('lists').innerHTML = ['big', 'quick', 'squads', 'zombies'].map(listCard).join('');
-$('lists-too').innerHTML = ['dinner', 'school', 'party'].map(listCard).join('');
+$('lists-too').innerHTML = ['hard', 'dinner', 'school', 'party'].map(listCard).join('');
 for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) quickPlay(b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
 $('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
@@ -321,6 +321,7 @@ function enter(game, mine, watching = false) {
   document.body.classList.toggle('party', partying());
   document.body.classList.remove('talk');
   $('party').hidden = true;
+  if (hard() && !fly && !g.range) banner('Hard Cod', touch ? 'No aim help and no auto-fire. Hold the red button to fire, tap the purple one for your sights' : 'No crosshair. Hold the right button to look down your sights');
   const listed = net?.list || quickly?.list, odd = g.range || line || contest ? [] : listed ? [`${LISTS[listed].name}: ${OPTIONS[0].choices.find(([v]) => v === g.rules.mode)[1].toLowerCase()}`] : describeRules(g.rules, !partying() && !g.wave);
   if (odd.length) { for (const t of odd.length > 4 ? [...odd.slice(0, 3), `and ${odd.length - 3} more changes`] : odd) tell(t); for (const l of lines) l.until = clock + 7; }
 }
@@ -1748,9 +1749,15 @@ $('gore').addEventListener('click', () => { setGore(!gory); store('cod-gore', go
 
 // ---------- controls ----------
 const keys = new Set();
-let scoped = false, zoom = 0; // looking down the Long cod's scope, and how far in we are, 0 to 1
+let scoped = false, zoom = 0; // looking down the Long cod's scope, or in Hard Cod any gun's sights, and how far in we are, 0 to 1
+const hard = () => !!g?.rules.hard;
+const FAR = 0.8, NEAR = 0.32; // how much of the view the scope takes away, and the sights
+const closer = () => zoom * (self()?.w === 8 ? FAR : NEAR);
+/** In Hard Cod the mouse is held, not clicked: left fires, right brings the sights up, and both at once work. */
+function squeeze(e) { const fire = !!(e.buttons & 1), up = !!(e.buttons & 2); if (up !== scoped) sound.change(); input.fire = fire; scoped = up; input.deep = up; }
+const squeezing = (e) => e.pointerType === 'mouse' && mode === 'play' && !trip && !fly && hard() && !pointing && !!document.pointerLockElement && !self().dead;
 const look = (dx, dy, k) => {
-  k *= (1 - 0.78 * zoom) * ((feel.look * (1 - zoom) + feel.scope * zoom) / 100) * (touch && before ? 1.9 : 1); // the firing thumb hasn't far to go
+  k *= (1 - 0.98 * closer()) * ((feel.look * (1 - zoom) + feel.scope * zoom) / 100) * (touch && before ? 1.9 : 1); // the firing thumb hasn't far to go
   input.yaw -= dx * k;
   input.pitch = Math.max(-1.3, Math.min(1.3, input.pitch - dy * k));
 };
@@ -1888,10 +1895,11 @@ function press(e, role) {
     if (role === 'fire' && touch) tell('Pick a spot on the map'); else fireThere();
     return;
   }
+  if (squeezing(e)) return squeeze(e);
   if (self().tank && !self().dead && (role === 'deep' || (e.pointerType === 'mouse' && e.button === 2))) { input.load = true; return; } // the other kind of shell
   if (fly && e.pointerType === 'mouse' && document.pointerLockElement) return e.button === 2 ? swap() : follow(1);
   if (e.pointerType === 'mouse' && e.button === 2 && !other(g, self().w)) { input.toss = true; return; }
-  if (self().w === 8 && !self().dead && (role === 'deep' || (e.pointerType === 'mouse' && e.button === 2)) && !gunning(g, self())) { scoped = !scoped; sound.change(); return; } // up to the eye, or down
+  if ((self().w === 8 || (hard() && !slapping(g, self()))) && !self().dead && (role === 'deep' || (e.pointerType === 'mouse' && e.button === 2)) && !gunning(g, self())) { scoped = !scoped; sound.change(); return; } // up to the eye, or down
   if (e.pointerType === 'mouse') input.deep = e.button === 2; // the weapon's other way of firing
   if (e.pointerType === 'mouse') { input.fire = true; if (!document.pointerLockElement) { fingers.set(e.pointerId, { role: 'look', x: e.clientX, y: e.clientY }); try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* keep dragging */ } } return; }
   fingers.set(e.pointerId, { role, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY });
@@ -1918,6 +1926,7 @@ $('guns').addEventListener('pointerdown', (e) => { const b = e.target.closest('b
 addEventListener('pointermove', (e) => {
   if (mode !== 'play') return;
   if (pointing && document.pointerLockElement) { const wide = $('plan').clientWidth || 300; return lay([mark2[0] + e.movementX / wide, mark2[1] + e.movementY / wide]); }
+  if (squeezing(e) && e.button !== -1) squeeze(e); // a second button, while the first is down, comes as a move
   if (document.pointerLockElement) return look(e.movementX, e.movementY, 0.0023);
   const f = fingers.get(e.pointerId);
   if (!f) return;
@@ -1932,7 +1941,7 @@ addEventListener('pointermove', (e) => {
   f.y = e.clientY;
 });
 const release = (e) => {
-  if (e.pointerType === 'mouse') input.fire = input.deep = false;
+  if (e.pointerType === 'mouse') { input.fire = input.deep = false; if (hard()) scoped = false; }
   const f = fingers.get(e.pointerId);
   fingers.delete(e.pointerId);
   if (f?.role === 'move') { input.x = input.z = 0; home(); }
@@ -1947,6 +1956,21 @@ document.addEventListener('touchstart', (e) => mode === 'play' && e.target.close
 $('knob').innerHTML = codIcon('#ffd76a');
 $('fire').innerHTML = codIcon('#ff7a70');
 $('jump').innerHTML = codIcon('#7ad0ff');
+/** The gun in hand, brought up to the eye: turned straight, moved to the middle, and with sights, a post between two others. */
+const EYED = { 0: [-0.01, 0.01, -0.68, 0.2, 0.12, 0.17], 2: [0.02, -0.02, -0.74, 0.09, 0.05, 0.215], 6: [0, 0.02, -1.02, 0.05, 0.03, 0.17], 7: [0, 0, -0.62, 0.07, 0.03, 0.125] }; // where it is held, how it is turned, and how far its top is above its middle
+function toEye(gun, w, [gx, gy], k) {
+  const [x, y, z, yaw, pitch, top] = EYED[w], u = k * k * (3 - 2 * k), c = Math.cos(-yaw * u), s = Math.sin(-yaw * u), a = Math.cos(-pitch * u), b = Math.sin(-pitch * u);
+  const turn = (v) => { const p = c * v[0] + s * v[2], q = -s * v[0] + c * v[2]; return [p, a * v[1] - b * q, b * v[1] + a * q]; };
+  for (let i = 0; i < gun.length; i += 24) {
+    for (const o of [0, 4, 8]) { const t = turn(gun.slice(i + o, i + o + 3)); for (let j = 0; j < 3; j++) gun[i + o + j] = t[j]; }
+    const p = turn([gun[i + 12] - gx - x, gun[i + 13] - gy - y, gun[i + 14] - z]);
+    gun[i + 12] = p[0] + (gx + x) * (1 - u); gun[i + 13] = p[1] + (gy + y) * (1 - u) - (top + 0.02) * u; gun[i + 14] = p[2] + z - 0.1 * u;
+  }
+  if (u < 0.6) return;
+  const up = kick * 0.012, dark = [0.07, 0.07, 0.08], far = w === 2 ? -1.15 : -1.25; // the tip of the far post is exactly where it goes
+  put(gun, [0, up - 0.032, far], [0, HALF_PI, 0], [0.016, 0.018, 0.064], [0.9, 0.5, 0.12], { plain: 1, flash: 0.1 });
+  for (const n of [-1, 1]) put(gun, [n * 0.03, up * 0.6 - 0.03, -0.62], [0, HALF_PI, 0], [0.016, 0.02, 0.055], dark, { plain: 1 });
+}
 /** A crosshair for each weapon, made of cod: [angle, distance, size, turn, how much it spreads]. */
 const SIGHTS = [
   [0, 90, 180, 270].map((a) => [a, 13, 24, 0, 1]), // the cod gun: opens as it sprays
@@ -2100,9 +2124,9 @@ function hud(me) {
   $('mag').classList.toggle('off', me.w > 0 || slapping(g, me));
   $('guns').hidden = !(g.rules.arms & (g.rules.arms - 1));
   $('slide').hidden = !g.rules.slide;
-  $('deep').hidden = up || (!mount && !other(g, me.w));
-  $('deep').lastElementChild.textContent = mount ? (mount.ap ? 'load HE' : 'load AP') : ['burst', 'thru walls', 'big one', 'both', 'on edge', '', 'spin up', '', scoped ? 'lower' : 'scope'][me.w];
-  $('deep').classList.toggle('none', mount ? me.cool > LOAD : me.w === 3 ? me.barrels < 2 || me.cool > 0.35 : [1, 2].includes(me.w) && !endless(g) && me[WEAPONS[me.w].special] < costOf({ deep: true }));
+  $('deep').hidden = up || (!mount && (hard() ? slapping(g, me) : !other(g, me.w)));
+  $('deep').lastElementChild.textContent = hard() ? (scoped ? 'lower' : 'sights') : mount ? (mount.ap ? 'load HE' : 'load AP') : ['burst', 'thru walls', 'big one', 'both', 'on edge', '', 'spin up', '', scoped ? 'lower' : 'scope'][me.w];
+  $('deep').classList.toggle('none', hard() ? false : mount ? me.cool > LOAD : me.w === 3 ? me.barrels < 2 || me.cool > 0.35 : [1, 2].includes(me.w) && !endless(g) && me[WEAPONS[me.w].special] < costOf({ deep: true }));
   [...$('guns').children].forEach((b, i) => {
     const n = me[WEAPONS[i].special];
     b.setAttribute('aria-checked', i === me.w);
@@ -2111,6 +2135,7 @@ function hud(me) {
   });
   $('toss').classList.toggle('none', !me.nades);
   $('bag').setAttribute('aria-label', `${me.nades} grenades`);
+  $('wound').style.opacity = hard() && !me.dead ? Math.min(1, ((MAX_HP - me.hp) / MAX_HP) * 1.5) : 0;
   $('hp').setAttribute('aria-label', `Health ${me.hp} of ${MAX_HP}`);
   $('mag').setAttribute('aria-label', `${me.mag} cod loaded`);
   const flags = g.flags.length > 0;
@@ -2179,6 +2204,7 @@ function mark(vp, eye, mix, from) {
   const me = self();
   if (named && !fly && (g.teams || g.wave) && mode === 'play') for (const e of g.ents) if (!e.off && !e.dead && e !== me && e !== from && allies(g, e, me)) on.push([mix(e.px, e.x), mix(e.py, e.y) + (e.tank ? 3.4 : 1.75), mix(e.pz, e.z), e.name, `name mate team${e.team}${e.bot ? ' bot' : ''}`]);
   if (Array.isArray(from)) on.splice(0, on.length, ...from.map(([x, y, z, text, sort]) => [x, y, z, text, sort ?? (text.length === 1 ? 'sector' : '')]));
+  if (hard() && !fly && !Array.isArray(from)) for (let i = on.length; i--;) if (!/sector|team|mate|hot/.test(on[i][4] ?? '') && on[i][3].length > 1) on.splice(i, 1); // no signs over things: only the team, and what the match is about
   const box = $('marks');
   while (box.children.length > on.length) box.lastChild.remove();
   while (box.children.length < on.length) box.append(document.createElement('b'));
@@ -2858,22 +2884,22 @@ function update(dt) {
     const t = me.dead || fly || gunning(g, me) ? null : me.tank ? sighted(g, Object.assign(me, { yaw: input.yaw, pitch: input.pitch }), 0.1) : target(g, me, 0.16);
     const on = !!t && t.off < t.size * 1.15;
     $('cross').classList.toggle('hot', on);
-    if (t && touch) { // a gentle current towards whatever you are nearly aiming at
+    if (t && touch && !hard()) { // a gentle current towards whatever you are nearly aiming at
       const pull = Math.min(1, dt * 3.2);
       input.yaw += t.yaw * pull;
       input.pitch += t.pitch * pull;
     }
-    asked = { ...input, fire: input.fire || (auto && on && me.tank && t.dist > 12) || (auto && on && !!me.ride) || (auto && on && !me.tank && !me.ride && !(input.w === 8 && !scoped && t.dist > 8) && !(input.w === 9 && t.dist > 2.6) && !(input.w === 2 && t.dist < 4.5) && !(input.w === 3 && t.dist > 9) && !(input.w === 5 && t.dist > OVEN - 0.5) && !(slapping(g, me) && t.dist > 2.2)) }; // no rockets at your own feet
+    asked = hard() ? { ...input } : { ...input, fire: input.fire || (auto && on && me.tank && t.dist > 12) || (auto && on && !!me.ride) || (auto && on && !me.tank && !me.ride && !(input.w === 8 && !scoped && t.dist > 8) && !(input.w === 9 && t.dist > 2.6) && !(input.w === 2 && t.dist < 4.5) && !(input.w === 3 && t.dist > 9) && !(input.w === 5 && t.dist > OVEN - 0.5) && !(slapping(g, me) && t.dist > 2.2)) }; // no rockets at your own feet
     if (me.slide > 0 && !slid) sound.slide();
     slid = me.slide > 0;
     if (!slid) bob += Math.hypot(me.vx, me.vz) * dt;
   }
-  if (me.w !== 8 || me.dead || me.tank || me.ride || fly || !playing || gunning(g, me)) scoped = false;
-  document.body.classList.toggle('scoped', scoped); // here, and not with the rest of what is on screen, which isn't drawn when watching
+  if ((me.w !== 8 && !hard()) || slapping(g, me) || me.dead || me.tank || me.ride || fly || !playing || gunning(g, me)) scoped = false;
+  document.body.classList.toggle('scoped', scoped && me.w === 8); // here, and not with the rest of what is on screen, which isn't drawn when watching
   if (fly || demo()) document.body.classList.remove('gunner', 'tanker');
   if (me.dead || !me.salvo || g.salvo || fly || !playing) pointing = false;
   if (pointing || clock - struck < 0.35) asked.fire = false;
-  if (me.w === 8) asked.deep = input.deep = scoped;
+  if (me.w === 8 || hard()) asked.deep = input.deep = scoped;
   zoom += ((scoped ? 1 : 0) - zoom) * Math.min(1, dt * 14);
   if (playing) gunner(me);
   if (before && touch && playing) { // the left thumb aims too, faster the further it is pushed
@@ -3009,7 +3035,7 @@ function draw() {
   const me = self();
   const menu = demo(), followed = !menu && fly ? g.ents[fly.on] : null, cam = (!menu && watched()) || (followed && fly.eyes && !followed.dead ? followed : me);
   const talking = !menu && partying() && cutscene(g) && !g.winner, dark = !g.map.night && !!(menu ? rules.dark && !net : g.rules.dark), club = g.map.night ? night(menu) : dark ? MOON : g.wave && !menu ? [2, 0.35, 0, clock] : null; // zombies come at dusk
-  const wide = aspect > 1 ? 1.12 : 2 * Math.atan(Math.tan(0.56) / aspect), fov = menu ? wide : 2 * Math.atan(Math.tan(wide / 2) * (1 - 0.8 * zoom));
+  const wide = aspect > 1 ? 1.12 : 2 * Math.atan(Math.tan(0.56) / aspect), fov = menu ? wide : 2 * Math.atan(Math.tan(wide / 2) * (1 - closer()));
   const tour = menu ? null : lookRound(me);
   let eye, yaw, pitch, roll = 0;
   if (tour) [{ eye, yaw, pitch }, height] = [tour, null];
@@ -3326,6 +3352,8 @@ function draw() {
 
   const vp = viewProjection(eye, yaw, pitch, roll, fov, aspect, 0.08, 260);
   mark(vp, eye, mix, tour ? tour.tags : cam);
+  gfx.gritty = hard() && !menu && !aloftNow;
+  document.body.classList.toggle('hard', hard() && !menu);
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0, club: dark ? MOON : null, hot: dark ? COLD : null });
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12, club: dark ? MOON : null, hot: dark ? COLD : null });
   gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, rubble, pools, loose] : [floor, rubble, pools, loose, roof], inked: [solid, crowd, outfits], glass: [glass], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null });
@@ -3370,7 +3398,7 @@ function draw() {
     const from = [0, -up, far];
     if (room > 50) gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.5, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
   } else if (tour) { /* no gun in the way */ } else if (me.tank && !me.dead && !fly) aimAt(me, fov);
-  else if (!me.dead && !talking && !scoped) {
+  else if (!me.dead && !talking && !(scoped && me.w === 8)) {
     aimAt(me, fov);
     // The gun: a cod, mouth forward. While reloading it gulps down a smaller one.
     const gun = [];
@@ -3380,7 +3408,7 @@ function draw() {
     const sway = calm ? 0 : Math.sin(bob * 0.85) * 0.012;
     const hum = me.charge > 0 ? 1 - me.charge / chargeOf(me) : 0; // the railcod shakes and glows as it charges
     const jolt = () => (calm ? 0 : (Math.random() - 0.5) * 0.014 * hum);
-    const gx = (aspect > 1 ? 0.3 : 0.17) + sway + jolt(), gy = -0.25 - dip * 0.05 + Math.abs(sway) * 0.6 + jolt() - swing * 0.12;
+    const gx0 = (aspect > 1 ? 0.3 : 0.17) + sway + jolt(), gy0 = -0.25 - dip * 0.05 + Math.abs(sway) * 0.6 + jolt() - swing * 0.12, gx = gx0, gy = gy0;
     const hurt = gory ? (MAX_HP - me.hp) * 0.17 : 0, q = aloftNow || up ? 1 : fuss(me, w), lift = q < 1 ? Math.sin(Math.min(1, q * 1.15) * Math.PI) : 0; // q: being put together
     if (w === 1) put(gun, [gx, gy, -0.95 + kick * 0.12], [0.07, 0.04 + kick * 0.12, -0.12], [0.15, 0.2, 1.4], me.deep && me.charge > 0 ? DEEPLY : [0.4, 0.86, 1], { wiggle: 0.08 + hum * 0.5, speed: 6 + hum * 50, flash: hum * 1.1 });
     if (w === 1 && q < 1) for (let i = 0; i < 3; i++) { const u = part(q, i * 0.18, 0.4 + i * 0.18), z = -1.95 + u * (0.95 - i * 0.3); for (let n = 0; n < 5; n++) { const a = (n / 5) * TAU + (1 - u) * 9 + i; put(gun, [gx - 0.03 + Math.cos(a) * 0.1, gy + 0.02 + Math.sin(a) * 0.12, z], [a, HALF_PI, 0], [0.045, 0.05, 0.13], [0.3, 0.75, 1], { flash: 0.1 + 0.25 * u, plain: 1 }); } } // rings slide on along the barrel, and light up
@@ -3434,7 +3462,7 @@ function draw() {
       for (let i = 0; i < 6; i++) put(gun, [gx + 0.2, gy + 0.09 - i * 0.022, -0.74], [HALF_PI + 0.4, 0, 0], [0.012, 0.018, 0.07], i < Math.ceil(me.watts / 10) ? [0.45, 1, 0.4] : [0.2, 0.25, 0.22], { flash: i < me.watts / 10 ? 0.25 : 0, plain: 1 }); // what is left in it
     } else if (slapping(g, me)) put(gun, [gx, gy, -0.72], [0.09, 0.05, -0.12], [0.225, 0.3, 0.92], SLAPPER, { wiggle: 0.12, speed: 5, wounds: hurt });
     else rifle(gun, [gx - 0.01, gy + 0.01 + kick * 0.01, -0.68 + kick * 0.07], 0.2, 0.12 + kick * 0.06 + dip * 0.2, 0.8, finish(me)?.[0] ?? [0.96, 0.78, 0.38], { flash: finish(me)?.[1] || 0, wounds: hurt, kick, mag: load < 1 ? Math.min(1, Math.sin(load * Math.PI) * 1.25) : 0, wiggle: kick * 0.2 });
-    if (flare > 0 && ![4, 5, 7, 9].includes(w)) { // a star of burning cod
+    if (flare > 0 && ![4, 5, 7, 9].includes(w)) { const [gx, gy] = hard() && zoom > 0.5 ? [w === 2 ? 0.13 : 0.05, -0.2] : [gx0, gy0]; // a star of burning cod
       const [mx, my, mz, size] = [[-0.18, 0.14, -1.55, 0.75], [-0.13, 0.08, -1.7, 1], [-0.05, 0.06, -1.3, 0.95], [-0.04, 0.09, -1.42, 1], 0, 0, [0, 0.04, -1.5, 0.8], 0, [-0.06, 0.05, -1.75, 0.9]][w], hues = w === 1 ? [[0.8, 1, 1], [0.45, 0.9, 1], me.deep ? DEEPLY : [0.3, 0.7, 1]] : [[1, 0.93, 0.5], [1, 0.62, 0.12], [1, 0.36, 0.08]];
       for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 50, r = (0.1 + (i % 3) * 0.05) * size, k = flare * size; put(gun, [gx + mx + Math.cos(a) * r, gy + my + Math.sin(a) * r, mz - (i % 2) * 0.1], [Math.cos(a) * 1.1, -Math.sin(a) * 1.1, a], [0.17 * k, 0.21 * k, 0.8 * k], hues[i % 3], { flash: 0.12, plain: 1 }); }
     }
@@ -3442,6 +3470,7 @@ function draw() {
       const s = 1 - swing, a = 1 - 2.3 * Math.min(1, s * 1.7), reach = aspect > 1 ? 0.5 : 0.3;
       put(gun, [Math.sin(a) * reach, -0.1 - Math.max(0, s - 0.6) * 1.2, -0.85], [-a * 1.1, 0.35, 1.1], [0.2, 0.3, 0.85], SLAPPER, { wiggle: 1.3, speed: 30, wounds: gory ? 0.3 : 0 });
     }
+    if (hard() && zoom > 0.01 && [0, 2, 6, 7].includes(w) && !slapping(g, me)) toEye(gun, w, [gx, gy], zoom);
     hand.set(gun);
     const front = []; // your own shield, along the bottom
     if (me.armor > 0) drawOwnWard(front, me.armor, Math.max(0, 0.5 - (clock - (guarded.get(me.id) ?? -9)) * 3));
