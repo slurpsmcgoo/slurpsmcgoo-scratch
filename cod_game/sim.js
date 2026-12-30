@@ -3,6 +3,7 @@
 
 import { dug, holds, DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
 import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders, settleIn } from './sectors.js';
+import { EACH, LESSON, QUESTIONS, mark } from './trivia.js';
 import { RANGE as YARD, groundAt, mapById, placeFor, slopeAt } from './maps.js';
 import { cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
@@ -206,7 +207,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   const place = ownMap(mapById(placeFor(rules.mode, map)));
   place.pads = rules.pads ? (place.jumps ?? []).map(([x, z, tx, tz, time]) => ({ x, z, y: groundAt(place, x, z), tx, tz, ty: groundAt(place, tx, tz), time })) : [];
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], drops: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies'].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, copter: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], drops: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies', 'school'].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, copter: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
@@ -226,11 +227,12 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
     for (const e of g.ents) if (e.id >= FIRST) bury(e);
     for (const p of g.picks) if (TIERS[p.kind]) p.wait = Infinity;
   }
+  if (rules.mode === 'school') g.picks.length = 0; // guns are for those who know their cod
   if (flyable(g) && map !== YARD.id) { const at = middling(g.map); if (at) g.picks.push({ kind: 'copter', x: at[0], z: at[1], y: groundAt(place, ...at), wait: g.wave ? Infinity : RARE.copter[0] }); }
   if (inRange(g) && map !== YARD.id) { const at = aside(g.map); if (at) g.picks.push({ kind: 'salvo', x: at[0], z: at[1], y: groundAt(place, ...at), wait: RARE.salvo[0] }); }
   if (g.level.plan && place.size >= 26 && bots > place.size * 0.1 && !open) perchesOf(place); // takes a moment, so not in the middle of the match
   deal(g);
-  for (const e of g.ents) if (!e.off && !e.zombie) spawn(g, e);
+  for (const e of g.ents) if (!e.off && !e.zombie) { spawn(g, e); if (school(g)) enrol(e); }
   g.events.length = 0;
   g.head = tour && g.rules.tour && !party(g) ? TOUR : 0;
   return g;
@@ -248,9 +250,47 @@ function deal(g) {
 }
 /** How long this kind takes to come back. */
 export const backIn = (g, kind) => (g.wave && kind === 'copter' ? Infinity : null) ?? RARE[kind]?.[1] ?? g.rules.back * (g.rules.few && kind === 'plate' ? 2 : SCARCE[kind] ?? 1);
+// ---------- Educational: three questions about cod before you are back ----------
+export const school = (g) => g.rules.mode === 'school';
+const GOOD = ['smg', 'plate', 'shell', 'zap'], BEST = ['rocket', 'mini', 'snipe', 'rail'];
+/** Nobody gets in without answering, not even the first time. */
+const enrol = (e) => Object.assign(e, { dead: 0.5, hp: 0, shield: 0, grade: null, sat: 0 });
+/** Still at it? People have until LESSON. Bots know more the better they fight, and take their time too. */
+function learning(g, e, dt) {
+  if (Number.isInteger(e.grade)) return false;
+  if (e.bot) {
+    const knows = 0.35 + 0.15 * ((e.level ?? g.level).wits ?? 0);
+    e.grade = [0, 0, 0].filter(() => random(g) < knows).length;
+    e.dead += 4 + random(g) * 6;
+    return false;
+  }
+  e.sat += dt;
+  if (e.sat < LESSON) { e.dead = Math.max(0.01, e.dead - dt); return true; }
+  e.grade = 0;
+  return false;
+}
+/** Somebody hands in their answers. The same question doesn't count twice in a match, until they have had nearly all of them. */
+export function handIn(g, e, answers) {
+  if (!school(g) || !e.dead || Number.isInteger(e.grade) || !Array.isArray(answers)) return;
+  e.known ??= [];
+  const fresh = answers.slice(0, EACH).filter((a) => Array.isArray(a) && !e.known.includes(a[0]));
+  e.grade = mark(fresh);
+  e.known = [...e.known, ...fresh.map((a) => a[0]).filter(Number.isInteger)].slice(-(QUESTIONS.length - EACH * 5));
+}
+/** What it earns: one right, grenades. Two, a shield and a gun as well. Three, one of the best guns instead. */
+export function reward(g, e, n, kind) {
+  if (n > 0) e.nades = Math.max(e.nades, 2);
+  if (n > 1) { give(e, 'armor', g); if (isPick(kind)) give(e, kind, g); }
+}
+function graduate(g, e) {
+  const n = e.grade || 0, from = (n > 2 ? BEST : GOOD).filter((k) => allows(g, numberOf(k))), kind = n > 1 ? from[Math.floor(random(g) * from.length)] : undefined;
+  reward(g, e, n, kind);
+  g.events.push({ type: 'grade', id: e.id, n, ...(kind ? { kind } : {}) });
+}
 /** Take a cod out of the game until someone sits down. */
 export function empty(e) {
   e.tank = e.ride = 0;
+  e.known = undefined;
   Object.assign(e, { off: true, bot: false, remote: false, hp: 0, dead: 1, shield: 0, hurt: 0, cool: 0, reload: 0, mag: MAG, x: 0, y: -50, z: 0, px: 0, py: -50, pz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, aim: null, score: 0, lost: 0, streak: 0, w: 0, charge: 0, slide: 0, low: 0, armor: 0 });
 }
 
@@ -873,6 +913,8 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   if (e.bot && !e.aim && by !== e.id && !['smg', 'copter'].includes(how)) e.aim = { id: by, wait: g.level.reaction }; // they don't hear where a silenced one is
   if (e.hp > 0) return;
   e.dead = g.rules.respawn;
+  e.grade = null;
+  e.sat = 0;
   e.lost++;
   if (by !== e.id) e.slump = (e.slump ?? 0) + 1;
   const who = g.ents[by];
@@ -901,7 +943,7 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   }
   if (rush) g.events.push({ type: 'rush', id: by });
   if (['teams', 'dinner'].includes(g.rules.mode)) g.teams[who.team]++;
-  if (['solo', 'teams', 'dinner'].includes(g.rules.mode) && (g.teams ? g.teams[who.team] : who.score) >= g.rules.goal) win(g, who);
+  if (['solo', 'teams', 'dinner', 'school'].includes(g.rules.mode) && (g.teams ? g.teams[who.team] : who.score) >= g.rules.goal) win(g, who);
 }
 /** Somebody has given up, and only e is left. */
 export const conclude = (g, e) => win(g, e);
@@ -945,8 +987,8 @@ const here = (g, team) => g.ents.some((e) => !e.off && e.team === team);
 const underway = (g) => !!g.bomb && g.t > 1 && !g.bomb.idle;
 /** After a spawn in the middle of a round: not until the next one. */
 export function sitOut(g, e) {
-  if (g.wave ? !(g.wave.n && g.wave.rest <= 0 && g.ents.some((o) => o !== e && !o.off && !o.zombie && !o.dead)) : !underway(g)) return;
-  Object.assign(e, { hp: 0, dead: 0.01 });
+  if (!school(g) && (g.wave ? !(g.wave.n && g.wave.rest <= 0 && g.ents.some((o) => o !== e && !o.off && !o.zombie && !o.dead)) : !underway(g))) return;
+  if (school(g)) enrol(e); else Object.assign(e, { hp: 0, dead: 0.01 });
   g.events = g.events.filter((v) => v.type !== 'spawn' || v.id !== e.id);
 }
 function newRound(g) {
@@ -2150,8 +2192,9 @@ export function step(g, input, dt) {
     tick(e, dt);
     if (e.dead) {
       if (g.bomb || g.wave) { e.dead = Math.max(0.01, e.dead - dt); continue; } // one life a round, or a wave
+      if (school(g) && learning(g, e, dt)) continue;
       e.dead -= dt;
-      if (e.dead <= 0) { spawn(g, e); solace(g, e); }
+      if (e.dead <= 0) { spawn(g, e); solace(g, e); if (school(g)) graduate(g, e); }
       continue;
     }
     if (g.winner) continue;
