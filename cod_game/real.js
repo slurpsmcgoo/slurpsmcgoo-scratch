@@ -95,12 +95,12 @@ export function live(r, input, dt) {
     r.len += FOOD[f.kind].grow; r.gulp = 1;
     said.push({ type: 'eat', what: f.kind });
   }
-  // the others
+  // the others. Some of the big ones have eaten, and leave you alone, unless you swim right up to them
   r.next -= dt;
   if (r.next <= 0) { r.next = EMPTY * (0.4 + random(r) * 1.2); if (r.fish.length < 7) arrive(r); }
   for (const f of r.fish) {
     const dx = r.x - f.x, dy = r.y - f.y, dz = r.z - f.z, d = Math.hypot(dx, dy, dz), at = Math.atan2(-dx, -dz), eats = swallows(f.len, r.len);
-    if (!f.mood && eats && f.hungry && d < (r.v < 0.15 ? 2.5 : 7.5)) Object.assign(f, { mood: 'hunt', until: r.t + 7 });
+    if (!f.mood && eats && (f.hungry ? d < (r.v < 0.15 ? 2.5 : 7.5) : d < 1.8 && r.v > 0.15)) Object.assign(f, { mood: 'hunt', until: r.t + 7 });
     if (f.mood !== 'flee' && r.t > f.tired && swallows(r.len, f.len) && d < (r.v > 0.35 ? 2.4 : 1)) Object.assign(f, { mood: 'flee', until: r.t + 1.6, tired: r.t + 6 });
     if (f.mood && r.t > f.until) { if (f.mood === 'hunt') f.hungry = false; f.mood = ''; }
     let to = f.yaw + Math.sin(r.t * 0.35 + f.id * 2) * 0.25 * dt, speed = f.base, level = floorOf(f.x, f.z) + f.up;
