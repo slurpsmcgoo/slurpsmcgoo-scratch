@@ -43,7 +43,7 @@ export const WEAPONS = [{ name: 'Cod gun' }, { name: 'Railcod', special: 'rails'
 export const ROUNDS = 5; // for the Long cod, a bolt-action sniper rifle
 export const BOLT = 1.25; // seconds to work its bolt
 export const RAM = 15; // seconds to load a Codsket again: powder, ball and ramrod. Only while it is in your hands
-const CODONET = 3.2; // how far the blade on the end of it reaches
+const CODONET = 2.8; // how far the blade on the end of it reaches
 export const FUEL = 90; // bites in a full Codsaw
 const TOOTH = 0.12, BLADE = 2.8; // seconds between them, and how far it reaches
 export const SLUGS = 90; // in a full Whispercod, which is silenced, quick, weak, and only good up close
@@ -580,7 +580,8 @@ export function fire(g, e, dir, ago = 0) {
     }
     if (!endless(g)) e.rockets--;
     e.cool = 0.95;
-    launch(g, e, g.rules.hard && !e.bot ? stray(e, dir, true) : dir, ago, ROCKET_SPEED, { rocket: true, life: 3 });
+    const lock = lockOn(g, e, dir);
+    launch(g, e, g.rules.hard && !e.bot ? stray(e, dir, true) : dir, ago, ROCKET_SPEED, { rocket: true, life: 3, ...(lock ? { seek: lock.by, ...(slips(e) ? { slip: true } : {}) } : {}) });
     return 'fire';
   }
   if (e.w === 3) {
@@ -651,6 +652,33 @@ export function fire(g, e, dir, ago = 0) {
   }
   launch(g, e, dir, ago, SHOT_SPEED, { tight: !!e.deep && !g.rules.hard });
   return 'fire';
+}
+const LOCK = 0.17, VEER = 2.6; // radians from the middle of the view that will do, and how fast a rocket can turn after it
+/** The cod copter that a rocket fired this way would follow, if any: an enemy's, near enough the middle, with nothing between. Not in Hard Cod. */
+export function lockOn(g, e, dir) {
+  if (g.rules.hard || !g.copters.length) return null;
+  const from = [e.x, e.y + eyes(e), e.z];
+  let best = null, least = LOCK;
+  for (const c of g.copters) {
+    if (c.by === e.id || spared(g, g.ents[c.by], e.id)) continue;
+    const p = copterNow(g, c), to = [p.x - from[0], p.y - from[1], p.z - from[2]], far = Math.hypot(...to), off = Math.acos(Math.min(1, to.reduce((n, v, i) => n + v * dir[i], 0) / far));
+    if (far < 90 && off < least && rayWorld(g.map, ...from, ...to.map((v) => v / far), far) > far - 2) [least, best] = [off, c];
+  }
+  return best;
+}
+/** Will the copter slip this one? One in three: two that hit bring it down, so on average it takes three. It goes by how many this cod has
+ *  fired at copters, so that its own device and the host agree, and the rest are told. */
+const SLIP = 1 / 3, JINK = 15; // and how near it has got when the copter throws itself aside
+function slips(e) { const n = (e.sought = (e.sought ?? 0) + 1), v = Math.sin(n * 12.9898 + e.id * 78.233 + (e.life ?? 0) * 37.719) * 43758.5453; return v - Math.floor(v) < SLIP; }
+/** A rocket turns after what it is locked on to. Where that is depends on the time alone, so everybody sees it fly the same way. */
+function veer(g, s, dt) {
+  const c = g.copters.find((q) => q.by === s.seek);
+  if (!c) return;
+  const p = copterNow(g, c), v = Math.hypot(s.vx, s.vy, s.vz), to = [p.x - s.x, p.y - s.y, p.z - s.z], far = Math.hypot(...to) || 1;
+  if (s.slip && far < JINK) { s.seek = undefined; [s.vx, s.vy, s.vz] = [s.vx * 0.86 + s.vz * 0.45, s.vy - v * 0.3, s.vz * 0.86 - s.vx * 0.45]; g.events.push({ type: 'jink', id: c.by, x: r2(p.x), y: r2(p.y), z: r2(p.z) }); return; } // past it, and down
+  const now = [s.vx / v, s.vy / v, s.vz / v], want = to.map((q) => q / far);
+  const off = Math.acos(Math.max(-1, Math.min(1, now.reduce((n, q, i) => n + q * want[i], 0)))), k = off < 1e-3 ? 1 : Math.min(1, (VEER * dt) / off), next = now.map((q, i) => q + (want[i] - q) * k), len = Math.hypot(...next) || 1;
+  [s.vx, s.vy, s.vz] = next.map((q) => (q / len) * v);
 }
 /** How far, in radians, the cod gun may stray: more the longer it is held, hardly at all in a burst. */
 export const spreadOf = (e, hard = false) => (hard && !e.ride ? HIP[e.w]?.[e.deep ? 1 : 0] * (e.w ? 1 : 1 + 0.18 * e.bloom) || 0 : e.ride ? 0.02 : e.w === 6 ? 0.026 : e.w === 7 ? 0.05 : e.w === 8 ? (e.deep ? 0 : 0.14) : e.w === 10 ? 0.012 : e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
@@ -822,7 +850,7 @@ export function rail(g, e, dir, ago = 0) {
 export function slap(g, e, ago = 0) {
   if (party(g) || e.slapped > 0 || e.charge > 0) return null;
   const blade = e.w === 10;
-  e.slapped = blade ? 0.85 : 0.55;
+  e.slapped = blade ? 1.2 : 0.55;
   e.shield = 0;
   g.events.push({ type: 'slap', id: e.id });
   const [fx, , fz] = heading(e.yaw);
@@ -1637,7 +1665,11 @@ function runBot(g, e, dt) {
   if (e.ride) return botGun(g, e, dt, () => random(g));
   if (g.tanks.length && e.only === undefined && random(g) < dt * 0.8) { const t = boardable(g, e, 2.4); if (t && t.by >= 0) return board(g, e, t); } // a lift, and a gun
   const L = e.level ?? g.level, H = habits(g, e), N = g.map.size * 2, wits = L.wits ?? 0;
-  const slaps = slapping(g, e);
+  if (e.rockets > 0 && g.copters.length && !g.rules.hard && e.cool <= 0 && !(e.shield > 0) && random(g) < dt * L.fancy * 1.5) { // a rocket for the copter overhead
+    const up = g.copters.map((c) => { const p = copterNow(g, c), to = [p.x - e.x, p.y - e.y - eyes(e), p.z - e.z], far = Math.hypot(...to); return to.map((v) => v / far); }).find((d) => lockOn(g, e, d));
+    if (up) { Object.assign(e, { w: 2, deep: false, yaw: Math.atan2(-up[0], -up[2]), pitch: Math.asin(up[1]) }); fire(g, e, up); }
+  }
+  const facing = e.aim && g.ents[e.aim.id], slaps = slapping(g, e) || (e.w === 10 && e.ram > 0 && !!facing && Math.hypot(facing.x - e.x, facing.z - e.z) < 8); // near enough for the codonet: straight in. Otherwise keep off, and load
   // Getting nowhere for two seconds: forget that goal, and wander until we are free.
   if (!e.rest || e.aim || g.bomb || Math.hypot(e.x - e.rest[0], e.z - e.rest[1]) > 0.6) e.rest = [e.x, e.z, g.t];
   else if (g.t - e.rest[2] > 2) { e.rest[2] = g.t; e.roam = g.t + 5; e.goal = null; e.think = 0; }
@@ -2379,6 +2411,7 @@ export function flyShots(g, tick, onHit) {
     if (s.life <= 0) continue;
     if (s.dart) { flyDart(g, s, dt); continue; }
     if (s.big) s.vy -= SINK * dt;
+    if (s.seek !== undefined) veer(g, s, dt);
     const v = Math.hypot(s.vx, s.vy, s.vz);
     const far = v * dt;
     const free = rayWorld(g.map, s.x, s.y, s.z, s.vx / v, s.vy / v, s.vz / v, far);

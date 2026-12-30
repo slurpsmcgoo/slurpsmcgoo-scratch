@@ -745,9 +745,9 @@ test('without the cod gun you slap until you find something, and fall back on wh
 });
 test('settings saved before there were checkboxes still work', () => {
   for (const [guns, arms] of [['gun', 1], ['rails', 2], ['slaps', 0]]) assert.equal(cleanRules({ guns }).arms, arms);
-  for (const arms of [1024, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 1023);
+  for (const arms of [2048, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 2047);
   assert.equal(cleanRules({ arms: 0 }).arms, 0);
-  assert.equal(keptRules({ arms: 63 }).arms, 1023, 'all of them then is all of them now');
+  assert.equal(keptRules({ arms: 63 }).arms, 2047, 'all of them then is all of them now');
   assert.equal(keptRules(toKeep(cleanRules({ arms: 63 }))).arms, 63, 'but leaving out the minigun is remembered');
   assert.equal(keptRules({ arms: 9 }).arms, 9);
   assert.deepEqual(keptRules(null), cleanRules());

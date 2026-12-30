@@ -14,7 +14,7 @@ function pair(hard, more = {}) {
 }
 test('Hard Cod: six kinds of gun and grenades, nothing from above, nothing to heal you, and not where the mode has its own rules', () => {
   for (const mode of ['solo', 'teams', 'flag', 'sectors', 'bomb', 'zombies']) {
-    const r = played(cleanRules({ mode, hard: 1, arms: 1023 })), guns = WEAPONS.map((_, i) => i).filter((i) => (r.arms >> i) & 1);
+    const r = played(cleanRules({ mode, hard: 1, arms: 2047 })), guns = WEAPONS.map((_, i) => i).filter((i) => (r.arms >> i) & 1);
     assert.deepEqual(guns, [0, 2, 3, 6, 7, 8]);
     assert.ok(r.nades > 0 && !r.armor && !r.gold && !r.copter && !r.salvo && !r.tanks && !r.streaks && !r.pads);
     assert.ok(settled(cleanRules({ mode, hard: 1 }), 'arms') && !settled(cleanRules({ mode }), 'arms'));

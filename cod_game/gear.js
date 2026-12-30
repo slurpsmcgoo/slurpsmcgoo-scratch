@@ -141,7 +141,21 @@ const GOWN = [...sized(mortar(SATIN, GOLD, GOLD)), ...fit([
   ...ring(-0.135, 7, [0.2, 0.2, 0.54], GOLD, 0.03, { plain: -1, glow: 0.12 }),
   ...both((s) => [0, 1, 2].map((i) => ({ at: [s * (0.15 + i * 0.02), 0.0 - i * 0.03, -0.1 + i * 0.05], out: [s, 0.3, 0], back: [s * 0.35, -0.5, 1], size: [0.34, 0.12, 0.62], tint: i % 2 ? SATIN : INK, wiggle: 0.35, plain: -1 }))), // wide sleeves, over the fins
 ])];
-const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET, cap(1), cap(-1), FEDORA, BERET, HARDHAT, CAPTAIN, COWBOY, CHEF, BEANIE, PHONES, WIZARD, SCHOLAR, GOWN];
+// ---------- hats for Codterloo ----------
+const PITCH = [0.1, 0.1, 0.14];
+/** Worn side to side: a front and a back, high in the middle and out to two points, edged with gold, with a cockade. */
+const BICORNE = sized([...sides(0.33, 0.32, -0.04, 0.1, PITCH),
+  ...[1, -1].flatMap((s) => [-3, -2, -1, 0, 1, 2, 3].flatMap((i) => { const x = i * 0.16, high = 0.4 - 0.036 * i * i, r = 0.3 - Math.abs(i) * 0.062; return [
+    hat([x, high * 0.42, s * r], [0, 0.25, s], [0, -1, s * 0.25], [0.95, 0.3, 0.2 + high * 0.75], PITCH), hat([x, high * 0.86 + 0.02, s * r * 0.92], [0, 0.3, s], [1, -0.1 * i, 0], [0.16, 0.16, 0.24], GOLD, { glow: 0.12 })]; })),
+  ...[1, -1].map((s) => hat([s * 0.56, 0.06, 0], [0, 1, 0], [-s, 0, 0], [0.24, 0.26, 0.24], PITCH)),
+  hat([0.12, 0.24, 0.33], [0, 0, 1], [0, -1, 0], [0.42, 0.16, 0.2], RED, { team: true }), hat([0.12, 0.25, 0.36], [0, 0, 1], [0, -1, 0], [0.22, 0.14, 0.11], WHITE), hat([0.12, 0.36, 0.33], [0, 0, 1], [0, 1, 0], [0.18, 0.2, 0.2], RED, { team: true, wiggle: 0.3 })]);
+/** For the ranks: tall, wider at the top, with a peak, a brass plate, cords, and a plume in the team's colour. */
+const SHAKO = sized([...sides(0.31, 0.37, -0.04, 0.5, PITCH), ...flat(0.03, 0.37, 0.52, PITCH), ...hoop(0.385, 0.48, 0.07, RED, { more: { team: true } }), ...hoop(0.33, -0.02, 0.06, GOLD), ...peak(1, PITCH, 0.32, 0.17),
+  hat([0, 0.22, 0.375], [0, 0, 1], [0, 1, 0], [0.42, 0.2, 0.26], GOLD, { glow: 0.2 }), ...[-2, -1, 0, 1, 2].map((i) => hat([i * 0.11, 0.33 - 0.07 * (1 - (i * i) / 4), 0.385 - Math.abs(i) * 0.035], [0, 0, 1], [1, i * 0.32, 0], [0.12, 0.12, 0.17], WHITE)),
+  ...[0.56, 0.68, 0.8].map((u, i) => hat([0, u, 0.33], [0, 0, 1], [0, -1, 0], [0.42 - i * 0.08, 0.4 - i * 0.08, 0.24], i === 2 ? WHITE : RED, { team: i < 2, wiggle: 0.2 + i * 0.15 }))]);
+/** Their places in the list. Nobody wins them: Codterloo puts them on everyone. */
+export const CHIEF = 24, RANKS = 25;
+const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET, cap(1), cap(-1), FEDORA, BERET, HARDHAT, CAPTAIN, COWBOY, CHEF, BEANIE, PHONES, WIZARD, SCHOLAR, GOWN, BICORNE, SHAKO];
 /** Those that stand up well above the head: the camera steps back for them. */
 export const tall = (skin) => [6, 7, 9, 10, 13, 15, 16, 17, 18, 19, 21, 22, 23].includes(skin?.gear);
 

@@ -87,11 +87,11 @@ function notices(me, seat, e) {
 }
 /** A shot, as a short list: a minigun sends sixteen a second to everyone. */
 const KIND = ['rocket', 'big', 'plate', 'edge', 'tight', 'mini', 'smg', 'spit', 'tank', 'dart', 'mg'];
-export const packShot = ({ id, shot: s }) => ({ type: 'shot', s: [id, s.id, r2(s.x), r2(s.y), r2(s.z), r2(s.vx), r2(s.vy), r2(s.vz), r2(s.life), Math.round(s.spin * 10) / 10, KIND.reduce((n, k, i) => n + (s[k] ? 1 << i : 0), 0)] });
+export const packShot = ({ id, shot: s }) => ({ type: 'shot', s: [id, s.id, r2(s.x), r2(s.y), r2(s.z), r2(s.vx), r2(s.vy), r2(s.vz), r2(s.life), Math.round(s.spin * 10) / 10, KIND.reduce((n, k, i) => n + (s[k] ? 1 << i : 0), 0), ...(s.seek === undefined ? [] : [s.seek + (s.slip ? 64 : 0)])] }); // 64 more: it will miss
 /** And back. Anything that isn't right fails the check for shots. */
 export function unpackShot({ s }) {
-  if (!Array.isArray(s) || s.length !== 11 || !s.every(Number.isFinite)) return { type: 'nonsense' };
-  const [id, n, x, y, z, vx, vy, vz, life, spin, kind] = s, shot = { id: n, by: id, x, y, z, vx, vy, vz, life, spin };
+  if (!Array.isArray(s) || ![11, 12].includes(s.length) || !s.every(Number.isFinite)) return { type: 'nonsense' };
+  const [id, n, x, y, z, vx, vy, vz, life, spin, kind, seek] = s, shot = { id: n, by: id, x, y, z, vx, vy, vz, life, spin, ...(seek === undefined ? {} : { seek: seek & 63, ...(seek & 64 ? { slip: true } : {}) }) };
   KIND.forEach((k, i) => { if ((kind >> i) & 1) shot[k] = true; });
   if (shot.plate) shot.left = BOUNCES;
   return { type: 'shot', id, shot };
@@ -514,6 +514,7 @@ export class Guest {
     if (['shot', 'cannon'].includes(e.type)) return seat(e.id) && e.shot && seat(e.shot.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'life', 'spin', 'id'].every((k) => Number.isFinite(e.shot[k]));
     if (e.type === 'toss') return seat(e.id) && e.nade && seat(e.nade.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'fuse', 'id'].every((k) => Number.isFinite(e.nade[k]));
     if (e.type === 'zap') return seat(e.id) && (e.to === -1 || seat(e.to)) && Number.isFinite(e.heat);
+    if (e.type === 'jink') return seat(e.id) && at(e) && Number.isFinite(e.y);
     if (e.type === 'chip') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.k === undefined || (e.k > 0.1 && e.k <= 1));
     if (e.type === 'clink') return at(e) && Number.isFinite(e.y);
     if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.keg === undefined || Number.isInteger(e.keg));
