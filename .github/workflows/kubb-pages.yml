@@ -6,6 +6,7 @@ name: Games Pages
 #   /carol_hop/  carol_hop
 #   /cod/        sends old links on to /
 #   /alpha/N/    cod_game as it is in pull request N, to try before merging. /alpha/ lists them.
+#   /alpha/latest/  sends you on to the newest of those, or to the game itself if there is none
 #
 # Once the checks of a pull request pass, its own copy of Cod is added: everything else is built from
 # main, by main's version of this file (that is what workflow_run means). Nothing from a pull request
@@ -32,7 +33,9 @@ permissions:
 concurrency:
   # Those that will build nothing (see `if` below) go in groups of their own, or they would stop one that does.
   group: ${{ (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)) && 'pages' || github.run_id }}
-  cancel-in-progress: true
+  # A release stops whatever is running, since it brings every alpha with it. An alpha waits its turn: when it
+  # stopped the one before, that one never came out until both were done.
+  cancel-in-progress: ${{ github.event_name != 'workflow_run' }}
 
 jobs:
   build:
@@ -86,6 +89,7 @@ jobs:
         run: |
           mkdir -p alpha
           list=""
+          newest=""
           for pr in $(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=20" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | .number'); do
             [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/files?per_page=100" --jq 'any(.[].filename; startswith("cod_game/"))')" = true ] || continue
             git fetch -q "https://github.com/$GITHUB_REPOSITORY" "refs/pull/$pr/head" || continue
@@ -97,8 +101,12 @@ jobs:
             cp "$from"/cod_game/{index.html,*.js,icon.png,menu.mp3,dive.mp3} "alpha/$pr/" || { rm -rf "alpha/$pr"; continue; }
             sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=$pr-$sha\1#g" "alpha/$pr"/index.html "alpha/$pr"/*.js
             list="$list<li><a href=\"$pr/\">Pull request $pr</a> <small>$sha</small></li>"
+            [ "$pr" -gt "${newest:-0}" ] && newest=$pr
           done
           echo "<!doctype html><meta charset=utf-8><meta name=robots content=noindex><meta name=viewport content='width=device-width'><title>Cod, not out yet</title><style>body{font:20px/1.6 system-ui;margin:2em;color-scheme:light dark}a{padding:.4em 0;display:inline-block}</style><h1>Not out yet</h1><ul>${list:-<li>Nothing to try just now.</li>}</ul><p><a href=../>The real game</a>" > alpha/index.html
+          mkdir -p alpha/latest
+          to="../${newest:-..}/"
+          echo "<!doctype html><meta charset=utf-8><meta name=robots content=noindex><title>Cod, not out yet</title><meta name=viewport content='width=device-width'><script>location.replace('$to' + location.search + location.hash)</script><p><a href='$to'>The newest version to try</a>" > alpha/latest/index.html
       - name: Keep old links working
         working-directory: site
         run: |
