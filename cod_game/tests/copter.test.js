@@ -168,10 +168,10 @@ test('a hundred shots a second, told five at a time, the same five for everyone'
   assert.ok(five.at(-1).wait < 0.05 && told[1].shot.id === five[0].id + 5, 'before the next five');
   for (const s of five) assert.ok(Math.abs(Math.hypot(s.vx, s.vy, s.vz) - 115) < 8);
 });
-test('it rocks: enough to throw the aim off, not so fast that you can’t follow', () => {
+test('it rocks: a little, and slowly', () => {
   let most = 0, fast = 0;
   for (let t = 0; t < STAY; t += DT) { const [a, b] = sway(t), [c, d] = sway(t + DT); most = Math.max(most, Math.hypot(a, b)); fast = Math.max(fast, Math.hypot(c - a, d - b) / DT); }
-  assert.ok(most > 0.06 && most < 0.15 && fast < 0.9, `${most} ${fast}`);
+  assert.ok(most > 0.02 && most < 0.06 && fast < 0.35, `${most} ${fast}`);
 });
 test('its shots burst: whoever is right beside one is stung, but not through a wall, nor its own side', () => {
   const near = (x, setup = () => {}) => {
@@ -190,7 +190,7 @@ test('its shots burst: whoever is right beside one is stung, but not through a w
   assert.equal(near(1.4, (g, foe) => { foe.team = 0; }), 0);
   assert.equal(near(1.5, (g) => { g.map.boxes = [{ of: 0, x: 0.7, z: 0, w: 0.15, d: 3, h: 3 }]; g.map.cells = null; }), 0);
 });
-test('in zombies it fires at them, and everybody’s wave three brings one', () => {
+test('in zombies it fires at them, and one lands after every third wave for whoever gets to it first', () => {
   const g = createGame({ seed: 2, map: 'flats', level: 'medium', rules: { mode: 'zombies' } }), [me] = g.ents;
   me.copter = true;
   let codded = 0;
@@ -202,8 +202,14 @@ test('in zombies it fires at them, and everybody’s wave three brings one', () 
   assert.ok(codded >= 2, `${codded}`);
   Object.assign(g.wave, { n: 3, left: 0, rest: 0 });
   for (const e of g.ents) { if (e.zombie) Object.assign(e, { hp: 0, dead: 0.5 }); else e.copter = false; }
+  const pick = g.picks.find((p) => p.kind === 'copter');
+  assert.equal(pick.wait, Infinity, 'not before');
   step(g, idle, DT);
-  assert.ok(g.events.some((e) => e.type === 'copter' && e.what === 'give'));
+  assert.ok(g.events.splice(0).some((e) => e.type === 'copter' && e.what === 'lies') && !pick.wait && g.ents.every((e) => !e.copter), 'it lies there, and nobody is given one');
+  for (const e of g.ents) if (e.id && !e.zombie) Object.assign(e, { bot: false, remote: true, x: 20, z: 20 });
+  Object.assign(me, { x: pick.x, z: pick.z, y: pick.y, dead: 0 });
+  step(g, idle, DT);
+  assert.ok(me.copter && pick.wait === Infinity, 'one each time');
 });
 test('online, a guest can aim it, and everyone gets the same holes', () => {
   let now = 0;

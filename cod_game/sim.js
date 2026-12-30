@@ -8,7 +8,7 @@ import { cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
-import { beside, board, boardable, botDrive, circle, dent, dodge, drive, metTank, park, rayTank, rock, runTanks, spare } from './tank.js';
+import { beside, board, boardable, botDrive, circle, dent, dodge, drive, metTank, park, rayGround, rayTank, rock, runTanks, spare } from './tank.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
 import { SLUMP, STAY, TOUGH, busy, copterAt, sway, volley } from './copter.js';
 
@@ -201,7 +201,7 @@ function bodyDistance(e, x, y, z) {
 
 /** open: leave seats empty rather than filling them with bots. seats: how many there are
  *  in all; those beyond the bots stay empty. sides: { id: team } for those who have chosen. */
-export function createGame({ level = 'medium', rules, bots = played(cleanRules(rules)).cods - 1, seats = rules?.mode === 'zombies' ? 32 : bots + 1, seed = 1, open = false, map = 'flats', sides = {}, ghost = false } = {}) { // ghost: seat 0 is nobody, for watching
+export function createGame({ level = 'medium', rules, bots = played(cleanRules(rules)).cods - 1, seats = rules?.mode === 'zombies' ? 32 : bots + 1, seed = 1, open = false, map = 'flats', sides = {}, ghost = false, tour = false } = {}) { // ghost: seat 0 is nobody, for watching
   rules = played(cleanRules(rules));
   const place = ownMap(mapById(rules.mode === 'party' ? 'club' : map));
   place.pads = rules.pads ? (place.jumps ?? []).map(([x, z, tx, tz, time]) => ({ x, z, y: groundAt(place, x, z), tx, tz, ty: groundAt(place, tx, tz), time })) : [];
@@ -226,12 +226,13 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
     for (const e of g.ents) if (e.id >= FIRST) bury(e);
     for (const p of g.picks) if (TIERS[p.kind]) p.wait = Infinity;
   }
-  if (flyable(g) && map !== YARD.id) { const at = middling(g.map); if (at) g.picks.push({ kind: 'copter', x: at[0], z: at[1], y: groundAt(place, ...at), wait: RARE.copter[0] }); }
-  if (inRange(g) && map !== YARD.id) { const at = middling(g.map, middling(g.map) ?? [0, 0]); if (at) g.picks.push({ kind: 'salvo', x: at[0], z: at[1], y: groundAt(place, ...at), wait: RARE.salvo[0] }); }
+  if (flyable(g) && map !== YARD.id) { const at = middling(g.map); if (at) g.picks.push({ kind: 'copter', x: at[0], z: at[1], y: groundAt(place, ...at), wait: g.wave ? Infinity : RARE.copter[0] }); }
+  if (inRange(g) && map !== YARD.id) { const at = aside(g.map); if (at) g.picks.push({ kind: 'salvo', x: at[0], z: at[1], y: groundAt(place, ...at), wait: RARE.salvo[0] }); }
   if (g.level.plan && place.size >= 26 && bots > place.size * 0.1 && !open) perchesOf(place); // takes a moment, so not in the middle of the match
   deal(g);
   for (const e of g.ents) if (!e.off && !e.zombie) spawn(g, e);
   g.events.length = 0;
+  g.head = tour && g.rules.tour && !party(g) ? TOUR : 0;
   return g;
 }
 
@@ -246,7 +247,7 @@ function deal(g) {
   }
 }
 /** How long this kind takes to come back. */
-export const backIn = (g, kind) => RARE[kind]?.[1] ?? g.rules.back * (g.rules.few && kind === 'plate' ? 2 : SCARCE[kind] ?? 1);
+export const backIn = (g, kind) => (g.wave && kind === 'copter' ? Infinity : null) ?? RARE[kind]?.[1] ?? g.rules.back * (g.rules.few && kind === 'plate' ? 2 : SCARCE[kind] ?? 1);
 /** Take a cod out of the game until someone sits down. */
 export function empty(e) {
   e.tank = 0;
@@ -283,6 +284,12 @@ const RARE = { copter: [50, 110], salvo: [130, 200] }; // seconds until one firs
 function middling(map, ...more) {
   const taken = [...more, ...map.picks.map((p) => p.slice(1)), ...map.golds, ...(map.bases ?? [])];
   return clearings(map).filter(([x, z]) => !taken.some(([a, b]) => Math.hypot(a - x, b - z) < 3)).sort((p, q) => Math.hypot(...p) - Math.hypot(...q) || p[0] - q[0] || p[1] - q[1])[0];
+}
+/** Where the artillery lies: off to one side, as far for both ends, and well away from the copter in the middle. */
+function aside(map) {
+  const [mx, mz] = middling(map) ?? [0, 0], far = Math.max(8, map.size * 0.42), taken = [...map.picks.map((p) => p.slice(1)), ...map.golds, ...(map.bases ?? []), ...(map.tanks ?? [])];
+  const cost = ([x, z]) => Math.abs(z) + Math.abs(Math.hypot(x - mx, z - mz) - far);
+  return clearings(map).filter(([x, z]) => !taken.some(([a, b]) => Math.hypot(a - x, b - z) < 3)).sort((p, q) => cost(p) - cost(q) || p[0] - q[0] || p[1] - q[1])[0];
 }
 const loadOf = (kind, g) => (kind === 'plate' && g?.rules.few ? 2 : PICKS[kind][1]);
 export const give = (e, kind, g, n = loadOf(kind, g)) => { e[PICKS[kind][0]] = Math.max(+e[PICKS[kind][0]] || 0, n); };
@@ -1105,7 +1112,7 @@ export function flyNades(g, dt, onBoom) {
 }
 /** How hard a blast at n hits a cod: 0 to MAX_HP. Boxes give cover. */
 /** How far a blast reaches, next to a grenade's. */
-export const SHELLED = 1.3; // a tank's
+export const SHELLED = 1.65; // a tank's
 const wideOf = (n) => (n.huge ? HUGE : n.big ? BIG : n.tank ? SHELLED : 1);
 export function blastOn(map, n, e) {
   const dx = e.x - n.x, dy = e.y + middle(e) - n.y - 0.25, dz = e.z - n.z;
@@ -1763,7 +1770,7 @@ export function act(g, e, input, dt, told = () => {}) {
   if (input.toss && toss(g, e, dir)) told('toss');
   if (input.slap && slap(g, e)) told('slap');
   if (input.call && call(g, e)) told('call');
-  if (input.strike && !gunning(g, e) && strikeAt(g, e, dir)) told('salvo');
+  if (input.strike && strikeAt(g, e, input.strike)) told('salvo', { at: [r2(input.strike.x), r2(input.strike.z)] });
 }
 
 // ---------- the cod copter ----------
@@ -1937,7 +1944,7 @@ function runWaves(g, dt) {
     }
     g.events.push({ type: 'gold', id: e.id });
   }
-  if (w.n % 3 === 0 && flyable(g)) { const e = us.filter((o) => !o.copter).sort((a, b) => a.score - b.score)[0]; if (e) { e.copter = true; g.events.push({ type: 'copter', what: 'give', id: e.id }); } }
+  if (w.n % 3 === 0) for (const p of g.picks) if (p.kind === 'copter' && p.wait) { p.wait = 0; g.events.push({ type: 'copter', what: 'lies', id: 0 }); } // for whoever gets there first
   if (w.n % 5 === 0) { const e = us.filter((o) => !o.salvo).sort((a, b) => b.score - a.score)[0]; if (e) arm(g, e); } // and the big guns for whoever does best
   w.rest = LULL;
 }
@@ -1958,11 +1965,12 @@ export function spotted(g, e, dir) {
   return far > 139 || Math.abs(x) > lim || Math.abs(z) > lim ? null : { x: r2(Math.max(-g.map.size + 1, Math.min(g.map.size - 1, x))), y: r2(y), z: r2(Math.max(-g.map.size + 1, Math.min(g.map.size - 1, z))) };
 }
 /** Send the word. One barrage at a time. */
-export function strikeAt(g, e, dir) {
+/** at: { x, z }, picked on the map. */
+export function strikeAt(g, e, at) {
   if (!e.salvo || e.dead || g.salvo || g.winner || !inRange(g)) return null;
-  const at = spotted(g, e, dir);
-  if (!at) return null;
+  if (!at || !(Math.abs(at.x) < g.map.size - 1 && Math.abs(at.z) < g.map.size - 1)) return null;
   if (g.guest) return 'salvo';
+  at = { x: r2(at.x), z: r2(at.z), y: r2(topAt(g.map, at.x, at.z)) };
   e.salvo = 0;
   g.salvo = { by: e.id, from: g.t, seed: Math.floor(random(g) * 1000), next: 0, ...at };
   g.events.push({ type: 'salvo', what: 'call', id: e.id, ...at });
@@ -1998,7 +2006,7 @@ function runSalvo(g) {
 }
 /** Whoever is having a bad time gets one to call. Bots need a worse one. */
 export function solace(g, e) {
-  if (!flyable(g) || g.range || e.copter || !((e.slump ?? 0) >= SLUMP + (e.bot ? 3 : 0))) return;
+  if (!flyable(g) || g.range || g.wave || e.copter || !((e.slump ?? 0) >= SLUMP + (e.bot ? 3 : 0))) return;
   e.copter = true;
   e.slump = 0;
   g.events.push({ type: 'copter', what: 'give', id: e.id });
@@ -2029,7 +2037,7 @@ function clip(g, by, amount) {
   g.events.push({ type: 'copter', what: 'down', id: c.by, by, x: r2(at.x), y: r2(at.y), z: r2(at.z) });
   g.copter = null;
 }
-const ROCKS = 3.2; // by itself it is rocked about this much more than with somebody behind it
+const ROCKS = 8; // by itself it is rocked about this much more than with somebody behind it
 const CANNON = 115, DT60 = 1 / 60; // metres a second
 const POP = 1.7; // how far the little blast of one of its shots reaches
 /** One of its shots goes off: a sting for whoever is right beside it. not: whoever it hit, who has had theirs. */
@@ -2115,9 +2123,16 @@ function hold(g, e) {
 }
 
 /** When the match ends by the clock, or 0. A party ends with the song. */
-export const timeOf = (g) => (party(g) ? g.song.INTRO + g.song.LENGTH : g.rules.time * 60);
+export const timeOf = (g) => (party(g) ? g.song.INTRO + g.song.LENGTH : g.rules.time && g.rules.time * 60 + (g.head ?? 0));
+export const TOUR = 10; // seconds of looking round before a match: everybody waits where they are until g.t gets to g.head
+export const touring = (g) => g.t < (g.head ?? 0);
+/** Is there only one person in it? */
+export const alone = (g) => g.ents.filter((e) => !e.off && !e.bot && !e.zombie).length < 2;
+/** Cut it short. For when there is only one person to ask. */
+export const cutShort = (g) => { if (touring(g)) g.head = g.t; };
 export function step(g, input, dt) {
   g.t += dt;
+  if (touring(g)) { for (const e of g.ents) [e.px, e.py, e.pz] = [e.x, e.y, e.z]; remember(g); return g; }
   for (const e of g.ents) {
     if (e.off) continue;
     tick(e, dt);
@@ -2130,7 +2145,7 @@ export function step(g, input, dt) {
     if (g.winner) continue;
     if (e.dummy) { hold(g, e); continue; }
     if (e.zombie) { runZombie(g, e, dt); continue; }
-    if (e.bot && e.salvo && !g.salvo && e.aim && random(g) < dt / 2) { const foe = g.ents[e.aim.id], d = [foe.x - e.x, foe.y - e.y - eyes(e) + 0.1, foe.z - e.z], far = Math.hypot(...d); if (!foe.dead && far > 19) strikeAt(g, e, d.map((v) => v / far)); }
+    if (e.bot && e.salvo && !g.salvo && e.aim && random(g) < dt / 2) { const foe = g.ents[e.aim.id], d = [foe.x - e.x, foe.y - e.y - eyes(e) + 0.1, foe.z - e.z], far = Math.hypot(...d); if (!foe.dead && far > 19) strikeAt(g, e, spotted(g, e, d.map((v) => v / far))); }
     if (e.bot && e.copter && !g.copter && random(g) < dt / 3) call(g, e);
     if (e.bot) { if (!party(g) || g.t >= g.song.INTRO) runBot(g, e, dt); }
     else if (!e.remote) act(g, e, input, dt);
@@ -2233,6 +2248,24 @@ function flyPlate(g, s, dt, onHit) {
     onHit(o, s);
   }
 }
+/** A tank's dart: through walls and through cod, but not through another tank, the ground or the rock. */
+function flyDart(g, s, dt) {
+  const v = Math.hypot(s.vx, s.vy, s.vz), d = [s.vx / v, s.vy / v, s.vz / v], far = v * dt, [until, t] = rayTank(g, s.x, s.y, s.z, d, rayGround(g.map, s.x, s.y, s.z, d, far), s.by);
+  for (const o of g.ents) {
+    if (o.id === s.by || o.dead || o.off || o.tank || s.cut?.includes(o.id) || spared(g, o, s.by)) continue;
+    const q = seenAs(g, o, s.ago), along = Math.max(0, Math.min(until, (q.x - s.x) * d[0] + (q.y + middle(q) - s.y) * d[1] + (q.z - s.z) * d[2]));
+    if (bodyDistance(q, s.x + d[0] * along, s.y + d[1] * along, s.z + d[2] * along) > 0.6 ** 2) continue;
+    (s.cut ??= []).push(o.id);
+    if (g.guest) continue;
+    g.events.push({ type: 'splat', x: r2(o.x), y: r2(o.y + middle(o)), z: r2(o.z), id: o.id, by: s.by, shot: -5, hurt: hurts(g, o, s.by) });
+    wound(g, o, s.by, 99, Math.atan2(d[0], d[2]), 'dart');
+  }
+  [s.x, s.y, s.z] = [s.x + d[0] * until, s.y + d[1] * until, s.z + d[2] * until];
+  if (until >= far - 1e-6 && !t) return;
+  s.life = 0;
+  g.events.push({ type: 'splat', x: r2(s.x), y: r2(s.y), z: r2(s.z), id: -1, by: s.by, shot: s.id });
+  if (t) dent(g, t, s.by, 'dart');
+}
 export function flyShots(g, tick, onHit) {
   const up = copterNow(g);
   for (const s of g.shots) {
@@ -2245,6 +2278,7 @@ export function flyShots(g, tick, onHit) {
     s.life -= dt;
     if (s.plate) { flyPlate(g, s, dt, onHit); continue; }
     if (s.life <= 0) continue;
+    if (s.dart) { flyDart(g, s, dt); continue; }
     if (s.big) s.vy -= SINK * dt;
     const v = Math.hypot(s.vx, s.vy, s.vz);
     const far = v * dt;

@@ -25,7 +25,7 @@ test('records: the furthest wave for each arena and difficulty, and who was ther
 test('a match on the server sets one, unless its rules were changed', () => {
   const a = openAccounts(':memory:'), records = openRecords(a.db), rooms = openRooms(a, { records });
   try {
-    for (const [rules, want] of [[{ mode: 'zombies', ammo: 'endless' }, 0], [{ mode: 'zombies' }, 1]]) {
+    for (const [rules, want] of [[{ mode: 'zombies', ammo: 'endless' }, 0], [{ mode: 'zombies', tour: 0 }, 1]]) {
       const room = rooms.create();
       const link = seatIn(room);
       link.hears.forEach((f) => f({ k: 'join', name: 'Bob', v: room.constructor.VERSION }));

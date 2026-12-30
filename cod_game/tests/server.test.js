@@ -3,6 +3,7 @@ import { fromWire } from '../wire.js';
 import { connect } from 'node:net';
 import { after, before, test } from 'node:test';
 import { Guest, VERSION } from '../online.js';
+import { cutShort, touring } from '../sim.js';
 import { Refusal, openAccounts } from '../server/accounts.js';
 import { serve } from '../server/main.js';
 
@@ -116,6 +117,12 @@ test('a whole match on the server: codes, who is in charge, scoring and rankings
   a.link.send({ k: 'start', level: 'easy', bots: false, map: 'reef', rules: { guns: 'all', goal: 5 } });
   await until(() => [a, b, c].every((p) => p.guest.playing && p.guest.g.ents[p.guest.seat].life && !p.guest.g.ents[p.guest.seat].dead), 'everyone in');
   assert.equal(b.guest.g.map.id, 'reef');
+  assert.ok(touring(room.g) && [a, b, c].every((p) => touring(p.guest.g)), 'they look round first');
+  a.link.send({ k: 'skip' });
+  await wait(100);
+  assert.ok(touring(room.g), 'nobody skips it for the others');
+  cutShort(room.g);
+  await until(() => [a, b, c].every((p) => !touring(p.guest.g)), 'off they go');
   // Teleporting across the map is ignored.
   const e = room.g.ents[1], far = [-e.x, -e.z];
   b.link.send({ k: 'at', n: 1e6, life: e.life, x: far[0], y: 0, z: far[1], yaw: 0, pitch: 0, vx: 0, vz: 0, p: 0 });

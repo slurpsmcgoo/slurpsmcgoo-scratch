@@ -4,7 +4,7 @@ import { around } from '../dig.js';
 import { MAPS, groundAt, mapById } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { createGame, createRange, fire, flood, heading, placeAt, step } from '../sim.js';
-import { HIGH, LOAD, LONG, TOUGH, WIDE, board, boardable, leave, lookout, offTank, rayTank, sighted, streets, tankOf, usable } from '../tank.js';
+import { HIGH, LOAD, LONG, TOUGH, WIDE, board, boardable, leave, lookout, offTank, SWITCH, reload, rayTank, sighted, streets, tankOf, usable } from '../tank.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, w: 0 };
 /** Codopolis with cod that do nothing. The first two are on one team and the next two on the other. */
@@ -25,7 +25,7 @@ test('tanks: only where an arena has them, in the modes that suit them, and not 
     const at = m.tanks.map(([x, z]) => `${x},${z}`);
     for (const [x, z] of m.tanks) {
       assert.ok(at.includes(`${-x},${-z}`), 'the same turned half way round');
-      for (const [i, j] of [[0, 0], [1.4, 2.2], [-1.4, 2.2], [1.4, -2.2], [-1.4, -2.2]]) assert.ok(!around(m, x + i, z + j).some((b) => (b.under ?? 0) < HIGH && Math.abs(x + i - b.x) < b.w + 0.3 && Math.abs(z + j - b.z) < b.d + 0.3), 'room to stand');
+      for (const [i, j] of [[0, 0], [1.6, 2.5], [-1.6, 2.5], [1.6, -2.5], [-1.6, -2.5]]) assert.ok(!around(m, x + i, z + j).some((b) => (b.under ?? 0) < HIGH && Math.abs(x + i - b.x) < b.w + 0.3 && Math.abs(z + j - b.z) < b.d + 0.3), 'room to stand');
     }
   }
 });
@@ -179,7 +179,7 @@ test('online: a guest gets in, drives and fires, and everybody agrees where it i
   assert.ok(t.by === q.seat && me.tank === 1 && other.g.tanks[0].by === q.seat && other.g.ents[q.seat].tank === 1);
   drive = { z: 1, yaw: Math.PI };
   pass(2);
-  assert.ok(t.z > -58, `${t.z}`);
+  assert.ok(t.z > t.home[1] + 6, `${t.z}`);
   drive = { yaw: Math.PI };
   pass(1.5);
   for (const g of [q.g, other.g]) assert.ok(Math.hypot(g.tanks[0].x - t.x, g.tanks[0].z - t.z) < 0.3 && Math.abs(Math.sin(g.tanks[0].hull - t.hull)) < 0.08);
@@ -248,6 +248,73 @@ test('the test range: a tank to drive, one to shoot at, and one going round, and
     assert.ok(!usable(t));
   }
   assert.ok(news.some((e) => e.type === 'dent' && e.tank === 1 && e.left === 0) && news.some((e) => e.type === 'cod' && g.ents[e.id].dummy.round));
+  Object.assign(mine, { x: 12, z: 30 }); // out of the way
   run(g, 8);
   assert.ok(usable(still) && usable(moving) && moving.by > 0, 'and they are soon back');
+});
+/** One tank, me in it, and a line of things to the north of it. */
+function duel() {
+  const g = city(), [me, , foe, other] = g.ents, [t, u] = g.tanks;
+  g.map.boxes = g.map.boxes.filter((b) => b.rock); g.map.cells = null; g.map.kegs = [];
+  Object.assign(t, { x: 0, z: 40, hull: 0 }); Object.assign(u, { x: 0, z: 10, hull: 0 });
+  beside(g, me, t); board(g, me, t);
+  beside(g, foe, u); board(g, foe, u);
+  Object.assign(me, { yaw: 0, cool: 0 });
+  const aim = (x, y, z) => { const eye = lookout(g.map, t, me.yaw, me.pitch), d = [x - eye[0], y - eye[1], z - eye[2]]; return { yaw: Math.atan2(-d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) }; };
+  const shoot = (x, y, z) => { me.cool = 0; Object.assign(me, aim(x, y, z)); Object.assign(me, aim(x, y, z)); const at = { yaw: me.yaw, pitch: me.pitch }; return [...run(g, 0.03, { ...at, fire: true }), ...run(g, 1, at)]; };
+  return { g, me, foe, other, t, u, shoot };
+}
+test('two kinds of shell: three darts wreck a tank and five of the others do', () => {
+  for (const [ap, want] of [[true, 3], [false, 5]]) {
+    const { t, u, foe, shoot } = duel();
+    t.ap = ap;
+    let n = 0;
+    while (usable(u) && n < 9) { shoot(u.x, 1.2, u.z); n++; }
+    assert.deepEqual([n, foe.dead > 0], [want, true], ap ? 'darts' : 'high explosive');
+  }
+});
+test('a dart goes through walls and cod, with no blast. The other kind bursts on the wall', () => {
+  for (const ap of [true, false]) {
+    const { g, t, u, other, shoot } = duel();
+    t.ap = ap;
+    g.map.boxes.push({ of: 0, x: 0, z: 26, w: 6, d: 0.5, h: 6 }, { of: 0, x: 0, z: 22, w: 6, d: 0.5, h: 6 }, { of: 0, x: 0, z: 24, w: 1, d: 1, h: 1.1 }); g.map.cells = null;
+    Object.assign(other, { x: 0, z: 24, y: 1.1, shield: 0 });
+    const news = shoot(0, 1, 10);
+    assert.equal(u.hp < TOUGH, ap, 'the tank behind it');
+    assert.equal(news.some((e) => e.type === 'boom'), !ap);
+    if (ap) assert.ok(news.some((e) => e.type === 'cod' && e.id === 3 && e.how === 'dart'), 'and the cod in between');
+  }
+  const { g, t, u, other, shoot } = duel(), z = 25;
+  u.x = 60;
+  t.ap = true;
+  Object.assign(other, { x: 1.8, z, y: 0 });
+  shoot(0, 0.05, z);
+  assert.equal(other.hp, 5, 'a near miss does nothing');
+  t.ap = false;
+  shoot(0, 0.05, z);
+  assert.ok(other.dead > 0 || g.ents[3].hp < 5, 'where the other kind would');
+});
+test('changing shells takes a while, and it can’t fire meanwhile', () => {
+  const { g, me, t } = duel();
+  assert.ok(!t.ap);
+  let news = run(g, DT, { load: true });
+  assert.ok(t.ap && news.some((e) => e.type === 'load') && me.cool > SWITCH - 0.1);
+  news = run(g, SWITCH - 0.2, { fire: true });
+  assert.ok(!news.some((e) => e.type === 'shot'));
+  news = run(g, 0.4, { fire: true });
+  assert.ok(news.some((e) => e.type === 'shot' && e.shot.dart));
+  assert.equal(reload(g, me, true), null, 'it already is');
+  assert.equal(reload(g, g.ents[1]), null, 'nobody else can');
+});
+test('as fast as a cod', () => {
+  const { g, t } = duel(), swim = createGame({ map: 'flats', bots: 0 }), e = swim.ents[0];
+  swim.map.boxes = []; swim.map.cells = null;
+  Object.assign(e, { x: 0, z: 14, y: 0 });
+  run(g, 1, { z: 1 }); run(swim, 0.5, { z: 1 });
+  const from = [t.z, e.x, e.z];
+  g.tanks[1].x = 60;
+  run(g, 1.5, { z: 1 }); const a = t.z; run(g, 1, { z: 1 });
+  run(swim, 1, { z: 1 });
+  const tank = Math.abs(t.z - a), cod = Math.hypot(e.x - from[1], e.z - from[2]);
+  assert.ok(Math.abs(tank - cod) < cod * 0.12, `${tank} and ${cod}`);
 });

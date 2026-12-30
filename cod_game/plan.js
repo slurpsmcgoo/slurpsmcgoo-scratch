@@ -20,8 +20,10 @@ function ground(whole) {
 const quarters = (g, team) => { const [x, z] = homeward(g, team); return Math.abs(x) > Math.abs(z) ? (x > 0 ? 1 : 3) : z > 0 ? 0 : 2; };
 /** Where a place is on it, from 0 to 1 across and down. */
 export const onPlan = (g, team, x, z) => [[x, z], [-z, x], [-x, -z], [z, -x]][quarters(g, team)].map((v) => 0.5 + (v / g.map.size) * 0.5);
-/** Draw it. me: who for. want: the place picked to come back to, on the big one. */
-export function drawPlan(c, g, me, { big = false, want, team = me.team, watching = false } = {}) {
+/** And back: the place in the arena at u, v. */
+export const offPlan = (g, team, u, v) => { const [a, b] = [u, v].map((n) => (n - 0.5) * 2 * g.map.size), [x, z] = [[a, b], [b, -a], [-a, -b], [-b, a]][quarters(g, team)]; return { x, z }; };
+/** Draw it. me: who for. want: the place picked to come back to, on the big one. strike: where the big guns are pointed, if they are, and foes: others to show then. */
+export function drawPlan(c, g, me, { big = false, want, team = me.team, watching = false, strike = null, foes = [] } = {}) {
   const n = c.width, p = c.getContext('2d'), { map } = g, turn = (quarters(g, team) * Math.PI) / 2, at = (x, z) => onPlan(g, team, x, z).map((v) => v * n), unit = n / (big ? 300 : 110);
   p.setTransform(1, 0, 0, 1, 0, 0);
   p.clearRect(0, 0, n, n);
@@ -47,7 +49,13 @@ export function drawPlan(c, g, me, { big = false, want, team = me.team, watching
     p.textBaseline = 'middle';
     p.fillText(letter(i), x, y + unit);
   });
-  if (big) {
+  for (const [x, z] of foes) dot(...at(x, z), 3.6 * unit, '#ff5a3d', '#2a0b06', 1);
+  if (strike) {
+    const [x, y] = at(strike.x, strike.z), r = (strike.r / map.size) * 0.5 * n;
+    p.beginPath(); p.arc(x, y, Math.max(6 * unit, r), 0, 7); p.fillStyle = '#ff3a2455'; p.fill(); p.lineWidth = 2.5 * unit; p.strokeStyle = '#ff5a3d'; p.stroke();
+    p.beginPath(); for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { p.moveTo(x + i * 3 * unit, y + j * 3 * unit); p.lineTo(x + i * 15 * unit, y + j * 15 * unit); } p.lineWidth = 2 * unit; p.strokeStyle = '#fff'; p.stroke();
+  }
+  if (big && want !== undefined) {
     const [x, y] = [n * 0.9, n * 0.93];
     if (want === -1) dot(x, y, 18 * unit, '#0000', '#ffe28a', 4);
     dot(x, y, 13 * unit, TEAM[me.team], '#fff', 2);

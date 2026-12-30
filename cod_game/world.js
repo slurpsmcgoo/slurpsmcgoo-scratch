@@ -59,6 +59,7 @@ function bark(list, b, color) {
 /** The turn that lays a cod flat on a slope, nose towards yaw. */
 export const lie = (sx, sz, yaw) => [yaw, Math.atan(-sx * Math.sin(yaw) - sz * Math.cos(yaw)), Math.atan(sx * Math.cos(yaw) - sz * Math.sin(yaw))];
 
+const SCARS = 40; // how many of the latest holes are drawn with everything round them
 const FLOATS = 24; // numbers per cod in a list, as gl.js has them
 const COOKED = [0.98, 0.95, 0.87], SEARED = [0.78, 0.52, 0.26];
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -173,6 +174,26 @@ export function buildArena(map) {
     }
     return out;
   };
+  /** What a big blast leaves round its hole: scorched streaks pointing away from it, black lumps in the middle, and clods thrown out over the rim. */
+  const scars = new Map();
+  const scarOf = (d, i) => {
+    if (scars.has(d)) return scars.get(d);
+    const [x, y, z, power] = d, out = [], base = map.land ? map.land(x, z) : 0, r = 1.75 * power, soil = map.paint?.(x, z) ?? map.floor;
+    scars.set(d, out);
+    if (y - base > 1.4 || power < 0.95) return out;
+    const lay = (px, pz, yaw, up, size, color, tilt = 0, more = {}) => { const [a, b, c] = lie(...slopeAt(map, px, pz), yaw); put(out, [px, groundAt(map, px, pz) + up, pz], [a, b + tilt, c], size, color, more); };
+    const n = Math.round(11 + power * 5), luck = (k) => hash(i * 31 + k, 77);
+    for (let k = 0; k < n; k++) { // streaks, some long and some short
+      const a = ((k + luck(k) * 0.7) / n) * Math.PI * 2, long = (0.7 + luck(k + 50) * 1.3) * power, far = r * 0.95 + long * 0.45;
+      lay(x + Math.sin(a) * far, z + Math.cos(a) * far, a, 0.03 + (k % 3) * 0.012, [0.34 * power + luck(k + 9) * 0.3, 0.1, long * 1.5], mix(soil, [0.12, 0.09, 0.08], 0.55 + luck(k + 20) * 0.35), 0, { plain: -1 });
+    }
+    for (let k = 0; k < n * 1.4; k++) { // clods, bigger by the rim
+      const a = k * 2.4 + luck(k + 90), far = r * (0.86 + luck(k + 120) ** 2 * 1.3), big = (0.62 - (far / r - 0.86) * 0.28) * Math.sqrt(power) * (0.6 + luck(k + 150) * 0.6);
+      lay(x + Math.sin(a) * far, z + Math.cos(a) * far, luck(k + 180) * 6, big * 0.12, [big * 0.9, big * 0.75, big * 1.2], k % 4 ? mix(soil, [0.2, 0.15, 0.12], 0.35 + luck(k + 200) * 0.4) : mix(COOKED, SEARED, luck(k + 210)), (luck(k + 230) - 0.5) * 1.1, { plain: -1 });
+    }
+    for (let k = 0; k < 5 + power * 3; k++) { const a = k * 2.4, far = r * 0.42 * Math.sqrt(luck(k + 300)); lay(x + Math.sin(a) * far, z + Math.cos(a) * far, luck(k + 310) * 6, 0.06, [0.5 * power, 0.3, 0.75 * power], [0.15, 0.12, 0.11], (luck(k + 330) - 0.5) * 0.8, { plain: -1 }); }
+    return out;
+  };
   return {
     floor, solid, roof, rubble, colorOf,
     mend(x, z, reach) {
@@ -198,6 +219,10 @@ export function buildArena(map) {
         for (const v of broken[of].cod) rubble.push(v);
       });
       for (const t of tiles) if (t.bits) for (const v of t.bits) rubble.push(v);
+      const latest = map.digs.slice(-SCARS);
+      for (const d of scars.keys()) if (!latest.includes(d)) scars.delete(d);
+      for (const [d] of scars) if (Math.hypot(d[0] - x, d[2] - z) < reach + 5) scars.delete(d); // the ground there has changed
+      latest.forEach((d, i) => { for (const v of scarOf(d, map.digs.length - latest.length + i)) rubble.push(v); });
       return changed;
     },
   };
