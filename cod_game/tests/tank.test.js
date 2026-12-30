@@ -299,6 +299,19 @@ test('a dart goes through walls and cod, with no blast. The other kind bursts on
   shoot(0, 0.05, z);
   assert.ok(other.dead > 0 || g.ents[3].hp < 5, 'where the other kind would');
 });
+test('a dart goes on through a tank to the one behind, and hurts each once', () => {
+  for (const ap of [true, false]) {
+    const { g, t, u, foe, other, shoot } = duel(), back = { ...u, i: 2, z: 0, by: -1, gun: -1, home: [0, 0, 0] };
+    g.tanks.push(back);
+    t.ap = ap;
+    Object.assign(other, { x: 0, z: 5, y: 0, shield: 0 });
+    other.hp = 5;
+    shoot(0, 1.2, 10);
+    assert.ok(u.hp < TOUGH && u.hp > TOUGH - 20, 'the first, once');
+    assert.equal(back.hp, ap ? u.hp : TOUGH, 'the one behind it');
+    if (ap) { while (usable(u)) { u.hp = Math.min(u.hp, 1); shoot(0, 1.2, 10); } assert.ok(foe.dead > 0 && back.hp < TOUGH - 20, 'and on through a wreck'); }
+  }
+});
 test('changing shells takes a while, and it can’t fire meanwhile', () => {
   const { g, me, t } = duel();
   assert.ok(!t.ap);

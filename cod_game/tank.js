@@ -12,7 +12,7 @@ export const SWITCH = 3.3; // and to change from one kind to the other. Longer, 
 export const REACH = 1.7; // how near its side you have to be to climb in
 const FAST = 6.4, BACKWARDS = 4.5, SHOVE = 7, SWING = 1.9; // metres a second (as fast as a cod swims), how quickly it gets there, and radians a second
 // Two kinds of shell. High explosive is for cod and buildings: a wide blast. The other kind is for tanks: a dart that goes through
-// anything but the ground and the edge of the arena, and hurts only what it hits.
+// anything but the ground and the edge of the arena, other tanks too, and hurts only what it hits.
 export const DART = 120;
 const SHELL = 62, MOUTH = 3.7, RISE = 2.15; // how fast a shell goes, and where the mouth of its gun is from the middle
 const BACK = 40, SOON = 15, LEFT = 45; // seconds until a wrecked one is replaced (SOON: with a microwave dinner), and until one left somewhere goes home
@@ -38,21 +38,27 @@ export const offTank = (t, x, z) => { const [r, a] = local(t, x, z); return Math
 export const within = (t, x, y, z, more = 0) => usable(t) && y > t.y - 0.1 - more && y < t.y + HIGH + more && offTank(t, x, z) <= more;
 /** Would shots of `by` go through it? Their own does, and their team's. */
 const ours = (g, t, by) => t.by === by || t.gun === by || (Math.max(t.by, t.gun) >= 0 && !g.rules.friendly && allies(g, g.ents[t.by] ?? g.ents[t.gun], g.ents[by]));
-/** The first tank a line meets: [how far, which], or [max, null]. */
-export function rayTank(g, x, y, z, d, max, by) {
+/** The first tank a line meets: [how far, which, how far to the other side], or [max, null]. been: numbers of tanks to leave out. */
+export function rayTank(g, x, y, z, d, max, by, been = []) {
   let best = [max, null];
   for (const t of g.tanks) {
-    if (!usable(t) || ours(g, t, by)) continue;
+    if (!usable(t) || ours(g, t, by) || been.includes(t.i)) continue;
     const s = Math.sin(t.hull), c = Math.cos(t.hull), o = [...local(t, x, z), y - t.y - HIGH / 2], w = [d[0] * c - d[2] * s, -d[0] * s - d[2] * c, d[1]], half = [WIDE, LONG, HIGH / 2];
-    let near = 0, far = best[0];
+    let near = 0, far = Infinity;
     for (let k = 0; k < 3; k++) {
       if (Math.abs(w[k]) < 1e-9) { if (Math.abs(o[k]) > half[k]) far = -1; continue; }
       const p = (-half[k] - o[k]) / w[k], q = (half[k] - o[k]) / w[k];
       near = Math.max(near, Math.min(p, q)); far = Math.min(far, Math.max(p, q));
     }
-    if (near <= far && near < best[0]) best = [near, t];
+    if (near <= far && near < best[0]) best = [near, t, far];
   }
   return best;
+}
+/** Every tank on a line, nearest first: [how far, which, how far to the other side]. A dart goes through them all. */
+export function skewer(g, x, y, z, d, max, by, been = []) {
+  const all = [];
+  for (let hit; (hit = rayTank(g, x, y, z, d, max, by, [...been, ...all.map((h) => h[1].i)]))[1];) all.push(hit);
+  return all;
 }
 /** The tank a shot at x, y, z has met. */
 export const metTank = (g, x, y, z, by) => g.tanks.find((t) => within(t, x, y, z, 0.15) && !ours(g, t, by));

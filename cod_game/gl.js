@@ -286,13 +286,15 @@ void main() {
     for (int i = 0; i < 16; i++) if (hot[i].w > 0.0) warm = max(warm, 0.92 * smoothstep(1.0, 0.25, distance(world, hot[i].xyz) / hot[i].w));
     float grey = dot(c, vec3(0.3, 0.59, 0.11)) * 0.34 + 0.02, up = 0.8 + 0.2 * smoothstep(-0.4, 0.8, dot(normalize(n), normalize(vec3(0.35, 0.9, 0.3))));
     grey = mix(grey, up, line == 0.0 ? warm : 0.0);
-    o = vec4(vec3(grey) * vec3(0.96, 1.0, 0.98), solid);
+    o = vec4(vec3(grey) * vec3(0.96, 1.0, 0.98) * solid, solid);
     return;
   }
-  if (club.x > 0.5 && line == 0.0) c = lit(c);
+  float hotter = club.x > 2.1 && line == 0.0 ? smoothstep(0.04, 0.1, flash) : 0.0; // on a moonlit night, what glows keeps its own colour, and light you can see through adds to what is behind
+  if (club.x > 0.5 && line == 0.0) c = mix(lit(c), c * 1.15, hotter);
   if (line == 0.0) c = mix(c, shine, glow);
   c = mix(c, vec3(1.0, 0.95, 0.85), flash);
-  o = vec4(mix(c, haze, fog * smoothstep(26.0, 90.0, dist)), solid);
+  c = mix(c, haze, fog * smoothstep(26.0, 90.0, dist) * (1.0 - 0.8 * hotter));
+  o = vec4(c * mix(solid, 1.0, hotter), solid * (1.0 - hotter));
 }`;
 const SKY = `#version 300 es
 precision highp float; uniform vec2 res; uniform float tilt, span; uniform vec2 night; out vec4 o;
@@ -436,7 +438,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform1f(cod.u.solid, 0.5);
       gl.depthFunc(gl.LEQUAL);
       gl.enable(gl.BLEND);
-      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       for (const b of glass) b.draw(vp);
       gl.disable(gl.BLEND);
       gl.depthFunc(gl.LESS);
