@@ -124,9 +124,26 @@ const PHONES = sized([...[-3, -2, -1, 0, 1, 2, 3].map((i) => { const a = i * 0.4
   ...both((s) => [{ at: [s * 0.165, 0.045, -0.215], out: [0, 1, 0], back: [0, 0, 1], size: [0.2, 0.5, 0.2], tint: [0.2, 0.95, 1], glow: 0.5, plain: -1 }])]);
 const WIZARD = sized([...flat(0.2, 0.52, (a, t) => -0.02 + t * 0.05 * Math.sin(a * 3), VIOLET), ...sides(0.3, 0.05, -0.02, 0.62, VIOLET), hat([0, 0.68, -0.05], [0, 1, 0.5], [0, -0.7, 1], [0.3, 0.26, 0.28], VIOLET, { wiggle: 0.3 }), ...hoop(0.315, 0.03, 0.07, GOLD),
   ...[[0.22, 0.17, 0.16], [-0.17, 0.25, 0.14], [0.03, 0.36, 0.17], [0.17, 0.3, -0.08], [-0.22, 0.16, -0.14], [-0.1, 0.44, 0.02]].map(([r, u, f]) => hat([r, u, f], [0, 1, 0], [f, 0, -r], [0.1, 0.24, 0.13], [1, 0.9, 0.4], { glow: 0.5 }))]);
-const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET, cap(1), cap(-1), FEDORA, BERET, HARDHAT, CAPTAIN, COWBOY, CHEF, BEANIE, PHONES, WIZARD];
+/** A square board on a skullcap, with a tassel that hangs over one side. */
+const mortar = (tint, edge, tassel) => [...sides(0.34, 0.33, 0.0, 0.17, tint), ...hoop(0.345, -0.03, 0.05, edge),
+  ...[-2, -1, 0, 1, 2].map((i) => hat([i * 0.165, 0.21, 0], [0, 1, 0], [0, 0, -1], [1.25, 0.1, 1.2], tint)),
+  ...[1, -1].flatMap((s) => [-1, 0, 1].flatMap((i) => [hat([s * 0.43, 0.215, i * 0.27], [0, 1, 0], [0, 0, 1], [0.2, 0.16, 0.42], edge), hat([i * 0.27, 0.215, s * 0.43], [0, 1, 0], [1, 0, 0], [0.2, 0.16, 0.42], edge)])),
+  hat([0, 0.26, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.3, 0.16], tassel, { glow: 0.2 }),
+  ...[0.1, 0.24, 0.38].map((r) => hat([r, 0.25, r * 0.8], [0, 1, 0], [1, 0, 0.8], [0.2, 0.16, 0.26], tassel, { glow: 0.2 })),
+  ...[-0.06, 0, 0.06].map((q) => hat([0.47, 0.04, 0.38 + q], [1, 0, 0], [0, -1, 0], [0.26, 0.2, 0.46], tassel, { glow: 0.2, wiggle: 0.35 }))];
+const INK = [0.12, 0.13, 0.2], SATIN = [0.42, 0.12, 0.5];
+const SCHOLAR = sized(mortar([0.17, 0.18, 0.27], [0.42, 0.45, 0.6], GOLD));
+/** The gown: long dark panels down the body, and a satin hood with gold edges round the neck. */
+const GOWN = [...sized(mortar(SATIN, GOLD, GOLD)), ...fit([
+  ...[[-0.2, 0.0, 9, 0], [-0.02, 0.2, 8, 0.5]].flatMap(([from, till, n, off]) => Array.from({ length: n }, (_, i) => { const a = ((i + off) / n) * TAU, [p, q] = [skinAt(from, a, 0.014), skinAt(till, a, 0.026)]; return { at: p.map((v, k) => (v + q[k]) / 2), out: [Math.sin(a), Math.cos(a), 0.15], back: [(q[0] - p[0]) * 3, (q[1] - p[1]) * 3, (q[2] - p[2]) * 2.1], size: [0.46, 0.16, 0.62], tint: INK, plain: -1 }; })),
+  ...ring(-0.215, 7, [0.26, 0.24, 0.54], GOLD, 0.026, { plain: -1, glow: 0.12 }),
+  ...ring(-0.175, 7, [0.3, 0.22, 0.54], SATIN, 0.03, { plain: -1 }),
+  ...ring(-0.135, 7, [0.2, 0.2, 0.54], GOLD, 0.03, { plain: -1, glow: 0.12 }),
+  ...both((s) => [0, 1, 2].map((i) => ({ at: [s * (0.15 + i * 0.02), 0.0 - i * 0.03, -0.1 + i * 0.05], out: [s, 0.3, 0], back: [s * 0.35, -0.5, 1], size: [0.34, 0.12, 0.62], tint: i % 2 ? SATIN : INK, wiggle: 0.35, plain: -1 }))), // wide sleeves, over the fins
+])];
+const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET, cap(1), cap(-1), FEDORA, BERET, HARDHAT, CAPTAIN, COWBOY, CHEF, BEANIE, PHONES, WIZARD, SCHOLAR, GOWN];
 /** Those that stand up well above the head: the camera steps back for them. */
-export const tall = (skin) => [6, 7, 9, 10, 13, 15, 16, 17, 18, 19, 21].includes(skin?.gear);
+export const tall = (skin) => [6, 7, 9, 10, 13, 15, 16, 17, 18, 19, 21, 22, 23].includes(skin?.gear);
 
 // ---------- over the eyes ----------
 const EYE = [0.114, 0.066, -0.392];

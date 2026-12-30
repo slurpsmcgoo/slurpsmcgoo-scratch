@@ -6,6 +6,7 @@ import { randomInt } from 'node:crypto';
 import { RANKED } from '../rules.js';
 
 export const START = 1000;
+const EARNED = 3; // matches before anybody can be called the best
 const NEW = 10; // matches until a rating moves at half the speed
 const TOGETHER = 4; // matches a day between the same two that count in full
 
@@ -13,6 +14,8 @@ const TOGETHER = 4; // matches a day between the same two that count in full
  *  The longer somebody has waited, the less it matters who they get. */
 export function pair(line, now) {
   const waited = (p) => (now - p.since) / 1000, all = [...line].sort((a, b) => a.since - b.since);
+  const school = all.filter((p) => p.kinds.includes('school')); // two will do after a while, but more is better
+  if (school.length >= 4 || (school.length >= RANKED.school.least && waited(school[0]) > 15)) return { kind: 'school', who: school.slice(0, RANKED.school.most) };
   const dm = all.filter((p) => p.kinds.includes('dm'));
   if (dm.length >= 4 || (dm.length >= RANKED.dm.least && waited(dm[0]) > 12)) return { kind: 'dm', who: dm.slice(0, RANKED.dm.most) };
   let best = null;
@@ -33,11 +36,14 @@ export function openRanked(db, now = Date.now) {
   const get = db.prepare('SELECT rating, games, wins FROM ranked WHERE id = ? AND kind = ? AND touch = ?');
   const put = db.prepare('INSERT INTO ranked VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET rating = excluded.rating, games = excluded.games, wins = excluded.wins, at = excluded.at');
   const top = db.prepare('SELECT p.id, p.name, r.rating, r.games, r.wins FROM ranked r JOIN people p ON p.id = r.id WHERE r.kind = ? AND r.touch = ? ORDER BY r.rating DESC, r.games DESC LIMIT 50');
+  const best = db.prepare('SELECT p.id, p.name, r.rating FROM ranked r JOIN people p ON p.id = r.id WHERE r.kind = ? AND r.games >= ? AND r.rating > ? ORDER BY r.rating DESC, r.games DESC, r.at LIMIT 1');
   const exists = db.prepare('SELECT 1 FROM people WHERE id = ?');
   const met = new Map(); // how often two have met today, so that friends can't hand each other points all day
   const of = (id, kind, touch) => get.get(id, kind, +touch) ?? { rating: START, games: 0, wins: 0 };
   return {
     of,
+    /** The best in the world at one kind, with a phone or a mouse: { id, name }, or null. Not before EARNED matches, nor without having gained by them. */
+    first: (kind) => { const r = best.get(kind, EARNED, START); return r ? { id: r.id, name: r.name } : null; },
     list: () => Object.fromEntries(Object.keys(RANKED).map((kind) => [kind, { phone: top.all(kind, 1).map(tidy), mouse: top.all(kind, 0).map(tidy) }])),
     /** A match is over. people: [{ id, touch, score, quit }], best score first or not. Anyone who quit is behind all who
      *  stayed. Returns { id: { rating, change } }. */
@@ -88,7 +94,7 @@ export function openLine({ accounts, ranked, ready, now = Date.now, version }) {
         const me = accounts.whose(m.token), no = (why) => { link.send({ k: 'no', why }); setTimeout(() => link.close(), 300); };
         if (m.v !== version) return no('version');
         if (!me) return no('signin');
-        const kinds = Object.keys(RANKED).filter((k) => m.kind === 'any' || m.kind === k), touch = m.touch === true;
+        const kinds = Object.keys(RANKED).filter((k) => (m.kind === 'any' ? k !== 'school' : m.kind === k)) /* nobody is sent to school who didn't ask */, touch = m.touch === true;
         if (!kinds.length) return no('nobody');
         line.get(me.id)?.link.close(); // waiting on another device: this one instead
         mine = { id: me.id, name: me.name, kinds, touch, rating: Object.fromEntries(Object.keys(RANKED).map((k) => [k, ranked.of(me.id, k, touch).rating])), since: now(), link };

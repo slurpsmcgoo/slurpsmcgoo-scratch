@@ -37,6 +37,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
   usage.begin(accounts.cooks().reduce((n, c) => n + c.cod, 0));
   const fights = openFights(accounts.db);
   accounts.fought = fights.add;
+  accounts.scholar = () => ranked.first('school');
   accounts.crowned = (id) => !!id && accounts.owns(id, owner);
   accounts.cooked = (n) => { if (n > 0) usage.add('cooked', n); };
   let cooks = [], cooksAt = -Infinity; // everyone, worked out at most every 20 seconds
@@ -86,7 +87,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/noemail': async (req) => accounts.dropEmail(token(req)),
     'POST /api/skin': async (req) => { const b = await body(req), { id } = known(req); return { skin: accounts.wear(id, accounts.dressed(b.skin, id)) }; },
     'GET /api/rooms': async () => ({ rooms: rooms.listed() }),
-    'GET /api/ranked': async () => ({ ...ranked.list(), waiting: line.size, people: rooms.people }),
+    'GET /api/ranked': async () => ({ ...ranked.list(), laude: ranked.first('school'), waiting: line.size, people: rooms.people }),
     'GET /api/setups': async (req) => { const me = accounts.whose(token(req)); return { setups: setups.list(me?.id), ...(me && accounts.owns(me.id, owner) ? { owner: true } : {}) }; },
     'POST /api/setup': async (req) => { const b = await body(req), { id } = known(req); if (often(`setup ${id}`, 10)) throw new Refusal(429, 'Slow down a little, then try again.'); return setups.save(id, b); },
     'POST /api/rate': async (req) => { const b = await body(req), { id } = known(req); if (often(`rate ${id}`, 40)) throw new Refusal(429, 'Slow down a little, then try again.'); return setups.rate(id, b.id, b.vote); },
@@ -101,7 +102,7 @@ export function serve({ port = 10000, data = ':memory:', origins = [], monthlyGB
     'POST /api/unfriend': async (req) => { const b = await body(req), { id } = known(req); accounts.unfriend(id, b.id); return friends(id); },
     'GET /api/records': async () => ({ records: records.list() }),
     'GET /api/ranks': async () => ({ ranks: accounts.ranks() }),
-    'GET /api/stats': async (req) => { const { id } = known(req); const s = accounts.stats(id); if (mades.has(id)) s.stats['best.shared'] = 1; return { ...s, ...(accounts.founder(id) ? { founder: true } : {}), ...(accounts.owns(id, owner) ? { owner: true } : {}) }; },
+    'GET /api/stats': async (req) => { const { id } = known(req); const s = accounts.stats(id); if (mades.has(id)) s.stats['best.shared'] = 1; return { ...s, ...(accounts.founder(id) ? { founder: true } : {}), ...(accounts.laude(id) ? { laude: true } : {}), ...(accounts.owns(id, owner) ? { owner: true } : {}) }; },
     /** For the first page: how much has been cooked, who cooked the most, and where the one asking comes. */
     'GET /api/world': async (req) => {
       if (performance.now() - cooksAt > 20e3) [cooks, cooksAt] = [accounts.cooks(), performance.now()];

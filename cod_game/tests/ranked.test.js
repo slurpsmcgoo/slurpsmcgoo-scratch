@@ -5,6 +5,9 @@ import { Guest, VERSION } from '../online.js';
 import { RANKED, cleanRules, played } from '../rules.js';
 import { LEVELS, backIn, createGame, step } from '../sim.js';
 import { MAPS } from '../maps.js';
+import { LAUDE, THEMES, cleanSkin } from '../skin.js';
+import { FEATS, wonBy } from '../feats.js';
+import { Host } from '../online.js';
 import { openAccounts } from '../server/accounts.js';
 import { serve } from '../server/main.js';
 import { START, openRanked, pair } from '../server/ranked.js';
@@ -168,7 +171,7 @@ test('every level of bot beats the one below', () => {
   }
 });
 test('ranked: one of each weapon at a time, moving round, no sniper, and two plates', () => {
-  for (const { rules, maps } of Object.values(RANKED)) for (const map of maps) {
+  for (const { rules, maps } of [RANKED.duel, RANKED.dm]) for (const map of maps) {
     const g = createGame({ map, bots: 1, rules: { ...rules, hands: 0 }, seed: 3 }), me = g.ents[0], idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
     g.ents[1].dead = 1e6;
     const kinds = [...new Set(g.picks.map((p) => p.kind))].filter((k) => k !== 'armor');
@@ -195,4 +198,70 @@ test('finding a weapon you have already says so', () => {
   Object.assign(me, { x: pad.x, z: pad.z, y: pad.y });
   step(g, { x: 0, z: 0, yaw: 0, pitch: 0 }, 1 / 60);
   assert.equal(g.events.find((e) => e.type === 'pick').had, true);
+});
+
+test('Educational has a ladder of its own, and nobody is sent there without asking', async () => {
+  const p = (id, secs, kinds = ['school']) => ({ id, kinds, touch: false, rating: { duel: 1000, dm: 1000, school: 1000 }, since: 1e6 - secs * 1000 });
+  assert.equal(pair([p('a', 5), p('b', 5)], 1e6), null, 'wait a little for more');
+  assert.deepEqual([pair([p('a', 20), p('b', 2)], 1e6).kind, pair([p('a', 1), p('b', 1), p('c', 1), p('d', 1)], 1e6).who.length], ['school', 4]);
+  assert.equal(pair([p('a', 99), p('b', 99, ['duel', 'dm'])], 1e6), null);
+  const [one, two] = await Promise.all(['Anyone', 'Pupil'].map((n) => app.accounts.signUp(n, 'a password')));
+  const [a, b] = [await seek(one, { kind: 'any' }), await seek(two, { kind: 'school' })];
+  await wait(1500);
+  assert.ok(!a.found && !b.found && !a.no && !b.no);
+  a.link.close(); b.link.close();
+});
+test('summa cod laude: the title and the gown are for the best in the world, and go to whoever passes them', async () => {
+  const app = await serve({ port: 0, origins: [HOME] });
+  try {
+    const { accounts } = app, ranked = openRanked(accounts.db), who = [];
+    for (const n of ['Prof', 'Dean', 'Fresher']) who.push((await accounts.signUp(n, 'a password')));
+    const [x, y, z] = who.map((w) => w.me.id), gown = { ...THEMES[2][1], gear: LAUDE }, room = app.rooms.create(), on = (id, skin = gown) => room.fitting(skin, { id });
+    const play = (a, b, touch = false) => ranked.rate('school', [{ id: a, touch, score: 9 }, { id: b, touch: false, score: 1 }]);
+    const stats = async (w) => (await (await fetch(`http://127.0.0.1:${app.port}/api/stats`, { headers: { origin: HOME, authorization: `Bearer ${w.token}` } })).json()).laude;
+    assert.equal(ranked.first('school'), null);
+    play(x, y); play(x, y);
+    assert.equal(ranked.first('school'), null, 'two matches aren’t enough');
+    play(x, z);
+    assert.equal(ranked.first('school').name, 'Prof');
+    assert.deepEqual([on(x).gear, on(x).title, on(y).gear, on(y).title, on(null).gear], [LAUDE, 1, 0, undefined, 0]);
+    assert.equal(on(x, null).title, 1, 'whatever they look like');
+    assert.equal(on(y, { ...THEMES[1][1], title: 1 }).title, undefined, 'nobody gives it to themselves');
+    assert.deepEqual([await stats(who[0]), await stats(who[1])], [true, undefined]);
+    for (let i = 0; i < 4; i++) { play(z, y, true); play(z, x, true); }
+    assert.equal(ranked.first('school').name, 'Fresher', 'with a phone or a mouse, all the same');
+    assert.deepEqual([on(x).gear, on(x).title, on(z).gear, on(z).title], [0, undefined, LAUDE, 1]);
+    assert.equal((await (await fetch(`http://127.0.0.1:${app.port}/api/ranked`, { headers: { origin: HOME } })).json()).laude.name, 'Fresher');
+  } finally { app.close(); }
+  const host = new Host({ name: 'Host', bots: false, seed: 1 });
+  assert.deepEqual([host.fitting({ ...THEMES[1][1], gear: LAUDE, title: 1 }).gear, host.fitting({ ...THEMES[1][1], title: 1 }).title], [0, undefined], 'a phone that hosts can’t know');
+  assert.equal(cleanSkin({ ...THEMES[1][1], title: 'x' }).title, undefined);
+});
+test('the scholar’s cap: win a ranked Educational match with six or more, all right', async () => {
+  const [one, two] = await Promise.all(['Clever', 'Clueless'].map((n) => app.accounts.signUp(n, 'a password')));
+  const [a, b] = [await seek(one, { kind: 'school' }), await seek(two, { kind: 'school' })];
+  await until(() => a.found && b.found, 'a match', 25000);
+  assert.equal(a.found.kind, 'school');
+  const [p, q] = [await sit(a.found.code, one), await sit(a.found.code, two)], room = app.rooms.get(a.found.code);
+  await until(() => p.on && q.on, 'it starts');
+  const me = room.g.ents[p.guest.seat];
+  assert.ok(me.dead && room.g.rules.mode === 'school');
+  p.guest.link.send({ k: 'quiz', a: [[0, 0], [31, 0], [61, 0]] });
+  await until(() => !me.dead, 'in');
+  assert.deepEqual(me.sums, { asked: 3, right: 3 });
+  Object.assign(me, { dead: 0.5, hp: 0, grade: null, sat: 0 });
+  await wait(100);
+  p.guest.link.send({ k: 'quiz', a: [[1, 0], [32, 0], [62, 0]] });
+  await until(() => !me.dead, 'in again');
+  assert.deepEqual(me.sums, { asked: 6, right: 6 });
+  me.score = 5;
+  room.g.t += 70; // long enough to count
+  q.stop();
+  await until(() => p.heard('rated'), 'a rating');
+  assert.equal(p.heard('rated').kind, 'school');
+  const { stats } = app.accounts.stats(one.me.id);
+  assert.equal(stats['best.perfect'], 1);
+  assert.ok(wonBy(stats).has('gear:22') && FEATS.some((f) => f.prize.join() === 'gear,22'));
+  assert.equal(app.accounts.stats(two.me.id).stats['best.perfect'], undefined);
+  p.stop();
 });

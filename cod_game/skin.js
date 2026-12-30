@@ -10,7 +10,7 @@ export const FREE = 12, FREE_GEAR = 2; // the ones after these have to be won: s
 export const BUILDS = [['Regular', 1, 1, 1], ['Slim', 0.78, 0.88, 1.08], ['Chonky', 1.28, 1.16, 0.94], ['Long', 0.9, 0.84, 1.2], ['Flat', 0.62, 1.22, 1]];
 /** What it wears, drawn by gear.js. */
 export const GEAR = ['Nothing', 'Santa suit', 'Ice spikes', 'Flames', 'Horns and wings', 'Crown', 'Party hat', 'Top hat', 'Scarf', 'Halo', 'Knight’s helmet',
-  'Cod cap', 'Backwards cap', 'Fedora', 'Beret', 'Hard hat', 'Captain’s hat', 'Cowboy hat', 'Chef’s hat', 'Propeller beanie', 'Headphones', 'Wizard hat']; // these are won: feats.js
+  'Cod cap', 'Backwards cap', 'Fedora', 'Beret', 'Hard hat', 'Captain’s hat', 'Cowboy hat', 'Chef’s hat', 'Propeller beanie', 'Headphones', 'Wizard hat', 'Scholar’s cap', 'Summa cod laude gown']; // these are won: feats.js, and see LAUDE
 /** What it has over its eyes, whatever else it wears. */
 export const FACES = ['Nothing', 'Ski goggles', 'Sunglasses'];
 /** Finishes for the cod gun, and what it fires: name, colour, and how much it glows. The last one changes colour. */
@@ -50,6 +50,11 @@ export const TROPHIES = [
 /** The halo is codgod's: the owner's account wears it, and nobody can win it. The server takes it off anyone else. */
 export const HALO = 9;
 export const unhallowed = (skin) => (skin?.gear === HALO ? { ...skin, gear: 0 } : skin);
+/** Summa cod laude: whoever is top of the Educational ladder, and nobody else, may wear the gown, and has `title` on their skin, which
+ *  the server puts there and takes away. When somebody passes them, both go to the new one. */
+export const LAUDE = 23, HONOURS = 'summa cod laude';
+export const unlaurelled = (skin) => { if (!skin || (skin.gear !== LAUDE && !skin.title)) return skin; const { title, ...rest } = skin; return rest.gear === LAUDE ? { ...rest, gear: 0 } : rest; };
+export const laurelled = (skin) => ({ ...(skin ?? THEMES[0][1]), title: 1 });
 /** The ski goggles are for those who had an account by this moment, 29 December 2026, 7:26 in the evening in Detroit. Never for
  *  anyone else, and it never changes. The server takes them off anyone who came later. */
 export const GOGGLES = 1, FOUNDED = Date.UTC(2026, 11, 30, 0, 26, 59);
@@ -70,7 +75,7 @@ export const rewardName = ([, part, i]) => ({ gun: `${FINISHES[i]?.[0]} cod gun`
 export function cleanSkin(from) {
   if (!from || typeof from !== 'object' || !isColour(from.body)) return null;
   const base = THEMES[0][1];
-  return { ...Object.fromEntries(COLOURS.map(([k]) => [k, isColour(from[k]) ? from[k].toLowerCase() : base[k]])), pattern: within(from.pattern, PATTERNS), build: within(from.build, BUILDS), gear: within(from.gear, GEAR), ...extras(from) };
+  return { ...Object.fromEntries(COLOURS.map(([k]) => [k, isColour(from[k]) ? from[k].toLowerCase() : base[k]])), pattern: within(from.pattern, PATTERNS), build: within(from.build, BUILDS), gear: within(from.gear, GEAR), ...extras(from), ...(from.title === 1 ? { title: 1 } : {}) };
 }
 export const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const whole = (hex) => parseInt(hex.slice(1), 16) || 1; // a 24-bit number, which a float holds exactly; never 0
