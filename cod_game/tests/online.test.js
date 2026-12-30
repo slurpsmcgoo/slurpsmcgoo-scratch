@@ -510,3 +510,15 @@ test('shots survive being packed small, whatever they are', () => {
   }
   for (const bad of [{}, { s: 5 }, { s: [1, 2] }, { s: Array(11).fill('x') }]) assert.notEqual(unpackShot(bad).type, 'shot');
 });
+test('others can be seen to load: a Codsket after its ball, and a cod gun after its magazine', () => {
+  const { host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', false, 'flats', { hard: 2, cods: 2 });
+  const go = (s, input = {}) => pass(s, () => { host.step({ ...idle, w: 10, ...input }, DT); a.step({ ...idle, w: 10 }, DT); });
+  go(1.6); go(0.1, { fire: true }); go(0.6);
+  const { ram } = a.g.ents[0];
+  assert.ok(ram > 10 && Math.abs(ram - host.g.ents[0].ram) < 0.5, `${ram} ${host.g.ents[0].ram}`);
+  host.start('medium', false, 'flats', { cods: 2 });
+  const shoot = (s, input) => pass(s, () => { host.step({ ...idle, ...input }, DT); a.step(idle, DT); });
+  shoot(1.6, {}); shoot(0.3, { fire: true }); shoot(0.05, { refill: true }); shoot(0.3, {});
+  assert.ok(a.g.ents[0].reload > 0.3, `${a.g.ents[0].reload}`);
+});

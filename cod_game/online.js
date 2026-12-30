@@ -654,6 +654,11 @@ export class Guest {
       else { if (who.ride) { who.ride = 0; t.gun = -1; } else { who.tank = 0; t.by = -1; } Object.assign(who, { x: e.x, y: e.y, z: e.z, px: e.x, py: e.y, pz: e.z, vx: 0, vy: 0, vz: 0 }); }
     }
     if (e.type === 'cod') who.tank = who.ride = 0;
+    if (!mine) { // so that others can be seen to load
+      if (e.type === 'reload') who.reload = 1.1;
+      if (e.type === 'snipe' && e.ball) who.ram = RAM;
+      if (e.type === 'cod') who.reload = who.ram = 0;
+    }
     if (e.type === 'toss') g.nades.push({ ...e.nade });
     if (e.type === 'boom') {
       // Ours has its own number here, so match that one by whose it is.
