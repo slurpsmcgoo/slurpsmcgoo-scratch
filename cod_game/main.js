@@ -26,7 +26,7 @@ import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank
 import { ALPHA, SERVER, ask, askPatiently, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
-import { LISTS, upNext } from './lists.js';
+import { LISTS, fullest, upNext } from './lists.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
 import { HIGH, LOAD, SWITCH, LONG, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, usable as runs } from './tank.js';
@@ -195,6 +195,7 @@ const goHome = (note = '') => {
   showLevel();
   lookRanked();
   lookWorld();
+  findLive();
 };
 /** Everything about a match against bots. */
 function openSolo() {
@@ -1076,7 +1077,8 @@ async function joinMatch(typed) {
 }
 
 // ---------- open matches ----------
-const about = (m) => `${m.setup ? `${m.setup}: ` : ''}${OPTIONS[0].choices.find(([v]) => v === m.mode)?.[1] ?? 'Match'}, ${typeof m.made === 'string' ? m.made.slice(0, 24) : mapById(m.map).name}`;
+const about = (m) => `${m.setup ? `${m.setup}: ` : m.hard && !m.list ? `${m.hard === 2 ? 'Codterloo' : 'Hard Cod'}: ` : m.own ? 'Own rules: ' : ''}${OPTIONS[0].choices.find(([v]) => v === m.mode)?.[1] ?? 'Match'}, ${typeof m.made === 'string' ? m.made.slice(0, 24) : mapById(m.map).name}`;
+const titled = (m) => (Object.hasOwn(LISTS, m.list ?? '') ? LISTS[m.list].name : m.host ? `${safe(m.host)}’s match` : 'Match');
 let looking = false;
 /** The matches on the server that anyone may join. */
 async function findMatches() {
@@ -1085,12 +1087,28 @@ async function findMatches() {
   let html;
   try {
     const { rooms } = await ask('rooms');
-    html = rooms.length ? rooms.map((m) => `<button type="button" data-c="${safe(m.code)}"${m.people >= m.most ? ' disabled' : ''}><span><b>${Object.hasOwn(LISTS, m.list ?? '') ? LISTS[m.list].name : `${safe(m.host)}’s match`}</b><small>${safe(about(m))}</small></span><span>${+m.people} of ${+m.most}<small>${m.people >= m.most ? 'Full' : m.playing ? 'Playing' : 'Waiting to start'}</small></span></button>`).join('') : '<p>No matches yet. Host one and it will be listed here for everyone.</p>';
+    html = rooms.length ? rooms.map((m) => `<button type="button" data-c="${safe(m.code)}"${m.people >= m.most ? ' disabled' : ''}><span><b>${titled(m)}</b><small>${safe(about(m))}</small></span><span>${+m.people} of ${+m.most}<small>${m.people >= m.most ? 'Full' : m.playing ? 'Playing' : 'Waiting to start'}</small></span></button>`).join('') : '<p>No matches yet. Host one and it will be listed here for everyone.</p>';
   } catch (err) { html = `<p>${safe(err.message)}</p>`; }
   looking = false;
   $('matches').innerHTML = `<h2>Open matches</h2>${html}`;
 }
 $('matches').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) joinMatch(b.dataset.c); });
+/** The three fullest with room in them, on the first page. */
+let liveAt = -Infinity, touching = false;
+async function findLive() {
+  if (!SERVER || Date.now() - liveAt < 5e3) return;
+  liveAt = Date.now();
+  let rooms = [];
+  try { ({ rooms } = await ask('rooms')); } catch { /* then there are none to join */ }
+  const html = fullest(rooms).map((m) => `<button type="button" data-c="${safe(m.code)}"><span>${titled(m)}<small>${safe(about(m))}</small></span><span>${+m.people} of ${+m.most}<small>${m.playing ? 'Join' : 'Starting soon'}</small></span></button>`).join('');
+  if (touching || $('live').dataset.was === html) return; // nothing may move under a finger
+  $('live').dataset.was = html;
+  $('live').innerHTML = html && `<h2>Playing now</h2>${html}`;
+  $('live').hidden = !html;
+}
+$('nav').addEventListener('pointerdown', () => { touching = true; });
+for (const up of ['pointerup', 'pointercancel']) addEventListener(up, () => { touching = false; });
+$('live').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) { liveAt = -Infinity; joinMatch(b.dataset.c); } });
 $('open').addEventListener('click', () => net?.link?.send({ k: 'open', open: net.open === false }));
 
 // ---------- friends ----------
@@ -1142,6 +1160,7 @@ $('pal-list').addEventListener('click', (e) => {
 setInterval(() => { // only while someone is looking at the menu
   if (document.hidden || !demo() || net) return;
   if (!$('matches').hidden) findMatches();
+  if (!$('nav').hidden) findLive();
   seePals(!$('pals').hidden);
 }, 10e3);
 
