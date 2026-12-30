@@ -82,9 +82,9 @@ const DINNER = { arms: 32 | 256, guns: 'all', ammo: 'endless', nades: 0, tanks: 
 // Cod School: the guns are earned by knowing about cod, so there are none lying about.
 const SCHOOL = { guns: 'pickups', nades: 0, copter: 0, salvo: 0, streaks: 0, tanks: 0 };
 // Hard Cod, on top of any mode that isn't fixed: two and a half times the damage, which is two health instead of five, and nothing to
-// win it back. A cod gun, SMG, minigun, sniper rifle, rockets and grenades, and nothing else that kills from above or inside. The rest
+// win it back. A cod gun, shotgun, SMG, minigun, sniper rifle, rockets and grenades, and nothing else that kills from above or inside. The rest
 // of it is on the screen: no crosshair, no help with aiming, sights to look down (`deep` says so), and no colour to speak of.
-const HARD = { arms: 1 | 4 | 64 | 128 | 256, armor: 0, gold: 0, copter: 0, salvo: 0, tanks: 0, pads: 0, streaks: 0 };
+const HARD = { arms: 1 | 4 | 8 | 64 | 128 | 256, armor: 0, gold: 0, copter: 0, salvo: 0, tanks: 0, pads: 0, streaks: 0 };
 export const HARDER = 2.5;
 const FIXED = ['party', 'dinner', 'school'];
 export const hardly = (rules) => !!rules.hard && !FIXED.includes(rules.mode);

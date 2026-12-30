@@ -559,6 +559,9 @@ let tuneful = 'dive'; // the menu song, or none
 let named = true; // team mates' names over their heads
 let warring = true; // the guns beyond the walls, their flak, and what they shoot at
 flip('flak', 'Sky battle and flak', () => warring, (v) => { warring = v; store('cod-flak', v ? '' : 'off'); });
+let high = false; // the fire button at the top right, for an index finger
+flip('finger', 'Fire at the top right, with a finger', () => high, (v) => { high = v; store('cod-finger', v ? 'on' : ''); document.body.classList.toggle('high', v); });
+$('finger').hidden = !touch;
 flip('mates', 'Team mates’ names', () => named, (v) => { named = v; store('cod-mates', v ? '' : 'off'); });
 const TUNES = [['dive', 'Dive'], ['old', 'original'], ['', 'off']];
 function setTune(name) { tuneful = name; store('cod-music', { dive: '', '': 'off' }[name] ?? name); $('music').textContent = `Menu music: ${TUNES.find(([n]) => n === name)[1]}`; }
@@ -1936,7 +1939,7 @@ addEventListener('pointermove', (e) => {
     input.x = d ? (dx / d) * k : 0;
     input.z = d ? (-dy / d) * k : 0;
     $('knob').style.transform = `translate(${input.x * 40}px,${-input.z * 40}px) rotate(${d > 6 ? Math.atan2(dy, dx) + Math.PI : 0}rad)`;
-  } else look(e.clientX - f.x, e.clientY - f.y, e.pointerType === 'mouse' ? 0.004 : 0.0062);
+  } else if (high && ['fire', 'deep'].includes(f.role)) { /* that finger only fires: a thumb is aiming */ } else look(e.clientX - f.x, e.clientY - f.y, e.pointerType === 'mouse' ? 0.004 : 0.0062);
   f.x = e.clientX;
   f.y = e.clientY;
 });
@@ -1957,7 +1960,7 @@ $('knob').innerHTML = codIcon('#ffd76a');
 $('fire').innerHTML = codIcon('#ff7a70');
 $('jump').innerHTML = codIcon('#7ad0ff');
 /** The gun in hand, brought up to the eye: turned straight, moved to the middle, and with sights, a post between two others. */
-const EYED = { 0: [-0.01, 0.01, -0.68, 0.2, 0.12, 0.17], 2: [0.02, -0.02, -0.74, 0.09, 0.05, 0.215], 6: [0, 0.02, -1.02, 0.05, 0.03, 0.17], 7: [0, 0, -0.62, 0.07, 0.03, 0.125] }; // where it is held, how it is turned, and how far its top is above its middle
+const EYED = { 0: [-0.01, 0.01, -0.68, 0.2, 0.12, 0.17], 2: [0.02, -0.02, -0.74, 0.09, 0.05, 0.215], 3: [0.01, -0.01, -0.86, 0.06, 0.05, 0.15], 6: [0, 0.02, -1.02, 0.05, 0.03, 0.17], 7: [0, 0, -0.62, 0.07, 0.03, 0.125] }; // where it is held, how it is turned, and how far its top is above its middle
 function toEye(gun, w, [gx, gy], k) {
   const [x, y, z, yaw, pitch, top] = EYED[w], u = k * k * (3 - 2 * k), c = Math.cos(-yaw * u), s = Math.sin(-yaw * u), a = Math.cos(-pitch * u), b = Math.sin(-pitch * u);
   const turn = (v) => { const p = c * v[0] + s * v[2], q = -s * v[0] + c * v[2]; return [p, a * v[1] - b * q, b * v[1] + a * q]; };
@@ -3470,7 +3473,7 @@ function draw() {
       const s = 1 - swing, a = 1 - 2.3 * Math.min(1, s * 1.7), reach = aspect > 1 ? 0.5 : 0.3;
       put(gun, [Math.sin(a) * reach, -0.1 - Math.max(0, s - 0.6) * 1.2, -0.85], [-a * 1.1, 0.35, 1.1], [0.2, 0.3, 0.85], SLAPPER, { wiggle: 1.3, speed: 30, wounds: gory ? 0.3 : 0 });
     }
-    if (hard() && zoom > 0.01 && [0, 2, 6, 7].includes(w) && !slapping(g, me)) toEye(gun, w, [gx, gy], zoom);
+    if (hard() && zoom > 0.01 && [0, 2, 3, 6, 7].includes(w) && !slapping(g, me)) toEye(gun, w, [gx, gy], zoom);
     hand.set(gun);
     const front = []; // your own shield, along the bottom
     if (me.armor > 0) drawOwnWard(front, me.armor, Math.max(0, 0.5 - (clock - (guarded.get(me.id) ?? -9)) * 3));
@@ -3524,6 +3527,7 @@ if (gfx) {
   master = store('cod-master') !== 'off';
   if (store('cod-flak') === 'off') $('flak').click();
   if (store('cod-mates') === 'off') $('mates').click();
+  if (touch && store('cod-finger') === 'on') $('finger').click();
   setGore((store('cod-gore') ?? '1') === '1');
   document.body.classList.toggle('touch', touch);
   showAccount();

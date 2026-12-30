@@ -573,7 +573,7 @@ export function fire(g, e, dir, ago = 0) {
     return 'fire';
   }
   if (e.w === 3) {
-    const both = !!e.deep && e.barrels > 1 && (endless(g) || e.shells > 1);
+    const both = !!e.deep && !g.rules.hard && e.barrels > 1 && (endless(g) || e.shells > 1);
     e.barrels -= both ? 2 : 1;
     if (!endless(g)) e.shells -= both ? 2 : 1;
     e.cool = 0.3;
@@ -637,7 +637,7 @@ export function fire(g, e, dir, ago = 0) {
 /** How far, in radians, the cod gun may stray: more the longer it is held, hardly at all in a burst. */
 export const spreadOf = (e, hard = false) => (hard && !e.ride ? HIP[e.w]?.[e.deep ? 1 : 0] * (e.w ? 1 : 1 + 0.18 * e.bloom) || 0 : e.ride ? 0.02 : e.w === 6 ? 0.026 : e.w === 7 ? 0.05 : e.w === 8 ? (e.deep ? 0 : 0.14) : e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
 /** In Hard Cod: from the hip, and down the sights. */
-const HIP = { 0: [0.05, 0.004], 2: [0.05, 0], 6: [0.065, 0.02], 7: [0.075, 0.014], 8: [0.16, 0] };
+const HIP = { 0: [0.05, 0.004], 2: [0.05, 0], 3: [0.11, 0.06], 6: [0.065, 0.02], 7: [0.075, 0.014], 8: [0.16, 0] };
 /** The same shot strays the same way for everyone, since it depends only on how many came before it. */
 function stray(e, dir, hard = false) {
   const wide = spreadOf(e, hard), n = ++e.fired, luck = (k) => { const v = Math.sin(n * k + e.life * 7.3) * 43758.5453; return v - Math.floor(v); };
@@ -669,7 +669,7 @@ function zap(g, e, dir, ago) {
 
 /** One barrel, or both: a cone of small cod, there at once. The closer, the worse. */
 function scatter(g, e, dir, ago, both) {
-  const n = both ? 18 : 9, wide = both ? 0.115 : 0.085, top = e.y + eyes(e), turn = random(g) * 6.3;
+  const n = both ? 18 : 9, wide = g.rules.hard ? spreadOf(e, true) : both ? 0.115 : 0.085, top = e.y + eyes(e), turn = random(g) * 6.3;
   const right = [Math.cos(e.yaw), 0, -Math.sin(e.yaw)], up = [right[1] * dir[2] - right[2] * dir[1], right[2] * dir[0] - right[0] * dir[2], right[0] * dir[1] - right[1] * dir[0]];
   const struck = new Map(), to = [], barrels = new Map();
   for (let i = 0; i < n; i++) {
@@ -1751,7 +1751,7 @@ function runBot(g, e, dt) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt * (foe.tank ? 5 : 1)) toss(g, e, heading(want, 0.1), d * 0.95);
       const across = wits ? Math.min(1, Math.abs((foe.vx - e.vx) * -(foe.z - e.z) + (foe.vz - e.vz) * (foe.x - e.x)) / d / 9) : 0; // harder to hit when they cut across
       const wobble = () => (random(g) + random(g) - 1) * L.error * (1 + across * 0.8) * (e.w === 8 ? 0.6 : 1) * (post ? 0.6 : 1); // a scope makes a small mistake smaller
-      if (e.w === 3) e.deep = d < 4;
+      if (e.w === 3 && !g.rules.hard) e.deep = d < 4;
       if (e.w === 4 && e.cool <= 0) e.deep = random(g) < 0.4;
       if (e.w === 2 && e.cool <= 0) { // the big one, now and then, with room to get clear
         e.deep = !g.rules.hard && (endless(g) || e.rockets >= SPECIALS) && !g.map.inside && d > 8 && d < 17 && random(g) < 0.35;
