@@ -4,7 +4,7 @@ A cartoon first-person shooter where everything is a cod: you, the bots, the gun
 
 Play: https://getcodded.com
 
-- **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in Settings to use the fire button only.
+- **Phone:** left thumb swims, right thumb aims. Auto-fire shoots when you are on target; turn it off in Settings to use the fire button only. **Fire at the top right, with a finger**, also in Settings, moves the fire button and each gun’s other button up there, so that you can hold the phone with both thumbs moving and aiming, and fire with an index finger at the same time.
 - **Computer:** WASD, mouse to aim and fire, 1 to 0 or the wheel to change weapon, F to slap, G to throw, right-click to fire the other way (see Weapons), Shift to slide, Space to jump, Escape to pause.
 - **Full screen:** a button in Settings. iPhones don't allow it for web pages, so there use Share, Add to Home Screen.
 - **My cod:** five colours, twelve patterns, five builds, ready-made skins, or a random one, and a Santa suit made of cod. Everyone online sees it. Builds are only for looks. In team matches the body and fins stay the team's colour. Saved on the device, and with your account if you have one.

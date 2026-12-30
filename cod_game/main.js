@@ -559,6 +559,9 @@ let tuneful = 'dive'; // the menu song, or none
 let named = true; // team mates' names over their heads
 let warring = true; // the guns beyond the walls, their flak, and what they shoot at
 flip('flak', 'Sky battle and flak', () => warring, (v) => { warring = v; store('cod-flak', v ? '' : 'off'); });
+let high = false; // the fire button at the top right, for an index finger
+flip('finger', 'Fire at the top right, with a finger', () => high, (v) => { high = v; store('cod-finger', v ? 'on' : ''); document.body.classList.toggle('high', v); });
+$('finger').hidden = !touch;
 flip('mates', 'Team mates’ names', () => named, (v) => { named = v; store('cod-mates', v ? '' : 'off'); });
 const TUNES = [['dive', 'Dive'], ['old', 'original'], ['', 'off']];
 function setTune(name) { tuneful = name; store('cod-music', { dive: '', '': 'off' }[name] ?? name); $('music').textContent = `Menu music: ${TUNES.find(([n]) => n === name)[1]}`; }
@@ -1936,7 +1939,7 @@ addEventListener('pointermove', (e) => {
     input.x = d ? (dx / d) * k : 0;
     input.z = d ? (-dy / d) * k : 0;
     $('knob').style.transform = `translate(${input.x * 40}px,${-input.z * 40}px) rotate(${d > 6 ? Math.atan2(dy, dx) + Math.PI : 0}rad)`;
-  } else look(e.clientX - f.x, e.clientY - f.y, e.pointerType === 'mouse' ? 0.004 : 0.0062);
+  } else if (high && ['fire', 'deep'].includes(f.role)) { /* that finger only fires: a thumb is aiming */ } else look(e.clientX - f.x, e.clientY - f.y, e.pointerType === 'mouse' ? 0.004 : 0.0062);
   f.x = e.clientX;
   f.y = e.clientY;
 });
@@ -3524,6 +3527,7 @@ if (gfx) {
   master = store('cod-master') !== 'off';
   if (store('cod-flak') === 'off') $('flak').click();
   if (store('cod-mates') === 'off') $('mates').click();
+  if (touch && store('cod-finger') === 'on') $('finger').click();
   setGore((store('cod-gore') ?? '1') === '1');
   document.body.classList.toggle('touch', touch);
   showAccount();
