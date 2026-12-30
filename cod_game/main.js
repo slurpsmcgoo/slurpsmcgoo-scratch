@@ -2871,10 +2871,10 @@ const SLAPPER = [0.78, 0.9, 0.94];
 const PICKED = { rail: [0.4, 0.86, 1], rocket: [1, 0.42, 0.32], shell: [0.86, 0.54, 0.28], plate: [0.98, 0.98, 0.94], zap: [0.6, 0.95, 0.55], mini: [0.56, 0.66, 0.78], smg: [0.3, 0.33, 0.42], snipe: [0.36, 0.5, 0.34], saw: [1, 0.55, 0.12], armor: [0.8, 0.93, 0.98], copter: [1, 0.82, 0.25], salvo: [1, 0.3, 0.22], gun: [0.96, 0.78, 0.38] };
 const HALF_PI = Math.PI / 2;
 /** One of the copter's: a white-hot cod in an orange one, stretched along the way it goes. */
-function tracer(list, glassy, s, f, warm) { // warm: seen in infrared
+function tracer(list, glassy, s, f, warm, dark = false) { // warm: seen in infrared. dark: at night
   const v = Math.hypot(s.vx, s.vy, s.vz), way = [s.vx / v, s.vy / v, s.vz / v], back = DT * (1 - f) * v, turn = [Math.atan2(-way[0], -way[2]), Math.asin(way[1]), s.spin], at = (d) => [s.x - way[0] * (back + d), s.y - way[1] * (back + d), s.z - way[2] * (back + d)];
-  put(list, at(0), turn, warm ? [0.17, 0.2, 1.7] : AMMO.copter, [1, 0.8, 0.4], { plain: 1, flash: warm ? 1 : 0.95 });
-  put(glassy, at(0.7), turn, warm ? [0.34, 0.38, 3.4] : [0.22, 0.26, 2.4], [1, 0.34, 0.02], { plain: 1, flash: warm ? 1 : 0.1 });
+  put(list, at(0), turn, warm ? [0.17, 0.2, 1.7] : dark ? AMMO.copter.map((v) => v * 1.35) : AMMO.copter, [1, 0.8, 0.4], { plain: 1, flash: warm ? 1 : 0.95 });
+  put(glassy, at(0.7), turn, warm ? [0.34, 0.38, 3.4] : dark ? [0.42, 0.48, 3.6] : [0.22, 0.26, 2.4], [1, 0.34, 0.02], { plain: 1, flash: warm ? 1 : 0.1 });
 }
 /** The glow round something straight out of a gun: see-through, orange, and longer behind. */
 function ember(glassy, [x, y, z], yaw, pitch, k) {
@@ -2938,7 +2938,7 @@ function nightLights(eye) {
   }
   for (const [x, y, z] of lampsOf(g.map)) all.push([x, y, z, 11]);
   for (const t of g.tanks) if (runs(t) && t.by >= 0) all.push([t.x - Math.sin(t.hull) * 6, t.y + 1.2, t.z - Math.cos(t.hull) * 6, 10]); // headlights
-  for (const s of g.shots) if (s.rocket || s.dart) all.push([s.x, s.y, s.z, 7]);
+  for (const s of g.shots) if (s.rocket || s.dart) all.push([s.x, s.y, s.z, s.dart ? 14 : 7]);
   all.map((l) => [l, l[3] / (Math.hypot(l[0] - eye[0], l[1] - eye[1], l[2] - eye[2]) + 6)]).sort((a, b) => b[1] - a[1]).slice(0, 16).forEach(([l], i) => out.set(l, i * 4));
   return out;
 }
@@ -3092,7 +3092,7 @@ function draw() {
       const far = Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]);
       if (aloftNow && far < 1.6) continue;
       const low = aloftNow ? 0.34 * Math.max(0, 1 - far / 26) : 0, drop = low ? [-Math.sin(yaw) * Math.sin(pitch) * -low, -Math.cos(pitch) * low, -Math.cos(yaw) * Math.sin(pitch) * -low] : null;
-      tracer(list, glassy, drop ? { ...s, x: s.x - drop[0], y: s.y + drop[1], z: s.z - drop[2] } : s, f, aloftNow);
+      tracer(list, glassy, drop ? { ...s, x: s.x - drop[0], y: s.y + drop[1], z: s.z - drop[2] } : s, f, aloftNow, dark);
       continue;
     }
     if (s.plate) { platter(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], clock * 17, 1, s.edge && Math.atan2(-s.vx, -s.vz)); continue; }
@@ -3100,8 +3100,8 @@ function draw() {
     if (s.dart) { // a long thin streak, no longer than the way it has come
       const long = Math.max(0.6, Math.min(9, (2 - s.life + DT * f) * DART)), v = Math.hypot(flat, s.vy), turn = [Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), 0];
       const at = (back) => [s.x, s.y, s.z].map((q, i) => q - [s.vx, s.vy, s.vz][i] * (DT * (1 - f) + back / v));
-      put(list, at(long / 2), turn, [0.1, 0.11, long], [1, 0.55, 0.06], { plain: -1, flash: 0.35 });
-      put(glassy, at(long / 2), turn, [0.24, 0.26, long * 1.12], [1, 0.45, 0.02], { plain: -1, flash: aloftNow ? 1 : 0.14 });
+      put(list, at(long / 2), turn, dark ? [0.15, 0.17, long] : [0.1, 0.11, long], [1, 0.55, 0.06], { plain: -1, flash: dark ? 0.85 : 0.35 }); // white-hot at night
+      put(glassy, at(long / 2), turn, dark ? [0.55, 0.6, long * 1.15] : [0.24, 0.26, long * 1.12], [1, 0.45, 0.02], { plain: -1, flash: aloftNow ? 1 : 0.14 });
       continue;
     }
     if (s.tank) { // a fat one, and what it leaves behind
@@ -3264,7 +3264,7 @@ function draw() {
 
   // Up above: a cod for a sun, cod for clouds, and a passing school.
   if (dark) { // a pale one for a moon, and small bright ones for stars
-    put(sky, [-62, 58, -95], [-0.8, 0.1, 0], [13, 17, 30], [0.86, 0.9, 1], { flash: 0.55 });
+    put(sky, [-62, 58, -95], [-0.8, 0.1, 0], [13, 17, 30], [0.74, 0.79, 0.92], { flash: 0.15 });
     for (let i = 0; i < 90; i++) { const a = i * 2.39996, up = 0.14 + ((i * 37) % 90) / 78, far = 150, k = 0.5 + ((i * 13) % 7) * 0.13; put(sky, [Math.cos(a) * Math.cos(up) * far, Math.sin(up) * far, Math.sin(a) * Math.cos(up) * far], [a, 0.6, 0], [0.45 * k, 0.5 * k, 1.1 * k], [1, 1, 1], { plain: -1, flash: 0.75 + 0.2 * Math.sin(clock * 1.3 + i * 5) * (calm ? 0 : 1) }); }
   } else put(sky, [-62, 58, -95], [-0.8, 0.1, 0], [15, 20, 40], [1, 0.8, 0.22], { flash: 0.25 });
   for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 0.006; put(sky, [Math.cos(a) * (75 + (i % 3) * 18), 32 + (i * 7) % 19, Math.sin(a) * (75 + (i % 3) * 18)], [-a, 0, 0], [9 + (i % 4), 7, 24 + (i % 3) * 7], dark ? [0.5, 0.56, 0.75] : [1, 1, 1], { wiggle: 0.06, phase: i, speed: 0.8, flash: dark ? 0 : 0.45 }); }
