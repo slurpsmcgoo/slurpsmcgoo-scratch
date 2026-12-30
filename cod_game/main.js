@@ -2003,7 +2003,9 @@ function mark(vp, eye, mix, from) {
     const plain = kind.startsWith('name'), words = plain ? text : `${text} ${far}m`;
     el.hidden = plain && (w < 0 || Math.abs(u) > 1 || Math.abs(v) > 1 || far > (kind.includes('mate') ? (g.ents.length > 33 && folk(g).length > 24 ? 40 : 80) : 45));
     // Team mates: fainter further off, and more so when they are where we aim.
-    el.style.opacity = kind.includes('mate') ? Math.max(0.6, 1 - far / 120) * (Math.hypot(u * innerWidth, v * innerHeight) < 80 ? 0.5 : 1) : '';
+    // Everything else can be seen through as well, so that nobody hides behind a label.
+    const aimed = !plain && Math.hypot(px - innerWidth / 2, py - innerHeight / 2) < 120;
+    el.style.opacity = kind.includes('mate') ? Math.max(0.4, 0.8 - far / 120) * (Math.hypot(u * innerWidth, v * innerHeight) < 80 ? 0.45 : 1) : plain ? '' : (kind.startsWith('sector') ? 0.45 : kind === 'hot' ? 0.75 : 0.55) * (aimed ? 0.55 : 1);
     if (pad) {
       if (el.dataset.of !== pad.kind || !el.firstElementChild) { el.dataset.of = pad.kind; el.innerHTML = `${codIcon(css(PICKED[pad.kind]))}<i></i>`; }
       el.style.setProperty('--gone', `${Math.round(100 * (1 - Math.min(1, pad.wait / backIn(g, pad.kind))))}%`);
@@ -2102,9 +2104,8 @@ function flagNews({ what, team }, who) {
 /** A sector has changed hands. */
 function sectorNews(e, who) {
   const name = letter(e.s), ours = !fly && e.team === self().team, mine = !fly && e.ids.includes(seat);
-  if (e.what === 'lose') return ours && tell(`We lost ${name}`);
-  if (mine) banner(`${name} is ours`, 'Two points'); else tell(fly || !ours ? `${teamName(e.team)} took ${name}` : `We took ${name}`);
-  if (ours) sound.announce('score'); else if (!fly) sound.announce('taken');
+  if (e.what === 'lose') return; // the row of letters shows it
+  if (mine) { tell(`You took ${name}`); sound.gold(); } else tell(fly || !ours ? `${teamName(e.team)} took ${name}` : `We took ${name}`); // no voice: it happens every few seconds
 }
 const SIDES = ['Site A', 'Site B'];
 /** Search and destroy: what has just happened to the bomb. */
