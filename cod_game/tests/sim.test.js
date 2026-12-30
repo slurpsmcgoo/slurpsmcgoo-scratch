@@ -151,7 +151,7 @@ function match(level, seed, map, rules) {
   let shots = 0;
   let hits = 0;
   let stuck = 0;
-  while (!g.winner && g.t < 900) {
+  while (!g.winner && g.t < (g.map.size > 70 ? 1800 : 900)) { // on the biggest, seven can take a while to find each other
     step(g, idle, DT);
     for (const e of g.events.splice(0)) {
       if (e.type === 'shot') shots++;
@@ -332,7 +332,7 @@ test('rules from elsewhere are cleaned, and presets are valid', () => {
   for (const [name, r] of PRESETS) assert.equal(describeRules(cleanRules(r)).length, Object.keys(cleanRules(r)).filter((k) => cleanRules(r)[k] !== cleanRules()[k]).length, name);
 });
 for (const [name, rules] of [...PRESETS.slice(1), ['twelve cod, one hit', { cods: 12, damage: 5, speed: 1.65 }]]) test(`bots can finish a match: ${name}`, () => {
-  for (const map of ['cannery', 'harbour', 'trench', 'atlantis']) {
+  for (const map of name === 'Big Hard Cod' ? ['fort'] : ['cannery', 'harbour', 'trench', 'atlantis']) {
     const r = match('medium', 3, map, rules);
     assert.ok(r.winner, `${map} never ended: ${r.scores}`);
     assert.ok(r.stuck < Math.max(12, (rules.cods ?? 7) * 1.3), `${r.stuck}`);
@@ -745,9 +745,9 @@ test('without the cod gun you slap until you find something, and fall back on wh
 });
 test('settings saved before there were checkboxes still work', () => {
   for (const [guns, arms] of [['gun', 1], ['rails', 2], ['slaps', 0]]) assert.equal(cleanRules({ guns }).arms, arms);
-  for (const arms of [1024, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 1023);
+  for (const arms of [2048, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 2047);
   assert.equal(cleanRules({ arms: 0 }).arms, 0);
-  assert.equal(keptRules({ arms: 63 }).arms, 1023, 'all of them then is all of them now');
+  assert.equal(keptRules({ arms: 63 }).arms, 2047, 'all of them then is all of them now');
   assert.equal(keptRules(toKeep(cleanRules({ arms: 63 }))).arms, 63, 'but leaving out the minigun is remembered');
   assert.equal(keptRules({ arms: 9 }).arms, 9);
   assert.deepEqual(keptRules(null), cleanRules());
@@ -865,7 +865,7 @@ test('the minigun cods someone in under two seconds, half a health at a time', (
   let t = 0;
   const seen = [];
   while (!a.score && t < 4) { Object.assign(b, { x: -12, z: 12, vx: 0, vz: 0 }); seen.push(...step(g, { ...idle, w: 6, fire: true, pitch: -0.03 }, DT).events.splice(0)); t += DT; }
-  assert.ok(t > SPIN + 0.5 && t < 2.2, `${t} s`);
+  assert.ok(t > SPIN + 0.35 && t < 2.2, `${t} s`);
   assert.equal(seen.find((e) => e.type === 'cod').how, 'mini');
 });
 test('a tower comes down when its legs go, and a tree when its trunk does', () => {

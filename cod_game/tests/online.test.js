@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BOUNCES, createGame } from '../sim.js';
+import { BOUNCES, createGame, SPEEDS } from '../sim.js';
 import { groundAt } from '../maps.js';
 import { Guest, Host, VERSION, cleanName, SEATS, pace, packAll, packCod, packShot, unpackAll, unpackShot } from '../online.js';
 import { target } from '../sim.js';
@@ -91,9 +91,9 @@ test('lag compensation: a guest who aims true hits a moving cod', () => {
       if (i === 60) { Object.assign(me, { x: -19, z: 8, y: 0 }); a.aim = { ...idle, yaw: Math.PI }; }
       if (i <= 60) return void a.step(idle, DT);
       const foe = a.g.ents[0];
-      const d = Math.hypot(foe.x - me.x, foe.z - me.z), lead = d / 50;
+      const d = Math.hypot(foe.x - me.x, foe.z - me.z), lead = d / SPEEDS.shot;
       a.aim.yaw = Math.atan2(-(foe.x + foe.vx * lead - me.x), -(foe.z + foe.vz * lead - me.z));
-      a.aim.pitch = -0.035;
+      a.aim.pitch = -0.01;
       shots += a.step({ ...a.aim, fire: true, deep: true }, DT).filter((e) => e.type === 'shot' && e.id === 1).length;
     });
     assert.ok(shots > 20 && hits / shots > 0.7, `lag ${lag}: ${hits} of ${shots}`);
@@ -379,7 +379,7 @@ test('the cod gun strays the same way for the shooter and for the host', () => {
     mine.push(...a.step({ ...idle, yaw: 0.4, fire: i > 40, deep: i > 130 }, DT).filter((e) => e.type === 'shot' && e.id === 1).map((e) => e.shot));
   });
   assert.ok(theirs.length > 10);
-  const way = (s) => [Math.atan2(s.vx, s.vz), s.vy / 50];
+  const way = (s) => [Math.atan2(s.vx, s.vz), s.vy / SPEEDS.shot];
   theirs.forEach((s, i) => { const [p, q] = way(s), [r, t] = way(mine[i]); assert.ok(Math.abs(p - r) < 0.004 && Math.abs(q - t) < 0.004, `shot ${i}: ${p - r} ${q - t}`); });
 });
 test('everyone sees which weapon you hold, and who you are cooking', () => {

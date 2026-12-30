@@ -19,7 +19,7 @@ const BACK = 40, SOON = 15, LEFT = 45; // seconds until a wrecked one is replace
 export const FRESH = 6; // the same on the test range
 const HOLDOFF = 12; // seconds a free one is kept for people before a bot takes it
 /** What each weapon does to it. A shot from the cod gun does 1 to a cod; one from a rocket, 5. */
-const DENT = { shot: 0.25, smg: 0.12, mini: 0.16, mg: 0.16, shell: 0.12, both: 0.12, plate: 1.5, snipe: 2.5, rail: 8, deep: 14, copter: 0.12, saw: 0.5, slap: 0.3, rocket: 10, lob: 18, nade: 8, keg: 8, salvo: 20, tank: 8.5, dart: 14 }; // five of one, three of the other
+const DENT = { shot: 0.25, smg: 0.12, mini: 0.16, mg: 0.16, shell: 0.12, both: 0.12, plate: 1.5, snipe: 2.5, musket: 2.5, codonet: 0.6, rail: 8, deep: 14, copter: 0.12, saw: 0.5, slap: 0.3, rocket: 10, lob: 18, nade: 8, keg: 8, salvo: 20, tank: 8.5, dart: 14 }; // five of one, three of the other
 const r2 = (v) => Math.round(v * 100) / 100;
 const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 

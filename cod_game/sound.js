@@ -492,3 +492,65 @@ export function dance(t, w, song) {
   band.focus(w);
   for (let when; (when = ahead + song.INTRO + (upto + 1) * song.STEP) < now + 0.2; upto++) if (when > now - 0.03) band.play(upto + 1, Math.max(now, when));
 }
+
+// ---------- fifes and drums ----------
+// The first line of La Marseillaise (1792), for the look round before Codterloo. [note, beats], and null for a rest.
+const LINE = [[67, 0.25], [67, 0.75], [67, 0.25], [72, 1], [72, 1], [74, 1], [74, 1], [79, 1.5], [76, 0.5], [null, 1], [72, 0.75], [76, 0.25], [72, 1], [69, 1], [77, 2], [74, 0.75], [71, 0.25], [72, 2.6]];
+const BEAT = 0.5;
+let corps = null;
+/** on: they should be playing now. Said over and over; they start once, and stop when it isn't so any more. */
+export function fifes(on) {
+  if (!on || (corps && corps.ctx !== ctx)) { if (corps) { try { corps.all.gain.setTargetAtTime(0.0001, corps.ctx.currentTime, 0.08); } catch { /* it has closed */ } corps = null; } if (!on) return; }
+  if (corps || !ctx || ctx.state !== 'running') return;
+  const all = ctx.createGain(), t0 = ctx.currentTime + 0.15;
+  all.gain.value = 0.9;
+  all.connect(out);
+  corps = { all, ctx };
+  const drum = (t, v, len = 0.09) => { // a snare: skin, and the wires under it
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), o = ctx.createOscillator(), h = ctx.createGain();
+    s.buffer = hiss; f.type = 'highpass'; f.frequency.value = 1500;
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len);
+    s.connect(f).connect(g).connect(all); s.start(t); s.stop(t + len);
+    o.type = 'triangle'; o.frequency.setValueAtTime(230, t); o.frequency.exponentialRampToValueAtTime(150, t + 0.06);
+    h.gain.setValueAtTime(v * 0.9, t); h.gain.exponentialRampToValueAtTime(0.0008, t + 0.08);
+    o.connect(h).connect(all); o.start(t); o.stop(t + 0.09);
+  };
+  const fife = (note, t, len, off, vol) => {
+    const f = 440 * 2 ** ((note + 12 - 69) / 12) * off, g = ctx.createGain(), wob = ctx.createOscillator(), depth = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.025); g.gain.setValueAtTime(vol, t + Math.max(0.03, len - 0.05)); g.gain.linearRampToValueAtTime(0.0001, t + len);
+    wob.frequency.value = 5.6; depth.gain.value = f * 0.006; wob.connect(depth); wob.start(t); wob.stop(t + len);
+    for (const [type, k, v] of [['sine', 1, 1], ['triangle', 1, 0.35], ['sine', 2, 0.22]]) { const o = ctx.createOscillator(), a = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f * k * 0.985, t); o.frequency.linearRampToValueAtTime(f * k, t + 0.03); depth.connect(o.frequency); a.gain.value = v; o.connect(a).connect(g); o.start(t); o.stop(t + len); }
+    const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), a = ctx.createGain(); // breath
+    s.buffer = hiss; s.loop = true; b.type = 'bandpass'; b.frequency.value = f * 1.5; b.Q.value = 2; a.gain.value = 0.16; s.connect(b).connect(a).connect(g); s.start(t); s.stop(t + len);
+    g.connect(all);
+  };
+  let at = 2.75; // a roll first
+  for (let i = 0; i < 34; i++) drum(t0 + (i / 34) * 2.6 * BEAT, 0.05 + 0.12 * (i / 34), 0.05);
+  for (const [note, beats] of LINE) { if (note !== null) for (const [off, v] of [[1, 0.13], [1.006, 0.08]]) fife(note, t0 + at * BEAT, beats * BEAT * 0.94, off, v); at += beats; }
+  for (let b = 4; b < 19; b++) for (const [d, v] of b % 2 ? [[0, 0.2], [0.5, 0.1], [0.75, 0.1]] : [[0, 0.26], [0.25, 0.08], [0.5, 0.14], [0.75, 0.08]]) drum(t0 + (b + d) * BEAT, v);
+  for (let i = 0; i < 14; i++) drum(t0 + (19 + i / 14) * BEAT, 0.12, 0.05);
+  drum(t0 + 20 * BEAT, 0.4, 0.2);
+}
+/** A Codsket going off: the pan, then the charge, and a long dirty boom. */
+export const musket = gunfire((near) => { wet(5200, 0.05, 0.6 * near); setTimeout(() => { clip('boom', 0.8 * near, 0.85); clip('gun2', 0.7 * near, 0.5); wet(380, 0.5, 1.1 * near); tone(120, 30, 0.4, 0.5 * near, 'triangle'); }, 45); });
+/** One stroke of a tail. fast: 0..1.3. The slower it swims, the lower and softer. side: -1 left to 1 right. */
+export function stroke(near, fast, side = 0) {
+  if (!ctx || ctx.state !== 'running' || near * fast < 0.01) return;
+  const t = ctx.currentTime, long = 0.2 - fast * 0.05, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain(), pan = ctx.createStereoPanner?.();
+  s.buffer = hiss;
+  f.type = 'bandpass';
+  f.Q.value = 1.4;
+  f.frequency.setValueAtTime((420 + fast * 260) * (0.85 + Math.random() * 0.3), t);
+  f.frequency.exponentialRampToValueAtTime(260, t + long);
+  v.gain.setValueAtTime(0.0008, t);
+  v.gain.exponentialRampToValueAtTime(Math.max(0.001, 0.6 * near * fast), t + 0.045);
+  v.gain.exponentialRampToValueAtTime(0.0008, t + long);
+  s.connect(f).connect(v);
+  if (pan) { pan.pan.value = Math.max(-0.9, Math.min(0.9, side * 0.9)); v.connect(pan).connect(out); } else v.connect(out);
+  s.start(t, Math.random());
+  s.stop(t + long + 0.02);
+}
+/** A bullet going by: a crack, and the air closing behind it. */
+export const whizz = gunfire((near) => { wet(4600, 0.03, 0.9 * near); tone(2600 + Math.random() * 500, 700, 0.11, 0.05 * near, 'sawtooth'); wet(1500, 0.14, 0.35 * near); });
+export const stab = gunfire((near) => { wet(3600, 0.12, 0.5 * near); tone(2100, 900, 0.09, 0.08 * near, 'triangle'); });
+export const locked = () => { for (const t of [0, 0.09]) tone(1650, 1650, 0.05, 0.12, 'square', t); };

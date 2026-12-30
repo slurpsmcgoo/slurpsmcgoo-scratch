@@ -13,9 +13,9 @@ import { cleanSkin, unlaurelled } from './skin.js';
 import { volley } from './copter.js';
 import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as roost, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
-import { BOUNCES, CHUNK, NAMES, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { BOUNCES, CHUNK, NAMES, RAM, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 51; // raise when the messages change
+export const VERSION = 54; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -87,11 +87,11 @@ function notices(me, seat, e) {
 }
 /** A shot, as a short list: a minigun sends sixteen a second to everyone. */
 const KIND = ['rocket', 'big', 'plate', 'edge', 'tight', 'mini', 'smg', 'spit', 'tank', 'dart', 'mg'];
-export const packShot = ({ id, shot: s }) => ({ type: 'shot', s: [id, s.id, r2(s.x), r2(s.y), r2(s.z), r2(s.vx), r2(s.vy), r2(s.vz), r2(s.life), Math.round(s.spin * 10) / 10, KIND.reduce((n, k, i) => n + (s[k] ? 1 << i : 0), 0)] });
+export const packShot = ({ id, shot: s }) => ({ type: 'shot', s: [id, s.id, r2(s.x), r2(s.y), r2(s.z), r2(s.vx), r2(s.vy), r2(s.vz), r2(s.life), Math.round(s.spin * 10) / 10, KIND.reduce((n, k, i) => n + (s[k] ? 1 << i : 0), 0), ...(s.seek === undefined ? [] : [s.seek + (s.slip ? 64 : 0)])] }); // 64 more: it will miss
 /** And back. Anything that isn't right fails the check for shots. */
 export function unpackShot({ s }) {
-  if (!Array.isArray(s) || s.length !== 11 || !s.every(Number.isFinite)) return { type: 'nonsense' };
-  const [id, n, x, y, z, vx, vy, vz, life, spin, kind] = s, shot = { id: n, by: id, x, y, z, vx, vy, vz, life, spin };
+  if (!Array.isArray(s) || ![11, 12].includes(s.length) || !s.every(Number.isFinite)) return { type: 'nonsense' };
+  const [id, n, x, y, z, vx, vy, vz, life, spin, kind, seek] = s, shot = { id: n, by: id, x, y, z, vx, vy, vz, life, spin, ...(seek === undefined ? {} : { seek: seek & 63, ...(seek & 64 ? { slip: true } : {}) }) };
   KIND.forEach((k, i) => { if ((kind >> i) & 1) shot[k] = true; });
   if (shot.plate) shot.left = BOUNCES;
   return { type: 'shot', id, shot };
@@ -262,7 +262,7 @@ export class Host {
     if (m.k === 'at' && m.n > (this.guests.get(seat).n ?? -1)) {
       this.guests.get(seat).n = m.n;
       Object.assign(e, { nx: x, ny: y, nz: z, yaw, pitch, vx: num(m.vx, -40, 40) ?? 0, vz: num(m.vz, -40, 40) ?? 0, w: holding(m.p), slide: m.p & 16 ? 0.15 : 0 });
-      if (gunning(this.g, e)) this.g.copter.trigger = !!(m.p & 64);
+      if (gunning(this.g, e)) copterOf(this.g, e).trigger = !!(m.p & 64);
     } else if (['fire', 'charge', 'rail', 'slap', 'toss', 'call', 'salvo', 'grab', 'load'].includes(m.k)) {
       const { g } = this;
       const w = Number.isInteger(m.w) && WEAPONS[m.w] ? m.w : 0;
@@ -302,6 +302,7 @@ export class Host {
       }
       if (e.w === w && [7, 9].includes(w) && m.k === 'fire') { if (e.due > g.t) return; e.due = Math.max(e.due ?? 0, g.t - 0.4) + (w === 9 ? 0.115 : 0.065); }
       for (const c of ['cool', 'tossed', 'slapped']) if (e[c] < 0.12) e[c] = 0;
+      if (e.ram < 0.6) e.ram = 0;
       if (e.reload < 0.3 && e.reload > 0) { e.reload = 0; e.mag = 12; }
       if (m.k === 'toss') toss(g, e, dir);
       if (m.k === 'slap') slap(g, e, ago);
@@ -380,7 +381,7 @@ export class Host {
     say('picks', g.picks.map((s, i) => due(`p${i}`, s.wait)));
     say('kegs', g.map.kegs.map((k) => (k.hp > 0 ? (k.fuse > 0 ? 1 : 2) : 0)));
     say('drops', g.drops.map((s) => [s.id, numberOf(s.kind), s.n, r2(s.x), r2(s.y), r2(s.z)]));
-    say('cop', g.copter ? [g.copter.by, r2(g.copter.from), g.copter.turn, +g.copter.man] : 0);
+    say('cop', g.copters.length ? g.copters.flatMap((c) => [c.by, r2(c.from), c.turn, +c.man]) : 0); // four for each
     if (g.tanks.length) say('tanks', g.tanks.map((t, i) => [t.by, Math.ceil(t.hp), due(`t${i}`, t.wait), Math.round(t.hull * 20) / 20, ...(t.by < 0 ? [r2(t.x), r2(t.y), r2(t.z)] : [0, 0, 0]), +t.ap, t.gun]));
     if (g.head) say('head', r2(g.head));
     say('sal', g.salvo ? [g.salvo.by, r2(g.salvo.from), g.salvo.seed, g.salvo.x, g.salvo.y, g.salvo.z] : 0);
@@ -513,6 +514,7 @@ export class Guest {
     if (['shot', 'cannon'].includes(e.type)) return seat(e.id) && e.shot && seat(e.shot.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'life', 'spin', 'id'].every((k) => Number.isFinite(e.shot[k]));
     if (e.type === 'toss') return seat(e.id) && e.nade && seat(e.nade.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'fuse', 'id'].every((k) => Number.isFinite(e.nade[k]));
     if (e.type === 'zap') return seat(e.id) && (e.to === -1 || seat(e.to)) && Number.isFinite(e.heat);
+    if (e.type === 'jink') return seat(e.id) && at(e) && Number.isFinite(e.y);
     if (e.type === 'chip') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.k === undefined || (e.k > 0.1 && e.k <= 1));
     if (e.type === 'clink') return at(e) && Number.isFinite(e.y);
     if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.keg === undefined || Number.isInteger(e.keg));
@@ -548,7 +550,7 @@ export class Guest {
       this.wait -= dt;
       if (this.wait <= 0) {
         this.wait += SEND_EVERY * 0.66;
-        this.link.send({ k: 'at', n: ++this.n, ...place(), vx: r2(me.vx), vz: r2(me.vz), p: pose(me) + (gunning(g, me) && g.copter.trigger ? 64 : 0) }, true);
+        this.link.send({ k: 'at', n: ++this.n, ...place(), vx: r2(me.vx), vz: r2(me.vz), p: pose(me) + (gunning(g, me) && copterOf(g, me).trigger ? 64 : 0) }, true);
       }
     }
     const ev = g.events.splice(0).filter((e) => OWN.includes(e.type) || ['empty', 'short'].includes(e.type));
@@ -613,7 +615,11 @@ export class Guest {
       s.v = by < 0 ? 0 : -at.vx * Math.sin(s.hull) - at.vz * Math.cos(s.hull);
       Object.assign(s, { x: at.x, y: at.y, z: at.z, hull: s.hull + (Math.abs(turn) > 1 ? turn : turn * 0.2) });
     });
-    g.copter = list(a.cop, 4) && g.ents[a.cop[0]] ? { by: a.cop[0], from: a.cop[1], turn: a.cop[2], man: !!a.cop[3] } : null;
+    g.copters = [];
+    if (Array.isArray(a.cop) && a.cop.length % 4 === 0 && a.cop.length <= SEATS * 4 && a.cop.every(Number.isFinite)) for (let i = 0; i < a.cop.length; i += 4) {
+      const [by, from, turn, man] = a.cop.slice(i, i + 4), was = g.ents[by] && copterOf(g, g.ents[by]);
+      if (g.ents[by] && !was) g.copters.push({ by, from, turn, man: !!man });
+    }
     if (g.wave && list(a.wave, 3)) [g.wave.n, g.wave.left, g.wave.rest] = [a.wave[0], a.wave[1], until(a.wave[2])];
     if (g.bomb && list(a.bomb, 13)) {
       const [round, attack, over, by, x, y, z, planted, fuse, left, who, work, idle] = a.bomb, held = g.ents[by];
@@ -665,6 +671,7 @@ export class Guest {
       if (e.lost) who[WEAPONS[e.lost].special] = 0; else if (e.lost === 0) who.gun = false;
       give(who, e.kind, g, e.n);
       if (e.kind === 'shell') who.barrels = 2;
+      if (e.kind === 'musket' && e.n !== undefined) who.ram = RAM;
     }
     if (e.type === 'streak') who.streak = e.n;
     if (e.type === 'splat') {
