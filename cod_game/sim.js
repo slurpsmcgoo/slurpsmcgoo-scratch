@@ -22,7 +22,7 @@ export const MAG = 12;
 const SPEED = 6.4;
 const JUMP = 6.6;
 const GRAVITY = 17;
-const SHOT_SPEED = 50;
+export const SPEEDS = { shot: 380, smg: 330, mini: 850, mg: 850 }; // metres a second, as a pistol, a silenced one and a machine gun fire
 const SHOT_LIFE = 1.3;
 // Plates. Level, one is wide and deadly, but sinks as it goes, and swerves off to the side once it has touched anything.
 // On its edge it is quicker and hops along, and has to be on target: it is only as wide as it is thick.
@@ -47,7 +47,7 @@ const CODONET = 2.8; // how far the blade on the end of it reaches
 export const FUEL = 90; // bites in a full Codsaw
 const TOOTH = 0.12, BLADE = 2.8; // seconds between them, and how far it reaches
 export const SLUGS = 90; // in a full Whispercod, which is silenced, quick, weak, and only good up close
-const HUSH = 0.065, CLOSE = 0.34; // seconds between its shots, and how long each flies: about 17 metres
+const HUSH = 0.065, CLOSE = 17 / 330; // seconds between its shots, and how long each flies: 17 metres
 export const BELT = 120; // cod in a full minigun
 export const SPIN = 0.5; // seconds until it is fast enough to fire
 export const PLATES = 4;
@@ -528,7 +528,7 @@ export function roofGun(g, e, dir, ago = 0) {
   if (e.cool > 0) return null;
   e.cool = 0.1;
   e.loud = g.t;
-  launch(g, e, stray(e, dir), ago, 80, { mg: true });
+  launch(g, e, stray(e, dir), ago, SPEEDS.mg, { mg: true });
   return 'fire';
 }
 function launch(g, e, dir, ago, speed, more) {
@@ -611,7 +611,7 @@ export function fire(g, e, dir, ago = 0) {
   if (e.w === 7) {
     if (!endless(g)) e.slugs--;
     e.cool = HUSH;
-    launch(g, e, stray(e, dir, g.rules.hard), ago, SHOT_SPEED, { smg: true, life: CLOSE, at: g.t - ago });
+    launch(g, e, stray(e, dir, g.rules.hard), ago, SPEEDS.smg, { smg: true, life: CLOSE, x0: e.x, z0: e.z });
     return 'fire';
   }
   if (e.w === 8) { // scoped, it goes exactly where you look
@@ -637,7 +637,7 @@ export function fire(g, e, dir, ago = 0) {
     if ((e.deep && !g.rules.hard) || (!e.remote && e.spin < 1)) return null;
     if (!endless(g)) e.belt--;
     e.cool = 0.06;
-    launch(g, e, stray(e, dir, g.rules.hard), ago, SHOT_SPEED, { mini: true });
+    launch(g, e, stray(e, dir, g.rules.hard), ago, SPEEDS.mini, { mini: true });
     return 'fire';
   }
   if (e.burst > 0) e.burst--;
@@ -650,7 +650,7 @@ export function fire(g, e, dir, ago = 0) {
     e.reload = RELOAD;
     g.events.push({ type: 'reload', id: e.id });
   }
-  launch(g, e, dir, ago, SHOT_SPEED, { tight: !!e.deep && !g.rules.hard });
+  launch(g, e, dir, ago, SPEEDS.shot, { tight: !!e.deep && !g.rules.hard });
   return 'fire';
 }
 const LOCK = 0.17, VEER = 2.6; // radians from the middle of the view that will do, and how fast a rocket can turn after it
@@ -930,7 +930,7 @@ function hit(g, e, s) {
   g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, ...(s.copter ? { pop: true } : {}), hurt: hurts(g, e, s.by), ...inTheEye(g, e, s.ago, [s.x - way[0] * 2, s.y - way[1] * 2, s.z - way[2] * 2], way) });
   if (s.copter) pop(g, s, e.id);
   if (s.spit) return wound(g, e, s.by, 1, Math.atan2(s.vx, s.vz), 'spit');
-  wound(g, e, s.by, s.mini || s.mg ? 0.65 : s.copter ? 0.35 : s.smg ? 0.55 - 0.3 * Math.max(0, Math.min(1, ((g.t - s.at) * SHOT_SPEED - 6) / 6)) : 1, Math.atan2(s.vx, s.vz), s.mg ? 'mg' : s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot');
+  wound(g, e, s.by, s.mini || s.mg ? 0.65 : s.copter ? 0.35 : s.smg ? 0.55 - 0.3 * Math.max(0, Math.min(1, (Math.hypot(s.x - s.x0, s.z - s.z0) - 6) / 6)) : 1, Math.atan2(s.vx, s.vz), s.mg ? 'mg' : s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot');
 }
 /** how: what did it, for the news. A guest's copy of the match never hurts anyone. */
 export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
@@ -1519,6 +1519,7 @@ function downhill(map, field, e) {
   return to;
 }
 
+const WILD = +(globalThis.WILD ?? 1.5); // bullets are there at once, so bots aim them less well, or nobody would stand a chance
 const IDEAL = [11, 20, 11, 3, 9, 4, 10, 8, 26, 1, 14]; // metres each weapon is best at, in the order of WEAPONS
 /** The best thing to hold at a distance, for bots that know. */
 function choose(g, e, d) {
@@ -1790,7 +1791,7 @@ function runBot(g, e, dt) {
     e.aim.wait -= dt;
     const d = Math.hypot(foe.x - e.x, foe.z - e.z) || 0.01; // two can be squeezed into the very same corner
     if (d < (e.w === 10 ? 2.8 : 2) && e.aim.wait <= 0) slap(g, e);
-    const lead = (d / (e.w === 2 ? ROCKET_SPEED : e.w === 4 ? (e.deep ? ROLL_SPEED : PLATE_SPEED) : SHOT_SPEED)) * ([1, 5, 8, 9, 10].includes(e.w) ? 0 : L.lead);
+    const lead = (d / (e.w === 2 ? ROCKET_SPEED : e.w === 4 ? (e.deep ? ROLL_SPEED : PLATE_SPEED) : SPEEDS.shot)) * ([1, 5, 8, 9, 10].includes(e.w) ? 0 : L.lead);
     // Now and then, the barrel beside them is the better target.
     const keg = [0, 1, 3].includes(e.w) && ((g.t / 3 + e.id) | 0) % 3 === 0 && kegs(g).find((k) => Math.hypot(k.x - foe.x, k.z - foe.z) < 2.6 && Math.abs(k.y - foe.y) < 1.5 && Math.hypot(k.x - e.x, k.z - e.z) > 5);
     const aim = keg ? { x: keg.x, y: keg.y - 0.2, z: keg.z, vx: 0, vz: 0 } : foe;
@@ -1803,7 +1804,7 @@ function runBot(g, e, dt) {
     if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slaps && !party(g) && sees(g.map, e, foe)) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt * (foe.tank ? 5 : 1)) toss(g, e, heading(want, 0.1), d * 0.95);
       const across = wits ? Math.min(1, Math.abs((foe.vx - e.vx) * -(foe.z - e.z) + (foe.vz - e.vz) * (foe.x - e.x)) / d / 9) : 0; // harder to hit when they cut across
-      const wobble = () => (random(g) + random(g) - 1) * L.error * (1 + across * 0.8) * (e.w === 8 ? 0.6 : 1) * (post ? 0.6 : 1); // a scope makes a small mistake smaller
+      const wobble = () => (random(g) + random(g) - 1) * L.error * (1 + across * 0.8) * (e.w === 8 ? 0.6 : [0, 6, 7].includes(e.w) ? WILD : 1) * (post ? 0.6 : 1); // a scope makes a small mistake smaller
       if (e.w === 3 && !g.rules.hard) e.deep = d < 4;
       if (e.w === 4 && e.cool <= 0) e.deep = random(g) < 0.4;
       if (e.w === 2 && e.cool <= 0) { // the big one, now and then, with room to get clear
@@ -2416,8 +2417,10 @@ export function flyShots(g, tick, onHit) {
     const far = v * dt;
     const free = rayWorld(g.map, s.x, s.y, s.z, s.vx / v, s.vy / v, s.vz / v, far);
     const k = free / v;
-    // Test the middle and end of the move, so fast cod can't pass through.
-    for (const f of [0.5, 1]) {
+    // Test all along the move, so that nothing passes through anybody. A fast one takes more looking at, but is gone sooner.
+    const n = s.copter ? 2 : Math.max(2, Math.ceil(free / 0.45));
+    for (let i = 1; i <= n; i++) {
+      const f = i / n;
       const x = s.x + s.vx * k * f, y = s.y + s.vy * k * f, z = s.z + s.vz * k * f;
       const e = g.ents.find((o) => o.id !== s.by && !o.dead && !o.tank && !spared(g, o, s.by) && bodyDistance(seenAs(g, o, s.ago), x, y, z) < (s.big || s.tank ? 0.95 : 0.62) ** 2);
       if (e) { Object.assign(s, { x, y, z, life: 0 }); onHit(e, s); break; }
