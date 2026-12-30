@@ -369,7 +369,7 @@ export function botDrive(g, e, dt, random) {
   const t = tankOf(g, e), L = e.level ?? g.level, net = netOf(g.map), p = (t.plan ??= { at: nearest(net, t.x, t.z), to: -1, side: 0, look: 0, stuck: [t.x, t.z, g.t], back: 0 });
   if ((p.look -= dt) <= 0) {
     p.look = 0.4 + random() * 0.3;
-    let best = null, near = 58;
+    let best = null, near = g.rules.dark ? 42 : 58;
     for (const o of g.ents) {
       if (o === e || o.dead || o.off || o.shield > 0 || allies(g, o, e)) continue;
       const d = Math.hypot(o.x - t.x, o.z - t.z) - (o.tank ? 15 : 0) - (e.aim?.id === o.id ? 5 : 0);
@@ -422,7 +422,7 @@ export function botGun(g, e, dt, random) {
   seat(t, e);
   if ((e.think -= dt) <= 0) {
     e.think = 0.35 + random() * 0.3;
-    let best = null, near = 48;
+    let best = null, near = g.rules.dark ? 34 : 48;
     for (const o of g.ents) {
       if (o === e || o.dead || o.off || o.tank || o.shield > 0 || allies(g, o, e)) continue;
       const d = Math.hypot(o.x - e.x, o.z - e.z) - (e.aim?.id === o.id ? 5 : 0);
