@@ -1,4 +1,4 @@
-// Realistic Cod: a limitless, nearly empty sea floor, and one cod on it. Pure: no page, no drawing.
+// Cod Life: a limitless, nearly empty sea floor, and one cod on it. Pure: no page, no drawing.
 // Real cod hear 30 to 470 Hz, taste small food with a whisker on the chin, feel others move with the line along their sides,
 // cruise at about half their length a second, and eat smaller cod from about a third of their own length down. So does this one, though it
 // swims a few times faster than that and feels things from further off, or nobody would ever meet anything.

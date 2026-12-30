@@ -70,7 +70,7 @@ test('Codterloo: nothing but Codskets, for everybody, under the rules of Hard Co
   assert.deepEqual(Object.keys(hows).sort(), ['codonet', 'musket'], JSON.stringify(hows));
   assert.ok(g.ents.every((e) => e.w === 10));
 });
-test('rockets lock on to an enemy’s cod copter, and it takes three on average to bring it down. Not in Hard Cod', () => {
+test('rockets lock on to an enemy’s cod copter, and it takes three on average to bring it down, in Hard Cod as well', () => {
   let rockets = 0, downs = 0;
   const { g, me, foe } = pair(10);
   const up = () => { Object.assign(foe, { dead: 0, copter: true }); call(g, foe); g.t += 6; };
@@ -87,6 +87,6 @@ test('rockets lock on to an enemy’s cod copter, and it takes three on average 
     for (let k = 0; k < 150 && g.shots.length; k++) { Object.assign(foe, { dead: 0, hp: MAX_HP, shield: 9, x: 20, z: 20 }); step(g, { ...idle, w: 2 }, DT); }
   }
   assert.ok(rockets / downs > 2.6 && rockets / downs < 3.4, `${rockets / downs} rockets each, of ${TOUGH}`);
-  assert.equal(lockOn({ ...g, rules: { ...g.rules, hard: 1 } }, me, way()), null);
+  assert.equal(lockOn({ ...g, rules: { ...g.rules, hard: 1 } }, me, way()), g.copters[0] ?? null);
   for (const more of [{}, { seek: 5 }, { seek: 63, slip: true }]) { const s = { id: 3, by: 1, x: 1, y: 2, z: 3, vx: 4, vy: 5, vz: 6, life: 3, spin: 0, rocket: true, ...more }; assert.deepEqual(unpackShot(packShot({ id: 1, shot: s })).shot, s); }
 });

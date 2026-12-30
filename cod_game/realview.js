@@ -1,4 +1,4 @@
-// The page's half of Realistic Cod: what a cod sees (nearly all the way round, not far, and without much red), what its whisker
+// The page's half of Cod Life: what a cod sees (nearly all the way round, not far, and without much red), what its whisker
 // tastes, what the line along its sides feels, and otherwise nothing: no score, no map, no health. The sea itself is in real.js.
 import { SIGHT, createReal, epitaph, feel, floorOf, foodNear, hash, live, taste } from './real.js';
 import { lookFrom, put } from './gl.js';
