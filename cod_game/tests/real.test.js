@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FEEL, SIGHT, START, createReal, epitaph, feel, floorOf, foodNear, live, swallows, taste } from '../real.js';
+
+const DT = 1 / 30, on = { x: 0, z: 1, yaw: 0, pitch: 0, burst: false };
+const other = (r, more) => { const f = { id: 99, x: r.x, y: r.y, z: r.z - 5, yaw: 0, pitch: 0, v: 0.4, base: 0.4, len: 40, up: r.y - floorOf(r.x, r.z - 5), beat: 0, mood: '', until: 0, hungry: false, tired: 0, ...more }; r.fish = [f]; r.next = 1e9; return f; };
+test('the sea has no end, and the floor is the same whenever you come back', () => {
+  const r = createReal(5);
+  Object.assign(r, { x: 1e6, z: -2e6, y: 0 }); r.next = 1e9;
+  for (let i = 0; i < 300; i++) live(r, on, DT);
+  assert.ok(r.z < -2e6 - 4 && r.y >= floorOf(r.x, r.z) + 0.12 && Number.isFinite(r.y));
+  assert.equal(floorOf(123.4, -987.6), floorOf(123.4, -987.6));
+  r.eaten.clear();
+  assert.deepEqual(foodNear(r, 30), foodNear(r, 30));
+  assert.ok(Math.abs(floorOf(7.999, 3) - floorOf(8.001, 3)) < 0.02);
+});
+test('it is mostly empty: something to eat every half a minute or so, and somebody about for less than a third of the time', () => {
+  let about = 0, all = 0, ate = 0;
+  for (let s = 1; s <= 8; s++) {
+    const r = createReal(s * 91);
+    for (let i = 0; i < 30 * 400; i++) {
+      const c = foodNear(r, 5.5).filter((f) => f.kind !== 'bait').sort((p, q) => Math.hypot(p.x - r.x, p.z - r.z) - Math.hypot(q.x - r.x, q.z - r.z))[0];
+      const yaw = c ? Math.atan2(-(c.x - r.x), -(c.z - r.z)) : r.yaw, pitch = c ? Math.atan2(c.y - r.y, Math.hypot(c.x - r.x, c.z - r.z)) : (floorOf(r.x, r.z) + 0.4 - r.y) * 0.5;
+      for (const f of r.fish) f.hungry = false;
+      for (const e of live(r, { ...on, yaw, pitch }, DT)) if (e.type === 'eat') ate++;
+      all++; if (r.fish.some((f) => Math.hypot(f.x - r.x, f.z - r.z) < SIGHT)) about++;
+    }
+  }
+  const every = (8 * 400) / ate;
+  assert.ok(every > 20 && every < 90, `${every} seconds`);
+  assert.ok(about / all > 0.04 && about / all < 0.33, `${about / all}`);
+});
+test('a third of your length goes down in one, and so do you', () => {
+  assert.ok(swallows(90, 30) && !swallows(89, 30));
+  const r = createReal(3), f = other(r, { len: 9, z: r.z - 0.3, small: true });
+  assert.ok(live(r, on, DT).some((e) => e.type === 'eat' && e.what === 'fish') && !r.fish.includes(f) && r.len > START);
+  other(r, { len: 100, z: r.z - 0.4, mood: 'hunt', until: 99, hungry: true });
+  assert.ok(live(r, { ...on, z: 0 }, DT).some((e) => e.type === 'gone' && e.how === 'cod'));
+  assert.deepEqual(live(r, on, DT), [], 'that was all');
+  assert.match(epitaph(r).join(' '), /Eaten by a cod of 100 cm\. You lived for less than a minute.*one small fish/);
+});
+test('the big ones hunt what they notice, lose somebody quick, and miss somebody who keeps still', () => {
+  const chase = (burst, z) => { const r = createReal(4), f = other(r, { len: 110, z: -6, yaw: Math.PI, v: 0.6, base: 0.6, hungry: true }); for (let i = 0; i < 30 * 9 && !r.over; i++) live(r, { ...on, z, yaw: Math.PI, burst }, DT); return r.over?.how ?? (f.mood || 'away'); };
+  assert.equal(chase(true, 1), 'away');
+  const r = createReal(4), f = other(r, { len: 110, x: 4, z: 0, yaw: 0, hungry: true });
+  for (let i = 0; i < 60; i++) live(r, { ...on, z: 0 }, DT);
+  assert.equal(f.mood, '');
+});
+test('the whisker knows which side dinner is on, and the line along the sides who is about, out of sight as well', () => {
+  const r = createReal(6);
+  let f = null;
+  for (let d = 10; !f; d += 10) f = foodNear(r, d).find((q) => q.kind !== 'bait');
+  Object.assign(r, { x: f.x - 1, y: f.y + 0.2, z: f.z - 0.01, yaw: 0 }); // it is on our right
+  const t = taste(r);
+  assert.ok(t.power > 0.6 && t.side > 1.3 && t.side < 1.8, JSON.stringify(t));
+  other(r, { len: 120, x: r.x, z: r.z + SIGHT + 1 });
+  const [q] = feel(r);
+  assert.ok(q.power > 0.05 && Math.abs(q.side) > 3, 'behind us');
+  r.fish[0].z = r.z + FEEL + 1;
+  assert.deepEqual(feel(r), []);
+});

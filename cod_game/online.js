@@ -13,9 +13,9 @@ import { cleanSkin, unlaurelled } from './skin.js';
 import { volley } from './copter.js';
 import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as roost, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
-import { BOUNCES, CHUNK, NAMES, RAM, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { BOUNCES, CHUNK, NAMES, RAM, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 54; // raise when the messages change
+export const VERSION = 55; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -263,7 +263,7 @@ export class Host {
       this.guests.get(seat).n = m.n;
       Object.assign(e, { nx: x, ny: y, nz: z, yaw, pitch, vx: num(m.vx, -40, 40) ?? 0, vz: num(m.vz, -40, 40) ?? 0, w: holding(m.p), slide: m.p & 16 ? 0.15 : 0 });
       if (gunning(this.g, e)) copterOf(this.g, e).trigger = !!(m.p & 64);
-    } else if (['fire', 'charge', 'rail', 'slap', 'toss', 'call', 'salvo', 'grab', 'load'].includes(m.k)) {
+    } else if (['fire', 'charge', 'rail', 'slap', 'toss', 'call', 'salvo', 'grab', 'load', 'refill'].includes(m.k)) {
       const { g } = this;
       const w = Number.isInteger(m.w) && WEAPONS[m.w] ? m.w : 0;
       const dir = heading(yaw, pitch);
@@ -304,6 +304,7 @@ export class Host {
       for (const c of ['cool', 'tossed', 'slapped']) if (e[c] < 0.12) e[c] = 0;
       if (e.ram < 0.6) e.ram = 0;
       if (e.reload < 0.3 && e.reload > 0) { e.reload = 0; e.mag = 12; }
+      if (m.k === 'refill') { if (!w) { e.w = 0; refill(g, e); } return; }
       if (m.k === 'toss') toss(g, e, dir);
       if (m.k === 'slap') slap(g, e, ago);
       if (m.k === 'grab') { const tank = boardable(g, e, 2.8); if (tank) return board(g, e, tank); const lying = offered(g, e, 2.6); if (lying) swapGun(g, e, lying, w); }

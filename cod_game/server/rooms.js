@@ -4,7 +4,7 @@ import { randomInt } from 'node:crypto';
 import { MAPS, mapById } from '../maps.js';
 import { Host, SEATS, cleanName } from '../online.js';
 import { BREATHER, LISTS, upNext } from '../lists.js';
-import { RANKED, standard } from '../rules.js';
+import { RANKED, played, standard } from '../rules.js';
 import { LEVELS, conclude } from '../sim.js';
 import { fought } from '../fights.js';
 import { codOf, count, newTally, reckon, triedIn } from '../stats.js';
@@ -27,7 +27,7 @@ export class Room extends Host {
   /** For the list of matches: nothing that isn't on everyone's screen in there. */
   about() {
     const { rules, map } = this.playing && !this.g.winner ? this : { rules: this.next?.rules ?? this.rules, map: this.next?.map ?? this.map };
-    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, ...(isMade(map) ? { made: mapById(map).name } : {}), ...(this.kind ? { ranked: this.kind } : {}), ...(this.list ? { list: this.list } : {}), people: this.guests.size, most: this.list ? LISTS[this.list].most : SEATS, playing: this.playing && !this.g.winner, ...(this.playing && !this.g.winner && this.setup?.shared && !this.setup.made ? { setup: this.setup.name } : {}) };
+    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, ...(isMade(map) ? { made: mapById(map).name } : {}), ...(this.kind ? { ranked: this.kind } : {}), ...(this.list ? { list: this.list } : {}), ...(played(rules).hard ? { hard: rules.hard } : {}), ...(!this.list && !this.kind && !standard(rules) ? { own: true } : {}), people: this.guests.size, most: this.list ? LISTS[this.list].most : SEATS, playing: this.playing && !this.g.winner, ...(this.playing && !this.g.winner && this.setup?.shared && !this.setup.made ? { setup: this.setup.name } : {}) };
   }
   admit(m, link) {
     const me = this.accounts.whose(m.token);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { BREATHER, LISTS, isList, upNext } from '../lists.js';
+import { BREATHER, LISTS, fullest, isList, upNext } from '../lists.js';
 import { MAPS, placeFor } from '../maps.js';
 import { Guest, VERSION } from '../online.js';
 import { cleanRules } from '../rules.js';
@@ -118,4 +118,17 @@ test('no more than fit, nonsense is refused, and a full server says so', async (
   await until(() => x.no, 'an answer');
   assert.equal(x.no, 'nobody');
   x.close();
+});
+test('the first page shows the fullest three there is room in, matches with rules of their own among them', async () => {
+  const m = (code, people, most, more) => ({ code, people, most, playing: true, ...more });
+  assert.deepEqual(fullest([m('A', 1, 10), m('B', 12, 12), m('C', 5, 64), m('D', 3, 8, { ranked: 'dm' }), m('E', 2, 64, { own: true }), m('F', 2, 12, { playing: false }), m('G', 0, 9), null, { people: 9, most: 10 }]).map((r) => r.code), ['C', 'E', 'F']);
+  assert.deepEqual([fullest(undefined), fullest('x'), fullest([])], [[], [], []]);
+  const room = app.rooms.create('someone');
+  room.guests.set(0, { name: 'Ann', link: { send() {}, close() {} } });
+  Object.assign(room, { boss: 0, rules: cleanRules({ mode: 'teams', hard: 1, heavy: 1 }) });
+  const { hard, own, host } = room.about();
+  assert.deepEqual([hard, own, host], [1, true, 'Ann']);
+  room.rules = cleanRules({});
+  assert.ok(!('hard' in room.about()) && !('own' in room.about()));
+  room.guests.clear();
 });

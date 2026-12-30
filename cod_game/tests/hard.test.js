@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RANKED, cleanRules, played, settled, standard } from '../rules.js';
 import { LISTS } from '../lists.js';
-import { MAX_HP, WEAPONS, createGame, fire, heading, flyable, nearMiss, swish, unheard, spreadOf, step, wound } from '../sim.js';
+import { MAX_HP, WEAPONS, createGame, fire, heading, flyable, hushed, nearMiss, swish, unheard, spreadOf, step, wound } from '../sim.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 /** Two cod on open ground, ten metres apart. */
@@ -105,4 +105,18 @@ test('copters and tanks stay out of Hard Cod unless the match rules let them in,
   assert.ok(!settled(cleanRules({ hard: 1 }), 'heavy') && settled(cleanRules({}), 'heavy') && settled(cleanRules({ hard: 2 }), 'heavy'));
   assert.ok(createGame({ map: 'metro', rules: { mode: 'teams', hard: 1, heavy: 2, cods: 4 } }).tanks.length > 0);
   assert.ok(flyable(createGame({ map: 'metro', rules: { mode: 'teams', hard: 1, heavy: 1, cods: 4 } })) && !flyable(createGame({ map: 'metro', rules: { mode: 'teams', hard: 1, cods: 4 } })));
+});
+test('the silenced SMG carries in Hard Cod: three hits close by, four to 25 metres, more further off', () => {
+  const hits = (hard, far) => { const { g, foe } = pair(hard); let n = 0; while (!foe.dead) { wound(g, foe, 0, hushed(g, far), 0, 'smg'); n++; } return n; };
+  assert.deepEqual([8, 20, 40, 60].map((d) => hits(1, d)), [3, 4, 5, 7]);
+  assert.ok(hits(0, 4) > 6);
+});
+test('a bullet nudges whoever it hits, and doesn’t throw them, however fast it is', () => {
+  const { g, me, foe } = pair(0);
+  Object.assign(foe, { remote: false, bot: true, z: -6 });
+  Object.assign(me, { w: 0, cool: 0, mag: 12, deep: true });
+  fire(g, me, heading(0, 0));
+  let most = 0;
+  for (let i = 0; i < 4; i++) { step(g, idle, DT); most = Math.max(most, -foe.vz); }
+  assert.ok(foe.hp < MAX_HP && most > 0.5 && most < 8.5, `${most} m/s`);
 });

@@ -8,7 +8,7 @@ const FLOATS = 24; // per cod: 4x4 matrix, colour + wiggle, phase + flash + spee
 const VERT = `#version 300 es
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in float part;
 layout(location=3) in mat4 raw; layout(location=7) in vec4 tint; layout(location=8) in vec4 misc;
-uniform mat4 vp; uniform float line, aspect; uniform highp float time; uniform vec3 eye;
+uniform mat4 vp, look; uniform vec2 wide; uniform float line, aspect; uniform highp float time; uniform vec3 eye;
 out vec3 local, n, world; out float vpart, dist; out vec3 colour; out float flash, plain, cut, wounds, blind; out vec3 seed;
 flat out vec3 belly, marks, fins, eyes; flat out float pattern;
 vec3 open(float v) { return vec3(floor(v / 65536.0), floor(mod(v, 65536.0) / 256.0), mod(v, 256.0)) / 255.0; }
@@ -26,6 +26,12 @@ void main() {
   vec3 s = vec3(dot(m[0].xyz, m[0].xyz), dot(m[1].xyz, m[1].xyz), dot(m[2].xyz, m[2].xyz));
   n = normalize(mat3(m) * (nor / max(s, vec3(1e-6))));
   gl_Position = vp * w;
+  if (wide.x > 0.0) { // a cod sees nearly all the way round: across the screen is an angle, up to wide.x each way
+    vec3 v = (look * w).xyz, c = (look * vec4(raw[3].xyz, 1.0)).xyz;
+    float mid = atan(c.x, -c.z), off = atan(v.x, -v.z) - mid, r = max(0.001, length(v.xz)); // measured from the middle of each, so that none is torn in two behind us
+    off -= 6.2831853 * floor(off / 6.2831853 + 0.5);
+    gl_Position = vec4((mid + off) / wide.x * r, v.y * wide.y / wide.x, ((length(v) - 0.02) / 30.0 * 2.0 - 1.0) * r, r);
+  }
   dist = distance(eye, w.xyz); world = w.xyz;
   if (line > 0.0) { // the ink outline is the same cod, a little fatter
     vec2 d = (vp * vec4(n, 0.0)).xy;
@@ -41,8 +47,11 @@ in vec3 local, n, world; in float vpart, dist; in vec3 colour; in float flash, p
 flat in vec3 belly, marks, fins, eyes; flat in float pattern;
 uniform float line, fog, solid; uniform highp float time; uniform highp vec3 eye; uniform vec3 haze; uniform vec4 hot[16]; // infrared: where it is hot, and how far round
 uniform float grit; // Hard Cod: 1
+uniform vec4 sea; // the real sea: how much light there is, how far one can see, and where on the sea floor we are
 uniform vec4 club; // 3: infrared. 2.25: a moonlit night, with lamps at hot. Otherwise a night club, or dusk (2): how much, the beat, which beat it is, and time
 out vec4 o;
+/** The colour of deep water, looking up or down: the same behind things as over them, so that they fade into it. */
+vec3 water(float up) { return mix(vec3(0.016, 0.055, 0.07), vec3(0.10, 0.27, 0.30), smoothstep(-0.75, 0.95, up)); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -212,6 +221,8 @@ vec3 painted(vec3 c) {
   return on ? marks : c;
 }
 void main() {
+  bool sand = sea.x > 0.0 && plain > 0.9;
+  if (sand && vpart > 0.5) discard; // what isn't a fish there has no fins
   if (blind > 0.5 && vpart > 1.5 && (local.x > 0.0 ? mod(blind + 0.1, 2.0) > 1.0 : blind > 1.5)) discard;
   float end = cut < 11.5 ? -0.23 : cut < 12.5 ? -0.03 : 0.15; // for the meat across a cut, which is a cod pressed flat
   if (cut > 10.5 && cut < 13.5 && (vpart > 0.5 || length(vec2(local.x / 0.74, local.y) * 1.25) > tall(end) * 0.99)) discard;
@@ -262,10 +273,11 @@ void main() {
       vec2 g = vec2(local.z * 24.0, local.y * 24.0 + step(0.0, local.x) * 40.0);
       vec2 f = fract(g) - 0.5;
       float r = hash(floor(g));
-      if (pattern < 0.0 && r > 0.55 && local.y > -0.02) c *= mix(0.72, 1.0, smoothstep(0.2, 0.34, length(f))); // speckles
+      if (sand) c *= 0.62 + 0.34 * noise((world.xz + sea.zw) * 2.3) + 0.22 * noise((world.xz + sea.zw) * 11.0) + 0.24 * noise((world.xz + sea.zw) * 63.0); // grains, and ripples
+      else if (pattern < 0.0 && r > 0.55 && local.y > -0.02) c *= mix(0.72, 1.0, smoothstep(0.2, 0.34, length(f))); // speckles
       c = mix(c, pattern < 0.0 ? vec3(1.0, 0.96, 0.87) : belly, smoothstep(-0.03, -0.075, local.y) * (1.0 - plain)); // pale belly
       float stripe = abs(local.y - 0.035 - 0.03 * smoothstep(0.1, -0.3, local.z));
-      if (pattern < 1.0 && local.z > -0.3 && stripe < 0.007) c = mix(c, pattern < 0.0 ? vec3(1.0, 0.98, 0.9) : belly, 0.75);
+      if (!sand && pattern < 1.0 && local.z > -0.3 && stripe < 0.007) c = mix(c, pattern < 0.0 ? vec3(1.0, 0.98, 0.9) : belly, 0.75);
       if (local.z < -0.43 && abs(local.y + 0.03) < 0.007) c = mix(vec3(0.2, 0.08, 0.08), colour * 0.7, plain); // mouth
       if (wounds > 0.0) { // torn open: ragged edges, meat, and ribs where it is deepest
         vec2 skin = vec2(local.z, local.y) + step(0.0, local.x) * 3.0;
@@ -278,9 +290,15 @@ void main() {
       }
       if (part && min(abs(local.z - lo), abs(local.z - hi)) < 0.032) c = min(abs(local.z - lo), abs(local.z - hi)) < 0.016 ? vec3(0.80, 0.12, 0.13) : vec3(0.42, 0.01, 0.03); // the ragged edge
     }
-    float l = dot(normalize(n), normalize(vec3(0.35, 0.9, 0.3)));
-    c *= grit > 0.5 ? 0.50 + 0.62 * smoothstep(-0.7, 1.0, l) : l > 0.45 ? 1.0 : l > -0.05 ? 0.84 : 0.66; // three flat tones, or in Hard Cod, rounded
+    float l = dot(normalize(sand ? n * 0.35 + vec3(0.0, 1.0, 0.0) : n), normalize(vec3(0.35, 0.9, 0.3)));
+    c *= grit > 0.5 || sea.x > 0.0 ? 0.50 + 0.62 * smoothstep(-0.7, 1.0, l) : l > 0.45 ? 1.0 : l > -0.05 ? 0.84 : 0.66; // three flat tones, or in Hard Cod, rounded
     if (blood || lump) c += l > 0.955 ? 0.4 : l > 0.9 ? 0.12 : 0.0; // wet
+  }
+  if (sea.x > 0.0) { // red goes first, then everything
+    c *= exp(-dist * vec3(0.24, 0.07, 0.055)) * vec3(0.70, 0.88, 0.88);
+    float far = dist / sea.y;
+    o = vec4(mix(c, water(normalize(world - eye).y), 1.0 - exp(-far * far * 3.4)) * sea.x, 1.0);
+    return;
   }
   if (club.x > 2.5) { // infrared: cold things dark grey, anything alive or lately on fire white
     float warm = smoothstep(0.5, 0.95, flash);
@@ -301,12 +319,21 @@ void main() {
     c = mix(worn, mix(vec3(grey), c, 0.75), min(1.0, flash * 1.4)); // fire keeps its colour
   }
   c = mix(c, haze, fog * smoothstep(grit > 0.5 ? 14.0 : 26.0, grit > 0.5 ? 78.0 : 90.0, dist) * (1.0 - 0.8 * hotter) * (grit > 0.5 ? 0.85 : 1.0));
-  o = vec4(c * mix(solid, 1.0, hotter), solid * (1.0 - hotter));
+  o = vec4(c * mix(solid, 1.0, hotter), solid > 0.99 ? 1.0 : solid * (1.0 - hotter)); // what isn't glass is never see-through, or the page behind shows
 }`;
 const SKY = `#version 300 es
-precision highp float; uniform vec2 res; uniform float tilt, span; uniform vec2 night; uniform float grit; out vec4 o;
+precision highp float; uniform vec2 res; uniform float tilt, span; uniform vec2 night; uniform float grit; uniform vec4 sea; out vec4 o;
+/** The colour of deep water, looking up or down: the same behind things as over them, so that they fade into it. */
+vec3 water(float up) { return mix(vec3(0.016, 0.055, 0.07), vec3(0.10, 0.27, 0.30), smoothstep(-0.75, 0.95, up)); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
+  if (sea.x > 0.0) { // sea: light, half the angle across, width over height
+    vec2 q = gl_FragCoord.xy / res * 2.0 - 1.0;
+    vec3 v = normalize(vec3(sin(q.x * sea.y), q.y * sea.y / sea.z, -cos(q.x * sea.y)));
+    float up = v.y * cos(tilt) - v.z * sin(tilt); // the sand right under us, where the pieces of it are too near to be drawn well
+    o = vec4(mix(water(up), vec3(0.35, 0.42, 0.35), sea.w * smoothstep(-0.45, -0.75, up)) * sea.x + (hash(gl_FragCoord.xy) - 0.5) / 200.0, 1.0);
+    return;
+  }
   float a = tilt + (gl_FragCoord.y / res.y - 0.5) * span;
   vec3 c = a > 0.0 ? mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.52, 0.80), smoothstep(0.0, 0.9, a)) : mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.45, 0.52), smoothstep(0.0, 0.35, -a));
   if (night.x > 0.5) c = mix(vec3(0.20, 0.10, 0.34) * (1.0 + 0.35 * night.y), vec3(0.03, 0.02, 0.10), smoothstep(0.0, 0.7, abs(a)));
@@ -405,7 +432,10 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     get detail() { return detail; }, set detail(v) { detail = v; },
     fine: (moving) => batch(meshes[0], meshes[1], meshes[3], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
     rough: (eyes = true, moving = false) => batch(meshes[eyes ? 1 : 2], meshes[eyes ? 1 : 2], meshes[eyes ? 3 : 4], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
-    begin(w, h, tilt, span, club) {
+    /** Sand: many flat cod that are never looked at closely. */
+    bed: () => batch(meshes[4], meshes[4], meshes[4], gl.DYNAMIC_DRAW),
+    /** sea: [light, half the angle across, width over height, how near the sand is], under the real sea. */
+    begin(w, h, tilt, span, club, sea = null) {
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       gl.viewport(0, 0, w, h);
       gl.disable(gl.DEPTH_TEST);
@@ -414,6 +444,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform1f(sky.u.tilt, tilt);
       gl.uniform1f(sky.u.span, span);
       gl.uniform1f(sky.u.grit, grit);
+      gl.uniform4f(sky.u.sea, ...(sea ?? [0, 0, 0, 0]));
       gl.uniform2f(sky.u.night, club ? (club[0] > 2.5 ? 2 : club[0] > 2.1 ? 3 : 1) : 0, club?.[1] ?? 0);
       gl.bindVertexArray(empty);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -423,13 +454,16 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     /** Hard Cod's colours, or the usual ones. */
     set gritty(on) { grit = on ? 1 : 0; },
     /** inked cod get an outline, plain ones don't. onTop draws over what is there. You can see through glass. */
-    draw(vp, eye, time, { inked = [], plain = [], glass = [], onTop = false, fog = 1, ink = 0.0032, club = null, hot = null }) {
+    draw(vp, eye, time, { inked = [], plain = [], glass = [], onTop = false, fog = 1, ink = 0.0032, club = null, hot = null, sea = null }) { // sea: { look, light, sight, half, aspect }
       if (onTop) gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(cod.p);
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
       gl.uniform3fv(cod.u.eye, eye);
       gl.uniform3f(cod.u.haze, ...(club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : grit ? [0.55, 0.53, 0.48] : [0.62, 0.86, 0.92]));
       gl.uniform1f(cod.u.grit, grit);
+      gl.uniform4f(cod.u.sea, sea?.light ?? 0, sea?.sight ?? 1, ...(sea?.at ?? [0, 0]));
+      gl.uniform2f(cod.u.wide, sea?.half ?? 0, sea?.aspect ?? 0);
+      if (sea) gl.uniformMatrix4fv(cod.u.look, false, sea.look);
       if (grit) ink *= 0.3; // hardly any outline
       gl.uniform4f(cod.u.club, ...(club ?? [0, 0, 0, 0]));
       if (hot) gl.uniform4fv(cod.u['hot[0]'], hot);
@@ -520,6 +554,12 @@ export function put(list, [x, y, z], [yaw, pitch, roll], [w, h, l], [r, g, b], {
   list.push(X[0] * sx, X[1] * sx, X[2] * sx, a, Y[0] * sy, Y[1] * sy, Y[2] * sy, c, Z[0] * l, Z[1] * l, Z[2] * l, d, x, y, z, e, r, g, b, wiggle, phase, flash || -wounds, (speed % 1000) + blind * 1000, cut || plain);
 }
 
+/** What turns the world to face the way we look, without any perspective. */
+export function lookFrom([x, y, z], yaw, pitch, roll = 0) {
+  const cy = Math.cos(yaw), sY = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
+  const X = [cy * cr + sY * sp * sr, cp * sr, -sY * cr + cy * sp * sr], Y = [-cy * sr + sY * sp * cr, cp * cr, sY * sr + cy * sp * cr], Z = [sY * cp, -sp, cy * cp], t = (v) => -(v[0] * x + v[1] * y + v[2] * z);
+  return new Float32Array([X[0], Y[0], Z[0], 0, X[1], Y[1], Z[1], 0, X[2], Y[2], Z[2], 0, t(X), t(Y), t(Z), 1]);
+}
 export function viewProjection([x, y, z], yaw, pitch, roll, fovY, aspect, near, far) {
   const f = 1 / Math.tan(fovY / 2);
   const cy = Math.cos(yaw), sY = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);

@@ -21,6 +21,8 @@ export const LISTS = {
   school: { name: 'Cod School', says: 'Right answers get you guns', most: 10, dark: 0, of: [[{ mode: 'school', cods: 10, time: 15 }, TIGHT]] },
   party: { name: 'Cod party', says: 'Fire on the beat. Experimental', most: 12, dark: 0, of: [[{ mode: 'party', cods: 12, song: 'techno' }, ['club']], [{ mode: 'party', cods: 12, song: 'breaks' }, ['club']]] },
 };
+/** The matches to show on the first page: the fullest there is still room in, from what the server says is open. Whatever it says is checked. */
+export const fullest = (rooms, n = 3) => (Array.isArray(rooms) ? rooms : []).filter((m) => m && typeof m.code === 'string' && !m.ranked && m.people > 0 && m.people < m.most).sort((a, b) => b.people - a.people || b.playing - a.playing).slice(0, n);
 export const isList = (key) => typeof key === 'string' && Object.hasOwn(LISTS, key);
 /** What is played next: { rules, map }. Another arena than the last one, and another kind of match where there are several. */
 export function upNext(key, last = null, random = Math.random) {

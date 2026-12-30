@@ -20,6 +20,9 @@ const STEP = 0.62; // it can swim up this much without jumping
 export const MAX_HP = 5;
 export const MAG = 12;
 const SPEED = 6.4;
+const slope = (d, a, b, p, q) => p + (q - p) * Math.max(0, Math.min(1, (d - a) / (b - a)));
+/** What one shot of the silenced SMG does, d metres off. In Hard Cod three hits kill to 12 metres, four to 25, and up to seven far off; otherwise it is for close by. */
+export const hushed = (g, d) => (!g.rules.hard ? slope(d, 6, 12, 0.55, 0.25) : d < 25 ? slope(d, 12, 13, 0.68, 0.53) : slope(d, 25, 60, 0.53, 0.3));
 const JUMP = 6.6;
 const GRAVITY = 17;
 export const SPEEDS = { shot: 380, smg: 330, mini: 850, mg: 850 }; // metres a second, as a pistol, a silenced one and a machine gun fire
@@ -47,6 +50,7 @@ const CODONET = 2.8; // how far the blade on the end of it reaches
 export const FUEL = 90; // bites in a full Codsaw
 const TOOTH = 0.12, BLADE = 2.8; // seconds between them, and how far it reaches
 export const SLUGS = 90; // in a full Whispercod, which is silenced, quick, weak, and only good up close
+const NUDGE = 50; // metres a second: past this a shot pushes no harder
 const HUSH = 0.065, CLOSE = 17 / 330; // seconds between its shots, and how long each flies: 17 metres
 export const BELT = 120; // cod in a full minigun
 export const SPIN = 0.5; // seconds until it is fast enough to fire
@@ -638,7 +642,7 @@ export function fire(g, e, dir, ago = 0) {
   if (e.w === 7) {
     if (!endless(g)) e.slugs--;
     e.cool = HUSH;
-    launch(g, e, stray(e, dir, g.rules.hard), ago, SPEEDS.smg, { smg: true, life: CLOSE, x0: e.x, z0: e.z });
+    launch(g, e, stray(e, dir, g.rules.hard), ago, SPEEDS.smg, { smg: true, life: g.rules.hard ? 90 / SPEEDS.smg : CLOSE, x0: e.x, z0: e.z });
     return 'fire';
   }
   if (e.w === 8) { // scoped, it goes exactly where you look
@@ -710,7 +714,7 @@ function veer(g, s, dt) {
 /** How far, in radians, the cod gun may stray: more the longer it is held, hardly at all in a burst. */
 export const spreadOf = (e, hard = false) => (hard && !e.ride ? HIP[e.w]?.[e.deep ? 1 : 0] * (e.w ? 1 : 1 + 0.18 * e.bloom) || 0 : e.ride ? 0.02 : e.w === 6 ? 0.026 : e.w === 7 ? 0.05 : e.w === 8 ? (e.deep ? 0 : 0.14) : e.w === 10 ? 0.012 : e.deep || e.burst > 0 ? 0.007 : 0.015 + 0.0075 * e.bloom);
 /** In Hard Cod: from the hip, and down the sights. */
-const HIP = { 0: [0.05, 0.004], 2: [0.05, 0], 3: [0.11, 0.06], 6: [0.065, 0.02], 7: [0.075, 0.014], 8: [0.16, 0], 10: [0.09, 0.006] };
+const HIP = { 0: [0.05, 0.004], 2: [0.05, 0], 3: [0.11, 0.06], 6: [0.065, 0.02], 7: [0.06, 0.009], 8: [0.16, 0], 10: [0.09, 0.006] };
 /** The same shot strays the same way for everyone, since it depends only on how many came before it. */
 function stray(e, dir, hard = false) {
   const wide = spreadOf(e, hard), n = ++e.fired, luck = (k) => { const v = Math.sin(n * k + e.life * 7.3) * 43758.5453; return v - Math.floor(v); };
@@ -953,12 +957,12 @@ function hit(g, e, s) {
     g.events.push({ type: 'splat', x: r2(s.x), y: r2(s.y), z: r2(s.z), id: e.id, by: s.by, shot: -3, hurt: hurts(g, e, s.by) });
     return wound(g, e, s.by, s.left === BOUNCES && passes(seenAs(g, e, s.ago), s) < (s.edge ? NEAT : SQUARE) ** 2 ? MAX_HP : 3, Math.atan2(s.vx, s.vz), 'plate', { edge: s.edge, ...((v) => ({ dx: r2(s.vx / v), dz: r2(s.vz / v) }))(Math.hypot(s.vx, s.vz) || 1) });
   }
-  if (!e.remote && !sawing(g, e)) { const k = s.copter ? 0.009 : 0.035; e.vx += s.vx * k; e.vz += s.vz * k; } // a nudge
-  const v = Math.hypot(s.vx, s.vy, s.vz) || 1, way = [s.vx / v, s.vy / v, s.vz / v];
+  const v = Math.hypot(s.vx, s.vy, s.vz) || 1; if (!e.remote && !sawing(g, e)) { const k = Math.min(v, NUDGE) * (s.copter ? 0.02 : 0.035) / v; e.vx += s.vx * k; e.vz += s.vz * k; } // a nudge, no harder for coming faster
+  const way = [s.vx / v, s.vy / v, s.vz / v];
   g.events.push({ type: 'splat', x: s.x, y: s.y, z: s.z, id: e.id, by: s.by, shot: s.id, ...(s.copter ? { pop: true } : {}), hurt: hurts(g, e, s.by), ...inTheEye(g, e, s.ago, [s.x - way[0] * 2, s.y - way[1] * 2, s.z - way[2] * 2], way) });
   if (s.copter) pop(g, s, e.id);
   if (s.spit) return wound(g, e, s.by, 1, Math.atan2(s.vx, s.vz), 'spit');
-  wound(g, e, s.by, s.mini || s.mg ? 0.65 : s.copter ? 0.35 : s.smg ? 0.55 - 0.3 * Math.max(0, Math.min(1, (Math.hypot(s.x - s.x0, s.z - s.z0) - 6) / 6)) : 1, Math.atan2(s.vx, s.vz), s.mg ? 'mg' : s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot');
+  wound(g, e, s.by, s.mini || s.mg ? 0.65 : s.copter ? 0.35 : s.smg ? hushed(g, Math.hypot(s.x - s.x0, s.z - s.z0)) : 1, Math.atan2(s.vx, s.vz), s.mg ? 'mg' : s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot');
 }
 /** how: what did it, for the news. A guest's copy of the match never hurts anyone. */
 export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
@@ -1555,7 +1559,7 @@ const IDEAL = [11, 20, 11, 3, 9, 4, 10, 8, 26, 1, 14]; // metres each weapon is 
 function choose(g, e, d) {
   const best = d < 4 ? [3, 10, 9, 5, 6, 7] : d < 9 ? [3, 1, 10, 6, 2, 5, 7] : d < 18 ? [1, 2, 10, 6, 8, 7, 4] : [1, 8, 10, 6];
   const got = [+hasGun(g, e), e.rails, e.rockets, e.shells, e.plates, e.watts, e.belt, e.slugs, e.rounds, e.fuel, e.flint];
-  return best.find((w) => got[w] > 0 && !(w === 10 && e.ram > 0 && d > 4) && !(w === 7 && d > 13) && !(w === 2 && d < 5)) ?? (hasGun(g, e) ? 0 : Math.max(0, loaded(e)));
+  return best.find((w) => got[w] > 0 && !(w === 10 && e.ram > 0 && d > 4) && !(w === 7 && d > (g.rules.hard ? 40 : 13)) && !(w === 2 && d < 5)) ?? (hasGun(g, e) ? 0 : Math.max(0, loaded(e)));
 }
 /** Somewhere near, out of sight of foe, to get to and be hidden. */
 function shelter(g, e, foe, far) {
@@ -1739,7 +1743,7 @@ function runBot(g, e, dt) {
     if (random(g) < 0.35) e.side = -e.side;
     if (party(g)) { const now = g.song.playing(g.song.stepAt(g.t)); if (!(e.charge > 0) && (e.tune !== e.life || !now.includes(e.w) || random(g) < 0.06)) [e.tune, e.w] = [e.life, now[Math.floor(random(g) * now.length)]]; } else if (!(e.charge > 0)) { // now and then, reach for something bigger
       const big = best && random(g) < L.fancy;
-      e.w = (e.fuel && near < 4.5 ? 9 : e.rounds && near > 15 && (big || e.w === 8) ? 8 : big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : e.watts && near < 7 && (big || e.w === 5) ? 5 : big && near > 3 && near < 16 && e.plates ? 4 : e.belt && near > 3 && near < 22 && (big || e.w === 6) ? 6 : e.slugs && near < 13 ? 7 : 0);
+      e.w = (e.fuel && near < 4.5 ? 9 : e.rounds && near > 15 && (big || e.w === 8) ? 8 : big && near > 9 && e.rails ? 1 : big && near > 5 && near < 18 && e.rockets ? 2 : big && near < 7 && e.shells ? 3 : e.watts && near < 7 && (big || e.w === 5) ? 5 : big && near > 3 && near < 16 && e.plates ? 4 : e.belt && near > 3 && near < 22 && (big || e.w === 6) ? 6 : e.slugs && near < (g.rules.hard ? 40 : 13) ? 7 : 0);
       if (e.plan?.kind === 'perch' && e.rounds && !(best && near < 9)) e.w = 8;
       if (wits && best) { const w = choose(g, e, near); if (allows(g, w) && usable(g, e, w)) e.w = w; }
       if (e.flint && !wits && best && (e.ram > 0 ? near < 4 : near < 26)) e.w = 10;
@@ -1873,6 +1877,13 @@ export function tick(e, dt) {
   if (e.reload > 0 && (e.reload -= dt) <= 0) { e.reload = 0; e.mag = MAG; }
 }
 
+/** A full magazine for the cod gun before it is empty. Returns whether there was any need. */
+export function refill(g, e) {
+  if (e.w || e.dead || e.tank || !hasGun(g, e) || e.reload > 0 || !(e.mag < MAG) || g.rules.ammo !== 'normal' || party(g)) return false;
+  Object.assign(e, { burst: 0, reload: RELOAD });
+  g.events.push({ type: 'reload', id: e.id });
+  return true;
+}
 /** One player's controls for one step. told(what) hears about anything others need to know. */
 /** The minigun's barrels, up to speed or slowing down. */
 function wind(e, on, dt) { e.spin = Math.max(0, Math.min(1.01, (e.spin || 0) + (on && e.w === 6 ? dt / SPIN : -dt / 0.5))); }
@@ -1922,6 +1933,7 @@ export function act(g, e, input, dt, told = () => {}) {
   const tank = input.grab && boardable(g, e), lying = input.grab && !tank && offered(g, e);
   if (tank) { if (!g.guest) return board(g, e, tank); told('grab'); }
   if (lying) { if (!g.guest) swapGun(g, e, lying); told('grab'); }
+  if (input.refill && refill(g, e)) told('refill');
   if (input.toss && toss(g, e, dir)) told('toss');
   if (input.slap && slap(g, e)) told('slap');
   if (input.call && call(g, e)) told('call');
