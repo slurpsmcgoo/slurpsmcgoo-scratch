@@ -4,7 +4,7 @@ import { SONGS } from './party.js';
 import { HELPERS } from './zombies.js';
 
 export const OPTIONS = [
-  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['party', 'Cod party (experimental)'], ['zombies', 'Zombies']] },
+  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['party', 'Cod party (experimental)'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies']] },
   { id: 'sides', name: 'Teams', normal: 2, choices: [[2, 'Two'], [3, 'Three'], [4, 'Four']] }, // in team matches and sector capture
   { id: 'song', name: 'Song', normal: 'techno', choices: SONGS.map((q) => [q.id, q.name]) },
   { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },
@@ -74,15 +74,17 @@ export const briefRules = (rules) => Object.fromEntries(OPTIONS.filter((o) => ru
 const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)?.[1] ?? String(v)).toLowerCase();
 // In a party the song decides these, whatever was picked for other modes. No rockets, and no barrels.
 const PARTY = { tour: 0, arms: 127 - 4, copter: 0, salvo: 0, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
+// A microwave dinner: tanks, sniper rifles and microwaves, which never run out. Nothing else.
+const DINNER = { arms: 32 | 256, guns: 'all', ammo: 'endless', nades: 0, tanks: 1, copter: 0, salvo: 0, kegs: 0, streaks: 0 };
 const UNUSED = ['goal', 'caps', 'rounds', 'tickets', 'back', 'few']; // and these mean nothing there
 const SIDED = ['teams', 'sectors']; // what more than two teams can play
-export const settled = (rules, id) => (rules.mode === 'party' ? id in PARTY || id === 'sides' || UNUSED.includes(id) : id === 'song' || (id === 'sides' && !SIDED.includes(rules.mode)) || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'tickets', 'time', 'respawn', 'cods', 'few'].includes(id) : false));
+export const settled = (rules, id) => (rules.mode === 'party' ? id in PARTY || id === 'sides' || UNUSED.includes(id) : rules.mode === 'dinner' ? id in DINNER || ['song', 'sides', 'caps', 'rounds', 'tickets', 'hands', 'back', 'few'].includes(id) : id === 'song' || (id === 'sides' && !SIDED.includes(rules.mode)) || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'tickets', 'time', 'respawn', 'cods', 'few'].includes(id) : false));
 // What is left to the number of cod: how much it takes to win. With seven it is 15, as it always was.
-const GOALS = { solo: (n) => 15 + Math.max(0, n - 7) * 1.05, teams: (n) => 15 * Math.max(1, n / 7) ** 1.48 }, neat = (n) => (n < 40 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10);
+const GOALS = { solo: (n) => 15 + Math.max(0, n - 7) * 1.05, teams: (n) => 15 * Math.max(1, n / 7) ** 1.48, dinner: (n) => 15 * Math.max(1, n / 7) ** 1.48 }, neat = (n) => (n < 40 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10);
 export const TICKETS = 12; // for each cod in the match
 const filled = (rules) => ({ ...rules, goal: rules.goal || neat(((GOALS[rules.mode] ?? GOALS.solo)(rules.cods) * (rules.mode === 'teams' ? 2 : rules.sides)) / rules.sides), tickets: rules.tickets || Math.max(60, neat((rules.cods * TICKETS * 2) / rules.sides)), respawn: rules.mode === 'sectors' && rules.respawn === 2.2 ? 5 : rules.respawn });
 /** The rules as they are played. */
-export const played = (rules) => filled(teamed(rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules));
+export const played = (rules) => filled(teamed(rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'dinner' ? { ...rules, ...DINNER } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules));
 const teamed = (rules) => ({ ...rules, sides: SIDED.includes(rules.mode) ? Math.max(2, Math.min(rules.sides, rules.cods)) : 2 });
 /** Is this what it is when nobody touches it? What goes with the number of cod may have been worked out already. */
 const usual = (rules, o) => rules[o.id] === o.normal || (!['cods', 'sides'].includes(o.id) && rules[o.id] === filled({ ...cleanRules(), mode: rules.mode, cods: rules.cods, sides: rules.sides })[o.id]);
