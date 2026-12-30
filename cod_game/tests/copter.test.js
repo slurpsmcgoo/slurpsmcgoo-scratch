@@ -4,7 +4,7 @@ import { STAY, TOUGH, copterAt, room, sway, volley } from '../copter.js';
 import { MAPS } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules } from '../rules.js';
-import { MAX_HP, SLUGS, call, copterNow, createGame, gunning, hidden, step } from '../sim.js';
+import { MAX_HP, SLUGS, call, copterNow, LEVELS, copterOf, createGame, gunning, hidden, step } from '../sim.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
 const quiet = (g) => { for (const e of g.ents) if (e.bot) Object.assign(e, { think: 9, aim: null, field: null }); };
@@ -43,23 +43,23 @@ test('it comes, fires at enemies only, spares whoever is under cover, and goes h
   const still = run((g) => { Object.assign(g.ents[1], { x: -12, z: 0, y: 0 }); Object.assign(g.ents[2], { x: -9, z: 0, y: 0 }); });
   assert.ok(still.shots > 40 && still.shots < 160 && still.first > 1.5, `${still.shots}`);
   assert.ok(still.hurt[1] >= 1 && !still.hurt[0] && !still.hurt[2], JSON.stringify(still.hurt));
-  assert.ok(Math.abs(still.gone - STAY) < 0.1 && !still.g.copter && !still.g.ents[0].copter);
+  assert.ok(Math.abs(still.gone - STAY) < 0.1 && !still.g.copters[0] && !still.g.ents[0].copter);
   const under = run((g) => { g.map.boxes = [{ of: 0, x: -12, z: 0, w: 9, d: 9, h: 3, under: 2.6 }]; g.map.cells = null; Object.assign(g.ents[1], { x: -12, z: 0, y: 0 }); });
   assert.ok(!under.hurt[1], 'a roof keeps you safe');
 });
-test('it can be shot down, but not by its own side, and one waits for another to leave', () => {
+test('it can be shot down, but not by its own side, and others may fly at the same time', () => {
   const g = createGame({ rules: { cods: 3, mode: 'teams' } }), [a, b, c] = g.ents;
   Object.assign(a, { team: 0, copter: true }); Object.assign(b, { team: 1, copter: true }); Object.assign(c, { team: 0 });
   assert.equal(call(g, a), 'call');
-  assert.equal(call(g, b), null, 'the sky is taken');
-  assert.ok(b.copter, 'and it is kept for later');
+  assert.equal(call(g, a), 'call', 'its gun, and not another one');
+  call(g, a);
   g.t += 6;
   const shoot = (by) => { const at = copterNow(g); g.shots.push({ id: 1e6 + g.t, ago: 0, by, x: at.x, y: at.y - 0.5, z: at.z, vx: 0, vy: 30, vz: 0, life: 1, spin: 0 }); g.ents.forEach((e) => { e.shield = 9; }); quiet(g); step(g, idle, DT); };
   for (let i = 0; i < TOUGH; i++) shoot(2);
-  assert.equal(g.copter.hp, TOUGH);
+  assert.equal(g.copters[0].hp, TOUGH);
   g.events.length = 0;
   for (let i = 0; i < TOUGH; i++) shoot(1);
-  assert.equal(g.copter, null);
+  assert.equal(g.copters.length, 0);
   assert.ok(g.events.some((e) => e.what === 'down' && e.by === 1 && e.id === 0));
 });
 test('it clears everything on every arena, all the way round', () => {
@@ -84,9 +84,9 @@ test('online, a guest gets one, calls it, and sees it where the host has it', ()
   assert.equal(guest.g.ents[1].copter, true);
   pass(0.5, { ...idle, call: true });
   pass(4);
-  assert.equal(host.g.copter.by, 1);
+  assert.equal(host.g.copters[0].by, 1);
   assert.equal(guest.g.ents[1].copter, false);
-  const p = copterNow(guest.g), q = copterAt(host.g.map, guest.g.t - host.g.copter.from, host.g.copter.turn);
+  const p = copterNow(guest.g), q = copterAt(host.g.map, guest.g.t - host.g.copters[0].from, host.g.copters[0].turn);
   assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 0.3);
   pass(3);
   assert.ok(seen.some((e) => e.type === 'cannon'), 'and its shots, though they are ours');
@@ -138,13 +138,13 @@ test('you can take its gun and give it back, standing still meanwhile', () => {
   assert.ok(shots(out) >= 38 && shots(out) <= 42, `${shots(out)}`);
   assert.ok(!out.some((o) => o.type === 'shot') && Math.hypot(e.x - was[0], e.z - was[1]) < 0.6);
   act({ call: true }, 0.1);
-  assert.ok(!gunning(g, e) && g.copter);
+  assert.ok(!gunning(g, e) && g.copters[0]);
   act({ z: 1 }, 0.5);
   assert.ok(Math.hypot(e.x - was[0], e.z - was[1]) > 1, 'and off you go');
   act({ call: true }, 0.1);
   Object.assign(e, { hp: 0, dead: 1 });
   act({}, 0.1);
-  assert.ok(g.copter && !g.copter.man, 'it carries on by itself when you are codded');
+  assert.ok(g.copters[0] && !g.copters[0].man, 'it carries on by itself when you are codded');
 });
 test('a few shots knock a hole in a wall, unless arenas can’t be broken', () => {
   for (const [dig, broken] of [[1, true], [0, false]]) {
@@ -196,7 +196,7 @@ test('in zombies it fires at them, and one lands after every third wave for whoe
   let codded = 0;
   for (let t = 0; t < 45; t += DT) {
     for (const e of g.ents) if (!e.zombie) { e.shield = 1; if (e.bot) e.think = 9; }
-    step(g, { ...idle, call: g.wave.n === 1 && g.wave.alive > 2 && !g.copter && me.copter }, DT);
+    step(g, { ...idle, call: g.wave.n === 1 && g.wave.alive > 2 && !g.copters[0] && me.copter }, DT);
     codded += g.events.splice(0).filter((e) => e.type === 'cod' && e.how === 'copter' && g.ents[e.id].zombie && e.by === 0).length;
   }
   assert.ok(codded >= 2, `${codded}`);
@@ -250,4 +250,30 @@ test('now and then one lies in the middle, for whoever gets there', () => {
   go(1.2);
   assert.ok(e.copter && seen.some((q) => q.what === 'lies') && seen.some((q) => q.type === 'pick' && q.kind === 'copter'));
   assert.ok(p.wait > 60, 'the next is a long way off');
+});
+test('as many as there are people with one, spread round the arena, each its own caller’s', () => {
+  const g = createGame({ rules: { cods: 7 }, seed: 3 }), at = () => g.copters.map((c) => copterNow(g, c));
+  for (const e of g.ents.slice(0, 5)) { Object.assign(e, { copter: true, shield: 9, bot: e.id > 0 }); g.t += 0.7; assert.equal(call(g, e), 'call'); }
+  assert.deepEqual(g.copters.map((c) => c.by), [0, 1, 2, 3, 4]);
+  g.t += 6;
+  for (const [i, p] of at().entries()) for (const q of at().slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 6, 'none on top of another');
+  call(g, g.ents[2]);
+  assert.ok(gunning(g, g.ents[2]) && !gunning(g, g.ents[1]) && copterOf(g, g.ents[2]).man && !copterOf(g, g.ents[1]).man);
+  const p = at()[3];
+  for (let i = 0; i < TOUGH; i++) { g.shots.push({ id: 5e5 + i, ago: 0, by: 6, x: copterNow(g, copterOf(g, g.ents[3])).x, y: p.y - 0.5, z: copterNow(g, copterOf(g, g.ents[3])).z, vx: 0, vy: 30, vz: 0, life: 1, spin: 0 }); g.ents.forEach((e) => { e.shield = 9; }); quiet(g); step(g, idle, DT); if (!copterOf(g, g.ents[3])) break; }
+  assert.deepEqual(g.copters.map((c) => c.by), [0, 1, 2, 4], 'only the one that was hit');
+});
+test('by itself, the better the bots are the better it aims, and the longer it fires', () => {
+  const kills = (level) => {
+    let n = 0;
+    for (let seed = 1; seed <= 3; seed++) {
+      const g = createGame({ level, map: 'reef', bots: 9, seed, rules: { mode: 'teams', cods: 10, goal: 500, tour: 0 } }), [me] = g.ents;
+      Object.assign(me, { bot: true, copter: true, shield: 0 });
+      call(g, me);
+      while (copterOf(g, me)) { step(g, idle, DT); n += g.events.splice(0).filter((e) => e.type === 'cod' && e.how === 'copter').length; }
+    }
+    return n;
+  }, [easy, hard, master] = ['easy', 'hard', 'master'].map(kills);
+  assert.ok(easy < hard && hard < master && master > easy * 2, `${easy} ${hard} ${master}`);
+  assert.equal(LEVELS.master.cannon[3], 2, 'without a rest');
 });
