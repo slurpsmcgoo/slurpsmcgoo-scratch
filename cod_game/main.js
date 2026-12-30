@@ -2118,7 +2118,7 @@ function hud(me) {
   const hint = partying() ? hudParty(me) : me.grounded && !climbed && ladderAt(g.map, me) ? 'Swim into the ladder to climb it' : '';
   climbed ||= !me.grounded && me.y > 3 && !!ladderAt(g.map, me);
   const b = g.bomb, eyesOf = watched(), ride = !fly && !demo() && g.tanks.length ? boardable(g, me) : null, mount = tankOf(g, me) ?? rideOf(g, me), up = !!me.ride, lying = !ride && !mount && !fly && !demo() && !g.winner ? offered(g, me)?.s : null;
-  const now = [me.w === 10 && Math.ceil(me.ram), dented, ride?.i, ride?.by, up, mount?.by,  mount && Math.ceil(mount.hp), mount && [mount.ap, me.cool > 0, me.cool > LOAD], lying?.kind, me.gun, b && [b.round, b.by, b.planted, b.who, Math.ceil(b.work * 20), Math.ceil(b.left), b.idle, b.over > 0], eyesOf?.id, me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, hint, g.sectors.length && [g.teams, g.sectors.map((s) => [s.own, Math.round(s.lean * 20), s.who]), sectorSays(me), Math.ceil(g.t)], g.wave && [g.wave.n, foesLeft(), Math.ceil(g.wave.rest)], me.copter, me.salvo, pointing, g.salvo?.by, me.rounds, me.fuel, scoped, g.copters.map((c) => [c.by, c.man]), copterOf(g, me) && Math.ceil(STAY - g.t + copterOf(g, me).from), me.dead > 0, partying() && Math.ceil(g.t), me.w, me.rails, me.rockets, me.shells, me.barrels, me.plates, Math.ceil(me.watts / 10), me.belt, me.slugs, me.w === 3 && me.cool > 0.35, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
+  const now = [me.w === 10 && me.ram > 0, dented, ride?.i, ride?.by, up, mount?.by,  mount && Math.ceil(mount.hp), mount && [mount.ap, me.cool > 0, me.cool > LOAD], lying?.kind, me.gun, b && [b.round, b.by, b.planted, b.who, Math.ceil(b.work * 20), Math.ceil(b.left), b.idle, b.over > 0], eyesOf?.id, me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, hint, g.sectors.length && [g.teams, g.sectors.map((s) => [s.own, Math.round(s.lean * 20), s.who]), sectorSays(me), Math.ceil(g.t)], g.wave && [g.wave.n, foesLeft(), Math.ceil(g.wave.rest)], me.copter, me.salvo, pointing, g.salvo?.by, me.rounds, me.fuel, scoped, g.copters.map((c) => [c.by, c.man]), copterOf(g, me) && Math.ceil(STAY - g.t + copterOf(g, me).from), me.dead > 0, partying() && Math.ceil(g.t), me.w, me.rails, me.rockets, me.shells, me.barrels, me.plates, Math.ceil(me.watts / 10), me.belt, me.slugs, me.w === 3 && me.cool > 0.35, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
   if (now === shown) return;
   shown = now;
   [...$('hp').children].forEach((c, i) => c.classList.toggle('gone', i >= me.hp || !!me.dead));
@@ -2162,7 +2162,7 @@ function hud(me) {
     const n = me[WEAPONS[i].special];
     b.setAttribute('aria-checked', i === me.w);
     b.hidden = n === 0 || (!i && (!allows(g, 0) || me.gun === false));
-    b.lastChild.textContent = partying() ? BAND[i]?.short ?? '' : n === undefined ? '' : n && endless(g) ? '∞' : i === 5 || i === 9 ? Math.ceil(n / 10) : i === 10 ? (me.ram > 0 ? `${Math.ceil(me.ram)} s` : 'loaded') : n;
+    b.lastChild.textContent = partying() ? BAND[i]?.short ?? '' : n === undefined ? '' : n && endless(g) ? '∞' : i === 5 || i === 9 ? Math.ceil(n / 10) : i === 10 ? (me.ram > 0 ? '' : 'loaded') : n;
   });
   $('toss').classList.toggle('none', !me.nades);
   $('bag').setAttribute('aria-label', `${me.nades} grenades`);
@@ -2180,7 +2180,7 @@ function hud(me) {
   if (b && !g.winner) $('flags').textContent = bombSays(b, me);
   if (g.wave && !g.winner) $('flags').textContent = g.wave.rest > 0 ? `${g.wave.n ? 'Next wave' : 'They are coming'} in ${Math.ceil(g.wave.rest)}` : '';
   if (g.range) $('flags').textContent = dented;
-  $('say').textContent = eyesOf ? `${g.wave ? 'Back when this wave is over' : 'Out until the next round'}. Watching ${eyesOf.name}` : oneLife() && me.dead && !say ? `You’re in from the next ${g.wave ? 'wave' : 'round'}` : me.w === 10 && me.ram > 0 && !me.dead && !say ? `Loading: ${Math.ceil(me.ram)} s. The codonet still works` : say || hint;
+  $('say').textContent = eyesOf ? `${g.wave ? 'Back when this wave is over' : 'Out until the next round'}. Watching ${eyesOf.name}` : oneLife() && me.dead && !say ? `You’re in from the next ${g.wave ? 'wave' : 'round'}` : say || hint;
 }
 /** What to do now, in a few words. */
 function bombSays(b, me) {
@@ -2925,7 +2925,7 @@ function update(dt) {
     const a = Math.random() * TAU, u = Math.random() * 1.1 * c.k, grey = 0.2 + age * 0.45 + Math.random() * 0.08;
     bits.push({ x: c.x + Math.cos(a) * u, y: groundAt(g.map, c.x, c.z) + 0.3, z: c.z + Math.sin(a) * u, vx: 0.35 + Math.random() * 0.3, vy: 1.1 + Math.random() * 0.9, vz: Math.random() * 0.3, spin: a, life: 1.5 + Math.random() * 0.9, tint: [grey, grey * 0.97, grey * 0.95], size: (0.5 + Math.random() * 0.35) * c.k * (1 - age * 0.5), lift: 14, shape: [0.75, 0.8], plain: -1, clear: true, swell: 1.1 });
   }
-  swing = Math.max(0, swing - dt * 2.6);
+  swing = Math.max(0, swing - dt * (self().w === 10 ? 1.8 : 2.6));
   if (g.wave && playingNow() && clock > moaned) {
     const me = self(), them = g.ents.filter((e) => e.zombie && !e.dead), one = them[Math.floor(Math.random() * them.length)];
     moaned = clock + 0.35 + Math.random() * 1.1;
@@ -3553,7 +3553,8 @@ function draw() {
       revved = q < 1 && q > 0.8 ? clock : revved
       chainsaw(gun, [gx - 0.02 + jar, gy - 0.02 + jar, -0.72 - (on ? 0.14 : 0)], 0.2, on ? 0.12 : 0.03, 0.62, clock * (on ? 3 : 0.5), { wounds: hurt, wiggle: on ? 0.1 : 0.03, speed: 40 });
     } else if (w === 10) { // a long stock with a barrel along it and a blade on the end. It stands on its tail to be loaded: powder, ball, and a ramrod
-      const u = me.ram > 0 ? 1 - me.ram / RAM : 1, up = me.ram > 0 ? part(u, 0.02, 0.08) * (1 - part(u, 0.93, 1)) : 0, thrust = Math.sin(swing * Math.PI) * 0.5, yaw = 0.07 * (1 - up), pitch = 0.04 + kick * 0.05 + up * 1.12;
+      const u = me.ram > 0 ? 1 - me.ram / RAM : 1, s = 1 - swing, level = swing > 0 ? part(s, 0, 0.22) * (1 - part(s, 0.72, 1)) : 0, // brought down to stab with, if it is being loaded, and stood up again
+        up = me.ram > 0 ? part(u, 0.02, 0.08) * (1 - part(u, 0.93, 1)) * (1 - level) : 0, thrust = swing > 0 ? part(s, 0.18, 0.36) * (1 - part(s, 0.45, 0.85)) * 0.75 : 0, yaw = 0.07 * (1 - up), pitch = 0.04 + kick * 0.05 + up * 1.12;
       const from = [gx - up * 0.12, gy - 0.03 - up * 0.2 + kick * 0.012 + swing * 0.12, -0.9 + kick * 0.05 - thrust + up * 0.1], [cp, sp] = [Math.cos(pitch), Math.sin(pitch)];
       const on = (d, lift = 0, side = 0) => [from[0] - Math.sin(yaw) * cp * d + side, from[1] + sp * d + cp * lift, from[2] - Math.cos(yaw) * cp * d + sp * lift], steel = [0.3, 0.31, 0.35], brass = [0.92, 0.7, 0.28];
       put(gun, on(0), [yaw, pitch, 0], [0.12, 0.17, 1.3], [0.5, 0.31, 0.17], { wiggle: 0.04, speed: 4, wounds: hurt });
