@@ -2023,8 +2023,9 @@ function hud(me) {
   [...$('hp').children].forEach((c, i) => c.classList.toggle('gone', i >= me.hp || !!me.dead));
   [...$('mag').children].forEach((c, i) => c.classList.toggle('gone', me.reload > 0 || i >= me.mag));
   [...$('armor').children].forEach((c, i) => { c.hidden = i >= Math.ceil(me.armor); });
-  if ($('bag').children.length !== g.rules.nades) $('bag').innerHTML = `<i>${FAT}</i>`.repeat(g.rules.nades);
-  $('toss').hidden = !g.rules.nades;
+  const bag = Math.max(g.rules.nades, me.nades); // Cod School starts you with none, and gives some for a right answer
+  if ($('bag').children.length !== bag) $('bag').innerHTML = `<i>${FAT}</i>`.repeat(bag);
+  $('toss').hidden = !bag;
   const mineUp = g.copter?.by === seat && !me.dead && !fly && !demo();
   document.body.classList.toggle('gunner', mineUp && !!g.copter.man);
   const busySky = !!g.copter && !mineUp, key = touch ? 'Tap' : 'Press H'; // the badge that says there is one
