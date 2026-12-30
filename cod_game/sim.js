@@ -232,7 +232,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   if (inRange(g) && map !== YARD.id) { const at = aside(g.map); if (at) g.picks.push({ kind: 'salvo', x: at[0], z: at[1], y: groundAt(place, ...at), wait: RARE.salvo[0] }); }
   if (g.level.plan && place.size >= 26 && bots > place.size * 0.1 && !open) perchesOf(place); // takes a moment, so not in the middle of the match
   deal(g);
-  for (const e of g.ents) if (!e.off && !e.zombie) spawn(g, e);
+  for (const e of g.ents) if (!e.off && !e.zombie) { spawn(g, e); if (school(g)) enrol(e); }
   g.events.length = 0;
   g.head = tour && g.rules.tour && !party(g) ? TOUR : 0;
   return g;
@@ -253,6 +253,8 @@ export const backIn = (g, kind) => (g.wave && kind === 'copter' ? Infinity : nul
 // ---------- Educational: three questions about cod before you are back ----------
 export const school = (g) => g.rules.mode === 'school';
 const GOOD = ['smg', 'plate', 'shell', 'zap'], BEST = ['rocket', 'mini', 'snipe', 'rail'];
+/** Nobody gets in without answering, not even the first time. */
+const enrol = (e) => Object.assign(e, { dead: 0.5, hp: 0, shield: 0, grade: null, sat: 0 });
 /** Still at it? People have until LESSON. Bots know more the better they fight, and take their time too. */
 function learning(g, e, dt) {
   if (Number.isInteger(e.grade)) return false;
@@ -985,8 +987,8 @@ const here = (g, team) => g.ents.some((e) => !e.off && e.team === team);
 const underway = (g) => !!g.bomb && g.t > 1 && !g.bomb.idle;
 /** After a spawn in the middle of a round: not until the next one. */
 export function sitOut(g, e) {
-  if (g.wave ? !(g.wave.n && g.wave.rest <= 0 && g.ents.some((o) => o !== e && !o.off && !o.zombie && !o.dead)) : !underway(g)) return;
-  Object.assign(e, { hp: 0, dead: 0.01 });
+  if (!school(g) && (g.wave ? !(g.wave.n && g.wave.rest <= 0 && g.ents.some((o) => o !== e && !o.off && !o.zombie && !o.dead)) : !underway(g))) return;
+  if (school(g)) enrol(e); else Object.assign(e, { hp: 0, dead: 0.01 });
   g.events = g.events.filter((v) => v.type !== 'spawn' || v.id !== e.id);
 }
 function newRound(g) {

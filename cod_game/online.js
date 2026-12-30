@@ -12,7 +12,7 @@ import { cleanSkin } from './skin.js';
 import { volley } from './copter.js';
 import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as roost, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
-import { BOUNCES, CHUNK, NAMES, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { BOUNCES, CHUNK, NAMES, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
 export const VERSION = 46; // raise when the messages change
 export const SEATS = 64;
@@ -316,7 +316,7 @@ export class Host {
     this.build();
     this.g.events.length = 0;
     this.tell({ k: 'go', level, map, rules: this.rules, head: this.g.head, who: this.roster() });
-    for (const seat of this.guests.keys()) this.guests.get(seat).link.send(this.placing(seat));
+    for (const seat of this.guests.keys()) if (!school(this.g)) this.guests.get(seat).link.send(this.placing(seat)); // there, they have questions to answer first
   }
   /** One step of the match. Returns what happened, for drawing and sound. */
   step(input, dt) {

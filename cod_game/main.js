@@ -2264,11 +2264,11 @@ const QUIZ = Object.fromEntries(['top', 'time', 'ask', 'picks', 'fact', 'next'].
 function learn(me) {
   const at = performance.now() / 1000, dt = Math.min(1, at - (learnt ?? at)); // by the clock on the wall, as the server does, however slow this device is
   learnt = mode === 'play' ? at : null;
-  const on = school(g) && mode === 'play' && !!me.dead && !g.winner && !fly && !demo();
+  const on = school(g) && !touring(g) && mode === 'play' && !!me.dead && !g.winner && !fly && !demo();
   if (!on) { if (study && (!me.dead || !school(g) || g.winner || demo())) study = null; if (mode === 'play' || !study) { $('quiz').hidden = !study || study.done || mode !== 'play'; document.body.classList.toggle('studying', !$('quiz').hidden); } return; }
   if (study && study.life !== me.life) study = null;
   if (!study) {
-    if (clock - diedAt < 0.9) return; // see what happened first
+    if (me.lost && clock - diedAt < 0.9) return; // see what happened first
     const asked = (saved('cod-asked') ?? []).filter?.((i) => QUESTIONS[i]) ?? [], list = deal(asked);
     store('cod-asked', JSON.stringify(asked));
     study = { life: me.life, by: me.killer, list, n: -1, answers: [] };
@@ -2296,7 +2296,7 @@ function onwards() {
   for (let i = 3; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   Object.assign(study, { order, left: THINK, picked: undefined });
   const right = study.answers.filter((a) => a[1] === 0).length;
-  QUIZ.top.innerHTML = `<span>Question ${study.n + 1} of ${EACH}${study.n ? ` · ${right} right so far` : ` · ${study.by ? (study.by === 'You' ? 'You codded yourself' : `${safe(study.by)} got you`) : 'Codded'}`}</span><span></span>`;
+  QUIZ.top.innerHTML = `<span>Question ${study.n + 1} of ${EACH}${study.n ? ` · ${right} right so far` : ` · ${study.by ? (study.by === 'You' ? 'You codded yourself' : `${safe(study.by)} got you`) : 'Answer to swim in'}`}</span><span></span>`;
   QUIZ.ask.textContent = ask;
   QUIZ.picks.innerHTML = order.map((k, i) => `<button type="button" data-i="${i}">${touch ? '' : `<kbd>${i + 1}</kbd>`}${safe(picks[k])}</button>`).join('');
   QUIZ.fact.textContent = '';
@@ -2960,7 +2960,7 @@ function draw() {
 
   const list = [], sky = [], worn = [], glassy = [];
   for (const e of g.ents) {
-    if (e.off || (e.tank && !e.dead) || (e === cam && !menu && !talking && !tour && !aloftNow)) continue;
+    if (e.off || (e.dead && !e.lost && school(g)) || (e.tank && !e.dead) || (e === cam && !menu && !talking && !tour && !aloftNow)) continue;
     const burn = gory ? gore.singed(e.id) * 0.6 : 0, c = tint(e.id).map((v) => v * (1 - burn));
     const x = mix(e.px, e.x), z = mix(e.pz, e.z), y = mix(e.py, e.y) + middle(e) + Math.sin(clock * 3 + e.id) * 0.05;
     if (e.dead) { // belly up, and away

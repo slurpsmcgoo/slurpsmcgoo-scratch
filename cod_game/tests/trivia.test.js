@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Guest, Host } from '../online.js';
 import { cleanRules } from '../rules.js';
-import { ARMOR, createGame, handIn, step } from '../sim.js';
+import { ARMOR, MAX_HP, createGame, handIn, step } from '../sim.js';
 import { EACH, LESSON, QUESTIONS, READ, SOURCES, THINK, deal, mark } from '../trivia.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
@@ -40,7 +40,7 @@ test('marking believes nothing', () => {
 });
 const die = (g, e) => { Object.assign(e, { hp: 0, dead: g.rules.respawn, grade: null, sat: 0 }); };
 const run = (g, s) => { const seen = []; for (let i = 0; i < s * 60; i++) { step(g, idle, DT); seen.push(...g.events.splice(0)); } return seen; };
-const start = (more = {}) => { const g = createGame({ map: 'reef', bots: 2, seed: 4, rules: { mode: 'school' }, ...more }); for (const e of g.ents.slice(1)) Object.assign(e, { bot: false, remote: true }); return g; };
+const start = (more = {}) => { const g = createGame({ map: 'reef', bots: 2, seed: 4, rules: { mode: 'school' }, ...more }); for (const e of g.ents.slice(1)) Object.assign(e, { bot: false, remote: true }); for (const e of g.ents) Object.assign(e, { dead: 0, hp: MAX_HP }); return g; };
 test('you wait until you have answered, and what you get depends on how you did', () => {
   for (let n = 0; n <= 3; n++) {
     const g = start(), me = g.ents[0];
@@ -56,6 +56,16 @@ test('you wait until you have answered, and what you get depends on how you did'
     assert.equal(guns.length, n > 1 ? 1 : 0);
     assert.ok(n < 2 || (n === 3 ? ['rocket', 'mini', 'snipe', 'rail'] : ['smg', 'plate', 'shell', 'zap']).includes(grade.kind));
   }
+});
+test('nobody is in the water until they have answered, not even at the start', () => {
+  const g = createGame({ map: 'reef', bots: 3, seed: 4, rules: { mode: 'school' } }), [me, ...bots] = g.ents;
+  run(g, 1);
+  assert.ok(g.ents.every((e) => e.dead));
+  run(g, 14);
+  assert.ok(me.dead && bots.every((e) => !e.dead || e.lost), 'bots have had time to think');
+  handIn(g, me, [[0, 0], [1, 0], [2, 0]]);
+  run(g, 1);
+  assert.ok(!me.dead && me.hp === MAX_HP && me.nades === 2);
 });
 test('there is a limit, and time for everybody to use what they have', () => {
   assert.ok(THINK >= 12 && THINK <= 20 && LESSON > EACH * (THINK + READ) + 2 && LESSON < 90);
@@ -95,6 +105,10 @@ test('online: the host marks it, and both know what was won', () => {
   host.start('easy', false, 'reef', cleanRules({ mode: 'school', cods: 2 }));
   pass(1);
   const there = host.g.ents[guest.seat], here = guest.g.ents[guest.seat];
+  assert.ok(there.dead && here.dead, 'they start with questions');
+  b.send({ k: 'quiz', a: [[7, 0], [41, 1], [81, 1]] });
+  pass(1.5);
+  assert.ok(!there.dead && !here.dead && here.nades === 2 && !here.armor);
   die(host.g, there);
   host.g.events.push({ type: 'cod', id: guest.seat, by: 0, how: 'shot' });
   pass(4);
@@ -105,4 +119,9 @@ test('online: the host marks it, and both know what was won', () => {
   const held = (e) => ['rails', 'rockets', 'belt', 'rounds'].filter((k) => e[k] > 0).join();
   assert.ok(held(there) && held(there) === held(here), `${held(there)} ${held(here)}`);
   assert.deepEqual([here.nades, here.armor], [2, ARMOR]);
+  const late = [[], []], [c, d] = [0, 1].map((i) => ({ send: (m) => air.push({ at: now + 0.05, go: () => late[1 - i].forEach((f) => f(JSON.parse(JSON.stringify(m)))) }), onMessage: (f) => late[i].push(f), onClose() {}, close() {} }));
+  host.accept(c);
+  const third = new Guest(d, 'Late', { joined() {}, go() {}, who() {}, gone() {}, ranked() {}, plan() {} });
+  for (let i = 0; i < 90; i++) { now += DT; while (air[0]?.at <= now) air.shift().go(); host.step(idle, DT); if (third.playing) third.step(idle, DT); }
+  assert.ok(third.playing && third.g.ents[third.seat].dead && host.g.ents[third.seat].dead, 'whoever comes later has questions first as well');
 });
