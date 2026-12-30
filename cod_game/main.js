@@ -26,6 +26,7 @@ import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank
 import { ALPHA, SERVER, ask, askPatiently, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
+import { openReal } from './realview.js';
 import { LISTS, fullest, upNext } from './lists.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
@@ -212,7 +213,15 @@ let quickly = null; // what we are playing that way, on this device: { list, las
 const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
 const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
 $('lists').innerHTML = ['big', 'quick', 'squads', 'zombies'].map(listCard).join('');
-$('lists-too').innerHTML = ['hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('');
+$('lists-too').innerHTML = ['hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Realistic Cod<small>Eat. Don’t be eaten. Mostly neither</small></span></button>`;
+let ocean = null; // Realistic Cod, once somebody has looked at it: realview.js
+$('realistic').addEventListener('click', () => {
+  ocean ??= openReal({ gfx, sound, touch, calm, turning: () => feel.look / 100, home: () => goHome() });
+  mode = 'real';
+  $('menu').hidden = $('hud').hidden = $('touch').hidden = true;
+  document.body.classList.remove('front');
+  ocean.start();
+});
 for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) quickPlay(b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
 $('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
@@ -539,7 +548,7 @@ function levelCard() {
 const verdict = () => (g.wave ? `${fresh ? 'New record! ' : ''}You got to wave ${g.wave.n}` : g.won !== null ? `${TEAMS[g.won].name} win${!fly && self().team === g.won ? '. That’s you!' : ''}` : g.winner.id === seat ? 'You are the top cod!' : `${g.winner.name} is the top cod`);
 const triumph = () => !!fly || (g.wave ? !!fresh : g.won !== null ? self().team === g.won : g.winner.id === seat);
 const FLYING = touch ? 'Left thumb flies where you look, right thumb looks. The arrows follow a cod, and its name switches between behind it and its eyes.' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click or E for the next cod, Q for the last, right-click or R for its eyes.';
-const HELP = touch ? 'Left thumb swims, right thumb aims. Push the left one only halfway and nobody hears you.' : 'WASD to swim, X to go slowly and make no noise, mouse to aim and fire, 1 to 0 or wheel to switch guns, F to slap, G to throw, E to swap the gun you hold for one on the ground, E also to get in and out of a tank, H to call the cod copter when you have one, and again to aim its gun, B for a map to aim the big guns on. Right-click changes shells in a tank, and otherwise fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
+const HELP = touch ? 'Left thumb swims, right thumb aims. Push the left one only halfway and nobody hears you.' : 'WASD to swim, X to go slowly and make no noise, mouse to aim and fire, 1 to 0 or wheel to switch guns, R to reload, F to slap, G to throw, E to swap the gun you hold for one on the ground, E also to get in and out of a tank, H to call the cod copter when you have one, and again to aim its gun, B for a map to aim the big guns on. Right-click changes shells in a tank, and otherwise fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1, 3, 2][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (!b) return; const l = b.dataset.l; if (mode === 'paused' && fly) regrade(l); else if (viewing) startWatching(l); else against(l); });
 $('resume').addEventListener('click', play);
@@ -1800,6 +1809,7 @@ addEventListener('keydown', (e) => {
   if (['KeyG', 'KeyQ'].includes(e.code) && !e.repeat) input.toss = true;
   if (['KeyF', 'KeyV'].includes(e.code) && !e.repeat) input.slap = true;
   if (e.code === 'KeyE' && !e.repeat) input.grab = true;
+  if (e.code === 'KeyR' && !e.repeat) input.refill = true;
   if (e.code === 'KeyH' && !e.repeat) input.call = true;
   if (e.code === 'KeyB' && !e.repeat) point();
   if (study && !study.done) { if (/^(Digit|Numpad)[1-4]$/.test(e.code) && !e.repeat) { e.preventDefault(); return reply(+e.code.slice(-1) - 1); } if (['Space', 'Enter'].includes(e.code) && !e.repeat) { e.preventDefault(); return onwards(); } }
@@ -2205,6 +2215,7 @@ function lookRound(me) {
   if (trip.shown !== at.i) { trip.shown = at.i; $('tour').querySelector('b').textContent = s.say; $('tour').querySelector('small').textContent = s.small ?? ''; }
   $('tour').querySelector('i').textContent = secs > 0 ? secs : '';
   $('skip').hidden = !alone(g);
+  $('skip').textContent = document.pointerLockElement ? 'Click to skip' : 'Skip'; // the mouse is ours by then, and there is no cursor
   return { ...at, tags: s.tags ?? [] };
 }
 function skipTour() {
@@ -2212,6 +2223,7 @@ function skipTour() {
   if (net && !(net instanceof Host)) net.link.send({ k: 'skip' }); else cutShort(g);
 }
 $('skip').addEventListener('click', skipTour);
+addEventListener('pointerdown', (e) => { if (trip && document.pointerLockElement && e.button === 0) skipTour(); });
 /** Labels over the sites and the bomb, at the edge of the screen when they are out of view. */
 function mark(vp, eye, mix, from) {
   const b = g.bomb, on = [];
@@ -2638,7 +2650,7 @@ function duck(by, s, much) {
 }
 function flash(s) {
   const v = Math.hypot(s.vx, s.vy, s.vz) || 1, d = [s.vx / v, s.vy / v, s.vz / v], from = [s.x, s.y, s.z], size = s.mini || s.mg ? AMMO.mini : s.smg ? AMMO.smg : AMMO.shot;
-  let far = rayWorld(g.map, ...from, ...d, s.smg ? 17 : 90);
+  let far = rayWorld(g.map, ...from, ...d, s.smg && !hard() ? 17 : 90);
   for (const o of g.ents) {
     if (o.id === s.by || o.dead || o.off) continue;
     const q = [o.x - s.x, o.y + middle(o) - s.y, o.z - s.z], along = q[0] * d[0] + q[1] * d[1] + q[2] * d[2];
@@ -2893,6 +2905,7 @@ let slid = false;
 function update(dt) {
   clock += dt;
   if (mode === 'edit') { sound.music(tuneful); return editor.tick(dt); }
+  if (mode === 'real') { sound.music(null); return ocean.tick(dt); }
   for (const b of bits) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vy -= (13 - (b.lift ?? 0)) * dt; b.spin += dt * (b.still ? 0 : b.clear ? 1.5 : 9); b.life -= dt;
     if (b.y > 7) continue;
@@ -3014,7 +3027,7 @@ function update(dt) {
       if (!net) fought(run.fights, events, g);
       if (events.some((e) => e.type === 'win')) bank(true);
     }
-    input.toss = input.slap = input.call = input.strike = input.grab = input.load = false;
+    input.toss = input.slap = input.call = input.strike = input.grab = input.load = input.refill = false;
     react(events, mode === 'play' || (live && mode === 'paused'));
     asked = { ...asked, toss: false, slap: false, call: false, strike: false, grab: false, load: false, w: input.w, ...rocked() };
   }
@@ -3124,6 +3137,7 @@ function heatMap() {
 }
 function draw() {
   if (mode === 'edit') { canvas.classList.remove('tall'); return editor.frame(Math.round(innerWidth * quality), Math.round(innerHeight * quality)); }
+  if (mode === 'real') { canvas.classList.remove('tall'); return ocean.draw(Math.round(innerWidth * quality), Math.round(innerHeight * quality)); }
   canvas.classList.toggle('tall', demo());
   const tall = demo() ? canvas.clientHeight || innerHeight : innerHeight, notch = demo() ? parseFloat(getComputedStyle(canvas).scrollMarginTop) || 0 : 0; // an iPhone's home-screen apps are told they are shorter than the screen: behind a menu, fill it anyway
   const w = Math.round(innerWidth * quality), h = Math.round(tall * quality);
@@ -3658,4 +3672,4 @@ if (gfx) {
   watch();
   showMenu('This browser can’t show 3D', 'Cod needs WebGL 2. Try a newer browser.');
 }
-window.__cod = { get fly() { return fly; }, get rig() { return rig; }, game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality, editor }; // for automated checks
+window.__cod = { get ocean() { return ocean; }, get fly() { return fly; }, get rig() { return rig; }, game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality, editor }; // for automated checks

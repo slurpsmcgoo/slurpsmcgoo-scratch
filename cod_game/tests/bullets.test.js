@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_HP, SPEEDS, createGame, fire, heading, step } from '../sim.js';
+import { MAX_HP, SPEEDS, createGame, fire, heading, refill, step } from '../sim.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 const pair = (far, x = 0) => {
@@ -30,4 +30,17 @@ test('with the last shot gone, the other gun is in your hands at once', () => {
   step(g, { ...idle, w: 2, fire: true }, DT);
   step(g, { ...idle, w: 2 }, DT);
   assert.ok(me.rockets === 0 && me.w === 0 && me.cool <= 0.3 && g.events.some((e) => e.type === 'empty' && e.id === 0));
+});
+test('R loads the cod gun before it is empty: not when it is full, or in anybody else’s hands', () => {
+  const { g, me } = pair(30, 20);
+  Object.assign(me, { w: 0, mag: 5, gun: true });
+  step(g, { ...idle, w: 0, refill: true }, DT);
+  assert.ok(me.reload > 1 && g.events.filter((e) => e.type === 'reload').length === 1);
+  step(g, { ...idle, w: 0, refill: true, fire: true }, DT);
+  assert.ok(!g.events.some((e) => e.type === 'shot') && g.events.filter((e) => e.type === 'reload').length <= 1);
+  for (let i = 0; i < 80; i++) step(g, { ...idle, w: 0 }, DT);
+  assert.equal(me.mag, 12);
+  assert.equal(refill(g, me), false, 'it is full');
+  Object.assign(me, { w: 2, rockets: 1, mag: 3 });
+  assert.equal(refill(g, me), false);
 });

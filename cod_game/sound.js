@@ -533,6 +533,38 @@ export function fifes(on) {
 }
 /** A Codsket going off: the pan, then the charge, and a long dirty boom. */
 export const musket = gunfire((near) => { wet(5200, 0.05, 0.6 * near); setTimeout(() => { clip('boom', 0.8 * near, 0.85); clip('gun2', 0.7 * near, 0.5); wet(380, 0.5, 1.1 * near); tone(120, 30, 0.4, 0.5 * near, 'triangle'); }, 45); });
+// ---------- the real sea: nothing here is higher than a cod can hear, about 470 Hz ----------
+let depths = null;
+/** The noise of a great deal of water. */
+export function deep(on) {
+  if (!on || !ctx || ctx.state !== 'running') { if (depths && !on) { const { s, v } = depths; depths = null; v.gain.setTargetAtTime(0, ctx.currentTime, 0.4); s.stop(ctx.currentTime + 2); } return; }
+  if (depths) return;
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain();
+  s.buffer = hiss; s.loop = true; s.playbackRate.value = 0.5;
+  f.type = 'lowpass'; f.frequency.value = 150;
+  v.gain.setValueAtTime(0, ctx.currentTime);
+  v.gain.setTargetAtTime(0.5, ctx.currentTime, 2.5);
+  s.connect(f).connect(v).connect(out);
+  s.start();
+  depths = { s, v };
+}
+/** Somebody's tail, felt more than heard: a push of water, lower the longer they are (in centimetres). */
+export function tail(near, len, side = 0) {
+  if (!ctx || ctx.state !== 'running' || near < 0.03) return;
+  const t = ctx.currentTime, o = ctx.createOscillator(), v = ctx.createGain(), pan = ctx.createStereoPanner?.(), f = Math.max(38, 190 - len * 1.1), long = 0.12 + len / 420;
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(f * 0.7, t + long);
+  v.gain.setValueAtTime(0.0008, t);
+  v.gain.exponentialRampToValueAtTime(0.75 * near, t + long * 0.35);
+  v.gain.exponentialRampToValueAtTime(0.0008, t + long);
+  o.connect(v);
+  if (pan) { pan.pan.value = Math.max(-0.95, Math.min(0.95, side)); v.connect(pan).connect(out); } else v.connect(out);
+  o.start(t);
+  o.stop(t + long + 0.02);
+}
+/** A cod eats by opening its mouth all at once. */
+export const munch = () => { wet(330, 0.14, 1.3); tone(210, 90, 0.12, 0.35, 'sine'); wet(240, 0.09, 0.7); };
+
 /** One stroke of a tail. fast: 0..1.3. The slower it swims, the lower and softer. side: -1 left to 1 right. */
 export function stroke(near, fast, side = 0) {
   if (!ctx || ctx.state !== 'running' || near * fast < 0.01) return;
