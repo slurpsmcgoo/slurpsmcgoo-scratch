@@ -10,11 +10,11 @@ import { KINDS as BREEDS, FIRST, LOOKS } from './zombies.js';
 import { cleanRules, played } from './rules.js';
 import { cleanSkin } from './skin.js';
 import { volley } from './copter.js';
-import { boardable, board, cannon, leave, reload, sit, tankOf } from './tank.js';
+import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as roost, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
-import { BOUNCES, CHUNK, NAMES, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { BOUNCES, CHUNK, NAMES, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 44; // raise when the messages change
+export const VERSION = 45; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -85,7 +85,7 @@ function notices(me, seat, e) {
   return Math.hypot(s.x + s.vx * t - me.x, s.z + s.vz * t - me.z) < loud;
 }
 /** A shot, as a short list: a minigun sends sixteen a second to everyone. */
-const KIND = ['rocket', 'big', 'plate', 'edge', 'tight', 'mini', 'smg', 'spit', 'tank', 'dart'];
+const KIND = ['rocket', 'big', 'plate', 'edge', 'tight', 'mini', 'smg', 'spit', 'tank', 'dart', 'mg'];
 export const packShot = ({ id, shot: s }) => ({ type: 'shot', s: [id, s.id, r2(s.x), r2(s.y), r2(s.z), r2(s.vx), r2(s.vy), r2(s.vz), r2(s.life), Math.round(s.spin * 10) / 10, KIND.reduce((n, k, i) => n + (s[k] ? 1 << i : 0), 0)] });
 /** And back. Anything that isn't right fails the check for shots. */
 export function unpackShot({ s }) {
@@ -281,6 +281,15 @@ export class Host {
         cannon(g, e, dir, ago);
         return;
       }
+      if (e.ride) { // the tank says where they are
+        roost(rideOf(g, e), e);
+        if (m.k === 'grab') climb(g, e);
+        if (m.k !== 'fire' || e.due > g.t) return;
+        e.due = Math.max(e.due ?? 0, g.t - 0.4) + 0.095;
+        Object.assign(e, { cool: 0, fired: Number.isInteger(m.n) ? m.n - 1 : e.fired });
+        roofGun(g, e, dir, ago);
+        return;
+      }
       // Messages bunch up on the way, so allow things that are a hair early.
       if (e.w === 6 && w === 6 && m.k === 'fire') { // so fast that being early can't be told from cheating: count them instead
         if (e.due > g.t) return;
@@ -367,7 +376,7 @@ export class Host {
     say('kegs', g.map.kegs.map((k) => (k.hp > 0 ? (k.fuse > 0 ? 1 : 2) : 0)));
     say('drops', g.drops.map((s) => [s.id, numberOf(s.kind), s.n, r2(s.x), r2(s.y), r2(s.z)]));
     say('cop', g.copter ? [g.copter.by, r2(g.copter.from), g.copter.turn, +g.copter.man] : 0);
-    if (g.tanks.length) say('tanks', g.tanks.map((t, i) => [t.by, Math.ceil(t.hp), due(`t${i}`, t.wait), Math.round(t.hull * 20) / 20, ...(t.by < 0 ? [r2(t.x), r2(t.y), r2(t.z)] : [0, 0, 0]), +t.ap]));
+    if (g.tanks.length) say('tanks', g.tanks.map((t, i) => [t.by, Math.ceil(t.hp), due(`t${i}`, t.wait), Math.round(t.hull * 20) / 20, ...(t.by < 0 ? [r2(t.x), r2(t.y), r2(t.z)] : [0, 0, 0]), +t.ap, t.gun]));
     if (g.head) say('head', r2(g.head));
     say('sal', g.salvo ? [g.salvo.by, r2(g.salvo.from), g.salvo.seed, g.salvo.x, g.salvo.y, g.salvo.z] : 0);
     if (g.wave) say('wave', [g.wave.n, g.wave.left + g.wave.alive, due('rest', g.wave.rest)]);
@@ -492,7 +501,7 @@ export class Guest {
     if (e.type === 'spawn') return seat(e.id) && at(e) && Number.isFinite(e.yaw) && (e.y === undefined || Number.isFinite(e.y)) && Number.isInteger(e.life);
     if (e.type === 'wave') return seat(e.id) && ['start', 'clear', 'lost'].includes(e.what) && Number.isInteger(e.n);
     if (e.type === 'copter') return seat(e.id) && ['give', 'call', 'gone', 'down', 'lies'].includes(e.what) && (e.what !== 'down' || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
-    if (e.type === 'tank') return seat(e.id) && ['in', 'out', 'down', 'back'].includes(e.what) && !!this.g.tanks[e.tank] && (e.from === undefined || e.from === -1 || seat(e.from)) && (!['out', 'down'].includes(e.what) || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
+    if (e.type === 'tank') return seat(e.id) && ['in', 'gun', 'out', 'down', 'back'].includes(e.what) && !!this.g.tanks[e.tank] && (e.from === undefined || e.from === -1 || seat(e.from)) && (!['out', 'down'].includes(e.what) || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
     if (e.type === 'salvo') return seat(e.id) && ['give', 'call', 'lies'].includes(e.what) && (e.what !== 'call' || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
     if (['shot', 'cannon'].includes(e.type)) return seat(e.id) && e.shot && seat(e.shot.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'life', 'spin', 'id'].every((k) => Number.isFinite(e.shot[k]));
     if (e.type === 'toss') return seat(e.id) && e.nade && seat(e.nade.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'fuse', 'id'].every((k) => Number.isFinite(e.nade[k]));
@@ -584,9 +593,12 @@ export class Guest {
     g.salvo = list(a.sal, 6) && g.ents[a.sal[0]] ? { by: a.sal[0], from: a.sal[1], seed: a.sal[2], x: a.sal[3], y: a.sal[4], z: a.sal[5] } : null;
     g.tanks.forEach((s, i) => {
       const q = a.tanks?.[i];
-      if (!list(q, 8)) return;
+      if (!list(q, 9)) return;
       const by = g.ents[q[0]] && !g.ents[q[0]].off ? q[0] : -1, mine = by === this.seat;
       if (s.by !== by) { if (g.ents[s.by]?.tank === i + 1) g.ents[s.by].tank = 0; if (mine) { sit(g, s, g.ents[by]); s.ap = !!q[7]; } s.by = by; }
+      const gun = g.ents[q[8]] && !g.ents[q[8]].off ? q[8] : -1;
+      if (s.gun !== gun) { if (g.ents[s.gun]?.ride === i + 1) g.ents[s.gun].ride = 0; if (gun === this.seat) mount(g, s, g.ents[gun]); s.gun = gun; }
+      if (gun >= 0) g.ents[gun].ride = i + 1;
       Object.assign(s, { hp: q[1], wait: until(q[2]) });
       if (mine) return; // we know better where that is
       const at = by < 0 ? { x: q[4], y: q[5], z: q[6] } : g.ents[by], turn = Math.atan2(Math.sin(q[3] - s.hull), Math.cos(q[3] - s.hull));
@@ -617,12 +629,17 @@ export class Guest {
     if (e.type === 'copter' && mine && ['give', 'call'].includes(e.what)) who.copter = e.what === 'give';
     if (e.type === 'salvo' && mine && e.what !== 'lies') who.salvo = +(e.what === 'give');
     const row = e.type === 'tank' && Array.isArray(this.slow.tanks) && this.slow.tanks[e.tank]; // or what we last heard would put them back
-    if (Array.isArray(row)) { const t = g.tanks[e.tank]; this.slow.tanks = this.slow.tanks.map((q) => (q === row ? [e.what === 'in' ? e.id : -1, e.what === 'down' ? 0 : row[1], row[2], row[3], t.x, t.y, t.z, row[7]] : q)); }
-    if (e.type === 'tank' && mine && ['in', 'out'].includes(e.what)) {
-      const t = g.tanks[e.tank];
-      if (e.what === 'in') { if (g.ents[t.by] && t.by !== e.id) g.ents[t.by].tank = 0; sit(g, t, who); t.ap = !!row?.[7]; } else { who.tank = 0; t.by = -1; Object.assign(who, { x: e.x, y: e.y, z: e.z, px: e.x, py: e.y, pz: e.z, vx: 0, vy: 0, vz: 0 }); }
+    if (Array.isArray(row)) {
+      const t = g.tanks[e.tank], { what, id } = e, by = what === 'in' ? id : what === 'down' || row[0] === id ? -1 : row[0], gun = what === 'gun' ? id : what === 'down' || row[8] === id ? -1 : row[8];
+      if (what !== 'back') this.slow.tanks = this.slow.tanks.map((q) => (q === row ? [by, what === 'down' ? 0 : row[1], row[2], row[3], t.x, t.y, t.z, row[7], gun] : q));
     }
-    if (e.type === 'cod') who.tank = 0;
+    if (e.type === 'tank' && mine && ['in', 'gun', 'out'].includes(e.what)) {
+      const t = g.tanks[e.tank];
+      if (e.what === 'in') { if (g.ents[t.by] && t.by !== e.id) g.ents[t.by].tank = 0; sit(g, t, who); t.ap = !!row?.[7]; }
+      else if (e.what === 'gun') { if (who.tank) { who.tank = 0; t.by = -1; } mount(g, t, who); }
+      else { if (who.ride) { who.ride = 0; t.gun = -1; } else { who.tank = 0; t.by = -1; } Object.assign(who, { x: e.x, y: e.y, z: e.z, px: e.x, py: e.y, pz: e.z, vx: 0, vy: 0, vz: 0 }); }
+    }
+    if (e.type === 'cod') who.tank = who.ride = 0;
     if (e.type === 'toss') g.nades.push({ ...e.nade });
     if (e.type === 'boom') {
       // Ours has its own number here, so match that one by whose it is.
@@ -630,7 +647,7 @@ export class Guest {
       if (i >= 0 && g.nades[i].fuse < 0.5) g.nades.splice(i, 1);
       const me = g.ents[this.seat];
       if (e.rocket) g.shots = g.shots.filter((s) => s.id !== e.nade || s.by === this.seat);
-      if (!me.dead && !me.tank && blastOn(g.map, e, me)) shove(e, me, push(e));
+      if (!me.dead && !me.tank && !me.ride && blastOn(g.map, e, me)) shove(e, me, push(e));
       blow(g, e.x, e.y, e.z, e.big === true, e.huge === true ? HOLE : e.tank === true ? SHELLED : 1);
     }
     if (e.type === 'chip') blow(g, e.x, e.y, e.z, false, e.k ?? CHUNK);

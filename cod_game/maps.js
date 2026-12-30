@@ -497,7 +497,7 @@ const HUGE = [
     floor: [0.56, 0.6, 0.44], wall: [0.42, 0.46, 0.38], crates: [[0.5, 0.56, 0.4], [0.5, 0.48, 0.42], [0.42, 0.4, 0.36], [0.62, 0.66, 0.68], [0.78, 0.6, 0.32], [0.4, 0.5, 0.42]],
   },
   {
-    id: 'city', name: 'Cod City', levels: true, size: 62, rim: 5, tile: 1.75, grain: 1.35, // blocks of towers, flats and shops, a park on each side, and a railway overhead
+    id: 'city', name: 'Cod City', roads: 26, feast: [[-26, -40, Math.PI], [26, 40, 0], [26, -46, Math.PI], [-26, 46, 0]], levels: true, size: 62, rim: 5, tile: 1.75, grain: 1.35, // blocks of towers, flats and shops, a park on each side, and a railway overhead
     ...outline(62, (x, z) => Math.abs(x) + Math.abs(z) < 98),
     paint: (x, z) => { // streets, with a line down the middle, pavements, grass and blocks
       const lane = (v) => Math.min(...[-26, 0, 26].map((c) => Math.abs(v - c))), a = lane(x), b = lane(z), way = Math.min(a, b);
@@ -565,6 +565,7 @@ HUGE.push({
   beds: beds([[12, -14, 2], [22, -13.5, 2], [21, -22, 2.2], [12.5, -22, 1.8], [-85, -50, 2.2], [-96, -49, 1.8], [74, -83, 2.2]]),
   spawns: [[-34, -92], [34, 92], [34, -92], [-34, 92], [0, -92], [0, 92], [17, -94], [-17, 94]], bases: [[0, -92], [0, 92]],
   tanks: [[-34, -68, Math.PI], [34, 68, 0]], roads: METRO,
+  feast: [[-68, -74, Math.PI], [0, -76, Math.PI], [68, -76, Math.PI]].flatMap(([x, z, a]) => [[x, z, a], [-x, -z, a - Math.PI]]), // more of them, for a microwave dinner
   posts: [[17.5, -83.5], [51.5, -51.5], [-51.5, -34.5], [0.5, -0.5], [51.5, 34.5], [-51.5, 51.5], [-17.5, 83.5]],
   golds: [[1.5, -21.5], [38.5, -36.5], [-36.5, -34.5], [-66.5, -14.5], [68.5, -33.5], [17.5, -72.5], [-84.5, -66.5], [8.5, -57.5, 3.3], [-0.5, -88.5], [84.5, -35.5]].flatMap(([x, z, ...y]) => [[x, z, ...y], [-x, -z, ...y]]).filter((p) => p.length < 3),
   kegs: [[5.5, -30.5], [-29.5, -5.5], [30.5, -5.5], [-38.5, -24.5], [38.5, -10.5], [62.5, -30.5], [-62.5, -30.5], [-5.5, -45.5], [40.5, -48.5], [-72.5, -28.5], [72.5, -62.5], [-30.5, -72.5], [30.5, -66.5], [5.5, -74.5]].flatMap(([x, z]) => [[x, z], [-x, -z]]),
@@ -1031,6 +1032,8 @@ export function keepMap(map) {
   made.set(map.id, new WeakRef(map));
   return map;
 }
+/** Where a mode is played, when an arena has been picked: parties at the club, and microwave dinners where there are tanks. */
+export const placeFor = (mode, id) => (mode === 'party' ? 'club' : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : id);
 export const mapById = (id) => MAPS.find((m) => m.id === id) ?? (id === RANGE.id ? RANGE : null) ?? made.get(id)?.deref() ?? MAPS[0];
 /** Is there an arena of that name here? */
 export const hasMap = (id) => typeof id === 'string' && mapById(id).id === id;

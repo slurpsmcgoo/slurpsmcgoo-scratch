@@ -4,7 +4,7 @@ import { around } from '../dig.js';
 import { MAPS, groundAt, mapById } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { createGame, createRange, fire, flood, heading, placeAt, step } from '../sim.js';
-import { HIGH, LOAD, LONG, TOUGH, WIDE, board, boardable, leave, lookout, offTank, SWITCH, reload, rayTank, sighted, streets, tankOf, usable } from '../tank.js';
+import { HIGH, LOAD, LONG, TOUGH, WIDE, board, boardable, job, leave, lookout, mount, offTank, pierces, SWITCH, reload, rayTank, sighted, streets, tankOf, usable } from '../tank.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, w: 0 };
 /** Codopolis with cod that do nothing. The first two are on one team and the next two on the other. */
@@ -20,10 +20,12 @@ const beside = (g, e, t = g.tanks[0]) => Object.assign(e, { x: t.x + WIDE + 0.8,
 
 test('tanks: only where an arena has them, in the modes that suit them, and not when they are off', () => {
   assert.equal(city().tanks.length, 2);
+  const feast = (map) => createGame({ map, rules: { mode: 'dinner', cods: 8 } });
+  assert.deepEqual(['metro', 'farm', 'city', 'reef'].map((m) => [feast(m).tanks.length, feast(m).map.id]), [[8, 'metro'], [8, 'farm'], [4, 'city'], [4, 'city']]);
   for (const [rules, map] of [[{ tanks: 0 }, 'metro'], [{ mode: 'bomb' }, 'metro'], [{ mode: 'zombies' }, 'metro'], [{ mode: 'party' }, 'metro'], [{}, 'city']]) assert.equal(createGame({ map, rules: { cods: 4, ...rules } }).tanks.length, 0);
-  for (const m of MAPS.filter((q) => q.tanks)) {
-    const at = m.tanks.map(([x, z]) => `${x},${z}`);
-    for (const [x, z] of m.tanks) {
+  for (const m of MAPS.filter((q) => q.tanks || q.feast)) {
+    const all = [...(m.tanks ?? []), ...(m.feast ?? [])], at = all.map(([x, z]) => `${x},${z}`);
+    for (const [x, z] of all) {
       assert.ok(at.includes(`${-x},${-z}`), 'the same turned half way round');
       for (const [i, j] of [[0, 0], [1.6, 2.5], [-1.6, 2.5], [1.6, -2.5], [-1.6, -2.5]]) assert.ok(!around(m, x + i, z + j).some((b) => (b.under ?? 0) < HIGH && Math.abs(x + i - b.x) < b.w + 0.3 && Math.abs(z + j - b.z) < b.d + 0.3), 'room to stand');
     }
@@ -47,18 +49,20 @@ test('somebody climbs in, drives off, and gets out beside it', () => {
   assert.ok(offTank(t, me.x, me.z) > 0.5 && offTank(t, me.x, me.z) < 1.5);
   assert.ok(!around(g.map, me.x, me.z).some((b) => b.h > 0.6 && (b.under ?? 0) < 1 && Math.abs(me.x - b.x) < b.w + 0.5 && Math.abs(me.z - b.z) < b.d + 0.5));
 });
-test('people turn out bots on their own team, but never enemies or each other', () => {
-  const g = city(), [me, mate, foe] = g.ents, t = g.tanks[0];
+test('a step at a time: the gun, then the wheel. Never an enemy’s, nor a person’s seat', () => {
+  const g = city(), [me, mate, foe] = g.ents, t = g.tanks[0], press = () => { g.events.length = 0; return run(g, 0.02, { grab: true }).filter((e) => e.type === 'tank').map((e) => [e.what, e.id]); };
   mate.bot = true;
   beside(g, mate);
   board(g, mate, t);
+  assert.ok(mate.tank && t.by === 1);
   beside(g, me);
-  assert.equal(boardable(g, me), t);
-  g.events.length = 0;
-  const news = run(g, 0.02, { grab: true });
-  assert.deepEqual(news.filter((e) => e.type === 'tank').map((e) => [e.what, e.id]), [['out', 1], ['in', 0]]);
-  assert.ok(!mate.tank && me.tank && t.by === 0);
-  leave(g, me);
+  assert.deepEqual([boardable(g, me), job(g, me, t)], [t, 'gun']);
+  assert.deepEqual(press(), [['gun', 0]]);
+  assert.ok(me.ride === 1 && t.gun === 0 && t.by === 1);
+  assert.deepEqual(press(), [['in', 0], ['gun', 1]], 'the bot takes the gun');
+  assert.ok(me.tank === 1 && !me.ride && t.by === 0 && mate.ride === 1 && !mate.tank && t.gun === 1);
+  assert.deepEqual(press().map(([w]) => w), ['out']);
+  hold(mate); leave(g, mate);
   foe.bot = true;
   beside(g, foe);
   board(g, foe, t);
@@ -68,14 +72,15 @@ test('people turn out bots on their own team, but never enemies or each other', 
   assert.equal(boardable(g, me), null, 'and with every cod for itself they all are');
   g.teams = [0, 0];
   leave(g, foe);
-  hold(mate);
   beside(g, mate);
   board(g, mate, t);
   beside(g, me);
-  assert.equal(boardable(g, me), null, 'that is a person');
-  me.bot = true;
-  mate.bot = true;
-  assert.equal(boardable(g, me), null, 'and bots leave each other be');
+  assert.equal(job(g, me, t), 'gun', 'a person keeps the wheel');
+  board(g, me, t);
+  assert.deepEqual(press(), [['out', 0]], 'and from there it is only out');
+  assert.ok(!me.ride && t.gun === -1 && offTank(t, me.x, me.z) > 0.3);
+  t.by = -1; mate.tank = 0; mount(g, t, foe);
+  assert.equal(boardable(g, me), null, 'an enemy on the roof keeps it too');
 });
 test('its shells burst where the crosshair is, and one every so often', () => {
   const g = city(), [me, , foe] = g.ents, t = g.tanks[0];
@@ -317,4 +322,95 @@ test('as fast as a cod', () => {
   run(swim, 1, { z: 1 });
   const tank = Math.abs(t.z - a), cod = Math.hypot(e.x - from[1], e.z - from[2]);
   assert.ok(Math.abs(tank - cod) < cod * 0.12, `${tank} and ${cod}`);
+});
+test('the gunner: carried along, fires, can be hit from outside while the driver can’t, and dies with it', () => {
+  const g = city(), [me, mate, foe, other] = g.ents, t = g.tanks[0];
+  beside(g, mate); board(g, mate, t); beside(g, me); board(g, me, t);
+  Object.assign(foe, { x: t.x, z: t.z + 20, y: 0, nx: undefined });
+  Object.assign(t, { hull: Math.PI });
+  run(g, 0.4);
+  const eye = [me.x, me.y + 1.15, me.z], d = [foe.x - eye[0], 0.8 - eye[1], foe.z - eye[2]], aim = { yaw: Math.atan2(-d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) };
+  const news = run(g, 1.5, { ...aim, fire: true }), shots = news.filter((e) => e.type === 'shot');
+  assert.ok(shots.length > 11 && shots.length < 17 && shots.every((e) => e.shot.mg), `${shots.length}`);
+  assert.ok(news.some((e) => e.type === 'cod' && e.id === 2 && e.how === 'mg' && e.by === 0));
+  assert.ok(t.hp === TOUGH, 'not its own tank');
+  Object.assign(t, { v: 6 }); Object.assign(mate, { x: t.x, z: t.z + 3, y: t.y, hull: Math.PI });
+  run(g, 0.05);
+  assert.ok(Math.hypot(me.x - t.x, me.z - t.z) < 0.5 && me.y > t.y + 2, 'it goes where the tank goes');
+  Object.assign(other, { x: t.x, z: t.z + 14, y: 0, nx: undefined, w: 0 });
+  for (let i = 0; i < 9 && !me.dead; i++) { Object.assign(other, { cool: 0, reload: 0, mag: 12 }); const q = [me.x - other.x, me.y + 0.8 - 1.15, me.z - other.z], yaw = Math.atan2(-q[0], -q[2]); other.yaw = yaw; fire(g, other, heading(yaw, Math.atan2(q[1], Math.hypot(q[0], q[2])))); run(g, 0.4); }
+  assert.ok(me.dead && !mate.dead && t.hp === TOUGH && t.gun === -1 && !me.ride && t.by === 1, `${me.hp} ${t.hp}`);
+  Object.assign(me, { dead: 0, hp: 5, shield: 0 }); g.ents[0].life++;
+  beside(g, me); board(g, me, t);
+  t.hp = 0.1;
+  Object.assign(other, { cool: 0, reload: 0, mag: 12, yaw: 0 });
+  fire(g, other, heading(0, 0));
+  run(g, 0.5);
+  assert.ok(me.dead && mate.dead && t.gun === -1 && t.by === -1, 'the wreck takes both');
+});
+test('bots take the gun of a tank that goes by, use it, and take the wheel when nobody has it', () => {
+  const g = createGame({ map: 'city', bots: 15, rules: { mode: 'dinner', cods: 16 }, seed: 3 });
+  g.ents[0].bot = true;
+  let up = 0, fired = 0, cooked = 0, wrecks = 0, sniped = 0;
+  for (let i = 0; i < 60 * 150 && !g.winner; i++) {
+    step(g, idle, DT);
+    for (const e of g.events.splice(0)) { fired += +(e.type === 'shot' && !!e.shot.mg); cooked += +(e.type === 'cod' && e.how === 'zap'); wrecks += +(e.type === 'tank' && e.what === 'down'); sniped += +(e.type === 'snipe'); assert.ok(e.type !== 'shot' || e.shot.mg || e.shot.tank || e.shot.dart, 'nothing else'); }
+    up += +g.tanks.some((t) => t.gun >= 0);
+    for (const t of g.tanks) if (t.gun >= 0) assert.ok(g.ents[t.gun].ride === t.i + 1 && t.gun !== t.by && !g.ents[t.gun].tank);
+    for (const e of g.ents) if (e.ride && !e.dead) assert.equal(g.tanks[e.ride - 1].gun, e.id);
+  }
+  assert.ok(up > 60 * 2 && fired > 5 && cooked > 3 && sniped > 10, `${up / 60} s, ${fired} shots, ${cooked} cooked, ${wrecks} wrecks, ${sniped} sniped`);
+});
+test('where a dart goes in and out of things', () => {
+  const g = city();
+  g.map.boxes = [{ of: 0, x: 0, z: 0, w: 3, d: 0.5, h: 4 }, { of: 0, x: 0, z: -1, w: 3, d: 0.5, h: 4 }, { of: 0, x: 0, z: -10, w: 3, d: 1, h: 4 }]; g.map.cells = null;
+  assert.deepEqual(pierces(g.map, [0, 1, 10], [0, 0, -1], 40).map((v) => Math.round(v * 10) / 10), [9.5, 11.5, 19, 21], 'two that touch are one');
+  assert.deepEqual(pierces(g.map, [0, 9, 10], [0, 0, -1], 40), [], 'over the top');
+});
+test('online: one drives and the other has the gun, and everybody sees both', () => {
+  let now = 0;
+  const air = [], host = new Host({ name: 'Host', bots: false, seed: 3 }), guests = [], inputs = [{}, {}];
+  for (let n = 0; n < 2; n++) {
+    const ends = [[], []], [a, b] = [0, 1].map((i) => ({ send: (m) => air.push({ at: now + 0.06, go: () => ends[1 - i].forEach((f) => f(JSON.parse(JSON.stringify(m)))) }), onMessage: (f) => ends[i].push(f), onClose() {}, close() {} }));
+    host.accept(a);
+    guests.push(new Guest(b, `Guest${n}`, { joined() {}, go() {}, who() {}, gone() {}, ranked() {}, plan() {} }));
+  }
+  let news = [];
+  const pass = (s) => { for (let i = 0; i < s * 60; i++) { now += DT; while (air[0]?.at <= now) air.shift().go(); if (host.playing) news.push(...host.step(idle, DT)); guests.forEach((p, k) => { if (p.playing) p.step({ ...idle, ...inputs[k] }, DT); inputs[k] = { ...inputs[k], grab: false }; }); } };
+  pass(0.3);
+  host.start('hard', false, 'metro', { mode: 'teams', cods: 4 });
+  pass(1);
+  const [p, q] = guests, t = host.g.tanks[0], [a, b] = guests.map((v) => host.g.ents[v.seat]);
+  for (const g of [host.g, p.g, q.g]) { g.ents[p.seat].team = 0; g.ents[q.seat].team = 0; }
+  const put = (v) => Object.assign(v.g.ents[v.seat], { x: t.x + WIDE + 0.9, z: t.z, y: 0 });
+  put(p); pass(0.4); inputs[0] = { grab: true, yaw: Math.PI }; pass(0.5);
+  put(q); pass(0.4); inputs[1] = { grab: true, yaw: Math.PI }; pass(0.6);
+  assert.deepEqual([t.by, t.gun], [p.seat, q.seat]);
+  for (const g of [host.g, p.g, q.g]) assert.deepEqual([g.ents[p.seat].tank, g.ents[q.seat].ride, g.tanks[0].gun], [1, 1, q.seat]);
+  inputs[0] = { z: 1, yaw: Math.PI };
+  news = [];
+  inputs[1] = { yaw: Math.PI, pitch: -0.1, fire: true };
+  pass(2);
+  assert.ok(t.z > t.home[1] + 6);
+  assert.ok(Math.hypot(b.x - t.x, b.z - t.z) < 0.6, 'carried on the server');
+  assert.ok(Math.hypot(q.g.ents[q.seat].x - q.g.tanks[0].x, q.g.ents[q.seat].z - q.g.tanks[0].z) < 0.6, 'and on their own screen');
+  const n = news.filter((e) => e.type === 'shot' && e.shot.mg).length;
+  assert.ok(n > 12 && n < 24, `${n}`);
+  inputs[0] = { yaw: Math.PI }; inputs[1] = { yaw: Math.PI, grab: true };
+  pass(1);
+  assert.ok(t.gun === -1 && t.by === p.seat && !b.ride && !q.g.ents[q.seat].ride && !p.g.ents[q.seat].ride && a.tank === 1);
+  inputs[1] = { z: -1, yaw: Math.PI };
+  const from = [b.x, b.z]; pass(0.8);
+  assert.ok(Math.hypot(b.x - from[0], b.z - from[1]) > 1, 'and can walk away');
+});
+test('on the range you can ride the one that goes round, and use its gun', () => {
+  const g = createRange(), [me] = g.ents, t = g.tanks[2];
+  run(g, 1);
+  Object.assign(me, { x: t.x + 2.4, z: t.z, y: t.y });
+  assert.equal(job(g, me, t), 'gun');
+  board(g, me, t);
+  const news = run(g, 2, { fire: true });
+  assert.ok(me.ride === 3 && news.filter((e) => e.type === 'shot').length > 14 && Math.hypot(me.x - t.x, me.z - t.z) < 0.5);
+  run(g, 0.02, { grab: true });
+  assert.ok(!me.ride);
 });

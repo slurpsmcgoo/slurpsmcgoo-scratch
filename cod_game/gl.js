@@ -281,7 +281,7 @@ void main() {
     for (int i = 0; i < 16; i++) if (hot[i].w > 0.0) warm = max(warm, 0.92 * smoothstep(1.0, 0.25, distance(world, hot[i].xyz) / hot[i].w));
     float grey = dot(c, vec3(0.3, 0.59, 0.11)) * 0.34 + 0.02, up = 0.8 + 0.2 * smoothstep(-0.4, 0.8, dot(normalize(n), normalize(vec3(0.35, 0.9, 0.3))));
     grey = mix(grey, up, line == 0.0 ? warm : 0.0);
-    o = vec4(vec3(grey) * vec3(0.96, 1.0, 0.98), 1.0);
+    o = vec4(vec3(grey) * vec3(0.96, 1.0, 0.98), solid);
     return;
   }
   if (club.x > 0.5 && line == 0.0) c = lit(c);
