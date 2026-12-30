@@ -920,7 +920,7 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   e.grade = null;
   e.sat = 0;
   e.lost++;
-  if (by !== e.id) e.slump = (e.slump ?? 0) + 1;
+  if (by !== e.id && how !== 'copter') e.slump = (e.slump ?? 0) + 1;
   const who = g.ents[by];
   e.killer = who === e ? 'You' : who.name;
   e.armor = 0;
