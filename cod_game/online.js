@@ -8,13 +8,13 @@ import { openMade } from './made.js';
 import { cleanBoard, isId, mergeBoards, settle } from './rank.js';
 import { KINDS as BREEDS, FIRST, LOOKS } from './zombies.js';
 import { cleanRules, played } from './rules.js';
-import { cleanSkin } from './skin.js';
+import { cleanSkin, unlaurelled } from './skin.js';
 import { volley } from './copter.js';
 import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as roost, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
 import { BOUNCES, CHUNK, NAMES, SHELLED, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, gunning, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 46; // raise when the messages change
+export const VERSION = 47; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -131,7 +131,7 @@ export class Host {
     const e = this.g.ents[seat];
     if (this.sides[seat] === undefined) this.sides[seat] = this.playing && !e.off ? e.team : this.smallest(); // new
     dropFlag(this.g, e);
-    Object.assign(e, { zombie: false, big: 1, bot: false, remote: true, name: p.name, skin: p.skin, copter: false, salvo: 0, slump: 0, tank: 0, score: 0, lost: 0, team: this.sides[seat] });
+    Object.assign(e, { zombie: false, big: 1, bot: false, remote: true, name: p.name, skin: p.skin, copter: false, salvo: 0, slump: 0, tank: 0, score: 0, lost: 0, known: undefined, sums: undefined, team: this.sides[seat] });
     spawn(this.g, e);
     sitOut(this.g, e);
   }
@@ -159,7 +159,7 @@ export class Host {
     this.changed('');
   }
   /** What somebody may wear. */
-  fitting(skin) { return cleanSkin(skin); }
+  fitting(skin) { const s = cleanSkin(skin); return this.headless ? s : unlaurelled(s); } // only the server knows who is top
   /** Someone has changed how they look. */
   wear(seat, skin) {
     const p = seat || this.headless ? this.guests.get(seat) : this;

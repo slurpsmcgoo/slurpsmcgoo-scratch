@@ -93,6 +93,7 @@ export class Room extends Host {
     const e = g.ents[seat], won = !!g.winner && (g.won === null ? g.winner === e : g.won === e.team);
     try {
       const done = reckon(t, seconds, ended, won, triedIn(g, !!this.kind));
+      if (ended && won && this.kind === 'school' && e.sums?.asked >= 6 && e.sums.right === e.sums.asked) done.facts['best.perfect'] = 1; // the scholar's cap
       this.accounts.cooked?.(codOf(done.facts));
       const total = this.accounts.record(t.id, done);
       if (ended && total !== null) t.link.send({ k: 'earned', points: done.points, total });
@@ -190,7 +191,7 @@ export class RankedRoom extends Room {
     super.vacate(seat);
     if (!left || this.guests.size > 1) return;
     const last = this.guests.keys().next().value;
-    if (last !== undefined) { conclude(this.g, this.g.ents[last]); this.step(IDLE, DT); }
+    if (last !== undefined) { conclude(this.g, this.g.ents[last]); this.bank(last, true); this.step(IDLE, DT); } // the win goes with their stats as well
   }
   settle() {
     if (this.settled) return;

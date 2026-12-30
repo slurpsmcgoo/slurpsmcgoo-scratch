@@ -39,7 +39,7 @@ test('a trophy for every ten waves up to a hundred, which nobody has until then'
   for (const [, t] of THEMES) assert.ok(mayUse(0, t));
   for (let i = 0; i < 200; i++) assert.ok(mayUse(0, randomSkin()));
   assert.deepEqual([nextTrophy(0)[0], nextTrophy(10)[0], nextTrophy(99)[0], nextTrophy(100)], [10, 20, 100, undefined]);
-  assert.ok(PATTERNS.length === FREE + 10 + 3 && GEAR.length === 22);
+  assert.ok(PATTERNS.length === FREE + 10 + 3 && GEAR.length === 24);
 });
 
 test('levels bring looks, one at a time, that nobody has before then', () => {
@@ -75,7 +75,7 @@ test('the halo is the owner’s alone: nobody can win it, and the server takes i
 });
 
 test('hats for trying things: each has one way to win it, that can be done, and nothing else brings it', () => {
-  const all = Object.fromEntries([...MAPS.map((m) => [`on.${m.id}`, 1]), ...['solo', 'teams', 'flag', 'sectors', 'bomb', 'party', 'zombies', 'ranked'].map((m) => [`in.${m}`, 3]), ...'shot rail rocket shell plate zap mini smg snipe saw nade slap copter'.split(' ').map((w) => [`with.${w}`, 30]), ['made.own', 1], ['best.shared', 1], ['sectors', 10], ['best.streak', 10]]);
+  const all = Object.fromEntries([...MAPS.map((m) => [`on.${m.id}`, 1]), ...['solo', 'teams', 'flag', 'sectors', 'bomb', 'party', 'zombies', 'ranked'].map((m) => [`in.${m}`, 3]), ...'shot rail rocket shell plate zap mini smg snipe saw nade slap copter'.split(' ').map((w) => [`with.${w}`, 30]), ['made.own', 1], ['best.perfect', 1], ['best.shared', 1], ['sectors', 10], ['best.streak', 10]]);
   assert.equal(wonBy(all).size, FEATS.length);
   assert.equal(wonBy({}).size, 0);
   assert.equal(wonBy(null).size, 0);

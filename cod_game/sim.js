@@ -250,7 +250,7 @@ function deal(g) {
 }
 /** How long this kind takes to come back. */
 export const backIn = (g, kind) => (g.wave && kind === 'copter' ? Infinity : null) ?? RARE[kind]?.[1] ?? g.rules.back * (g.rules.few && kind === 'plate' ? 2 : SCARCE[kind] ?? 1);
-// ---------- Educational: three questions about cod before you are back ----------
+// ---------- Cod School: three questions about cod before you are back ----------
 export const school = (g) => g.rules.mode === 'school';
 const GOOD = ['smg', 'plate', 'shell', 'zap'], BEST = ['rocket', 'mini', 'snipe', 'rail'];
 /** Nobody gets in without answering, not even the first time. */
@@ -283,14 +283,16 @@ export function reward(g, e, n, kind) {
   if (n > 1) { give(e, 'armor', g); if (isPick(kind)) give(e, kind, g); }
 }
 function graduate(g, e) {
-  const n = e.grade || 0, from = (n > 2 ? BEST : GOOD).filter((k) => allows(g, numberOf(k))), kind = n > 1 ? from[Math.floor(random(g) * from.length)] : undefined;
+  const n = e.grade || 0;
+  e.sums = { asked: (e.sums?.asked ?? 0) + EACH, right: (e.sums?.right ?? 0) + n }; // how they are doing in this match
+  const from = (n > 2 ? BEST : GOOD).filter((k) => allows(g, numberOf(k))), kind = n > 1 ? from[Math.floor(random(g) * from.length)] : undefined;
   reward(g, e, n, kind);
   g.events.push({ type: 'grade', id: e.id, n, ...(kind ? { kind } : {}) });
 }
 /** Take a cod out of the game until someone sits down. */
 export function empty(e) {
   e.tank = e.ride = 0;
-  e.known = undefined;
+  e.known = e.sums = undefined;
   Object.assign(e, { off: true, bot: false, remote: false, hp: 0, dead: 1, shield: 0, hurt: 0, cool: 0, reload: 0, mag: MAG, x: 0, y: -50, z: 0, px: 0, py: -50, pz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, aim: null, score: 0, lost: 0, streak: 0, w: 0, charge: 0, slide: 0, low: 0, armor: 0 });
 }
 

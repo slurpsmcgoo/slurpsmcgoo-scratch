@@ -31,7 +31,7 @@ import { STAY, sway } from './copter.js';
 import { HIGH, LOAD, SWITCH, LONG, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rayTank, rideOf, sighted, tankOf, usable as runs } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
 import { LEVELS as SKILL, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
-import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, ungoggled, unhallowed } from './skin.js';
+import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
 
@@ -79,6 +79,8 @@ const self = () => g.ents[seat];
 /** Is there one life to a round, or a wave? */
 const oneLife = () => !!(g.bomb || g.wave);
 /** Beside the names of bots: a cod with an aerial. */
+/** What the best in the world at Cod School is called, wherever their name is shown. */
+const honours = (e) => (e?.skin?.title || (e && g && e === g.ents[seat] && !demo() && laude()) ? `<small class="laude">${HONOURS}</small>` : '');
 const botMark = (e) => (e.bot && !e.zombie ? botIcon : '');
 const label = (e) => (e.id === seat && mode !== 'menu' ? 'You' : e.name);
 const safe = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); // names come from other players
@@ -153,7 +155,7 @@ function showMenu(head, help, ...parts) {
   for (const p of PARTS) $(p).hidden = !parts.includes(p);
   $('note').textContent = '';
   $('leave').textContent = trying && !net ? 'Back to the editor' : line ? 'Stop looking' : contest && net && g && !g.winner ? 'Give up. It counts as a loss' : net ? 'Leave match' : parts.includes('board') || parts.includes('resume') ? 'Main menu' : 'Back';
-  if (parts.includes('board')) $('board').innerHTML = folk(g).sort((a, b) => (g.teams ? (b.team === g.won) - (a.team === g.won) || g.teams[b.team] - g.teams[a.team] || a.team - b.team : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}${botMark(e)}</span><span>${e.score}</span></div>`).join('');
+  if (parts.includes('board')) $('board').innerHTML = folk(g).sort((a, b) => (g.teams ? (b.team === g.won) - (a.team === g.won) || g.teams[b.team] - g.teams[a.team] || a.team - b.team : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}${botMark(e)}${honours(e)}</span><span>${e.score}</span></div>`).join('');
   $('menu').hidden = false;
   dressing = parts.includes('skin');
   if (!parts.includes('lineup')) lineup = null;
@@ -402,6 +404,8 @@ const waves = () => (owner() && master ? 100 : beaten);
 const rank = () => (owner() && master ? 100 : levelOf(allPoints()).level);
 /** Whether we are one of the first, who have the goggles. */
 const founder = () => !!theirs()?.founder;
+/** Whether we are the best in the world at Cod School just now. */
+const laude = () => !!theirs()?.laude;
 /** What we have won by trying things (feats.js). What was won stays won, on this device at least. */
 const tried = () => together(career.stats, theirs()?.stats);
 let prized = new Set();
@@ -411,6 +415,7 @@ const may = (part, level = rank()) => mayUse(waves(), part, level, prizes());
 /** Anything won since we last looked? Says so, and remembers it. */
 function lookFeats() {
   const fresh = [...wonBy(tried())].filter((w) => !prized.has(w));
+  lookLaude();
   if (founder() && !prized.has(`face:${GOGGLES}`)) fresh.push(`face:${GOGGLES}`);
   if (!fresh.length) return;
   for (const w of fresh) prized.add(w);
@@ -420,6 +425,14 @@ function lookFeats() {
   levelNews = [levelNews, says].filter(Boolean).join(' ');
   sound.trophy();
   if (['over', 'menu'].includes(mode) && !$('menu').hidden && ($('nav').hidden === false || mode === 'over')) { $('note').textContent = [rankNews, levelNews].filter(Boolean).join(' '); if (mode === 'menu') levelNews = ''; }
+}
+/** It comes and it goes: say so, and hang the gown up when somebody else has earned it. */
+function lookLaude() {
+  if (!theirs() || laude() === (store('cod-laude') === account.id)) return;
+  store('cod-laude', laude() ? account.id : '');
+  if (!laude() && skin?.gear === LAUDE) wear(skin);
+  levelNews = [levelNews, laude() ? 'You’re top of the world at Cod School: summa cod laude! It goes with your name, and the gown is yours in My cod until somebody passes you.' : 'Somebody has passed you at Cod School. The gown and summa cod laude are theirs now, until you win them back.'].filter(Boolean).join(' ');
+  if (laude()) sound.trophy();
 }
 const showLevel = () => { $('dress').innerHTML = `My cod<small>Level ${levelOf(allPoints()).level}</small>`; };
 /** Say what a match was worth. was: the points before it. */
@@ -457,7 +470,7 @@ const jot = () => { if (run && !run.served && run.game.t - run.from >= 5) store(
 async function askServed() { // also finds out whether we own the game
   if (!account || !SERVER) return;
   const { id } = account;
-  try { const { earned, stats, owner, founder } = await ask('stats', null, account.token); if (account?.id !== id) return; served = { id, points: Number(earned) || 0, stats: together(stats), owner: owner === true, founder: founder === true }; store('cod-served', JSON.stringify(served)); lookFeats(); know(Math.min(100, served.stats['best.wave'] ?? 0)); showLevel(); } catch { /* what we knew will do */ }
+  try { const { earned, stats, owner, founder, laude } = await ask('stats', null, account.token); if (account?.id !== id) return; served = { id, points: Number(earned) || 0, stats: together(stats), owner: owner === true, founder: founder === true, laude: laude === true }; store('cod-served', JSON.stringify(served)); lookFeats(); know(Math.min(100, served.stats['best.wave'] ?? 0)); showLevel(); } catch { /* what we knew will do */ }
 }
 const pounds = (cod) => `${Math.round((Number(cod) || 0) * POUNDS).toLocaleString('en')} lb`;
 /** Rows of what somebody has done. */
@@ -664,7 +677,7 @@ $('rankings').addEventListener('click', async () => {
   $('ladder').innerHTML = worldCard();
   worldAt = -Infinity;
   const [, own, boards, casual] = await Promise.all([lookWorld(), account ? ask('stats', null, account.token).catch(() => null) : null, ask('ranked').catch(() => null), ask('ranks').catch(() => null), askFar(() => {})]);
-  if (own && account) { served = { id: account.id, points: Number(own.earned) || 0, stats: together(own.stats), owner: own.owner === true, founder: own.founder === true }; store('cod-served', JSON.stringify(served)); }
+  if (own && account) { served = { id: account.id, points: Number(own.earned) || 0, stats: together(own.stats), owner: own.owner === true, founder: own.founder === true, laude: own.laude === true }; store('cod-served', JSON.stringify(served)); }
   if ($('ladder').hidden) return; // they have gone elsewhere
   if (casual) ladder(casual.ranks, account?.id, 'Everyone with an account. Matches between two or more of them count.'); else { here(); $('note').textContent = 'The server didn’t answer, so these are the ones saved on this device.'; }
   $('ladder').insertAdjacentHTML('afterbegin', '<h2>Casual matches</h2>');
@@ -675,7 +688,7 @@ $('rankings').addEventListener('click', async () => {
 });
 // ---------- ranked ----------
 // One tap: practise at once, on this device, with the ranked rules, while the server looks for somebody to play.
-let kind = store('cod-kind') === 'duel' || store('cod-kind') === 'dm' ? store('cod-kind') : 'any';
+let kind = Object.hasOwn(RANKED, store('cod-kind') ?? '') ? store('cod-kind') : 'any';
 let line = null; // we are looking: { kind, since, link, n, trouble, found }
 let contest = null; // the ranked match we have been called to: { kind, who, result }
 let spar = Math.max(0, Math.min(LEVELS.length - 1, Number(store('cod-spar') ?? 1) || 0)); // how good the bots to practise with are. It follows how we do
@@ -697,14 +710,14 @@ async function lookRanked() {
 function stopLine() { const l = line; line = null; l?.link?.close(); $('queue').hidden = true; }
 /** The arena to practise on, until we stop looking: one we picked, or null for a different one each time. */
 let wished = null;
-const strictOf = (l) => (l.kind === 'dm' ? 'dm' : 'duel');
+const strictOf = (l) => (l.kind === 'any' ? 'duel' : l.kind);
 const sayElsewhere = (id) => { $('elsewhere').textContent = `Arena: ${mapById(id).name}. Change it`; };
 /** Pick where to practise, from the arenas this kind of match is played on. */
 $('elsewhere').addEventListener('click', () => {
   if (!line || line.found) return;
   const was = mode, here = g.map.id, again = lineup?.again, k = strictOf(line);
   backTo = was === 'paused' ? () => { mode = 'play'; pause(); } : again ?? (() => practise());
-  showMenu('Where to practise', `The arenas ranked ${k === 'dm' ? 'deathmatches' : 'duels'} are played on. We’re still looking for a match.`, 'arenas', 'back');
+  showMenu('Where to practise', `The arenas for ranked ${{ dm: 'deathmatches', duel: 'duels', school: 'Cod School' }[k]}. We’re still looking for a match.`, 'arenas', 'back');
   wanting.length = 0;
   const box = $('arenas');
   box.innerHTML = `<button type="button" data-p="" aria-current="${!wished}"><b>A different one each time</b><small>In a shuffled order</small></button><div>${RANKED[k].maps.map((id) => `<button type="button" data-p="${id}" aria-current="${wished === id}"><b>${mapById(id).name}</b><small>${id === here ? 'You’re on it now' : ''}</small></button>`).join('')}</div>`;
@@ -724,7 +737,7 @@ function nextMap(k, maps) {
 /** A match against bots with the ranked rules. */
 function practise(note = '') {
   const k = strictOf(line), { rules: strict, maps } = RANKED[k];
-  const game = createGame({ level: LEVELS[spar][0], seed: (Date.now() % 1e9) | 0, map: maps.includes(wished) ? wished : nextMap(k, maps), rules: strict, bots: k === 'dm' ? 5 : 1 });
+  const game = createGame({ level: LEVELS[spar][0], seed: (Date.now() % 1e9) | 0, map: maps.includes(wished) ? wished : nextMap(k, maps), rules: strict, bots: k === 'duel' ? 1 : 5 });
   game.ents[0].skin = skin;
   mode = 'menu';
   seat = 0;
@@ -736,12 +749,12 @@ function practise(note = '') {
 function muster(how) {
   const { kind: k, map, cods, note = '', until = 0, go } = how, practice = !!line;
   const said = !!until && !!lineup?.until && lineup.said; // for this very match we may have pressed it already
-  showMenu(rankedName(k) === 'duel' ? 'Duel' : 'Deathmatch', `${mapById(map).name}. ${RANKED[k].says}`, 'lineup', ...(practice ? ['elsewhere'] : []), 'leave');
+  showMenu(RANKED[k].name, `${mapById(map).name}. ${RANKED[k].says}`, 'lineup', ...(practice ? ['elsewhere'] : []), 'leave');
   if (practice) sayElsewhere(map);
   lineup = { cods, until, go, note, said, again: () => muster(how) };
   if (!line) $('leave').textContent = 'Leave';
   $('lineup').style.setProperty('--n', cods.length > 6 ? Math.ceil(cods.length / 2) : cods.length);
-  $('lineup').innerHTML = `<ol class="${cods.length > 6 ? 'many' : cods.length > 2 ? '' : 'two'}">${cods.map((c) => `<li class="${c.me ? 'me ' : ''}${c.ready ? 'set' : ''}"><i class="stage"></i><b>${safe(c.name)}${c.me ? ' (you)' : ''}</b><small>${c.level ? `Level ${c.level}, ${titleAt(c.level)}` : ''}${c.level && c.rating ? '<br>' : ''}${c.rating}</small><span>${c.ready ? 'Ready' : 'Getting ready…'}</span></li>`).join('')}</ol><button type="button" class="big" id="ready"${said ? ' disabled' : ''}>${said ? 'Waiting for the others…' : 'Ready'}</button>`;
+  $('lineup').innerHTML = `<ol class="${cods.length > 6 ? 'many' : cods.length > 2 ? '' : 'two'}">${cods.map((c) => `<li class="${c.me ? 'me ' : ''}${c.ready ? 'set' : ''}"><i class="stage"></i><b>${safe(c.name)}${c.me ? ' (you)' : ''}</b>${c.skin?.title || (c.me && laude()) ? `<small class="laude">${HONOURS}</small>` : ''}<small>${c.level ? `Level ${c.level}, ${titleAt(c.level)}` : ''}${c.level && c.rating ? '<br>' : ''}${c.rating}</small><span>${c.ready ? 'Ready' : 'Getting ready…'}</span></li>`).join('')}</ol><button type="button" class="big" id="ready"${said ? ' disabled' : ''}>${said ? 'Waiting for the others…' : 'Ready'}</button>`;
   $('note').textContent = note;
   if (!said) $('ready').focus({ preventScroll: true });
 }
@@ -859,7 +872,7 @@ function hudLine() {
 let ladderData = null, tab0 = { kind: 'duel', on: touch ? 'phone' : 'mouse' };
 const topsCard = () => {
   const list = ladderData[tab0.kind]?.[tab0.on] ?? [], tab = (name, now, all) => `<div class="pick" role="radiogroup" aria-label="Which ladder">${all.map(([v, n]) => `<button type="button" role="radio" data-${name}="${v}" aria-checked="${v === now}">${n}</button>`).join('')}</div>`;
-  return `<h2>Ranked</h2><div class="tabs">${tab('kind', tab0.kind, Object.entries(RANKED).map(([k, v]) => [k, v.name]))}${tab('on', tab0.on, [['phone', 'Phones'], ['mouse', 'Mice']])}</div>${list.length ? `<ol>${list.map((r) => `<li class="${r.id === account?.id ? 'me' : ''}"><span><b>${safe(r.name)}</b><small>${+r.wins} of ${+r.games} won${r.games < 10 ? ' · new' : ''}</small></span><b>${+r.rating}</b></li>`).join('')}</ol>` : '<p>Nobody yet. One ranked match and you’re on it.</p>'}<small>Phones get help with aiming, so they have a ladder of their own. Leaving a ranked match is losing it.</small>`;
+  return `<h2>Ranked</h2><div class="tabs">${tab('kind', tab0.kind, Object.entries(RANKED).map(([k, v]) => [k, v.name]))}${tab('on', tab0.on, [['phone', 'Phones'], ['mouse', 'Mice']])}</div>${list.length ? `<ol>${list.map((r) => `<li class="${r.id === account?.id ? 'me' : ''}"><span><b>${safe(r.name)}</b>${tab0.kind === 'school' && r.id === ladderData.laude?.id ? `<small class="laude">${HONOURS}</small>` : ''}<small>${+r.wins} of ${+r.games} won${r.games < 10 ? ' · new' : ''}</small></span><b>${+r.rating}</b></li>`).join('')}</ol>` : '<p>Nobody yet. One ranked match and you’re on it.</p>'}<small>Phones get help with aiming, so they have a ladder of their own. Leaving a ranked match is losing it.${tab0.kind === 'school' ? ` The best in the world, on either ladder, is ${HONOURS} and wears the gown. That takes three matches.` : ''}</small>`;
 };
 $('ladder').addEventListener('click', (e) => { const { kind: k, on } = e.target.dataset; if (!k && !on) return; Object.assign(tab0, k ? { kind: k } : { on }); $('tops').innerHTML = topsCard(); });
 showKind();
@@ -1316,6 +1329,7 @@ function wear(s) {
   skin = cleanSkin(s);
   if (!account || (theirs() && !owner())) skin = unhallowed(skin);
   if (!account || (theirs() && !founder())) skin = ungoggled(skin);
+  if (!account || (theirs() && !laude())) skin = unlaurelled(skin);
   store('cod-skin', JSON.stringify(skin));
   if (net instanceof Host) net.wear(0, skin);
   else net?.link.send({ k: 'wear', skin });
@@ -1332,6 +1346,7 @@ const swatch = (part, i) => ({ gun: FINISHES[i]?.[1] ?? '#f4c761', burst: BURSTS
 function choices(level) {
   const need = (i) => {
     if (slot === 'gear' && i === HALO) return owner() ? '' : 'codgod only';
+    if (slot === 'gear' && i === LAUDE) return laude() ? '' : 'Top at Cod School';
     if (slot === 'face' && i === GOGGLES) return founder() ? '' : 'First cod only';
     if (may({ [slot]: i }, level)) return '';
     const feat = featFor(slot, i);
@@ -2132,7 +2147,7 @@ function mark(vp, eye, mix, from) {
 }
 const VERBS = { tank: 'tanked', dart: 'skewered', mg: 'mown down', squash: 'flattened', shot: 'codded', rail: 'spiked', deep: 'spiked', rocket: 'codsploded', lob: 'codsploded', shell: 'blasted', both: 'double-barrelled', plate: 'sliced', zap: 'cooked', mini: 'shredded', smg: 'hushed', snipe: 'sniped', salvo: 'shelled', saw: 'sawed up', copter: 'strafed', bite: 'bit', spit: 'spat on', pop: 'burst on', slam: 'squashed', sting: 'stung', nade: 'codsploded', keg: 'barrelled', slap: 'slapped' };
 function feed(by, who, how) {
-  lines.push({ html: `${safe(label(by))}${botMark(by)}${codIcon(css(tint(by.id)))}${VERBS[how] ?? 'codded'} ${safe(by === who ? (by.id === seat ? 'yourself' : 'themselves') : label(who).replace('You', 'you'))}${by === who ? '' : botMark(who)}`, until: clock + 4 });
+  lines.push({ html: `${safe(label(by))}${botMark(by)}${honours(by)}${codIcon(css(tint(by.id)))}${VERBS[how] ?? 'codded'} ${safe(by === who ? (by.id === seat ? 'yourself' : 'themselves') : label(who).replace('You', 'you'))}${by === who ? '' : botMark(who)}`, until: clock + 4 });
   lines = lines.slice(-4);
   drawFeed();
 }
@@ -2256,7 +2271,7 @@ function bombNews(e, who) {
 const playingNow = () => mode === 'play' || mode === 'paused';
 /** Once you are out for the round, whose eyes you see through. */
 let diedAt = 0;
-// ---------- Educational: three questions about cod before you are back ----------
+// ---------- Cod School: three questions about cod before you are back ----------
 let learnt = null; // when we last looked
 let study = null; // { life, list: [question], n: which we are at, order: how its answers are shown, left: seconds, picked, answers, done }
 const QUIZ = Object.fromEntries(['top', 'time', 'ask', 'picks', 'fact', 'next'].map((k) => [k, $(`quiz-${k}`)]));
