@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RANKED, cleanRules, played, settled, standard } from '../rules.js';
-import { MAX_HP, WEAPONS, createGame, fire, heading, spreadOf, step, wound } from '../sim.js';
+import { LISTS } from '../lists.js';
+import { MAX_HP, WEAPONS, createGame, fire, heading, flyable, nearMiss, swish, unheard, spreadOf, step, wound } from '../sim.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 /** Two cod on open ground, ten metres apart. */
@@ -55,4 +56,53 @@ test('bots play it too, with nothing but what there is', () => {
   g.ents[0].bot = true;
   for (let i = 0; i < 60 * 60; i++) { step(g, idle, DT); for (const e of g.events.splice(0)) if (e.type === 'cod') hows.add(e.how); for (const e of g.ents) assert.ok([0, 2, 3, 6, 7, 8].includes(e.w)); }
   assert.ok(hows.size > 1 && [...hows].every((h) => ['shot', 'shell', 'smg', 'mini', 'snipe', 'rocket', 'nade', 'slap', 'keg', 'lob'].includes(h)), [...hows].join());
+});
+test('shots that go by make you duck: near ones, and not your own side’s. Bots aim worse for it, and it passes', () => {
+  const { g, me, foe } = pair(1);
+  assert.ok(nearMiss({ x: 1.2, y: 0, z: -10 }, { x: 0, y: 0.8, z: 0, vx: 0, vy: 0, vz: -380 }) && !nearMiss({ x: 3, y: 0, z: -10 }, { x: 0, y: 0.8, z: 0, vx: 0, vy: 0, vz: -380 }) && !nearMiss({ x: 0, y: 0, z: 10 }, { x: 0, y: 0.8, z: 0, vx: 0, vy: 0, vz: -380 }));
+  Object.assign(foe, { bot: true, remote: false, x: 1.4 });
+  Object.assign(me, { w: 0, cool: 0, mag: 12, deep: true });
+  fire(g, me, heading(0, 0));
+  assert.ok(foe.pinned > 0.1);
+  for (let i = 0; i < 120; i++) step(g, idle, DT);
+  assert.ok(!foe.pinned);
+  const soft = pair(0);
+  Object.assign(soft.foe, { bot: true, remote: false, x: 1.4 });
+  fire(soft.g, soft.me, heading(0, 0));
+  assert.ok(!soft.foe.pinned, 'only in Hard Cod');
+});
+test('Hard Cod is played with friendly fire on, unless somebody turns it off', () => {
+  for (const key of ['hard', 'bighard', 'terloo']) for (const [rules] of LISTS[key].of) assert.equal(rules.friendly, 1);
+  assert.equal(played(cleanRules({ hard: 1, friendly: 0 })).friendly, 0);
+});
+test('a slide in Hard Cod is once every ten seconds', () => {
+  const count = (hard) => {
+    const { g, me } = pair(hard);
+    let n = 0, was = false;
+    for (let i = 0; i < 60 * 21; i++) { if (i % 90 === 0) Object.assign(me, { x: 0, z: 0 }); Object.assign(me, { hp: MAX_HP, dead: 0 }); step(g, { ...idle, z: 1, slide: i % 90 > 30 }, DT); if (me.slide > 0 && !was) n++; was = me.slide > 0; }
+    return n;
+  };
+  const hard = count(1);
+  assert.ok(hard >= 2 && hard <= 3, `${hard}`);
+  assert.ok(count(0) > 8);
+});
+test('whoever swims slowly can get behind a bot, and is heard at full speed', () => {
+  const { g, me, foe } = pair(0);
+  Object.assign(foe, { bot: true, remote: false, yaw: Math.PI * 0, aim: null, mem: null });
+  Object.assign(me, { x: foe.x, z: foe.z + 6, vx: 0, vz: -2.5, loud: -9 }); // it looks towards -z, away
+  assert.equal(swish(me), 0);
+  assert.ok(unheard(g, foe, me));
+  me.vz = -6.4;
+  assert.ok(swish(me) === 1 && !unheard(g, foe, me));
+  Object.assign(me, { vz: -2.5, loud: g.t });
+  assert.ok(!unheard(g, foe, me), 'a shot gives it away');
+  Object.assign(me, { loud: -9, z: foe.z - 6 });
+  assert.ok(!unheard(g, foe, me), 'it is in front');
+});
+test('copters and tanks stay out of Hard Cod unless the match rules let them in, and never get into Codterloo', () => {
+  const as = (more) => { const r = played(cleanRules({ mode: 'teams', hard: 1, ...more })); return [r.copter, r.tanks]; };
+  assert.deepEqual([as({}), as({ heavy: 1 }), as({ heavy: 2 }), as({ heavy: 3 }), as({ hard: 2, heavy: 3 })], [[0, 0], [1, 0], [0, 1], [1, 1], [0, 0]]);
+  assert.ok(!settled(cleanRules({ hard: 1 }), 'heavy') && settled(cleanRules({}), 'heavy') && settled(cleanRules({ hard: 2 }), 'heavy'));
+  assert.ok(createGame({ map: 'metro', rules: { mode: 'teams', hard: 1, heavy: 2, cods: 4 } }).tanks.length > 0);
+  assert.ok(flyable(createGame({ map: 'metro', rules: { mode: 'teams', hard: 1, heavy: 1, cods: 4 } })) && !flyable(createGame({ map: 'metro', rules: { mode: 'teams', hard: 1, cods: 4 } })));
 });

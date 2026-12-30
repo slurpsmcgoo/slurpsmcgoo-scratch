@@ -31,7 +31,7 @@ import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled
 import { STAY, sway } from './copter.js';
 import { HIGH, LOAD, SWITCH, LONG, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, usable as runs } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
-import { LEVELS as SKILL, RAM, lockOn, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
+import { LEVELS as SKILL, RAM, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -208,10 +208,10 @@ $('makers').firstElementChild.innerHTML = codIcon('#8a6238');
 $('play').firstElementChild.innerHTML = $('onward').firstElementChild.innerHTML = codIcon('#ffd76a');
 // ---------- one tap to play (lists.js) ----------
 let quickly = null; // what we are playing that way, on this device: { list, last }
-const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
+const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
 const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
 $('lists').innerHTML = ['big', 'quick', 'squads', 'zombies'].map(listCard).join('');
-$('lists-too').innerHTML = ['hard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('');
+$('lists-too').innerHTML = ['hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('');
 for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) quickPlay(b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
 $('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
@@ -538,7 +538,7 @@ function levelCard() {
 const verdict = () => (g.wave ? `${fresh ? 'New record! ' : ''}You got to wave ${g.wave.n}` : g.won !== null ? `${TEAMS[g.won].name} win${!fly && self().team === g.won ? '. That’s you!' : ''}` : g.winner.id === seat ? 'You are the top cod!' : `${g.winner.name} is the top cod`);
 const triumph = () => !!fly || (g.wave ? !!fresh : g.won !== null ? self().team === g.won : g.winner.id === seat);
 const FLYING = touch ? 'Left thumb flies where you look, right thumb looks. The arrows follow a cod, and its name switches between behind it and its eyes.' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click or E for the next cod, Q for the last, right-click or R for its eyes.';
-const HELP = touch ? 'Left thumb swims, right thumb aims.' : 'WASD to swim, mouse to aim and fire, 1 to 0 or wheel to switch guns, F to slap, G to throw, E to swap the gun you hold for one on the ground, E also to get in and out of a tank, H to call the cod copter when you have one, and again to aim its gun, B for a map to aim the big guns on. Right-click changes shells in a tank, and otherwise fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
+const HELP = touch ? 'Left thumb swims, right thumb aims. Push the left one only halfway and nobody hears you.' : 'WASD to swim, X to go slowly and make no noise, mouse to aim and fire, 1 to 0 or wheel to switch guns, F to slap, G to throw, E to swap the gun you hold for one on the ground, E also to get in and out of a tank, H to call the cod copter when you have one, and again to aim its gun, B for a map to aim the big guns on. Right-click changes shells in a tank, and otherwise fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1, 3, 2][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (!b) return; const l = b.dataset.l; if (mode === 'paused' && fly) regrade(l); else if (viewing) startWatching(l); else against(l); });
 $('resume').addEventListener('click', play);
@@ -1252,6 +1252,7 @@ function showRules() {
   $('rules').innerHTML = `<div id="presets"${['party', 'dinner'].includes(rules.mode) ? ' hidden' : ''}>${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).filter((o) => !settled(rules, o.id) && o.id !== 'song').map((o) => (o.flags ? `<fieldset class="arms"><legend>${o.name}</legend>${o.flags.map((n, i) => `<label><input type="checkbox" data-f="${o.id}" value="${i}"${(rules[o.id] >> i) & 1 ? ' checked' : ''}>${n}</label>`).join('')}<small>Untick them all for slaps only.</small></fieldset>` : `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`)).join('')}<button type="button" class="big" id="done">Done</button>${SERVER ? '<button type="button" id="keep">Save these settings under a name</button>' : ''}`;
 }
 function setRules(r, from = null) {
+  if (r.hard && !rules.hard && !r.friendly) r = { ...r, friendly: 1 }; // Hard Cod starts with it on, and it can be turned off again
   rules = cleanRules(r);
   setup = from;
   store('cod-rules', JSON.stringify(toKeep(rules)));
@@ -1285,6 +1286,7 @@ $('rules').addEventListener('change', (e) => {
   if (!o) return;
   setRules({ ...rules, [o.id]: o.choices[+e.target.value][0] });
   e.target.closest('label').classList.toggle('changed', rules[o.id] !== o.normal);
+  if (o.id === 'hard') { showRules(); $('rules').querySelector('[data-o=hard]')?.focus(); } // it changes what else there is to choose
 });
 $('rules').addEventListener('click', (e) => {
   const p = e.target.closest('[data-p]');
@@ -2133,6 +2135,7 @@ function hud(me) {
   $('mag').classList.toggle('off', me.w > 0 || slapping(g, me));
   $('guns').hidden = !(g.rules.arms & (g.rules.arms - 1));
   $('slide').hidden = !g.rules.slide;
+  $('slide').classList.toggle('none', me.slideCool > 0.5);
   $('deep').hidden = up || (!mount && (hard() ? slapping(g, me) : !other(g, me.w)));
   $('deep').lastElementChild.textContent = hard() ? (scoped ? 'lower' : 'sights') : mount ? (mount.ap ? 'load HE' : 'load AP') : ['burst', 'thru walls', 'big one', 'both', 'on edge', '', 'spin up', '', me.w === 10 ? 'stab' : scoped ? 'lower' : 'scope'][me.w];
   $('deep').classList.toggle('none', hard() ? false : mount ? me.cool > LOAD : me.w === 3 ? me.barrels < 2 || me.cool > 0.35 : [1, 2].includes(me.w) && !endless(g) && me[WEAPONS[me.w].special] < costOf({ deep: true }));
@@ -2590,7 +2593,30 @@ function pierced({ at: [x, y, z], d, end }) {
 }
 /** Its gun going off. */
 /** A bullet: too fast to be drawn where it is from one picture to the next, so it is drawn as a streak from the gun to whatever is in its way. */
+const strokes = new Map(); // how far each cod has swum since its tail was last heard
+/** Everybody's tail is heard: often and loud at full speed, not at all when they go slowly. Your own side's is fainter. */
+function swimming(dt) {
+  const me = self();
+  if (aboard() || me.tank || me.ride) return;
+  for (const e of g.ents) {
+    const fast = swish(e);
+    if (!fast || e.slide > 0) continue;
+    const dx = e.x - me.x, dz = e.z - me.z, d = Math.hypot(dx, dz, e.y - me.y);
+    if (e !== me && d > 17) continue;
+    const swum = (strokes.get(e.id) ?? Math.random() * 1.9) + Math.hypot(e.vx, e.vz) * dt;
+    strokes.set(e.id, swum % 1.9);
+    if (swum >= 1.9) sound.stroke(e === me ? 0.22 : (1 - d / 17) ** 1.3 * (allies(g, e, me) ? 0.45 : 1), fast, e === me ? 0 : (dx * Math.cos(input.yaw) - dz * Math.sin(input.yaw)) / (d || 1));
+  }
+}
 const quick = (s) => !(s.rocket || s.plate || s.spit || s.copter || s.tank || s.dart || s.big);
+/** Somebody's shot going by snaps and hisses past your ear. In Hard Cod it pins you down too: the edges close in, and your aim shakes. */
+let cowed = 0;
+function duck(by, s, much) {
+  const me = self();
+  if (fly || me.dead || by === seat || mode !== 'play' || (g.ents[by] && allies(g, g.ents[by], me)) || !nearMiss(me, s)) return;
+  sound.whizz(0.5 + much); // everywhere
+  if (hard()) cowed = Math.min(1, cowed + much);
+}
 function flash(s) {
   const v = Math.hypot(s.vx, s.vy, s.vz) || 1, d = [s.vx / v, s.vy / v, s.vz / v], from = [s.x, s.y, s.z], size = s.mini || s.mg ? AMMO.mini : s.smg ? AMMO.smg : AMMO.shot;
   let far = rayWorld(g.map, ...from, ...d, s.smg ? 17 : 90);
@@ -2643,6 +2669,7 @@ function copterNews({ what, by, x, y, z }, who) {
   blasts.push({ x, y, z, t: clock, k: 1.8 });
   for (let i = 0; i < 5; i++) burst(x, y, z, 14, 9, [[0.3, 0.4, 0.3], [1, 0.6, 0.2], [0.9, 0.85, 0.4]][i % 3]);
 }
+let dimmed = 0; // how much of that is on the screen
 let rammed = -1; // how far through loading a Codsket we were heard to be
 let turned = 0, whirred = 0; // the minigun's barrels, and when they last made a noise
 let dented = ''; // on the test range: what the last hit did
@@ -2660,6 +2687,7 @@ function react(events, playing) {
     if (e.type === 'shot') {
       if (e.shot.tank || e.shot.dart) { cannonShot(e, playing, near); continue; }
       if (quick(e.shot)) flash(e.shot);
+      if (!e.shot.plate) duck(e.id, e.shot, e.shot.mini || e.shot.mg || e.shot.smg ? 0.16 : e.shot.rocket ? 0.5 : 0.28);
       const { rocket, plate } = e.shot, loud = e.id === seat ? +playing : near(who.x, who.z) * 0.8;
       if (e.id === seat) recoil(...(e.shot.big ? [4.8, 0.17, 1, 'shake'] : rocket ? [3.2, 0.1, 0.8, 'jolt'] : plate ? [2.4, 0.03, 0, ''] : e.shot.mini || e.shot.mg ? [0.9, 0.0045, 0.6, ''] : e.shot.smg ? [0.7, 0.004, 0, ''] : [1.5, e.shot.tight ? 0.008 : 0.014, 0.7, '']));
       (rocket ? sound.rocket : plate ? sound.plate : e.shot.mini || e.shot.mg ? sound.mini : e.shot.smg ? sound.smg : sound.shot)(rocket || plate ? loud : e.shot.smg && e.id !== seat ? loud ** 4 * 0.6 : loud * 0.85);
@@ -2693,6 +2721,7 @@ function react(events, playing) {
       burst(e.tx, e.ty, e.tz, e.deep ? 22 : 13, 6, e.deep ? DEEPLY : [0.6, 0.95, 1]);
     } else if (e.type === 'snipe') {
       const mine = e.id === seat, [fx, , fz] = heading(who.yaw);
+      duck(e.id, { x: e.x, y: e.y, z: e.z, vx: e.tx - e.x, vy: e.ty - e.y, vz: e.tz - e.z }, 0.7);
       if (e.ball) { // no bolt: a flash in the pan, and a bank of smoke
         pellets.push({ by: e.id, from: [e.x, e.y - 0.12, e.z], to: [e.tx, e.ty, e.tz], t: clock, fast: true });
         if (mine) recoil(4.4, 0.13, 1, 'jolt');
@@ -2884,6 +2913,7 @@ function update(dt) {
     if (one) { const dx = one.x - me.x, dz = one.z - me.z; sound.gurgle(Math.max(0, 1 - Math.hypot(dx, dz) / 26), VOICE[one.score] ?? 0, (dx * Math.cos(input.yaw) - dz * Math.sin(input.yaw)) / (Math.hypot(dx, dz) || 1)); }
   }
   hearSalvo();
+  if (playingNow()) swimming(dt);
   if (playingNow() && g.copters.length) { // from its own seat, or the nearest from wherever we are. The gun is heard whichever it is
     const own = inside(), far = own ? 0 : Math.min(...g.copters.map((c) => { const p = copterNow(g, c); return Math.hypot(p.x - self().x, p.y - self().y, p.z - self().z); }));
     sound.gunship(own ? 0.55 : 0.55 * Math.max(0, 1 - far / 190) ** 1.4, !!own, g.copters.some((c) => clock - spatOf(c.by).t < 0.14));
@@ -2910,6 +2940,7 @@ function update(dt) {
   if (live) g = net.g;
   const me = self();
   const playing = mode === 'play';
+  if (playing && !fly && !me.dead && !usable(g, me, input.w) && usable(g, me, me.w)) input.w = me.w; // the one in hand ran out
   let asked = playing ? input : { x: 0, z: 0, yaw: input.yaw, pitch: input.pitch, w: input.w, fire: false, jump: false };
   if (playing) {
     if (!touch || keys.size) {
@@ -2918,6 +2949,7 @@ function update(dt) {
       input.z = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
       input.jump = !!k('Space');
       input.slide = !!k('ShiftLeft', 'ShiftRight', 'KeyC');
+      if (k('KeyX')) { input.x *= 0.45; input.z *= 0.45; } // slowly, and so quietly
     }
     if (fly) soar(dt);
     const t = me.dead || fly || gunning(g, me) ? null : me.tank ? sighted(g, Object.assign(me, { yaw: input.yaw, pitch: input.pitch }), 0.1) : target(g, me, 0.16);
@@ -2940,6 +2972,14 @@ function update(dt) {
   if (pointing || clock - struck < 0.35) asked.fire = false;
   if (me.w === 8 || hard()) asked.deep = input.deep = scoped;
   zoom += ((scoped ? 1 : 0) - zoom) * Math.min(1, dt * 14);
+  cowed = !hard() || me.dead || !playing ? 0 : Math.max(0, cowed - dt * 0.5);
+  if (cowed > 0 && !calm) { // slowly enough to fight, like the rocking of the copter
+    const k = cowed * dt * 0.16;
+    input.yaw += (Math.sin(clock * 13.1) + Math.sin(clock * 21.7 + 1)) * k;
+    input.pitch = Math.max(-1.3, Math.min(1.3, input.pitch + (Math.sin(clock * 15.3 + 2) + Math.sin(clock * 24.9)) * k * 0.8));
+  }
+  const dim = Math.round(cowed * 20) / 20;
+  if (dim !== dimmed) { dimmed = dim; $('pinned').style.opacity = dim; }
   if (playing) gunner(me);
   if (before && touch && playing) { // the left thumb aims too, faster the further it is pushed
     input.yaw -= input.x * Math.hypot(input.x, input.z) * 1.7 * dt;

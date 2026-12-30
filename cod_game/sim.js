@@ -170,6 +170,17 @@ function seenAs(g, e, ago) {
   return p ? p.at[e.id] : e;
 }
 
+const QUIET = 3.3; // metres a second, about half speed: any slower and nobody hears you swim
+/** How much noise its swimming makes: 0 none, 1 at full speed. Down the sights is quiet, and slow is silent. */
+export const swish = (e) => (e.dead || e.off || e.tank || e.ride ? 0 : Math.min(1.3, Math.max(0, Math.hypot(e.vx, e.vz) - QUIET) / (SPEED - QUIET)));
+const EARSHOT = 15; // how far off bots hear somebody at full speed, round corners as well
+/** Has somebody quiet got behind a bot? It doesn't notice them until they are very near, make a noise or shoot. */
+export const unheard = (g, e, o) => {
+  if (swish(o) > 0 || g.t - (o.loud ?? -9) < 1.5 || e.aim?.id === o.id || e.mem?.id === o.id || o.tank || o.zombie) return false;
+  const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz), [fx, , fz] = heading(e.yaw);
+  return d > 2.5 && fx * dx + fz * dz < -0.2 * d;
+};
+
 /** Is it in a bed of weed, and keeping quiet? Bots don't notice it unless they are close. A silenced gun doesn't give it away. */
 export const hidden = (g, e) => !(e.cool > 0 && e.w !== 7) && !(e.charge > 0) && g.map.beds.some(([x, z, r]) => Math.abs(e.x - x) < r && Math.abs(e.z - z) < r && Math.hypot(e.x - x, e.z - z) < r) && e.y - groundAt(g.map, e.x, e.z) < 0.8 && !dug(g.map, e.x, e.z);
 /** Are these two cod on the same side? */
@@ -549,6 +560,22 @@ function launch(g, e, dir, ago, speed, more) {
   const s = { id: ++g.shotId, ago, by: e.id, x: mx, y: my, z: mz, vx: (d[0] / len) * speed, vy: (d[1] / len) * speed, vz: (d[2] / len) * speed, life: SHOT_LIFE, spin: random(g) * 6, ...more };
   g.shots.push(s);
   g.events.push({ type: 'shot', id: e.id, shot: { ...s } });
+  if (g.rules.hard) pinDown(g, e, s, more.rocket ? 0.5 : 0.22);
+}
+/** In Hard Cod, bots who are shot at keep their heads down: they aim worse for a while. People see and feel it instead (main.js). */
+function pinDown(g, e, s, much) {
+  for (const o of g.ents) if (o.bot && !o.dead && !o.off && o !== e && !allies(g, o, e) && nearMiss(o, s)) o.pinned = Math.min(1, (o.pinned ?? 0) + much);
+}
+/** Does a shot, from x, y, z on its way vx, vy, vz, go by near enough to make you duck? */
+export function nearMiss(o, s) {
+  const v = Math.hypot(s.vx, s.vy, s.vz) || 1, d = [s.vx / v, s.vy / v, s.vz / v], q = [o.x - s.x, o.y + middle(o) - s.y, o.z - s.z], along = q[0] * d[0] + q[1] * d[1] + q[2] * d[2];
+  return along > 0 && along < 70 && Math.hypot(...q.map((n, i) => n - d[i] * along)) < 1.9;
+}
+/** Where shots hurt their own side, is one of ours in the way, up to `far` metres off? Bots hold their fire then. */
+function mateAhead(g, e, far) {
+  if (!g.rules.friendly || !g.teams) return false;
+  const [fx, , fz] = heading(e.yaw);
+  return g.ents.some((o) => { if (o === e || o.dead || o.off || !allies(g, o, e)) return false; const dx = o.x - e.x, dz = o.z - e.z, along = dx * fx + dz * fz; return along > 0 && along < far && Math.abs(dx * fz - dz * fx) < 0.7 + along * 0.05; });
 }
 /** Pull the trigger of whatever is held. Returns what happened: 'fire', 'charge' or null.
  *  ago: how far in the past the shooter saw everyone else. */
@@ -780,6 +807,7 @@ function snipe(g, e, dir, ago, ball = false) { // ball: a Codsket's, which is al
   const [until, tank] = rayTank(g, ...from, dir, far, e.id);
   if (tank) far = until;
   g.events.push({ type: 'snipe', id: e.id, x: r2(from[0]), y: r2(from[1]), z: r2(from[2]), tx: r2(from[0] + dir[0] * far), ty: r2(from[1] + dir[1] * far), tz: r2(from[2] + dir[2] * far), ...(ball ? { ball } : {}) });
+  if (g.rules.hard) pinDown(g, e, { x: from[0], y: from[1], z: from[2], vx: dir[0], vy: dir[1], vz: dir[2] }, 0.6);
   if (g.guest) return;
   if (tank) dent(g, tank, e.id, ball ? 'musket' : 'snipe'); else if (keg) hurtKeg(g, keg, e.id, KEG);
   for (const c of [...g.copters]) { const up = copterNow(g, c), t = Math.max(0, Math.min(far, (up.x - from[0]) * dir[0] + (up.y - from[1]) * dir[1] + (up.z - from[2]) * dir[2])); if (Math.hypot(...[up.x, up.y, up.z].map((v, i) => v - from[i] - dir[i] * t)) < 2) clip(g, c, e.id, TOUGH * 0.35); }
@@ -1294,6 +1322,7 @@ function cling(map, e, x, z, dt) {
   e.x -= (a / l) * up;
   e.z -= (b / l) * up;
 }
+export const WINDED = 10; // seconds from one slide to the next in Hard Cod
 /** Walk, jump, slide on your belly, and follow the ground. mx, mz is the wanted velocity 0..1. */
 export function move(g, e, mx, mz, jump, dt, slide = false) {
   const { map, rules } = g;
@@ -1310,6 +1339,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
     e.vx *= go / pace;
     e.vz *= go / pace;
     e.slide = SLIDE;
+    if (rules.hard) e.slideCool = WINDED;
     e.shield = 0;
   }
   if (e.fly > 0) { e.vx += mx * 3 * dt; e.vz += mz * 3 * dt; } else if (e.slide > 0) {
@@ -1319,7 +1349,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
     e.slide -= dt;
     const now = Math.hypot(e.vx, e.vz);
     if (now > 7.5 && (e.vx * sx + e.vz * sz) / now < -0.12) e.slide = Math.max(e.slide, 0.12); // downhill keeps it going
-    if (e.slide <= 0 || now < 3.2) { e.slide = 0; e.slideCool = 0.45; }
+    if (e.slide <= 0 || now < 3.2) { e.slide = 0; e.slideCool = Math.max(e.slideCool, 0.45); }
   } else {
     const grip = 1 - Math.exp((e.launch ? -2 : -12) * dt); // thrown or slide-jumping cod keep their speed
     e.vx += (mx * k - e.vx) * grip;
@@ -1385,7 +1415,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   }
   if (on) {
     e.vy = JUMP;
-    if (e.slide > 0) { e.launch = true; e.slide = 0; e.slideCool = 0.25; }
+    if (e.slide > 0) { e.launch = true; e.slide = 0; e.slideCool = Math.max(e.slideCool, 0.25); }
   }
   e.grounded = false;
   e.vy -= GRAVITY * rules.gravity * dt;
@@ -1519,7 +1549,7 @@ function downhill(map, field, e) {
   return to;
 }
 
-const WILD = +(globalThis.WILD ?? 1.5); // bullets are there at once, so bots aim them less well, or nobody would stand a chance
+const HASTY = 0.05; // radians more that bots miss by with bullets, which are there at once: nobody can swim out of their way any more
 const IDEAL = [11, 20, 11, 3, 9, 4, 10, 8, 26, 1, 14]; // metres each weapon is best at, in the order of WEAPONS
 /** The best thing to hold at a distance, for bots that know. */
 function choose(g, e, d) {
@@ -1688,7 +1718,7 @@ function runBot(g, e, dt) {
       if (o.tank && !heavy(e)) d += 15; // somebody else's problem, if there is anybody else
       if (H.weak && o.hp <= 2) d -= H.weak;
       if (H.gang && g.teams && g.ents.some((m) => m !== e && m.aim?.id === o.id && !m.dead && allies(g, m, e))) d -= H.gang;
-      if (d < near && !(d > 6 && hidden(g, o)) && sees(g.map, e, o)) [near, best] = [d, o];
+      if (d < near && !(d > 6 && hidden(g, o)) && !unheard(g, e, o) && sees(g.map, e, o)) [near, best] = [d, o];
     }
     if (best && (H.weak || H.gang)) near = Math.hypot(best.x - e.x, best.z - e.z); // how far they are, whatever made us choose them
     if (best && e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction * (0.7 + random(g) * 0.6) * (wits && e.mem?.id === best.id ? 0.4 : 1) }; // quicker with someone they were expecting
@@ -1701,6 +1731,10 @@ function runBot(g, e, dt) {
     if (wits > 1 && !best && !e.mem) { // that came from over there
       const o = g.ents.filter((q) => q !== e && !q.dead && !allies(g, q, e) && g.t - (q.loud ?? -9) < 1.2 && Math.hypot(q.x - e.x, q.z - e.z) < 34).sort((p, q) => Math.hypot(p.x - e.x, p.z - e.z) - Math.hypot(q.x - e.x, q.z - e.z))[0];
       if (o) e.mem = { id: o.id, x: o.x + (random(g) - 0.5) * 5, y: o.y, z: o.z + (random(g) - 0.5) * 5, t: g.t };
+    }
+    if (wits && !best && !e.mem) { // somebody is swimming about, round the corner
+      const o = g.ents.find((q) => q !== e && !allies(g, q, e) && Math.hypot(q.x - e.x, q.z - e.z) < EARSHOT * swish(q));
+      if (o) e.mem = { id: o.id, x: o.x + (random(g) - 0.5) * 3, y: o.y, z: o.z + (random(g) - 0.5) * 3, t: g.t };
     }
     if (random(g) < 0.35) e.side = -e.side;
     if (party(g)) { const now = g.song.playing(g.song.stepAt(g.t)); if (!(e.charge > 0) && (e.tune !== e.life || !now.includes(e.w) || random(g) < 0.06)) [e.tune, e.w] = [e.life, now[Math.floor(random(g) * now.length)]]; } else if (!(e.charge > 0)) { // now and then, reach for something bigger
@@ -1790,7 +1824,7 @@ function runBot(g, e, dt) {
   if (foe && !foe.dead) {
     e.aim.wait -= dt;
     const d = Math.hypot(foe.x - e.x, foe.z - e.z) || 0.01; // two can be squeezed into the very same corner
-    if (d < (e.w === 10 ? 2.8 : 2) && e.aim.wait <= 0) slap(g, e);
+    if (d < (e.w === 10 ? 2.8 : 2) && e.aim.wait <= 0 && !mateAhead(g, e, d)) slap(g, e);
     const lead = (d / (e.w === 2 ? ROCKET_SPEED : e.w === 4 ? (e.deep ? ROLL_SPEED : PLATE_SPEED) : SPEEDS.shot)) * ([1, 5, 8, 9, 10].includes(e.w) ? 0 : L.lead);
     // Now and then, the barrel beside them is the better target.
     const keg = [0, 1, 3].includes(e.w) && ((g.t / 3 + e.id) | 0) % 3 === 0 && kegs(g).find((k) => Math.hypot(k.x - foe.x, k.z - foe.z) < 2.6 && Math.abs(k.y - foe.y) < 1.5 && Math.hypot(k.x - e.x, k.z - e.z) > 5);
@@ -1801,10 +1835,10 @@ function runBot(g, e, dt) {
     if (e.w === 4 && !e.deep) e.pitch += Math.atan((SAG * d) / (2 * PLATE_SPEED ** 2)); // it will sink
     if (g.rules.hard) e.deep = d > 6; // up to the eye, as people do
     const off = turnTo(e.yaw, want);
-    if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slaps && !party(g) && sees(g.map, e, foe)) {
+    if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slaps && !party(g) && !mateAhead(g, e, d) && sees(g.map, e, foe)) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt * (foe.tank ? 5 : 1)) toss(g, e, heading(want, 0.1), d * 0.95);
       const across = wits ? Math.min(1, Math.abs((foe.vx - e.vx) * -(foe.z - e.z) + (foe.vz - e.vz) * (foe.x - e.x)) / d / 9) : 0; // harder to hit when they cut across
-      const wobble = () => (random(g) + random(g) - 1) * L.error * (1 + across * 0.8) * (e.w === 8 ? 0.6 : [0, 6, 7].includes(e.w) ? WILD : 1) * (post ? 0.6 : 1); // a scope makes a small mistake smaller
+      const wobble = () => (random(g) + random(g) - 1) * (L.error + ([0, 6, 7].includes(e.w) ? HASTY : 0)) * (1 + across * 0.8) * (1 + 1.6 * (e.pinned || 0)) * (e.w === 8 ? 0.6 : 1) * (post ? 0.6 : 1); // a scope makes a small mistake smaller
       if (e.w === 3 && !g.rules.hard) e.deep = d < 4;
       if (e.w === 4 && e.cool <= 0) e.deep = random(g) < 0.4;
       if (e.w === 2 && e.cool <= 0) { // the big one, now and then, with room to get clear
@@ -1832,6 +1866,7 @@ export function tick(e, dt) {
   e.low += ((e.slide > 0 ? 1 : 0) - e.low) * Math.min(1, dt * 14);
   e.shield = Math.max(0, e.shield - dt);
   e.hurt = Math.max(0, e.hurt - dt);
+  if (e.pinned > 0) e.pinned = Math.max(0, e.pinned - dt * 0.55);
   e.bloom = Math.max(0, e.bloom - dt * (e.cool > 0 ? 2.5 : 14));
   if (e.warm > 0) e.warm -= dt; else e.heat = Math.max(0, e.heat - dt * 0.5); // cools once out of the beam
   if (e.w === 10 && e.ram > 0) e.ram = Math.max(0, e.ram - dt);
@@ -1869,6 +1904,11 @@ export function act(g, e, input, dt, told = () => {}) {
   const held = e.charge > 0 || e.burst > 0; // in the middle of something
   if (!held && WEAPONS[input.w] && usable(g, e, input.w)) e.w = input.w;
   if (!held) e.deep = !!input.deep;
+  if (e.w && !usable(g, e, e.w) && !held) { // that was the last of it: on to the other gun at once
+    e.w = hasGun(g, e) ? 0 : Math.max(0, loaded(e));
+    Object.assign(e, { cool: Math.min(e.cool, 0.3), deep: false });
+    g.events.push({ type: 'empty', id: e.id });
+  }
   wind(e, input.fire, dt);
   const [fx, , fz] = heading(e.yaw);
   move(g, e, fx * input.z - fz * input.x, fz * input.z + fx * input.x, input.jump, dt, input.slide);

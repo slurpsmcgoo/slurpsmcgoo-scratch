@@ -533,5 +533,24 @@ export function fifes(on) {
 }
 /** A Codsket going off: the pan, then the charge, and a long dirty boom. */
 export const musket = gunfire((near) => { wet(5200, 0.05, 0.6 * near); setTimeout(() => { clip('boom', 0.8 * near, 0.85); clip('gun2', 0.7 * near, 0.5); wet(380, 0.5, 1.1 * near); tone(120, 30, 0.4, 0.5 * near, 'triangle'); }, 45); });
+/** One stroke of a tail. fast: 0..1.3. The slower it swims, the lower and softer. side: -1 left to 1 right. */
+export function stroke(near, fast, side = 0) {
+  if (!ctx || ctx.state !== 'running' || near * fast < 0.01) return;
+  const t = ctx.currentTime, long = 0.2 - fast * 0.05, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain(), pan = ctx.createStereoPanner?.();
+  s.buffer = hiss;
+  f.type = 'bandpass';
+  f.Q.value = 1.4;
+  f.frequency.setValueAtTime((420 + fast * 260) * (0.85 + Math.random() * 0.3), t);
+  f.frequency.exponentialRampToValueAtTime(260, t + long);
+  v.gain.setValueAtTime(0.0008, t);
+  v.gain.exponentialRampToValueAtTime(Math.max(0.001, 0.6 * near * fast), t + 0.045);
+  v.gain.exponentialRampToValueAtTime(0.0008, t + long);
+  s.connect(f).connect(v);
+  if (pan) { pan.pan.value = Math.max(-0.9, Math.min(0.9, side * 0.9)); v.connect(pan).connect(out); } else v.connect(out);
+  s.start(t, Math.random());
+  s.stop(t + long + 0.02);
+}
+/** A bullet going by: a crack, and the air closing behind it. */
+export const whizz = gunfire((near) => { wet(4600, 0.03, 0.9 * near); tone(2600 + Math.random() * 500, 700, 0.11, 0.05 * near, 'sawtooth'); wet(1500, 0.14, 0.35 * near); });
 export const stab = gunfire((near) => { wet(3600, 0.12, 0.5 * near); tone(2100, 900, 0.09, 0.08 * near, 'triangle'); });
 export const locked = () => { for (const t of [0, 0.09]) tone(1650, 1650, 0.05, 0.12, 'square', t); };
