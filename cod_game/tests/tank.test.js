@@ -21,8 +21,8 @@ const beside = (g, e, t = g.tanks[0]) => Object.assign(e, { x: t.x + WIDE + 0.8,
 test('tanks: only where an arena has them, in the modes that suit them, and not when they are off', () => {
   assert.equal(city().tanks.length, 2);
   const feast = (map) => createGame({ map, rules: { mode: 'dinner', cods: 8 } });
-  assert.deepEqual(['metro', 'farm', 'city', 'reef'].map((m) => [feast(m).tanks.length, feast(m).map.id]), [[8, 'metro'], [8, 'farm'], [4, 'city'], [4, 'city']]);
-  for (const [rules, map] of [[{ tanks: 0 }, 'metro'], [{ mode: 'bomb' }, 'metro'], [{ mode: 'zombies' }, 'metro'], [{ mode: 'party' }, 'metro'], [{}, 'city']]) assert.equal(createGame({ map, rules: { cods: 4, ...rules } }).tanks.length, 0);
+  assert.deepEqual(['metro', 'farm', 'city', 'fort', 'canyon', 'reef'].map((m) => [feast(m).tanks.length, feast(m).map.id]), [[8, 'metro'], [8, 'farm'], [4, 'city'], [4, 'fort'], [4, 'canyon'], [4, 'city']]);
+  for (const [rules, map] of [[{ tanks: 0 }, 'metro'], [{ mode: 'bomb' }, 'metro'], [{ mode: 'zombies' }, 'metro'], [{ mode: 'party' }, 'metro'], [{}, 'reef']]) assert.equal(createGame({ map, rules: { cods: 4, ...rules } }).tanks.length, 0);
   for (const m of MAPS.filter((q) => q.tanks || q.feast)) {
     const all = [...(m.tanks ?? []), ...(m.feast ?? [])], at = all.map(([x, z]) => `${x},${z}`);
     for (const [x, z] of all) {
@@ -162,6 +162,22 @@ test('the streets join up, and bots drive along them, fight and are fought', () 
     for (const e of g.ents) if (e.tank) assert.ok(tankOf(g, e).by === e.id && !e.dead);
   }
   assert.ok(driven > 60 * 40 && far > 100 && shells > 5, `${driven / 60} s, ${far} m, ${shells} shells`);
+});
+test('bots drive them on Cod City, Fort Cod and Cod Canyon, and can get to most of it', () => {
+  for (const map of ['city', 'fort', 'canyon']) {
+    const net = streets(MAPS.find((m) => m.id === map)), seen = new Set([net.links.findIndex((l) => l.length)]), queue = [...seen];
+    while (queue.length) for (const [o] of net.links[queue.shift()]) if (!seen.has(o)) { seen.add(o); queue.push(o); }
+    assert.ok(seen.size >= net.nodes.length * 0.7, `${map}: ${seen.size} of ${net.nodes.length} crossings`);
+    const g = createGame({ map, bots: 23, rules: { mode: 'teams', cods: 24, tour: 0, goal: 50, time: 0 }, seed: 2 }), was = g.tanks.map((t) => [t.x, t.z]);
+    assert.equal(g.tanks.length, 2);
+    let far = 0, driven = 0;
+    for (let i = 0; i < 60 * 60; i++) {
+      step(g, idle, DT);
+      g.events.length = 0;
+      g.tanks.forEach((t, k) => { if (t.by >= 0) { driven++; far += Math.min(1, Math.hypot(t.x - was[k][0], t.z - was[k][1])); } was[k] = [t.x, t.z]; });
+    }
+    assert.ok(driven > 60 * 15 && far / (driven / 60) > 1.2, `${map}: ${driven / 60} s, ${far} m`);
+  }
 });
 test('online: a guest gets in, drives and fires, and everybody agrees where it is', () => {
   let now = 0;

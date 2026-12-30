@@ -459,7 +459,7 @@ const HUGE = [
     floor: [0.62, 0.66, 0.5], wall: [0.55, 0.42, 0.34], crates: PAINT,
   },
   {
-    id: 'canyon', name: 'Cod Canyon', levels: true, size: 60, rim: 7.5, tile: 2.1, grain: 1.35, // a mining town on a Z of high ground, split by a gorge with a mine in it
+    id: 'canyon', name: 'Cod Canyon', roads: 8, tanks: [[19, -45, Math.PI], [-19, 45, 0]], feast: [[32, -52, Math.PI], [-32, 52, 0]], levels: true, size: 60, rim: 7.5, tile: 2.1, grain: 1.35, // a mining town on a Z of high ground, split by a gorge with a mine in it
     ...outline(60, (x, z) => !(x > 24 && z > 22 && x + z > 56) && !(x < -24 && z < -22 && x + z < -56)),
     height: flattened((x, z) => 6.6 * ease((Math.abs(z - gorge(x)) - 7) / 6) + twinHills(x, z, 47, -47, 3.4, 7) + twinHills(x, z, -12, -47, 2.6, 6) + 0.25 * (1 + Math.cos(x * 0.35) * Math.cos(z * 0.3)), [[20, -39, 38, -23, 6.6], [-9, -37, 11, -21, 6.6], [43, -28, 58, -12, 6.6], [-13, -7, 13, 7, 0]], 6),
     boxes: both([
@@ -478,7 +478,7 @@ const HUGE = [
     floor: [0.78, 0.5, 0.34], wall: [0.6, 0.34, 0.24], crates: [[0.86, 0.72, 0.5], [0.56, 0.4, 0.28], [0.5, 0.36, 0.26], [0.42, 0.4, 0.4], [0.82, 0.52, 0.28], [0.44, 0.56, 0.54]],
   },
   {
-    id: 'fort', name: 'Fort Cod', levels: true, size: 64, rim: 3, tile: 1.45, grain: 1.4, // a base in the shape of a cross: hangars, barracks, trenches, and a hill in the middle
+    id: 'fort', name: 'Fort Cod', roads: 20, tanks: [[1, -43, Math.PI], [-1, 43, 0]], feast: [[-16, -59, Math.PI], [16, 59, 0]], levels: true, size: 64, rim: 3, tile: 1.45, grain: 1.4, // a base in the shape of a cross: hangars, barracks, trenches, and a hill in the middle
     ...outline(64, (x, z) => !(Math.abs(x) > 38 && Math.abs(z) > 30)),
     height: flattened((x, z) => {
       const r = Math.hypot(x, z), ring = Math.abs(r - 24), cut = Math.min(ring, Math.abs(z - 0.9 * x) + (r < 24 ? 0 : 99)); // a trench round the hill, and one over it
@@ -497,7 +497,7 @@ const HUGE = [
     floor: [0.56, 0.6, 0.44], wall: [0.42, 0.46, 0.38], crates: [[0.5, 0.56, 0.4], [0.5, 0.48, 0.42], [0.42, 0.4, 0.36], [0.62, 0.66, 0.68], [0.78, 0.6, 0.32], [0.4, 0.5, 0.42]],
   },
   {
-    id: 'city', name: 'Cod City', roads: 26, feast: [[-26, -40, Math.PI], [26, 40, 0], [26, -46, Math.PI], [-26, 46, 0]], levels: true, size: 62, rim: 5, tile: 1.75, grain: 1.35, // blocks of towers, flats and shops, a park on each side, and a railway overhead
+    id: 'city', name: 'Cod City', roads: 26, tanks: [[-26, -40, Math.PI], [26, 40, 0]], feast: [[26, -46, Math.PI], [-26, 46, 0]], levels: true, size: 62, rim: 5, tile: 1.75, grain: 1.35, // blocks of towers, flats and shops, a park on each side, and a railway overhead
     ...outline(62, (x, z) => Math.abs(x) + Math.abs(z) < 98),
     paint: (x, z) => { // streets, with a line down the middle, pavements, grass and blocks
       const lane = (v) => Math.min(...[-26, 0, 26].map((c) => Math.abs(v - c))), a = lane(x), b = lane(z), way = Math.min(a, b);
