@@ -123,3 +123,13 @@ test('Hard Tackle Box is Tackle Box with the rules of Hard Cod', () => {
   for (let i = 0; i < 60 * 60; i++) { step(g, idle, 1 / 60); kills += g.events.splice(0).filter((e) => e.type === 'cod').length; }
   assert.ok(kills > 5 && g.ents.every((e) => e.lo));
 });
+test('there is time to change a loadout: five seconds out, and twenty after coming back if nothing has been used', () => {
+  const at = (rules) => createGame({ map: 'arena', bots: 1, seats: 2, seed: 4, rules: cleanRules({ mode: 'teams', cods: 2, ...rules }) });
+  assert.deepEqual([at({ kits: 2 }).rules.respawn, at({ kits: 2, respawn: 1 }).rules.respawn, at({}).rules.respawn], [5, 1, 2.2]);
+  const g = at({ kits: 2 }), [me] = g.ents, a = [2, 0, 9, 0, 0, 1, 0, 0], b = [6, 0, 9, 0, 0, 1, 0, 0];
+  for (const e of g.ents) e.bot = false;
+  g.t = 100; me.came = 85; me.loud = me.soft = -9;
+  equip(g, me, b); assert.equal(me.lo[0], 6, 'nothing used');
+  me.loud = 95; equip(g, me, a); assert.equal(me.lo[0], 6, 'fired: from the next life');
+  me.loud = -9; me.came = 70; equip(g, me, a); assert.equal(me.lo[0], 6, 'too late');
+});

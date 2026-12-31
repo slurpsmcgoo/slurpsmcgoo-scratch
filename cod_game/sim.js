@@ -387,11 +387,13 @@ export function kit(g, e) {
   const { nades, guns, other } = CLASSES[classOf(e)], mine = armsOf(g, e) ? other : guns, none = Object.fromEntries(Object.keys(LOADS).map((k) => [k, 0]));
   return { ...all(g), ...none, nades, w: mine[0][0], ...Object.fromEntries(mine.map(([w, n]) => [WEAPONS[w].special, n])) };
 }
+/** Has it only just come, and used nothing yet? Then it may still change what it carries. */
+const fresh = (g, e) => { const { came = -99 } = e, full = stock(e.lo); return g.t - came < 6 || (g.t - came < 20 && (e.loud ?? -99) < came && (e.soft ?? -99) < came && e.nades >= full.nades && e.nades2 >= full.nades2); };
 /** Somebody picks what to carry. It counts from their next life, or at once before it begins, on the way in, or just after they have come. */
 export function equip(g, e, lo) {
   if (!carries(g, e)) return false;
   e.next = cleanLoadout(lo);
-  if (!e.dead && (g.range || touring(g) || e.boat || g.t - (e.came ?? -99) < 6)) { const { armor, shield } = e; Object.assign(e, kit(g, e), { cool: 0, fired: 0, armor, shield }); }
+  if (!e.dead && (g.range || touring(g) || e.boat || fresh(g, e))) { const { armor, shield } = e; Object.assign(e, kit(g, e), { cool: 0, fired: 0, armor, shield }); }
   return true;
 }
 /** A killstreak tops up grenades and any big weapon you hold. */
