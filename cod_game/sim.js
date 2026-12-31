@@ -210,15 +210,19 @@ export const unheard = (g, e, o) => {
 /** Is it in a bed of weed, and keeping quiet? Bots don't notice it unless they are close. A silenced gun doesn't give it away. */
 /** Would e notice o, d metres off? Anybody, but for where everybody wears a ghillie suit (`ghillie` in maps.js): there one who keeps still is a tuft of weed. What
  *  gives them away is moving, or a shot while somebody looks their way, and with a silencer that somebody has to be near as well. */
+/** Is everybody dressed for the arena: Hard Tackle Box, where nobody wears their team's colour? */
+export const drab = (g) => g.rules.hard === 1 && g.rules.kits === 2 && !six(g);
+/** Does e wear a ghillie suit? Everybody, where the weed is made for it. In Hard Tackle Box, whoever has a sniper rifle, anywhere. */
+export const suited = (g, e) => !e.zombie && (!!g.map.ghillie || (drab(g) && !!e.lo && gunOf(e, PRIME)?.kind === 'sniper'));
 export function spots(g, e, o, d) {
-  if (!g.map.ghillie || o.zombie || o.tank || d < 2) return true;
+  if (!suited(g, o) || o.tank || d < (g.map.ghillie ? 2 : 13)) return true; // rags are not weed: from near, one sees through them
   const dx = o.x - e.x, dz = o.z - e.z, facing = -Math.sin(e.yaw) * dx - Math.cos(e.yaw) * dz > 0.6 * Math.hypot(dx, dz), fast = Math.hypot(o.vx || 0, o.vz || 0) / SPEED;
   if (fast > 0.22 && d < (weedy(g, o) ? 22 : 42) * Math.min(1, fast + 0.25)) return true;
   return facing && (g.t - (o.loud ?? -9) < 0.5 ? d < 60 : g.t - (o.soft ?? -9) < 0.35 && d < 12);
 }
 /** May the game help a player's aim onto o, d metres off? In a ghillie suit only once it moves faster than a slow swim, or fires: help that pulls towards a tuft
  *  of weed says who is in it. With a silencer, a shot gives it away only from near. */
-export const helps = (g, o, d) => !g.map.ghillie || !!o.zombie || !!o.tank || Math.hypot(o.vx || 0, o.vz || 0) > QUIET || g.t - (o.loud ?? -9) < 0.5 || (d < 12 && g.t - (o.soft ?? -9) < 0.35);
+export const helps = (g, o, d) => !suited(g, o) || !!o.tank || Math.hypot(o.vx || 0, o.vz || 0) > QUIET || g.t - (o.loud ?? -9) < 0.5 || (d < 12 && g.t - (o.soft ?? -9) < 0.35);
 const weedy = (g, e) => g.map.beds.some(([x, z, r]) => Math.hypot(e.x - x, e.z - z) < r);
 export const hidden = (g, e) => !(e.cool > 0 && e.w !== 7 && !silenced(g, e)) && !(e.charge > 0) && g.map.beds.some(([x, z, r]) => Math.abs(e.x - x) < r && Math.abs(e.z - z) < r && Math.hypot(e.x - x, e.z - z) < r) && e.y - groundAt(g.map, e.x, e.z) < 0.8 && !dug(g.map, e.x, e.z);
 /** Are these two cod on the same side? */

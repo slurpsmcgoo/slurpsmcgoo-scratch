@@ -1,5 +1,7 @@
 // A small WebGL2 renderer that knows how to draw one thing, many times: a cod.
 import { codMesh } from './cod.js';
+import { inkSheet } from './ink.js';
+import { INKS, rgb } from './skin.js';
 
 const FLOATS = 24; // per cod: 4x4 matrix, colour + wiggle, phase + flash + speed + kind (0..1 hides eyes and marks,
 // 4 to 8 are parts of a body: head, chest, belly, tail, all but the head; 9 is a lump of meat; 11 to 13 fill the cuts;
@@ -10,14 +12,15 @@ layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=
 layout(location=3) in mat4 raw; layout(location=7) in vec4 tint; layout(location=8) in vec4 misc;
 uniform mat4 vp, look; uniform vec2 wide; uniform float line, aspect; uniform highp float time; uniform vec3 eye;
 out vec3 local, n, world; out float vpart, dist; out vec3 colour; out float flash, plain, cut, wounds, blind; out vec3 seed;
-flat out vec3 belly, marks, fins, eyes; flat out float pattern;
+flat out vec3 belly, marks, fins, eyes; flat out float pattern, ink, badge;
 vec3 open(float v) { return vec3(floor(v / 65536.0), floor(mod(v, 65536.0) / 256.0), mod(v, 256.0)) / 255.0; }
 float z_tall(float z) { return max(0.012, z < -0.12 ? mix(0.012, 0.158, smoothstep(-0.52, -0.16, z)) : mix(0.158, 0.036, clamp((z + 0.12) / 0.48, 0.0, 1.0))); }
 void main() {
   mat4 m = mat4(vec4(raw[0].xyz, 0.0), vec4(raw[1].xyz, 0.0), vec4(raw[2].xyz, 0.0), vec4(raw[3].xyz, 1.0));
   pattern = raw[3].w > 1.5 ? mod(raw[3].w - 2.0, 64.0) : -1.0;
   belly = open(raw[0].w); marks = open(raw[1].w); fins = open(raw[2].w);
-  float e = floor((raw[3].w - 2.0) / 64.0);
+  float e = mod(floor((raw[3].w - 2.0) / 64.0), 32768.0);
+  badge = raw[3].w > 1.5 ? floor((raw[3].w - 2.0) / 2097152.0) : 0.0; ink = floor(misc.z / 4000.0); // see packSkin
   eyes = vec3(floor(e / 1024.0), floor(mod(e, 1024.0) / 32.0), mod(e, 32.0)) / 31.0;
   vec3 p = pos, nn = nor;
   float form = abs(misc.w); bool shut = form > 0.945 && form < 0.975; // 0.95 to 0.97: no eyes. 0.96 a full sack, 0.97 a loaf: squared off, to lay and to saw boards from
@@ -51,12 +54,12 @@ void main() {
     if (l > 1e-5) gl_Position.xy += d / l * vec2(1.0 / aspect, 1.0) * line * min(gl_Position.w, 14.0);
   }
   local = pos; vpart = part; colour = tint.rgb; flash = max(misc.y, 0.0); wounds = max(-misc.y, 0.0); plain = misc.w > 1.5 ? 0.0 : abs(misc.w); cut = misc.w > 1.5 ? misc.w : 0.0;
-  seed = vec3(misc.x); blind = floor(misc.z / 1000.0); // which eyes are gone: 1 the right, 2 the left
+  seed = vec3(misc.x); blind = mod(floor(misc.z / 1000.0), 4.0); // which eyes are gone: 1 the right, 2 the left
 }`;
 const FRAG = `#version 300 es
 precision highp float;
 in vec3 local, n, world; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds, blind; in vec3 seed;
-flat in vec3 belly, marks, fins, eyes; flat in float pattern;
+flat in vec3 belly, marks, fins, eyes; flat in float pattern, ink, badge; uniform sampler2D sheet; uniform vec3 inks[8];
 uniform float line, fog, solid; uniform highp float time; uniform highp vec3 eye; uniform vec3 haze; uniform vec4 hot[16]; // infrared: where it is hot, and how far round
 uniform float grit; // Hard Cod: 1
 uniform vec4 sea; // the real sea: how much light there is, how far one can see, and where on the sea floor we are
@@ -132,6 +135,27 @@ vec3 face(vec3 q) {
 }
 float glow = 0.0; vec3 shine; // what lights itself, whatever the light
 vec3 lit2(vec3 c, float k) { shine = c; glow = clamp(k, 0.0, 1.0); return c; }
+/** How much of design i there is at u, from 0 to 1 across and down it. */
+float stamp(float i, vec2 u) { return u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0 ? 0.0 : textureLod(sheet, (vec2(mod(i, 8.0), floor(i / 8.0)) + clamp(u, 0.02, 0.98)) / vec2(8.0, 4.0), clamp(log2(dist * 0.17), 0.0, 5.0)).a; }
+/** Where we are on a picture this big round a place on the side of a cod, the right way round from either side. */
+vec2 onSide(vec2 at, float big) { return vec2((local.z - at.x) * (local.x > 0.0 ? -1.0 : 1.0), at.y - local.y) / big + 0.5; }
+/** Its tattoo, and its badge over that. */
+vec3 inked(vec3 c) {
+  if (ink > 0.5) {
+    float i = mod(ink, 32.0), spot = floor(ink / 256.0), a = 0.0;
+    if (spot < 0.5) a = stamp(i, onSide(vec2(0.0, 0.026), 0.225));
+    else if (spot < 1.5) a = stamp(i, onSide(vec2(-0.29, 0.005), 0.115));
+    else if (spot < 2.5) a = stamp(i, onSide(vec2(0.2, 0.012), 0.12));
+    else { vec2 u = onSide(vec2(0.0), 0.105); u.x += 0.5 * mod(floor(u.y), 2.0); a = local.z > -0.32 ? stamp(i, fract(u)) : 0.0; }
+    c = mix(c, inks[int(mod(floor(ink / 32.0), 8.0))], a * 0.92);
+  }
+  if (badge > 0.5) {
+    vec2 u = onSide(vec2(-0.165, 0.045), 0.125); float cloth = step(abs(u.x - 0.5), 0.43) * step(abs(u.y - 0.5), 0.43);
+    vec3 k = badge < 1.5 ? vec3(0.86, 0.16, 0.14) : badge < 2.5 ? vec3(0.18, 0.42, 0.95) : badge < 3.5 ? vec3(0.95, 0.76, 0.12) : badge < 4.5 ? vec3(0.16, 0.66, 0.3) : badge < 5.5 ? vec3(0.95, 0.5, 0.12) : badge < 6.5 ? vec3(0.62, 0.32, 0.86) : vec3(0.1, 0.72, 0.72);
+    c = mix(c, mix(vec3(0.96, 0.94, 0.86), k, stamp(24.0 + badge, u)), cloth);
+  }
+  return c;
+}
 /** A skin's markings: see PATTERNS in skin.js. */
 vec3 painted(vec3 c) {
   float z = local.z, y = local.y, away = step(0.0, local.x) * 7.0;
@@ -297,6 +321,7 @@ void main() {
       c = mix(c, pattern < 0.0 ? vec3(1.0, 0.96, 0.87) : belly, smoothstep(-0.03, -0.075, local.y) * (1.0 - plain)); // pale belly
       float stripe = abs(local.y - 0.035 - 0.03 * smoothstep(0.1, -0.3, local.z));
       if (!shut && !sand && pattern < 1.0 && local.z > -0.3 && stripe < 0.007) c = mix(c, pattern < 0.0 ? vec3(1.0, 0.98, 0.9) : belly, 0.75);
+      if (ink > 0.5 || badge > 0.5) c = inked(c);
       if (!shut && local.z < -0.43 && abs(local.y + 0.03) < 0.007) c = mix(vec3(0.2, 0.08, 0.08), colour * 0.7, plain); // mouth
       if (wounds > 0.0) { // torn open: ragged edges, meat, and ribs where it is deepest
         vec2 skin = vec2(local.z, local.y) + step(0.0, local.x) * 3.0;
@@ -383,6 +408,12 @@ export function createRenderer(canvas) {
   const cod = program(VERT, FRAG);
   const sky = program(`#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0), 0.0, 1.0); }`, SKY);
+  const sheet = gl.createTexture(); // the tattoos
+  gl.bindTexture(gl.TEXTURE_2D, sheet);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, inkSheet());
+  gl.generateMipmap(gl.TEXTURE_2D);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const dyes = new Float32Array(INKS.flatMap(([, c]) => rgb(c)));
   const empty = gl.createVertexArray();
   const meshes = [[12], [6], [6, false], [4, true, true], [4, false, true]].map((d) => {
     const data = codMesh(...d);
@@ -496,6 +527,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.useProgram(cod.p);
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
       gl.uniform3fv(cod.u.eye, eye);
+      gl.uniform1i(cod.u.sheet, 0); gl.uniform3fv(cod.u['inks[0]'], dyes);
       gl.uniform3f(cod.u.haze, ...(club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : grit ? (snow ? [0.74, 0.76, 0.79] : [0.56, 0.59, 0.60]) : snow ? [0.86, 0.91, 0.95] : [0.62, 0.86, 0.92]));
       gl.uniform1f(cod.u.grit, grit && snow ? 2 : grit);
       gl.uniform4f(cod.u.sea, sea?.light ?? 0, sea?.sight ?? 1, ...(sea?.at ?? [0, 0]));
@@ -589,7 +621,7 @@ export function put(list, [x, y, z], [yaw, pitch, roll], [w, h, l], [r, g, b], {
   const Z = [sY * cp, -sp, cy * cp];
   if (mid) { x -= Z[0] * l * mid; y -= Z[1] * l * mid; z -= Z[2] * l * mid; } // turn about the middle of a part
   const [a, c, d, e] = skin ?? BARE;
-  list.push(X[0] * sx, X[1] * sx, X[2] * sx, a, Y[0] * sy, Y[1] * sy, Y[2] * sy, c, Z[0] * l, Z[1] * l, Z[2] * l, d, x, y, z, e, r, g, b, wiggle, phase, flash || -wounds, (speed % 1000) + blind * 1000, cut || plain);
+  list.push(X[0] * sx, X[1] * sx, X[2] * sx, a, Y[0] * sy, Y[1] * sy, Y[2] * sy, c, Z[0] * l, Z[1] * l, Z[2] * l, d, x, y, z, e, r, g, b, wiggle, phase, flash || -wounds, (speed % 1000) + blind * 1000 + (skin?.ink ?? 0) * 4000, cut || plain);
 }
 
 /** What turns the world to face the way we look, without any perspective. */
