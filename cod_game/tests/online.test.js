@@ -556,10 +556,24 @@ test('mines, the big one and whoever gives themselves away look the same to ever
   a.link.send({ k: 'lo', l: mine });
   pass(1, () => { both(); a.step({ ...idle, w: 15 }, DT); b.step(idle, DT); });
   pass(1.5, (i) => { both(); a.step({ ...idle, w: 15, toss: i === 5 }, DT); b.step(idle, DT); });
-  for (const g of [host.g, a.g, b.g]) assert.ok(g.mines.length === 1 && g.mines[0].kind === 4 && g.mines[0].by === a.seat, JSON.stringify(g.mines));
+  for (const g of [host.g, a.g, b.g]) { const ours = g.mines.filter((m) => m.by === a.seat); assert.ok(ours.length === 1 && ours[0].kind === 4, JSON.stringify(g.mines)); }
   const heard = [];
   pass(1, (i) => { both(); a.step({ ...idle, w: 15, fire: i < 3, pitch: 0.4 }, DT); heard.push(...b.step(idle, DT)); });
   assert.ok(heard.some((e) => e.type === 'shot' && e.shot.dart && e.shot.arm === 19 * 32));
   for (const g of [host.g, b.g]) assert.ok(g.t - g.ents[a.seat].loud < 1.5, 'heard');
   assert.deepEqual(b.g.ents[a.seat].lo, mine);
+});
+test('dead drop is the same for a guest', () => {
+  const { host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'winter', cleanRules({ mode: 'stash', kits: 2, cods: 4, caps: 3, tour: 0 }));
+  calm(host);
+  const heard = [], go = (s) => pass(s, () => { host.step(idle, DT); heard.push(...a.step(idle, DT).filter((e) => e.type === 'stash')); });
+  go(1.5);
+  const [s, t] = [host.g.stash, a.g.stash];
+  assert.ok(heard[0]?.what === 'soon' && Math.hypot(s.x - t.x, s.z - t.z) < 0.1 && Math.abs((s.due - host.g.t) - (t.due - a.g.t)) < 0.3, JSON.stringify([s, t]));
+  s.due = host.g.t + 0.2;
+  Object.assign(host.g.ents[0], { x: s.x, z: s.z, y: s.y + 0.2, shield: 99 });
+  for (const e of host.g.ents.slice(1)) if (e.bot) empty(e);
+  go(4);
+  assert.ok(t.down && t.by === 0 && Math.abs(t.work - s.work) < 0.5 && t.work > 2, JSON.stringify([s, t]));
 });

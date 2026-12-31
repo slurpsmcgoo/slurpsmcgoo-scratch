@@ -49,6 +49,7 @@ export function drawPlan(c, g, me, { big = false, want, team = me.team, watching
     p.textBaseline = 'middle';
     p.fillText(letter(i), x, y + unit);
   });
+  if (g.stash?.n && g.stash.due < Infinity) { const [x, y] = at(g.stash.x, g.stash.z), r = 6.5 * unit; dot(x, y, r, g.stash.work && g.stash.by >= 0 ? TEAM[g.stash.by] : '#e8a21c', '#fff', 1.4); p.fillStyle = '#fff'; p.font = `800 ${9 * unit}px 'Baloo 2',system-ui,sans-serif`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText('!', x, y + unit); }
   if (map.six && g.ops && !me.team) { const [x, y] = at(...map.six.out), r = 7 * unit; dot(x, y, r, g.ops.phase ? '#35a853' : '#5b6672', '#fff', 1.4); p.fillStyle = '#fff'; p.font = `800 ${9 * unit}px 'Baloo 2',system-ui,sans-serif`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText('H', x, y + unit); }
   for (const [x, z] of foes) dot(...at(x, z), 3.6 * unit, '#ff5a3d', '#2a0b06', 1);
   if (strike) {

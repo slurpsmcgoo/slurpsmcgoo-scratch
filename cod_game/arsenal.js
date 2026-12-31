@@ -93,6 +93,18 @@ export const CREW = [
   { name: 'Demolitions', lo: [3, fitted(1, 1, 0), 9, 1, BLAST, PHOSPHOR] }, { name: 'Breacher', lo: [7, fitted(1, 1, 1), 11, 1, BLAST, FRAG] }, { name: 'Overwatch', lo: [5, fitted(1, 2, 0), 10, 1, PHOSPHOR, SMOKE] },
 ];
 
+/** What bots bring where everybody picks: with every kind of gun among them, and somebody with mines. HIDDEN: where they lie in the weed, with more to reach across it. Primary, its parts, sidearm, its parts, and what to throw or lay. */
+const OWNED = [
+  [2, fitted(1, 1, 0), 9, 1, FRAG, SMOKE], [13, fitted(1, 1, 1), 9, 1, FRAG, CODMORE], [3, fitted(1, 1, 0), 10, 1, BLAST, FRAG], [14, fitted(0, 1, 0), 9, 1, CODMORE, FRAG], [7, fitted(0, 1, 1), 11, 1, HOPPER, BLAST], [17, fitted(1, 2, 0), 10, 1, HOPPER, SMOKE],
+  [4, fitted(1, 1, 0), 9, 1, FRAG, PHOSPHOR], [0, fitted(1, 1, 1), 12, 0, FRAG, HOPPER], [16, fitted(0, 1, 0), 9, 1, BLAST, FRAG], [6, fitted(1, 2, 0), 10, 1, CODMORE, SMOKE], [8, fitted(0, 1, 1), 11, 1, FRAG, BLAST], [1, fitted(1, 1, 1), 9, 1, BLAST, HOPPER], [15, fitted(0, 1, 0), 10, 1, FRAG, CODMORE],
+];
+const HIDDEN = [
+  [17, fitted(1, 2, 0), 10, 1, CODMORE, SMOKE], [2, fitted(1, 2, 0), 9, 1, FRAG, SMOKE], [6, fitted(1, 2, 0), 10, 1, HOPPER, FRAG], [15, fitted(1, 1, 0), 9, 1, BLAST, FRAG], [5, fitted(1, 2, 0), 9, 1, HOPPER, SMOKE],
+  [18, fitted(1, 2, 0), 11, 1, CODMORE, FRAG], [13, fitted(1, 1, 0), 9, 1, FRAG, HOPPER], [4, fitted(1, 1, 0), 10, 1, FRAG, PHOSPHOR], [19, fitted(0, 2, 0), 9, 1, FRAG, SMOKE], [16, fitted(1, 1, 0), 9, 1, FRAG, HOPPER], [3, fitted(1, 1, 0), 10, 1, BLAST, FRAG],
+];
+/** Those of bot number id: the same on either side, whose numbers take turns. */
+export const botTackle = (id, hidden) => { const all = hidden ? HIDDEN : OWNED; return [...all[((id >> 1) * 5) % all.length]]; };
+
 const made = new Map();
 /** Everything about a gun with those things on it. code: gun and parts in one number, which is what a shot carries. */
 export function gunWith(i, m) {
@@ -100,7 +112,7 @@ export function gunWith(i, m) {
   if (made.has(code)) return made.get(code);
   const a = ARMS[i], [muzzle, optic, rail] = parts(m), heavy = a.speed < 300; // what is slower than sound already loses little
   const k = muzzle ? (heavy ? 0.95 : 0.8) : 1;
-  const out = { ...a, i, m, code, how: a.kind, quiet: !!muzzle, optic, laser: rail === 1, light: rail === 2,
+  const out = { ...a, i, m, code, how: a.kind, quiet: !!muzzle && !a.pierce, capped: !!muzzle, kick: a.kick * (muzzle && a.pierce ? 0.75 : 1), optic, laser: rail === 1, light: rail === 2,
     hurt: [a.hurt[0] * k, a.hurt[1] * k, a.hurt[2], a.hurt[3] * (muzzle ? (heavy ? 0.97 : 0.88) : 1)], speed: a.speed * (muzzle ? 0.9 : 1),
     hip: a.hip * (rail === 1 ? 0.5 : 1) * (optic === 2 ? 1.25 : 1), aim: a.aim * [1, 0.6, 0.35][optic], climb: a.climb * (muzzle ? 0.88 : 1),
     zoom: [0.3, 0.42, 0.76][optic], raise: [14, 13, 6.5][optic] * (a.kind === 'lmg' ? 0.55 : a.pierce ? 0.6 : 1), weight: a.weight ?? WEIGHT[a.kind] ?? 1, still: STILL[a.kind] ?? 1 }; // how much of the view aiming takes away, and how quickly it comes up
@@ -130,6 +142,7 @@ export const cloudSize = (c, t) => { const age = t - c.t, all = LASTS[c.kind]; r
 /** Is there smoke between two places? */
 export function smoked(clouds, t, a, b) {
   for (const c of clouds) {
+    if (c.kind === PHOSPHOR) continue; // thin enough to see through
     const r = cloudSize(c, t) * 0.85;
     if (!r) continue;
     const d = [b.x - a.x, b.y - a.y, b.z - a.z], l = d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1, k = Math.max(0, Math.min(1, ((c.x - a.x) * d[0] + (c.y - a.y) * d[1] + (c.z - a.z) * d[2]) / l));

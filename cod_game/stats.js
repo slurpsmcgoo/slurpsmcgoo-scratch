@@ -4,7 +4,7 @@
 // start with "best." keep the highest; the rest add up.
 import { ARMS } from './arsenal.js';
 
-export const POINTS = { kill: 10, bot: 2, capture: 25, sector: 10, plant: 15, defuse: 15, finish: 10, win: 25, wave: 8 };
+export const POINTS = { kill: 10, bot: 2, capture: 25, sector: 10, plant: 15, defuse: 15, drop: 15, finish: 10, win: 25, wave: 8 };
 const BOTS_AT_MOST = 60; // points a match can give for codding bots: enough to be worth it, too few to farm
 const PLAYED = 60; // seconds in a match before finishing or winning it counts
 
@@ -17,6 +17,7 @@ export function count(tallies, events, ents, teams, fair = true) { // fair: with
   for (const e of events) {
     if (fair && e.type === 'wave' && e.what === 'clear') for (const t of tallies.values()) { best(t, 'best.wave', e.n); add(t, 'waves'); }
     if (e.type === 'sector' && e.what === 'take') for (const id of e.ids) if (tallies.has(id)) add(tallies.get(id), 'sectors');
+    if (e.type === 'stash' && e.what === 'took') for (const id of e.ids) if (tallies.has(id)) add(tallies.get(id), 'drops');
     const mine = tallies.get(e.id);
     if (e.type === 'cod') {
       if (mine) { add(mine, 'deaths'); mine.life = 0; }
@@ -42,6 +43,6 @@ export const codOf = (facts) => ['people', 'bots', 'zombies'].reduce((n, k) => n
 export function reckon(tally, seconds, ended, won, at = null) {
   const f = tally.facts, n = (name) => f[name] ?? 0, stayed = ended && seconds >= PLAYED;
   const facts = { ...f, seconds: Math.round(seconds), ...(ended || seconds >= PLAYED ? { matches: 1 } : {}), ...(stayed ? { finished: 1 } : {}), ...(ended && won ? { wins: 1 } : {}), ...(at && seconds >= PLAYED ? Object.fromEntries(at.map((k) => [k, 1])) : {}) };
-  const points = n('kills.people') * POINTS.kill + Math.min(BOTS_AT_MOST, n('kills.bots') * POINTS.bot) + n('captures') * POINTS.capture + n('sectors') * POINTS.sector + n('plants') * POINTS.plant + n('defuses') * POINTS.defuse + n('waves') * POINTS.wave + (stayed ? POINTS.finish + (won ? POINTS.win : 0) : 0);
+  const points = n('kills.people') * POINTS.kill + Math.min(BOTS_AT_MOST, n('kills.bots') * POINTS.bot) + n('captures') * POINTS.capture + n('sectors') * POINTS.sector + n('drops') * POINTS.drop + n('plants') * POINTS.plant + n('defuses') * POINTS.defuse + n('waves') * POINTS.wave + (stayed ? POINTS.finish + (won ? POINTS.win : 0) : 0);
   return { facts, points };
 }

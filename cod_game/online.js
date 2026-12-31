@@ -19,7 +19,7 @@ import { HOLE } from './salvo.js';
 import { NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
 import { carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 65; // raise when the messages change
+export const VERSION = 66; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -81,7 +81,7 @@ export function pace(me, o) {
 }
 /** Would somebody at `me`, in seat `seat`, notice this? Everything that changes the match goes to everyone. */
 function notices(me, seat, e) {
-  const loud = { shot: 60, splat: 75, reload: 30, slap: 40, saw: 45, clink: 50, charge: 60, break: 30 }[e.type];
+  const loud = { shot: 115, splat: 75, reload: 30, slap: 42, saw: 45, clink: 50, charge: 60, break: 34 }[e.type];
   if (!loud || e.id === seat || e.by === seat || me.off || me.dead || e.pop) return true;
   const s = e.shot, at = e.x === undefined ? s : e;
   if (!at || at.x === undefined) return true;
@@ -409,6 +409,7 @@ export class Host {
     if (g.teams?.length > 2) say('homes', g.homes);
     if (g.sectors.length) say('sectors', g.sectors.map((s) => [s.own, s.lead, Math.round(s.lean * 20) / 20, ...s.who]));
     if (g.flags.length) say('flags', g.flags.map((f) => [f.by, +f.out, ...(f.by < 0 ? [r2(f.x), r2(f.y), r2(f.z)] : [0, 0, 0])]));
+    if (g.stash) { const s = g.stash; say('stash', [s.n, r2(s.x), r2(s.z), s.due === Infinity ? 0 : r2(s.due), Math.round(s.work * 10) / 10, s.by, ...s.who]); }
     const b = g.bomb, runs = b && b.planted < 0 && !b.over && !b.idle;
     if (b) say('bomb', [b.round, b.attack, due('over', b.over), b.by, ...(b.by < 0 ? [r2(b.x), r2(b.y), r2(b.z)] : [0, 0, 0]), b.planted, b.over ? 0 : due('fuse', b.fuse), runs ? due('left', b.left) : 0, b.who, Math.round(b.work * 20) / 20, +b.idle]);
     const tab = g.ents.flatMap((e, i) => { const was = this.tab[i] ?? [0, 0]; if (e.off || (was[0] === e.score && was[1] === e.lost)) return []; this.tab[i] = [e.score, e.lost]; return [i, e.score, e.lost]; });
@@ -543,6 +544,7 @@ export class Guest {
     if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.keg === undefined || Number.isInteger(e.keg)) && (e.kind === undefined || !!NADES[e.kind]) && (e.yaw === undefined || Number.isFinite(e.yaw));
     if (e.type === 'flag') return ['take', 'drop', 'home', 'score'].includes(e.what) && (e.team === 0 || e.team === 1) && (e.id === -1 || seat(e.id));
     if (e.type === 'sector') return ['take', 'lose'].includes(e.what) && Number.isInteger(e.team) && e.team >= 0 && e.team < this.g.teams.length && !!this.g.sectors[e.s] && (e.id === -1 || seat(e.id)) && Array.isArray(e.ids) && e.ids.every(seat);
+    if (e.type === 'stash') return ['soon', 'down', 'open', 'took', 'gone'].includes(e.what) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.ids === undefined || (Array.isArray(e.ids) && e.ids.every(seat)));
     if (e.type === 'bomb') return ['start', 'round', 'take', 'drop', 'plant', 'defuse', 'boom'].includes(e.what) && (e.id === -1 || seat(e.id)) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.site === undefined || e.site === 0 || e.site === 1);
     if (e.type === 'pick') return seat(e.id) && isPick(e.kind) && [undefined, true].includes(e.had) && (e.n === undefined || (e.n > 0 && e.n < 1000)) && (e.lost === undefined || !!WEAPONS[e.lost]);
     return ['load', 'guard', 'gold', 'reload', 'win', 'charge', 'slap', 'break', 'rush', 'bite', 'saw', 'swell', 'slam', 'rear'].includes(e.type) && seat(e.id);
@@ -649,6 +651,7 @@ export class Guest {
       if (g.ents[by] && !was) g.copters.push({ by, from, turn, man: !!man });
     }
     if (g.wave && list(a.wave, 3)) [g.wave.n, g.wave.left, g.wave.rest] = [a.wave[0], a.wave[1], until(a.wave[2])];
+    if (g.stash && list(a.stash, 8)) { const [n, x, z, due, work, by, ...who] = a.stash; Object.assign(g.stash, { n, x, z, y: groundAt(g.map, x, z), due: due || Infinity, work, by: [0, 1].includes(by) ? by : -1, who, down: due > 0 && g.t >= due }); }
     if (g.bomb && list(a.bomb, 13)) {
       const [round, attack, over, by, x, y, z, planted, fuse, left, who, work, idle] = a.bomb, held = g.ents[by];
       Object.assign(g.bomb, { round, attack: +!!attack, over: until(over), by: held ? by : -1, x: held?.x ?? x, y: held?.y ?? y, z: held?.z ?? z, planted: [0, 1].includes(planted) ? planted : -1, fuse: until(fuse), left: until(left), who: g.ents[who] ? who : -1, work, idle: !!idle });

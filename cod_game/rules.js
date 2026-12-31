@@ -4,7 +4,7 @@ import { SONGS } from './party.js';
 import { HELPERS } from './zombies.js';
 
 export const OPTIONS = [
-  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['party', 'Cod party (experimental)'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Cod School'], ['landing', 'Assault, 1944'], ['six', 'Cod Team Six']] },
+  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['stash', 'Dead drop'], ['party', 'Cod party (experimental)'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Cod School'], ['landing', 'Assault, 1944'], ['six', 'Cod Team Six']] },
   { id: 'sides', name: 'Teams', normal: 2, choices: [[2, 'Two'], [3, 'Three'], [4, 'Four']] }, // in team matches and sector capture
   { id: 'song', name: 'Song', normal: 'techno', choices: SONGS.map((q) => [q.id, q.name]) },
   { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },
@@ -97,7 +97,7 @@ export const HARDER = 2.5;
 // C-Day: what everybody has goes with their side and their kind of cod (CLASSES in landing.js). It can be Hard Cod, and by its lists it is.
 const LANDING = { arms: 4 | 256 | 2048 | 4096 | 8192 | 16384, guns: 'all', ammo: 'normal', hands: 0, armor: 0, gold: 0, copter: 0, salvo: 0, pads: 0, kegs: 0, streaks: 0, few: 0, heavy: 0 }; // everything else can be changed
 // The same loadouts elsewhere, on top of the rest. What lies about to be picked up is only what isn't a weapon.
-const KITTED = { arms: LANDING.arms, guns: 'all', ammo: 'normal', hands: 0 }, KITTING = ['solo', 'teams', 'flag', 'sectors', 'bomb'];
+const KITTED = { arms: LANDING.arms, guns: 'all', ammo: 'normal', hands: 0 }, KITTING = ['solo', 'teams', 'flag', 'sectors', 'bomb', 'stash'];
 /** Does everybody pick a class? */
 export const kitted = (rules) => rules.mode === 'landing' || (!!rules.kits && (KITTING.includes(rules.mode) || (rules.kits === 2 && rules.mode === 'zombies')) && rules.hard !== 2);
 /** Two hands with whatever somebody picked for them (arsenal.js), and nothing else about but ammunition. */

@@ -1,6 +1,7 @@
 // The kinds of match there are to play with one tap, and what comes next in each. They run by themselves, on the
 // server or on this device: nobody hosts, and bots fill the empty places. Pure.
 import { cleanRules } from './rules.js';
+import { WILDS } from './maps.js';
 
 const TIGHT = ['light', 'arena', 'wreck', 'roofs', 'quarry', 'sewer', 'caves', 'reef', 'cannery', 'market', 'maze', 'house'];
 const MIDDLING = ['harbour', 'trench', 'atlantis', 'terraces', 'highlands', 'caldera', 'forest', 'trenches', 'rig', 'seamount'];
@@ -15,7 +16,7 @@ export const LISTS = {
   squads: { name: 'Squads', says: 'Teams of six', most: 12, dark: DARK, of: [[{ mode: 'teams', cods: 12, goal: 50, time: 10 }, MIDDLING], [{ mode: 'flag', cods: 12, time: 10 }, MIDDLING], [{ mode: 'sectors', cods: 12, time: 10 }, MIDDLING]] },
   zombies: { name: 'Zombies', says: 'All together, wave by wave', most: 8, dark: 0.5, of: [[{ mode: 'zombies' }, ['forest', 'city', 'fort', 'harbour', 'atlantis', 'reef']]] },
   six: { name: 'Cod Team Six', says: 'Six of you, by night, against 58 Codskets', most: 64, dark: 1, of: [[{ mode: 'six', cods: 64, time: 20 }, ['codworth']]] },
-  gilled: { name: 'All Gilled Up', says: 'Ghillie suits, silencers, and a lot of weed', most: 16, dark: 0, of: [[{ mode: 'teams', cods: 16, goal: 50, time: 12, kits: 2 }, ['gilled']], [{ mode: 'sectors', cods: 16, time: 12, kits: 2 }, ['gilled']], [{ mode: 'solo', cods: 12, time: 10, kits: 2 }, ['gilled']]] },
+  gilled: { name: 'All Gilled Up', says: 'Ghillie suits, silencers, and a lot of weed', most: 16, dark: 0, of: [[{ mode: 'stash', cods: 16, caps: 5, time: 15, kits: 2 }, WILDS], [{ mode: 'teams', cods: 16, goal: 50, time: 12, kits: 2 }, WILDS], [{ mode: 'sectors', cods: 16, time: 12, kits: 2 }, WILDS], [{ mode: 'solo', cods: 12, time: 10, kits: 2 }, WILDS]] },
   tackle: { name: 'Tackle Box', says: 'Bring your own guns. Any arena, any game', most: 16, dark: DARK, of: [[{ mode: 'teams', cods: 16, goal: 75, time: 10, kits: 2 }, [...MIDDLING, ...STREETS]], [{ mode: 'sectors', cods: 16, time: 10, kits: 2 }, [...MIDDLING, ...STREETS]], [{ mode: 'solo', cods: 10, time: 10, kits: 2 }, TIGHT], [{ mode: 'flag', cods: 16, time: 10, kits: 2 }, MIDDLING], [{ mode: 'bomb', cods: 12, kits: 2 }, MIDDLING]] },
   hardbox: { name: 'Hard Tackle Box', says: 'Bring your own guns, and Hard Cod’s rules', most: 16, dark: DARK, of: [[{ mode: 'teams', cods: 16, goal: 50, time: 10, kits: 2, hard: 1, friendly: 1 }, [...MIDDLING, ...STREETS]], [{ mode: 'sectors', cods: 16, time: 10, kits: 2, hard: 1, friendly: 1 }, [...MIDDLING, ...STREETS]], [{ mode: 'solo', cods: 10, time: 10, kits: 2, hard: 1, friendly: 1 }, TIGHT], [{ mode: 'flag', cods: 16, time: 10, kits: 2, hard: 1, friendly: 1 }, MIDDLING], [{ mode: 'bomb', cods: 12, kits: 2, hard: 1, friendly: 1 }, MIDDLING]] },
   dinner: { name: 'Microwave dinner', says: 'Tanks, sniper rifles and microwaves', most: 16, dark: DARK, of: [[{ mode: 'dinner', cods: 16, time: 10 }, [...STREETS, ...WIDE]]] },

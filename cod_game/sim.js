@@ -6,13 +6,14 @@ import { DULL, SEEN, aboard, begin as muster, creeping, facing, flownIn, heli, h
 import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders, settleIn, outFor } from './sectors.js';
 import { EACH, LESSON, QUESTIONS, mark } from './trivia.js';
 import { lurk, stalk } from './stalk.js';
+import { newStash, runStash, stashOrders } from './deaddrop.js';
 import { RANGE as YARD, groundAt, mapById, placeFor, slopeAt } from './maps.js';
 import { HARDER, cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
 import { beside, board, boardable, botDrive, botGun, leave, man, circle, dent, dodge, drive, metTank, park, rayGround, rayTank, rideOf, rock, runTanks, skewer, spare } from './tank.js';
-import { BLAST as HE, CODMORE, CREW, DUST, FRAG, HOPPER, NADES as KNACKS, LASTS, PHOSPHOR, PRIME, SIDE, SMOKE, byCode, cleanLoadout, cloudSize, gunOf, hurtAt, smoked, stock } from './arsenal.js';
+import { BLAST as HE, CODMORE, DUST, FRAG, HOPPER, NADES as KNACKS, LASTS, PHOSPHOR, PRIME, SIDE, SMOKE, botTackle, byCode, cleanLoadout, cloudSize, gunOf, hurtAt, smoked, stock } from './arsenal.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
 import { CLASSES, armsOf, classOf, ferry, front, sheltering, landAt, seatFor, stray as strayShell, SHARE, inbound } from './landing.js';
 import { storm } from './storm.js';
@@ -258,7 +259,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   const place = ownMap(mapById(placeFor(rules.mode, map)));
   place.pads = rules.pads ? (place.jumps ?? []).map(([x, z, tx, tz, time]) => ({ x, z, y: groundAt(place, x, z), tx, tz, ty: groundAt(place, tx, tz), time })) : [];
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], drops: [], copters: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], clouds: [], mines: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies', 'school'].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], drops: [], copters: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], clouds: [], mines: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies', 'school'].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, stash: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
@@ -273,6 +274,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   if (rules.mode === 'sectors' || front(g)) layOut(g);
   if (six(g)) muster(g);
   if (rules.mode === 'bomb') g.bomb = { round: 0, attack: 0, over: 0, by: -1, x: 0, y: -50, z: 0, planted: -1, fuse: 0, left: ROUND, who: -1, work: 0, aim: 0, idle: true };
+  if (rules.mode === 'stash') g.stash = newStash();
   if (allows(g, KINDS.musket) && rules.guns === 'pickups' && !rules.few && !six(g) && map !== YARD.id) for (const [x, z] of oldGuns(g.map)) g.picks.push({ kind: 'musket', x, z, y: groundAt(place, x, z), wait: 0 });
   if (g.wave) { // the seats nobody defends from are where they come from
     g.home = g.map.spawns[seed % g.map.spawns.length];
@@ -375,7 +377,7 @@ export function pickClass(g, e, k) {
 /** Does this one go into it with two guns of their own choosing (arsenal.js)? */
 export const carries = (g, e) => !!e && (six(g) ? !e.team : g.rules.kits === 2 && !e.zombie);
 /** What a bot likes, outside Cod Team Six: any of the crews' guns, and only one in three with a silencer. */
-const ownTackle = (e, quiet) => (e.bot ? CREW[(e.id * 5) % CREW.length].lo.map((v, i) => ((i === 1 || i === 3) && !quiet && e.id % 3 ? v & ~1 : v)).concat(e.id % 4 ? 0 : (e.id * 3) % 8, e.id % 5 ? 0 : (e.id * 7) % 8) : null);
+const ownTackle = (e, hidden) => (e.bot ? [...botTackle(e.id, hidden).map((v, i) => ((i === 1 || i === 3) && !hidden && e.id % 3 ? v & ~1 : v)), e.id % 4 ? 0 : (e.id * 3) % 8, e.id % 5 ? 0 : (e.id * 7) % 8] : null);
 export function kit(g, e) {
   if ((six(g) && e) || carries(g, e)) {
     const none = Object.fromEntries(Object.keys(LOADS).map((k) => [k, 0]));
@@ -674,7 +676,7 @@ function launch(g, e, dir, ago, speed, more) {
   const top = e.y + eyes(e);
   const mid = !!e.ride || (g.rules.hard && e.deep), side = mid ? 0 : 0.28, on = e.ride ? 1 : 0.7; // out of the barrel, which is right in front of us at a machine gun or along the sights
   const mx = e.x + fx * on - fz * side, my = top - (e.ride ? 0.2 : mid ? 0.12 : 0.24), mz = e.z + fz * on + fx * side;
-  let reach = more.dart ? 90 : rayWorld(g.map, e.x, top, e.z, ...dir, 90); // one that goes through walls keeps to the crosshair beyond them
+  let reach = more.dart ? rayGround(g.map, e.x, top, e.z, dir, 90) : rayWorld(g.map, e.x, top, e.z, ...dir, 90); // one that goes through walls keeps to the crosshair beyond them
   for (const o of g.ents) {
     if (o === e || o.dead || o.tank || spared(g, o, e.id)) continue;
     const q = seenAs(g, o, ago);
@@ -909,6 +911,7 @@ function scatter(g, e, dir, ago, both, gun = null) { // gun: one of the modern o
     if (g.tanks.length) { const [far, t] = rayTank(g, e.x, top, e.z, d, reach, e.id); if (t) { [reach, who] = [far, null]; dent(g, t, e.id, 'shell'); } }
     const at = [e.x + d[0] * reach, top + d[1] * reach, e.z + d[2] * reach];
     to.push(...at.map(r2));
+    if (g.mines.length) tap(g, [e.x, top, e.z], d, reach, e.id);
     if (!who) continue;
     const s = struck.get(who) ?? struck.set(who, { n: 0, hurt: 0, at }).get(who);
     s.n++;
@@ -958,6 +961,7 @@ function snipe(g, e, dir, ago, ball = false) { // ball: a Codsket's, which is al
   g.events.push({ type: 'snipe', id: e.id, x: r2(from[0]), y: r2(from[1]), z: r2(from[2]), tx: r2(from[0] + dir[0] * far), ty: r2(from[1] + dir[1] * far), tz: r2(from[2] + dir[2] * far), ...(ball ? { ball } : {}) });
   if (g.rules.hard) pinDown(g, e, { x: from[0], y: from[1], z: from[2], vx: dir[0], vy: dir[1], vz: dir[2] }, 0.6);
   if (g.guest) return;
+  tap(g, from, dir, far, e.id);
   if (tank) dent(g, tank, e.id, ball ? 'musket' : 'snipe'); else if (keg) hurtKeg(g, keg, e.id, KEG);
   for (const c of [...g.copters]) { const up = copterNow(g, c), t = Math.max(0, Math.min(far, (up.x - from[0]) * dir[0] + (up.y - from[1]) * dir[1] + (up.z - from[2]) * dir[2])); if (Math.hypot(...[up.x, up.y, up.z].map((v, i) => v - from[i] - dir[i] * t)) < 2) clip(g, c, e.id, TOUGH * 0.35); }
   for (const { o, along, p, eye } of struck) {
@@ -1004,6 +1008,7 @@ export function rail(g, e, dir, ago = 0) {
   const far = (deep ? rayEdge : rayWalls)(g.map, ...from, ...dir);
   const at = from.map((v, i) => v + dir[i] * far);
   for (const k of kegs(g)) if (rayKeg({ map: { kegs: [k] } }, ...from, dir, far)[1]) hurtKeg(g, k, e.id, KEG);
+  tap(g, from, dir, far, e.id);
   g.events.push({ type: 'rail', id: e.id, x: from[0], y: from[1], z: from[2], tx: at[0], ty: at[1], tz: at[2], deep });
   if (!g.guest) for (const c of [...g.copters]) { const up = copterNow(g, c), t = Math.max(0, Math.min(far, (up.x - from[0]) * dir[0] + (up.y - from[1]) * dir[1] + (up.z - from[2]) * dir[2])); if (Math.hypot(...[up.x, up.y, up.z].map((v, i) => v - from[i] - dir[i] * t)) < 2) clip(g, c, e.id, TOUGH * 0.75); }
   for (const t of g.tanks) if (rayTank({ ...g, tanks: [t] }, ...from, dir, far, e.id)[1]) dent(g, t, e.id, deep ? 'deep' : 'rail');
@@ -1361,6 +1366,7 @@ function orders(g, e) {
   if (g.bomb) return bombOrders(g, e);
   if (six(g)) return sixOrders(g, e);
   if (g.sectors.length) return sectorOrders(g, e);
+  if (g.stash) return stashOrders(g, e);
   if (!g.flags.length) return null;
   const mine = g.flags[e.team], theirs = g.flags[1 - e.team], H = habits(g, e);
   if (theirs.by === e.id) return mine.home;
@@ -1402,7 +1408,7 @@ function plant(g, e, bag, kind) {
   if (g.guest) return m;
   g.mines.push(m);
   const mine = g.mines.filter((q) => q.by === e.id);
-  if (mine.length > LAID) g.mines.splice(g.mines.indexOf(mine[0]), 1);
+  if (mine.length > (e.bot ? LAID / 2 : LAID)) g.mines.splice(g.mines.indexOf(mine[0]), 1);
   return m;
 }
 /** Is somebody where a mine would get them? */
@@ -1417,7 +1423,16 @@ function runMines(g, dt) {
     if (m.kind === HOPPER) { m.hop = HOP; g.events.push({ type: 'hop', id: m.by, x: m.x, y: m.y, z: m.z }); } else goOff(g, m);
   }
 }
-function goOff(g, m) { g.mines.splice(g.mines.indexOf(m), 1); explode(g, { id: m.id, by: m.by, kind: m.kind, yaw: m.yaw, x: m.x, y: m.y + (m.kind === HOPPER ? 1.1 : 0.35), z: m.z }); }
+function goOff(g, m) { g.mines.splice(g.mines.indexOf(m), 1); explode(g, { id: m.id, by: m.shot ?? m.by, kind: m.kind, yaw: m.yaw, x: m.x, y: m.y + (m.kind === HOPPER && m.shot === undefined ? 1.1 : 0.35), z: m.z }); }
+/** A shot going from x, y, z along d, as far as it got: any mine it hits goes off where it lies, and whatever that does is the shooter's doing. */
+function tap(g, [x, y, z], d, far, by) {
+  if (g.guest) return;
+  for (const m of g.mines) {
+    if (m.shot !== undefined || m.hop > 0) continue;
+    const [r, up] = m.kind === HOPPER ? [0.24, 0.1] : [0.32, 0.27], p = [m.x - x, m.y + up - y, m.z - z], k = Math.max(0, Math.min(far, p[0] * d[0] + p[1] * d[1] + p[2] * d[2]));
+    if (Math.hypot(...p.map((v, i) => v - d[i] * k)) < r) Object.assign(m, { shot: by, due: Math.min(m.due ?? Infinity, g.t + 0.03) });
+  }
+}
 export function toss(g, e, dir, power = 11.5) {
   const kind = carries(g, e) && e.lo ? e.lo[4 + (e.second ? 1 : 0)] : undefined, bag = kind !== undefined && e.second ? 'nades2' : 'nades';
   if (!(e[bag] > 0) || e.tossed > 0) return null;
@@ -2085,7 +2100,7 @@ function runBot(g, e, dt) {
   const fetching = g.tanks.some((t) => t.fetch === e.id && t.asked > g.t - 2), dash = fetching || roaming ? null : storm(g, e, foe && !foe.dead ? Math.hypot(foe.x - e.x, foe.z - e.z) : Infinity, () => random(g)); // over the beach
   if (dash?.hold) { [mx, mz] = [dash.hold[0] - e.x, dash.hold[1] - e.z].map((v) => Math.max(-1, Math.min(1, v * 2))); e.rest = [e.x, e.z, g.t]; if (!foe) want = Math.PI; }
   else if (dash) { if (dash.run) [mx, mz] = dash.run; else if (foe && e.field) { const to = downhill(g.map, e.field, e), d = to && Math.hypot(...to); if (d) [mx, mz] = to.map((v) => v / d); } if (mx || mz) want = Math.atan2(-mx, -mz); }
-  const running = !!dash && !dash.hold, sneak = g.map.ghillie && !e.zombie && !roaming && !dash && !post ? stalk(g, e, foe && !foe.dead ? foe : null, [mx, mz, want], { reach: gunOf(e) ? e.keep * 1.7 : 24, busy: e.busy, random: () => random(g) }) : null;
+  const running = !!dash && !dash.hold, sneak = g.map.ghillie && !e.zombie && !roaming && !dash && !post ? stalk(g, e, foe && !foe.dead ? foe : null, [mx, mz, want], { reach: gunOf(e) ? e.keep * 1.7 : 24, busy: e.busy, stay: !!g.stash && !!e.goal && g.t > g.stash.due - 4 && Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 1.3 && Math.hypot(g.stash.x - e.x, g.stash.z - e.z) < 3, random: () => random(g) }) : null;
   if (sneak) { [mx, mz, want] = sneak; if (Math.hypot(mx, mz) < 0.5) e.rest = [e.x, e.z, g.t]; } // keeping still isn't being stuck
   const out = wits > 1 ? danger(g, e) : g.tanks.length ? dodge(g, e) : null;
   if (out) [mx, mz] = [out[0] * 1.1, out[1] * 1.1];
@@ -2094,7 +2109,18 @@ function runBot(g, e, dt) {
     if (d < 16) want = Math.atan2(-dx, -dz);
     if (wits > 2 && e.nades && !KNACKS[e.lo?.[4]]?.mine && d > 6 && d < 15 && g.t - e.mem.t > 0.5 && g.t - e.mem.t < 3 && !e.mem.lobbed && Math.abs(turnTo(e.yaw, want)) < 0.2 && random(g) < dt * 2) { e.mem.lobbed = true; toss(g, e, heading(want, 0.3), d * 0.95); }
   }
-  if (carries(g, e) && !foe && e.lo && random(g) < dt * 0.06) { const n = [4, 5].find((k) => KNACKS[e.lo[k]].mine && e[k === 4 ? 'nades' : 'nades2'] > 0); if (n) { e.second = n - 4; toss(g, e, heading(e.yaw, 0)); e.second = 0; } } // somebody will come by
+  if (carries(g, e) && !foe && e.lo && random(g) < dt * (post || (sneak && e.stalk.there) ? 0.3 : 0.07)) { const n = [4, 5].find((k) => KNACKS[e.lo[k]].mine && e[k === 4 ? 'nades' : 'nades2'] > 0); if (n) { e.second = n - 4; toss(g, e, heading(e.yaw, 0)); e.second = 0; } } // somebody will come by
+  const trap = wits && !foe && carries(g, e) && g.mines.length && g.mines.find((m) => { // one of theirs, seen in time. Not everybody does
+    const dx = m.x - e.x, dz = m.z - e.z, d = Math.hypot(dx, dz), up = m.y + 0.2 - e.y - eyes(e);
+    return (m.id + e.id * 7) % 5 < 1 + wits && d > 4.5 && d < 12 && m.shot === undefined && m.by !== e.id && !allies(g, g.ents[m.by], e) && Math.abs(turnTo(e.yaw, Math.atan2(-dx, -dz))) < 0.7 && rayWorld(g.map, e.x, e.y + eyes(e), e.z, dx / Math.hypot(d, up), up / Math.hypot(d, up), dz / Math.hypot(d, up), d) > d - 0.5;
+  });
+  if (trap) { // stop, and shoot it from here
+    const dx = trap.x - e.x, dz = trap.z - e.z;
+    [mx, mz, want] = [0, 0, Math.atan2(-dx, -dz)];
+    e.pitch = Math.atan2(trap.y + 0.2 - e.y - eyes(e), Math.hypot(dx, dz));
+    e.rest = [e.x, e.z, g.t];
+    if (Math.abs(turnTo(e.yaw, want)) < 0.08) { e.deep = true; fire(g, e, heading(want, e.pitch)); }
+  }
   if (foe && !foe.dead) {
     e.aim.wait -= dt;
     const d = Math.hypot(foe.x - e.x, foe.z - e.z) || 0.01; // two can be squeezed into the very same corner
@@ -2668,6 +2694,7 @@ export function step(g, input, dt) {
   if (g.sectors.length && !g.winner) runSectors(g, dt);
   if (front(g) && !g.winner && !g.guest) runShells(g);
   if (g.bomb && !g.winner) runBomb(g, dt);
+  if (g.stash && !g.winner) runStash(g, dt, { places: () => clearings(g.map), random: () => random(g), win: (e) => win(g, e) });
   if (g.mines.length && !g.guest) runMines(g, dt);
   if (g.clouds.length) runClouds(g);
   if (six(g) && !g.winner && !g.guest) runSix(g, dt);
@@ -2751,6 +2778,7 @@ function flyDart(g, s, dt) {
     g.events.push({ type: 'splat', x: r2(o.x), y: r2(o.y + middle(o)), z: r2(o.z), id: o.id, by: s.by, shot: -5, hurt: hurts(g, o, s.by) });
     if (s.arm === undefined) wound(g, o, s.by, 99, Math.atan2(d[0], d[2]), 'dart'); else { const gun = byCode(s.arm); wound(g, o, s.by, hurtAt(gun, Math.hypot(o.x - s.x0, o.z - s.z0)) * bite(g), Math.atan2(d[0], d[2]), gun.how, { arm: gun.i }); }
   }
+  if (g.mines.length) tap(g, [s.x, s.y, s.z], d, until, s.by);
   [s.x, s.y, s.z] = [s.x + d[0] * until, s.y + d[1] * until, s.z + d[2] * until];
   if (until >= far - 1e-6) return;
   s.life = 0;
@@ -2787,7 +2815,7 @@ export function flyShots(g, tick, onHit) {
     const v = Math.hypot(s.vx, s.vy, s.vz);
     const far = v * dt;
     const free = rayWorld(g.map, s.x, s.y, s.z, s.vx / v, s.vy / v, s.vz / v, far);
-    const k = free / v;
+    const k = free / v, was = [s.x, s.y, s.z];
     // Test all along the move, so that nothing passes through anybody. A fast one takes more looking at, but is gone sooner.
     const n = s.copter ? 2 : Math.max(2, Math.ceil(free / 0.45));
     for (let i = 1; i <= n; i++) {
@@ -2810,6 +2838,7 @@ export function flyShots(g, tick, onHit) {
         break;
       }
     }
+    if (g.mines.length && !s.rocket) tap(g, was, [s.vx / v, s.vy / v, s.vz / v], s.life <= 0 ? Math.hypot(s.x - was[0], s.y - was[1], s.z - was[2]) : free, s.by);
     if (s.life <= 0) continue;
     s.x += s.vx * k;
     s.y += s.vy * k;

@@ -80,7 +80,7 @@ test('every gun fires its clip and changes it, with anything on it', () => {
     let n = 0;
     while (me.cool <= mine.every && n < 199) { me.cool = 0; assert.equal(fire(g, me, [0, 0.5, -0.8]), 'fire'); n++; }
     assert.deepEqual([n, me[special], inClip(me, w), me.cool], [gun.clip, all - gun.clip, gun.clip, gun.load]);
-    assert.equal(me.loud > 0, !(m & 1), 'heard, but for a silencer');
+    assert.equal(me.loud > 0, !(m & 1) || !!gun.pierce, 'heard, but for a silencer');
     for (const e of g.events.splice(0)) if (e.type === 'shot') { const sent = packShot(e), back = unpackShot(JSON.parse(JSON.stringify(sent))); assert.ok(back.shot.arm === mine.code && e.shot.arm === mine.code); }
     g.shots.length = 0;
   }
@@ -94,7 +94,7 @@ test('five favourites, whatever has been written where they are kept', () => {
 test('what goes on a gun does what it says', () => {
   for (const [i, a] of ARMS.entries()) {
     const bare = gunWith(i, 0), hush = gunWith(i, fitted(1, 0, 0)), dot = gunWith(i, fitted(0, 1, 0)), scope = gunWith(i, fitted(0, 2, 0)), laser = gunWith(i, fitted(0, 0, 1)), far = a.hurt[1];
-    assert.ok(hush.quiet && !bare.quiet && hush.speed < bare.speed && hurtAt(hush, far) < hurtAt(bare, far) && hurtAt(hush, 0) === hurtAt(bare, 0));
+    assert.ok(hush.quiet === !a.pierce && !bare.quiet && hush.speed < bare.speed && hurtAt(hush, far) < hurtAt(bare, far) && hurtAt(hush, 0) === hurtAt(bare, 0));
     assert.ok(dot.aim < bare.aim && dot.zoom > bare.zoom && scope.aim < dot.aim && scope.hip > bare.hip && scope.raise < bare.raise);
     assert.ok(laser.hip < bare.hip * 0.6 && gunWith(i, fitted(0, 0, 2)).light && bars(bare).every(([, v]) => v >= 4 && v <= 100));
   }
@@ -107,6 +107,7 @@ test('four grenades: smoke hides, phosphorus burns, and high explosive does for 
   at(foe, 0, 10);
   assert.ok(throwOne(SMOKE, 0, 6).some((e) => e.type === 'cloud') && foe.hp === 5);
   run(g, 1.5);
+  assert.ok(!smoked([{ ...g.clouds[0], kind: PHOSPHOR }], g.t, { x: 0, y: foe.y + 1, z: 0 }, { x: 0, y: foe.y + 1, z: 12 }), 'one can see through phosphorus');
   assert.ok(smoked(g.clouds, g.t, { x: 0, y: foe.y + 1, z: 0 }, { x: 0, y: foe.y + 1, z: 12 }) && !smoked(g.clouds, g.t, { x: 20, y: 5, z: 0 }, { x: 20, y: 5, z: 12 }));
   assert.equal(run(g, 15).length >= 0 && g.clouds.length, 0);
   at(foe, 0, 10);
