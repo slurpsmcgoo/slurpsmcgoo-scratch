@@ -40,7 +40,7 @@ export const OPTIONS = [
   { id: 'tour', name: 'Look round the arena first', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'hard', name: 'Hard Cod', normal: 0, choices: [[0, 'Off'], [1, 'On'], [2, 'Codterloo: codskets only']] }, // see HARD
-  { id: 'kits', name: 'Loadouts', normal: 0, choices: [[0, 'Normal'], [1, '1944: pick a class']] }, // what everybody has on C-Day, in other modes
+  { id: 'kits', name: 'Loadouts', normal: 0, choices: [[0, 'Normal'], [1, '1944: pick a class'], [2, 'Tackle box: pick your guns']] }, // what everybody has on C-Day, in other modes
   { id: 'heavy', name: 'In Hard Cod, let there be', normal: 0, choices: [[0, 'No cod copters or tanks'], [1, 'Cod copters'], [2, 'Tanks'], [3, 'Cod copters and tanks']] },
 ];
 /** Ranked matches: the same for everyone, nothing for whoever is behind, and nothing left to luck but where you start.
@@ -99,9 +99,12 @@ const LANDING = { arms: 4 | 256 | 2048 | 4096 | 8192 | 16384, guns: 'all', ammo:
 // The same loadouts elsewhere, on top of the rest. What lies about to be picked up is only what isn't a weapon.
 const KITTED = { arms: LANDING.arms, guns: 'all', ammo: 'normal', hands: 0 }, KITTING = ['solo', 'teams', 'flag', 'sectors', 'bomb'];
 /** Does everybody pick a class? */
-export const kitted = (rules) => rules.mode === 'landing' || (!!rules.kits && KITTING.includes(rules.mode) && rules.hard !== 2);
+export const kitted = (rules) => rules.mode === 'landing' || (!!rules.kits && (KITTING.includes(rules.mode) || (rules.kits === 2 && rules.mode === 'zombies')) && rules.hard !== 2);
+/** Two hands with whatever somebody picked for them (arsenal.js), and nothing else about but ammunition. */
+const TACKLE = 0b11000000000000000;
+export const tackled = (rules) => rules.kits === 2 && rules.mode !== 'landing' && kitted(rules);
 // Cod Team Six: what everybody has is in six.js.
-const SIX = { arms: 2047, guns: 'pickups', ammo: 'normal', hands: 0, nades: 4, copter: 1, salvo: 1, streaks: 0, tanks: 0, few: 0, back: 45, pads: 0, friendly: 0, armor: 1, gold: 1 };
+const SIX = { arms: 0b11000010000000000, guns: 'pickups', ammo: 'normal', hands: 0, nades: 4, copter: 1, salvo: 1, streaks: 0, tanks: 0, few: 0, back: 45, pads: 0, friendly: 0, armor: 1, gold: 1 };
 const FIXED = ['party', 'dinner', 'school', 'six'];
 export const hardly = (rules) => !!rules.hard && !FIXED.includes(rules.mode);
 const UNUSED = ['goal', 'caps', 'rounds', 'tickets', 'back', 'few']; // and these mean nothing there
@@ -119,7 +122,7 @@ const OWN = {
 export function settled(rules, id) {
   const { mode } = rules;
   if (id === 'squad' || id === 'foes') return mode !== 'six';
-  if (id === 'kits') return !KITTING.includes(mode) || rules.hard === 2;
+  if (id === 'kits') return !(KITTING.includes(mode) || mode === 'zombies') || rules.hard === 2;
   if (mode === 'landing') return OWN.landing.includes(id);
   if (kitted(rules) && (id in KITTED || ['nades', 'few'].includes(id))) return true;
   if (hardly(rules) && id in harsh(rules)) return true;
@@ -134,7 +137,7 @@ export const TICKETS = 12; // for each cod in the match
 const LIVES = 8.3; // attackers' tickets on C-Day, for each cod in the match
 const filled = (rules) => ({ ...rules, goal: rules.goal || neat(((GOALS[rules.mode] ?? GOALS.solo)(rules.cods) * (rules.mode === 'teams' ? 2 : rules.sides)) / rules.sides), tickets: rules.tickets || (rules.mode === 'landing' ? neat(rules.cods * LIVES) : 0) || Math.max(60, neat((rules.cods * TICKETS * 2) / rules.sides)), respawn: ['sectors', 'landing'].includes(rules.mode) && rules.respawn === 2.2 ? 5 : rules.respawn });
 /** The rules as they are played. */
-export const played = (rules) => (rules.mode === 'landing' ? { ...stern(filled(teamed(rules))), ...LANDING, kits: 1, tanks: rules.tanks, hard: rules.hard ? 1 : 0 } : { ...usually(rules), ...(kitted(rules) ? KITTED : {}), kits: +kitted(rules) });
+export const played = (rules) => (rules.mode === 'landing' ? { ...stern(filled(teamed(rules))), ...LANDING, kits: 1, tanks: rules.tanks, hard: rules.hard ? 1 : 0 } : { ...usually(rules), ...(kitted(rules) ? KITTED : {}), ...(tackled(rules) ? { arms: TACKLE } : {}), kits: kitted(rules) ? rules.kits : 0 });
 const usually = (rules) => stern(filled(teamed(rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'school' ? { ...rules, ...SCHOOL } : rules.mode === 'dinner' ? { ...rules, ...DINNER } : rules.mode === 'six' ? { ...rules, ...SIX, time: rules.time || 20, cods: Math.min(64, rules.squad + (rules.foes || 16 + 7 * rules.squad)) } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules)));
 const stern = (rules) => (hardly(rules) ? { ...rules, ...harsh(rules), ...(rules.hard === 1 ? { copter: rules.heavy & 1, tanks: rules.heavy >> 1 } : {}) } : { ...rules, hard: 0 });
 const teamed = (rules) => ({ ...rules, sides: SIDED.includes(rules.mode) ? Math.max(2, Math.min(rules.sides, rules.cods)) : 2 });

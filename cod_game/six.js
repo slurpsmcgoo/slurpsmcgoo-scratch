@@ -1,8 +1,9 @@
 // Cod Team Six: six cod with everything there is, against 58 with a Codsket each. The Six have one life. They knock out the guns on an arena of
 // their own (`six` in maps.js), then hold the place where they are picked up until the copter has come for them. The others come back in ranks, to a fife,
 // and sooner the worse it goes for them. Nobody knows the Six are there until they are seen or heard. Pure, and run by the host; `g.ops` is all that others are told.
+import { CREW, SMOKE, USUAL, gunOf, stock } from './arsenal.js';
 import { groundAt } from './maps.js';
-import { clearings, conclude, rayWorld } from './sim.js';
+import { clearings, conclude, } from './sim.js';
 import { dent } from './tank.js';
 
 export const six = (g) => g.rules.mode === 'six';
@@ -14,20 +15,15 @@ const EVERY = [8, 14], FLY = 26, SINK = 10; // seconds between one gun's shots, 
 export const SEEN = 2.4; // before that, whoever sees one of them only stares
 const NEAR = 46; // metres within which a shot is heard. That, or SEEN seconds of being looked at, raises the alarm
 export const DULL = 11; // how far they look before that
-/** What each of the Six carries besides a silenced SMG and a silenced cod gun. In the order of their seats. The first can call one barrage, and the second one cod copter. */
-export const ROLES = [
-  { name: 'Pointman', shells: 40, nades: 4 }, { name: 'Gunner', belt: 400, nades: 2 }, { name: 'Marksman', rounds: 30, nades: 2 },
-  { name: 'Demolitions', rockets: 9, nades: 6 }, { name: 'Breacher', shells: 30, rockets: 3, nades: 4 }, { name: 'Railman', rails: 12, nades: 2 },
-];
 const rankOf = (g, e) => g.ents.filter((o) => !o.team && o.id < e.id).length;
-export const roleOf = (g, e) => ROLES[rankOf(g, e) % ROLES.length];
+/** What one of them brings unless they have chosen: bots go by their seat. */
+export const outfitOf = (g, e) => (e.bot ? CREW[rankOf(g, e) % CREW.length].lo : USUAL);
 /** What one of them can call for. With only one, all of it is theirs. */
 export const support = (g, e) => { const i = rankOf(g, e); return { salvo: +(i === 0), copter: i === Math.min(1, g.rules.squad - 1) }; };
-/** Which of their guns have a silencer: all but the big ones. */
-export const silenced = (g, e, w = e?.w) => six(g) && !!e && !e.team && [0, 3, 7, 8].includes(w);
+/** Is there a silencer on what is in their hand? */
+export const silenced = (g, e, w = e?.w) => !!e && !!gunOf(e, w)?.quiet;
 /** What they carry, filled up again. */
-export const supplies = (g, e) => { const { name, nades, ...own } = roleOf(g, e); return { ...own, slugs: 240 }; };
-const resupplied = (g, e) => Object.fromEntries(Object.entries(supplies(g, e)).map(([k, n]) => [k, Math.max(e[k] || 0, n)]));
+const resupplied = (g, e) => (e.lo ? Object.fromEntries(Object.entries(stock(e.lo)).map(([k, n]) => [k, Math.max(e[k] || 0, n)])) : {});
 const ofSix = (g) => g.ents.filter((e) => !e.off && !e.team), others = (g) => g.ents.filter((e) => !e.off && e.team);
 export const standing = (g) => ofSix(g).filter((e) => !e.dead);
 const live = (t) => t.hp > 0;
@@ -53,7 +49,7 @@ export function places(g, e, start) {
 }
 
 /** What a hit does. The Six are armoured, but not much: it takes a person three balls, or four stabs. The others wear a coat and a hat. */
-const HURT = { musket: 0.8, codonet: 0.65, lob: 1.6, slap: 0.65 }, AGAIN = 1.2, PEOPLE = 1.7; // seconds before another stab counts, or a crowd would be the end of anybody
+const HURT = { musket: 0.6, codonet: 0.45, lob: 1.5, slap: 0.45 }, AGAIN = 1.2, PEOPLE = 1.7; // seconds before another stab counts, or a crowd would be the end of anybody
 export function softened(g, e, by, amount, how) {
   if (e.team) return amount * 2;
   if (!g.ents[by]?.team) return amount;
@@ -70,7 +66,7 @@ export function runSix(g, dt) {
   if (o.phase === 2) { if ((o.away += dt) >= GONE) conclude(g, top(up.filter((e) => e.boat))); return; } // on their way home
   for (const e of up) { if (e.hp < (e.was ?? 5)) e.hitAt = g.t; if (g.t - (e.hitAt ?? -99) > REST && e.hp < 5) e.hp = Math.min(5, e.hp + dt * HEAL); e.was = e.hp; }
   if (!up.length) return conclude(g, top(them));
-  if (left.length < (o.guns ?? left.length)) for (const e of up) Object.assign(e, { hp: 5, salvo: left.length === 1 ? Math.max(e.salvo, support(g, e).salvo) : e.salvo, nades: Math.max(e.nades, roleOf(g, e).nades), ...resupplied(g, e) }); // whatever was by the gun. One more barrage for the last of them
+  if (left.length < (o.guns ?? left.length)) for (const e of up) Object.assign(e, { hp: 5, salvo: left.length === 1 ? Math.max(e.salvo, support(g, e).salvo) : e.salvo, ...resupplied(g, e) }); // whatever was by the gun. One more barrage for the last of them
   o.guns = left.length;
   if (!o.alarm) { o.next = g.t + 18; for (const e of them) if (e.dead && e.bot) e.dead = HUSHED; }
   if (g.t >= o.next) { o.rank++; o.next = g.t + period(g); }
@@ -85,7 +81,7 @@ export function runSix(g, dt) {
   for (const t of left) { // a charge on it, by whoever is beside it
     const crew = up.filter((e) => Math.hypot(e.x - t.x, e.z - t.z) < BY && Math.abs(e.y - t.y) < 2.5);
     t.work = crew.length ? (t.work ?? 0) + (dt / CHARGE) * (crew.length > 1 ? 1.5 : 1) : Math.max(0, (t.work ?? 0) - dt / 20);
-    if (t.work >= 1) { t.work = 0; dent(g, t, crew[0].id, 'rail', 9); }
+    if (t.work >= 1) { t.work = 0; dent(g, t, (crew[0] ?? up[0]).id, 'rail', 9); }
   }
   if (!o.phase) {
     if (left.length) return;
@@ -145,7 +141,7 @@ function watch(g, dt, up, them, left) {
   for (const e of them) { if (e.hp < (e.was ?? 0)) e.reels = g.t + 1.2; e.was = e.hp; } // nobody shouts just after they have been hit
   const eyes = them.filter((e) => !e.dead && !(e.reels > g.t) && e.aim && !g.ents[e.aim.id]?.team).length;
   o.sus = eyes ? o.sus + dt * Math.min(1.5, eyes) : Math.max(0, o.sus - dt * 0.7); // whoever saw them may be dealt with before they can shout
-  const near = (q) => them.some((v) => !v.dead && Math.hypot(v.x - q.x, v.z - q.z) < NEAR), heard = them.some((e) => g.t - (e.loud ?? -9) < 0.2) || g.nades.some((n) => n.fuse < 0.1 && near(n)) || up.some((e) => g.t - (e.loud ?? -9) < 0.2 && them.some((q) => !q.dead && Math.hypot(q.x - e.x, q.z - e.z) < NEAR));
+  const near = (q) => them.some((v) => !v.dead && Math.hypot(v.x - q.x, v.z - q.z) < NEAR), heard = them.some((e) => g.t - (e.loud ?? -9) < 0.2) || g.nades.some((n) => n.kind !== SMOKE && n.fuse < 0.1 && near(n)) || up.some((e) => g.t - (e.loud ?? -9) < 0.2 && them.some((q) => !q.dead && Math.hypot(q.x - e.x, q.z - e.z) < NEAR));
   if (o.sus < SEEN && !heard && left.length === g.tanks.length && left.every((t) => t.hp > 13.9) && !g.salvo && !g.copters.length) return;
   o.alarm = 1;
   o.next = g.t + 24;
@@ -209,18 +205,11 @@ function handy(g, x, z) {
 const ways = new WeakMap();
 /** Before the alarm the Six use what is silenced, and hold their fire: until a person fires, or somebody is near or has seen them. */
 export const creeping = (g, e) => six(g) && !e.team && !g.ops.alarm;
-export const holding = (g, e, d) => creeping(g, e) && (d > 15 || (d > 7 && !(g.ops.sus > 0) && g.t - g.ops.free > 5 && standing(g).some((q) => !q.bot)));
+export const holding = (g, e, d, reach) => creeping(g, e) && (d > reach || (d > 7 && !(g.ops.sus > 0) && g.t - g.ops.free > 5 && standing(g).some((q) => !q.bot)));
 /** Do they only stare, for now? */
 export const staring = (g, e) => six(g) && !!e.team && !g.ops.alarm;
 /** One of six places round the pick-up. */
 function spread(g, e) { const [x, z] = g.map.six.out, a = (e.id % 6) * 1.047; return [x + Math.cos(a) * 3.5, z + Math.sin(a) * 3.5]; }
-/** One of the guns that a bot of the Six should shoot at now: when it is near, can see it, and has nobody right in front of it. */
-export function gunFor(g, e) {
-  if (e.team || g.ops.phase || !g.ops.alarm || !e.rockets) return null;
-  const foe = e.aim && g.ents[e.aim.id];
-  if (foe && !foe.dead && (Math.hypot(foe.x - e.x, foe.z - e.z) < 9 || (Math.floor(g.t / 2) + e.id) % 3 === 0)) return null;
-  return guns(g).find((t) => { const d = [t.x - e.x, t.y + 0.8 - e.y - 1.15, t.z - e.z], far = Math.hypot(...d); return far < 30 && far > 3 && rayWorld(g.map, e.x, e.y + 1.15, e.z, ...d.map((v) => v / far), far) > far - 1.6; }) ?? null;
-}
 /** What is told to the others in a match online, and back again. Untrusted when it comes in. */
 const riders = (g) => Array.from({ length: SEATS }, (_, i) => (g.ops.phase === 2 ? (g.ents.find((e) => !e.team && !e.dead && e.boat === i + 1)?.id ?? -1) + 1 : 0));
 export const pack = (g) => [g.ops.phase, g.ops.rank, Math.round(g.ops.next * 100) / 100, g.ops.alarm, Math.ceil(g.ops.left * 2) / 2, +(g.ops.sus > 0), Math.round(g.ops.away * 5) / 5, ...riders(g), ...g.tanks.map((t) => Math.round((t.work ?? 0) * 10) / 10)];
