@@ -1,4 +1,5 @@
 // C-Day: the beach, the three lines, landing craft, shells, what everybody carries, and the vehicles and emplacements only it has.
+import './plain.mjs'; // first: these play particular matches
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ABOARD, CLASSES, coming, craft, fleet, stray } from '../landing.js';

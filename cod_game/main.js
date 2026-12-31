@@ -2000,7 +2000,7 @@ function showKit() {
   const me = self(), on = mode === 'play' && front(g) && !fly && !g.winner && !!me.dead && clock - diedAt > 0.7, c = $('kit');
   if (c.hidden === on) c.hidden = !on;
   if (!on) return;
-  const now = classOf(me), html = `<p>Back in ${Math.ceil(me.dead)}, as</p>${CLASSES.map((k, i) => `<button type="button" role="radio" aria-checked="${i === now}" data-k="${i}">${touch ? '' : `<kbd>${i + 1}</kbd> `}${k.name}<small>${(me.team ? k.other : k.guns).map(([w]) => WEAPONS[w].name).join(', ')}</small></button>`).join('')}`;
+  const now = classOf(me), html = `<p>Back in ${Math.ceil(me.dead)}, as</p>${CLASSES.map((k, i) => `<button type="button" role="radio" aria-checked="${i === now}" data-k="${i}">${touch ? '' : `<kbd>${i + 1}</kbd> `}${k.name}<small>${(me.team ? k.other : k.guns).map(([w, n]) => `${WEAPONS[w].name}, ${n}`).join('. ')}. ${k.nades} grenade${k.nades > 1 ? 's' : ''}</small></button>`).join('')}`;
   if (c.innerHTML !== html && kitted !== html) c.innerHTML = kitted = html;
 }
 let kitted = '', heard = -1; // what is on the buttons, and the last shell we heard coming
