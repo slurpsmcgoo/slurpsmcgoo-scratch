@@ -400,7 +400,7 @@ for (const mode of ['teams', 'flag']) test(`bots can finish a match: ${mode}, on
   }
 });
 test('every arena treats both teams alike', () => {
-  for (const m of MAPS) for (const b of m.boxes) assert.ok(m.boxes.some((c) => c.x === -b.x && c.z === -b.z && c.w === b.w && c.d === b.d) || ['trawler', 'reef', 'cannery'].includes(m.id), `${m.name} ${b.x},${b.z}`);
+  for (const m of MAPS) for (const b of m.boxes) assert.ok(m.boxes.some((c) => c.x === -b.x && c.z === -b.z && c.w === b.w && c.d === b.d) || m.uneven || ['trawler', 'reef', 'cannery'].includes(m.id), `${m.name} ${b.x},${b.z}`);
   for (const m of MAPS.filter((q) => q.height && q.id !== 'dunes')) for (let i = 0; i < 200; i++) { const x = ((i * 7.3) % (m.size * 2)) - m.size, z = ((i * 11.9) % (m.size * 2)) - m.size; assert.ok(Math.abs(groundAt(m, x, z) - groundAt(m, -x, -z)) < 0.02, `${m.name} at ${x},${z}`); }
 });
 

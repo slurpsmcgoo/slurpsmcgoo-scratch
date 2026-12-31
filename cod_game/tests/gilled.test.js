@@ -1,11 +1,11 @@
 // All Gilled Up and what came with it: ghillie suits, bots that stalk, mines, bullets through walls, the big guns and their skins.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, createRange, equip, eyes, fire, flood, flyShots, helps, placeAt, punch, rayWorld, spawn, spots, step, target } from '../sim.js';
+import { createGame, createRange, equip, eyes, fire, flood, flyShots, flyable, helps, inRange, placeAt, punch, rayWorld, spawn, spots, step, target } from '../sim.js';
 import { ARMS, CODMORE, HOPPER, NADES, OWN, WRAPS, botTackle, cleanLoadout, gunWith, wrapOf, wrapped } from '../arsenal.js';
 import { cleanRules, tackled } from '../rules.js';
 import { LISTS } from '../lists.js';
-import { WILDS, groundAt, mapById } from '../maps.js';
+import { HALLS, WILDS, groundAt, mapById } from '../maps.js';
 import { OPENING } from '../deaddrop.js';
 import { weedOf } from '../ghillie.js';
 import { leafy } from '../stalk.js';
@@ -213,4 +213,22 @@ test('dead drop: warning, then whoever stays beside it alone opens it, and the n
   h.ents[0].bot = true;
   for (let i = 0; i < 60 * 60 * 10 && !h.winner; i++) { step(h, idle, 1 / 60); h.events.length = 0; }
   assert.ok(h.winner && Math.max(...h.teams) === 3, `${h.teams}`);
+});
+test('indoors: nothing comes from above, everywhere can be reached, and the church is as good from either end', () => {
+  for (const id of HALLS) {
+    const m = mapById(id);
+    assert.ok(m.inside && !m.tanks && m.boxes.some((b) => b.roof) && m.boxes.every((b) => ['x', 'z', 'w', 'd', 'h'].every((k) => Number.isFinite(b[k]))), id);
+    const g = createGame({ map: id, bots: 5, seed: 2, rules: cleanRules({ mode: 'teams', cods: 6 }) });
+    assert.ok(!flyable(g) && !inRange(g) && !g.tanks.length && !g.picks.some((p) => ['copter', 'salvo'].includes(p.kind)), id);
+    const way = flood(m, ...m.spawns[0]);
+    for (const [x, z, y = 0] of [...m.spawns, ...m.bases, ...m.golds, ...m.kegs, ...m.picks.map((p) => p.slice(1))]) assert.ok(way[placeAt(m, x, z, y)] >= 0, `${id} ${x},${z},${y}`);
+  }
+  const kills = [0, 0];
+  for (const seed of [1, 2, 3]) {
+    const g = createGame({ map: 'church', level: 'medium', bots: 15, seats: 16, seed, rules: cleanRules({ mode: 'teams', cods: 16, goal: 500 }) });
+    g.ents[0].bot = true;
+    for (let i = 0; i < 60 * 150; i++) { step(g, idle, 1 / 60); for (const e of g.events.splice(0)) if (e.type === 'cod' && e.by >= 0 && e.by !== e.id) kills[g.ents[e.by].team]++; }
+  }
+  const share = kills[0] / (kills[0] + kills[1]);
+  assert.ok(kills[0] + kills[1] > 100 && share > 0.38 && share < 0.62, `${kills}`);
 });
