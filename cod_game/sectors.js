@@ -3,6 +3,7 @@
 // one your team holds, or at home. Pure, like sim.js, which runs it.
 import { advance, front, landingOrders, layLines, open } from './landing.js';
 import { groundAt, slopeAt } from './maps.js';
+import { outOf, six } from './six.js';
 import { clearings, conclude, flood, placeAt } from './sim.js';
 import { moveUp } from './tank.js';
 
@@ -16,9 +17,9 @@ const GRIND = 12; // and at Codterloo, where there is one to hold
 export const battle = (g) => g.rules.mode === 'sectors' && g.rules.hard === 2;
 const RANK = 10, REST = 2.5; // seconds between one rank and the next, and the least anybody waits
 /** Which rank came back last in a battle, counted from the start of the match, or -1 where nobody comes back in ranks. */
-export const rankOf = (g) => (battle(g) ? Math.floor(g.t / RANK) : -1);
+export const rankOf = (g) => (six(g) ? g.ops.rank : battle(g) ? Math.floor(g.t / RANK) : -1);
 /** How long somebody who falls now is out. */
-export const outFor = (g) => { if (!battle(g)) return g.rules.respawn; const left = RANK - (g.t % RANK); return left < REST ? left + RANK : left; };
+export const outFor = (g, e) => { if (six(g)) return outOf(g, e); if (!battle(g)) return g.rules.respawn; const left = RANK - (g.t % RANK); return left < REST ? left + RANK : left; };
 /** The sectors of a match: all the arena has, or for a battle only what is in the middle, which is two where something stands between them. */
 export function groundsFor(g) {
   const all = sectorsOf(g.map, g.teams.length);

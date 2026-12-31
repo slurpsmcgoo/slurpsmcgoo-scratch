@@ -10,7 +10,7 @@ import { buildArena } from '../world.js';
 const FLOATS = 24, live = (list) => { let n = 0; for (let i = 0; i < list.length; i += FLOATS) if (list[i + 8] || list[i + 9] || list[i + 10]) n++; return n; };
 test('every arena can be drawn every way, before and after it is blown about', () => {
   let most = 0;
-  for (const m of [...MAPS, ...['codmandy', 'codennes', 'morue'].map(mapById)]) for (const look of [0, 1, 2, 3]) {
+  for (const m of [...MAPS, ...['codmandy', 'codennes', 'morue', 'codworth'].map(mapById)]) for (const look of [0, 1, 2, 3]) {
     const map = ownMap(m), a = buildArena(map, look), whole = map.boxes.filter((b) => !b.rock);
     most = Math.max(most, a.solid.length / FLOATS);
     for (let i = 0; i < 6 && whole.length; i++) {

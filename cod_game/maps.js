@@ -1257,6 +1257,81 @@ export const DROP = {
 };
 DROP.boxes.push(...DROP.rock);
 /** The arenas for an assault, in which one side attacks from line to line (landing.js). */
+// ---------- for Cod Team Six ----------
+// A star-shaped fort of earth on a moor, with a ditch round it, two more batteries out on the hills, and a jetty behind. For that mode (six.js) only.
+const FORT = [0, 14], points = (a) => { const u = ((((a / (Math.PI * 2)) * 5) % 1) + 1) % 1; return 1 - Math.abs(u * 2 - 1); }; // 0 between two points of the star, 1 at the tip of one
+const wallAt = (x, z) => { const dx = x - FORT[0], dz = z - FORT[1]; return Math.hypot(dx, dz) - 19 - 8 * points(Math.atan2(dx, dz) + Math.PI / 5); }; // metres outside its wall, less than 0 inside
+const gateAt = (x, z) => Math.max(0, 1 - Math.max(0, Math.abs(x) - 2.6) / 1.6) * ease((Math.abs(z - FORT[1]) - 6) / 4); // 1 in the way through, north and south
+const REDANS = [[52, -12, 5.2, 12], [-52, 4, 4.4, 12]], TRACK = [[0, -84, 0, 84], [0, -30, 46, -14], [0, -34, -46, 0], [46, -14, 40, 52], [-46, 0, -38, 54]];
+const moor = (x, z) => { let h = 2.4 + 1.1 * Math.sin(x * 0.07 + 1) * Math.cos(z * 0.06) + 0.5 * Math.sin(x * 0.17 - z * 0.13); for (const [a, b, up, r] of REDANS) h += up * Math.exp(-((((x - a) ** 2 + (z - b) ** 2) / (r * r)) ** 1.5)); return h; };
+const redan = (x, z, turn) => { const at = (u, v) => [x + u * Math.cos(turn) - v * Math.sin(turn), z + u * Math.sin(turn) + v * Math.cos(turn)]; return [...[-2.6, 0, 2.6].map((u) => { const [a, b] = at(u, -2.6); return { x: a, z: b, w: Math.abs(Math.cos(turn)) > 0.5 ? 1.3 : 0.4, d: Math.abs(Math.cos(turn)) > 0.5 ? 0.4 : 1.3, h: 0.75, look: 9 }; }), ...[-4.2, 4.2].map((u) => { const [a, b] = at(u, -0.8); return { x: a, z: b, w: Math.abs(Math.cos(turn)) > 0.5 ? 0.4 : 1.6, d: Math.abs(Math.cos(turn)) > 0.5 ? 1.6 : 0.4, h: 1.1, look: 9 }; })]; };
+const tent = (x, z, along) => { const w = along ? 2 : 1.3, d = along ? 1.3 : 2; return [{ x, z, w, d, h: 1, look: 2 }, { x, z, w: along ? 2 : 0.7, d: along ? 0.7 : 2, h: 1.8, look: 2 }]; }; // canvas, too low to get into
+// The way in: a wooded glen between rocks, that winds so much that nobody sees the fort until they are out of it. Half a minute at a run.
+const DROPPED = [0, -162], GLEN = [[...DROPPED, 42, -147], [42, -147, 42, -131], [42, -131, -42, -112], [-42, -112, -42, -98], [-42, -98, 0, -76]], inGlen = (x, z) => Math.min(...GLEN.map((l) => fromLine(x, z, ...l)));
+const chance = (n) => { const v = Math.sin(n * 91.7 + 3.1) * 43758.5453; return v - Math.floor(v); };
+/** Places along it, one every `gap` metres, near to far metres to either side. */
+const lining = (gap, near, far, salt) => GLEN.flatMap(([a, b, c, d], k) => { const long = Math.hypot(c - a, d - b), n = Math.round(long / gap); return Array.from({ length: n }, (_, i) => { const q = salt + k * 40 + i, t = (i + 0.2 + chance(q) * 0.6) / n, off = (chance(q + 0.5) < 0.5 ? -1 : 1) * (near + chance(q + 0.7) * (far - near)); return [a + (c - a) * t - ((d - b) / long) * off, b + (d - b) * t + ((c - a) / long) * off]; }); })
+  .filter(([x, z]) => z < -80 && inGlen(x, z) > near - 0.4 && inGlen(x, z) < 8.6 && Math.hypot(x - DROPPED[0], z - DROPPED[1]) > 9);
+/** The same arena further north, `by` metres, so that what is added in the south fits. */
+const northward = (m, by) => { const at = (list) => list.map(([x, z, ...rest]) => [x, z + by, ...rest]); return { ...m,
+  height: (x, z) => m.height(x, z - by), paint: (x, z) => m.paint(x, z - by), boxes: m.boxes.map((b) => ({ ...b, z: b.z + by })), picks: m.picks.map(([k, x, z]) => [k, x, z + by]),
+  ...Object.fromEntries(['beds', 'posts', 'spawns', 'bases', 'golds', 'kegs'].map((k) => [k, at(m[k])])),
+  six: { ...m.six, ...Object.fromEntries(['guns', 'posts', 'camps', 'sentries'].map((k) => [k, at(m.six[k])])), from: at([m.six.from])[0], out: at([m.six.out])[0] } }; };
+const NORTH = 46;
+export const STAR = northward({
+  id: 'codworth', name: 'Fort Codworth', levels: true, size: 130, rim: 3, tile: 2.2, grain: 1.5, steep: 2.15,
+  ...outline(130, (x, z) => { z -= NORTH; return z > -78 ? Math.abs(x) + Math.abs(z) < 136 && Math.abs(x) < 84 && z < 84 : inGlen(x, z) < 10 || Math.hypot(x - DROPPED[0], z - DROPPED[1]) < 13.5; }),
+  height: (x, z) => {
+    const base = moor(x, z), near = ease((34 - Math.hypot(x - FORT[0], z - FORT[1])) / 10), level = base * (1 - near) + 2.6 * near, d = wallAt(x, z), gate = gateAt(x, z);
+    const wall = d < -8.5 ? 0 : d < -3.4 ? 4.4 * ((d + 8.5) / 5.1) : d < 0 ? 4.4 : d < 2 ? 4.4 - 3.1 * d : d < 4.6 ? -1.8 : d < 7.4 ? -1.8 + 2.4 * ((d - 4.6) / 2.8) : 0.6 * Math.max(0, 1 - (d - 7.4) / 7);
+    return Math.max(0, level + wall * (1 - gate));
+  },
+  paint: (x, z) => {
+    const d = wallAt(x, z), way = Math.min(...TRACK.map((l) => fromLine(x, z, ...l)));
+    if (d < -9 || (way < 1.7 && Math.abs(z) < 78) || (z < -76 && inGlen(x, z) < 1.1)) return [0.56, 0.49, 0.38]; // trodden
+    if (z < -80) return Math.sin(x * 0.4) * Math.cos(z * 0.37) > 0.2 ? [0.3, 0.27, 0.18] : [0.24, 0.35, 0.18]; // moss and old leaves
+    if (d > 0 && d < 5 && gateAt(x, z) < 0.5) return [0.36, 0.31, 0.24];
+    if (REDANS.some(([a, b]) => Math.hypot(x - a, z - b) < 5)) return [0.5, 0.44, 0.33];
+    if (z > 74) return [0.62, 0.58, 0.46];
+    return Math.sin(x * 0.11 + 2) * Math.cos(z * 0.09) > 0.35 ? [0.42, 0.4, 0.3] : Math.sin(x * 0.05) * Math.sin(z * 0.07 + 1) > 0.3 ? [0.46, 0.36, 0.4] : [0.33, 0.45, 0.26]; // heather in patches
+  },
+  boxes: [
+    // inside: barracks, a powder store, and what is left about
+    ...house(-7.5, 21, 6, 4.6, 1, 3), crate(8, 20.5, 2.4, 2, 2.6), crate(8, 25, 1, 0.8, 1.1), crate(5.5, 9, 0.8, 1.6, 1.2), crate(-6, 8.5, 1.6, 0.8, 1.2), crate(10.5, 12.5, 0.8, 1.2, 1.1), ...tent(-11, 11, false),
+    ...redan(0, -5.4, 0).filter((b) => Math.abs(b.x) > 3.3), // either side of the south gate
+    ...redan(52, -12, Math.PI / 2), ...redan(-52, 4, -Math.PI / 2),
+    // the farm to the south west, with walls round it, and a mill to the east
+    ...house(-27, -40, 6, 5, 2, 1), ...house(-41, -29, 6, 4.6, 1, 0), wallOf(-27, -50, 6), wallOf(-15, -41, 3), wallOf(-16, -27, 4), stack2(-35, -47), stack2(-19, -34), crate(-34, -33, 0.8, 1.6, 1.4),
+    ...house(30, -40, 6, 5, 1, 2), ...house(40, -30, 6, 4.6, 1, 1), wallOf(24, -30, 4), wallOf(33, -51, 5), stack2(20, -44), stack2(47, -40), crate(36, -36, 1.4, 0.8, 1.4),
+    // the fields between: walls and hedges to run to
+    ...[[-8, -56, 4], [10, -49, 4], [-9, -38, 3.4], [9, -31, 3.6], [-10, -20, 3], [12, -17, 3.4], [-26, -12, 4], [28, -16, 4], [-34, 16, 3.4], [34, 8, 3.4], [-30, 36, 3.6], [30, 34, 3.6], [12, 50, 3.6], [-12, 52, 3.6], [-22, 62, 3], [22, 62, 3]].map(([x, z, w]) => wallOf(x, z, w)),
+    hedge(-44, -56, -30, -56, 2, 0.6), hedge(44, -57, 54, -57, 2, 0.6), hedge(-62, -18, -62, -4, 2, 0.6), hedge(64, 4, 64, 18, 2, 0.6), hedge(-52, 26, -40, 26, 1.8, 0.6), hedge(42, 24, 54, 24, 1.8, 0.6),
+    ...[[-12, -68], [13, -66], [-24, -66], [25, -69], [-38, -66], [38, -65], [-4, -74], [6, -77], [-56, -40], [58, -40], [-66, 20], [68, -20], [-58, 40], [58, 42], [-44, 66], [44, 66], [17, -58], [-18, -60], ...lining(3.1, 2.9, 8.4, 1)].flatMap(([x, z], i) => tree(x, z, 3.2 + (i % 3) * 0.4, 2 + (i % 2) * 0.4, 3)),
+    // their camps
+    ...[[-46, 46], [-41, 50], [-47, 52], [46, 46], [41, 50], [47, 53]].flatMap(([x, z], i) => tent(x, z, i % 2 === 0)), log(-38, 45, true, 1.6), log(38, 45, true, 1.6),
+    // the jetty
+    ...[-6, 6].flatMap((x) => [crate(x, 77, 1.2, 0.8, 1.2), crate(x * 1.5, 71, 0.8, 1.4, 1.5)]), wallOf(0, 66, 3),
+  ],
+  ladders: [],
+  beds: [[-6, -62, 2.4], [7, -58, 2], [-20, -22, 2.6], [20, -24, 2.6], [-40, -12, 2.4], [40, -6, 2.4], [-22, 46, 2.4], [22, 48, 2.4], [-2, -47, 2.2], [36, 20, 2], [-38, 28, 2], [-14, -70, 2.6], [12, -72, 2.6], ...lining(8, 1.2, 5.5, 300).map(([x, z], i) => [x, z, 2.1 + (i % 3) * 0.35])],
+  posts: [[0, 14]],
+  spawns: [DROPPED, [-46, 58], [46, 58]], bases: [DROPPED, [0, 60]],
+  golds: [], // ammunition is all there is to find
+  kegs: [[5, 22.5], [6.5, 23.5], [10.8, 18], [48.5, -7.5], [-48.5, 8.5], [-30.5, -46], [27, -34], [-10, 27]],
+  picks: [['ammo', 0, -74], ['ammo', 48, -9], ['ammo', -48, 7], ['ammo', 2.5, 18], ['ammo', 0, 72], ['ammo', -24, -40], ['ammo', 33, -40], ['ammo', 8, 17]].map(([k, x, z]) => [k, x, z]),
+  six: {
+    from: [...DROPPED, 7], out: [0, 75], // where the Six begin, how far apart, and where they are picked up
+    guns: [[-22.4, 21.3, 0], [52, -12, 0], [-52, 4, 0]].map(([x, z, a]) => [x, z, a]),
+    posts: [[0, 14, 11], [0, 14, 11], [52, -10, 7], [-52, 6, 7], [0, -26, 9], [-28, -34, 9], [32, -34, 9], [-44, 48, 9], [44, 48, 9], [0, 58, 9]], // where the others stand to begin with: [x, z, how far apart]
+    sentries: [[41, -134], [43, -137], [-41, -104], [-43, -101]], // in pairs, in the glen
+    camps: [[-46, 58, 8], [46, 58, 8], [0, 14, 9], [-60, -20, 7], [60, -28, 7]],
+    say: ['Three guns to silence, then out by the jetty. Nobody knows you’re coming', 'A few of them, and a lot of you. One ball, then the codonet. Come at them from every side'],
+  },
+  floor: [0.33, 0.45, 0.26], wall: [0.34, 0.36, 0.34], leaves: [[0.24, 0.38, 0.2], [0.3, 0.42, 0.2], [0.4, 0.36, 0.2]],
+  crates: [[0.72, 0.68, 0.6], [0.6, 0.36, 0.28], [0.66, 0.62, 0.5], [0.5, 0.5, 0.48], [0.46, 0.36, 0.24], [0.42, 0.34, 0.24], [0.5, 0.62, 0.68], [0.24, 0.38, 0.2], [0.34, 0.26, 0.2], [0.6, 0.52, 0.36], [0.4, 0.4, 0.4], [0.5, 0.44, 0.36]],
+}, NORTH);
+STAR.boxes.push(...STAR.rock);
+export const RAIDS = [STAR];
 export const ASSAULTS = [BEACH, BULGE, DROP];
 // Jump pads, on the big arenas only: where each is, where it throws you, and for how many seconds. Each has a twin half way round.
 // The whole flight has to be clear, with room to land: tests/pads.test.js flies them all.
@@ -1294,7 +1369,7 @@ export function finish(m, step) {
   }
   return m;
 }
-for (const m of [...MAPS, RANGE, ...ASSAULTS]) {
+for (const m of [...MAPS, RANGE, ...ASSAULTS, ...RAIDS]) {
   m.jumps = (JUMPS[m.id] ?? []).flatMap(([x, z, tx, tz, time]) => [[x, z, tx, tz, time], [-x, -z, -tx, -tz, time]]);
   finish(m);
 }
@@ -1308,8 +1383,8 @@ export function keepMap(map) {
   return map;
 }
 /** Where a mode is played, when an arena has been picked: parties at the club, and microwave dinners where there are tanks. */
-export const placeFor = (mode, id) => (mode === 'landing' ? (ASSAULTS.find((m) => m.id === id) ?? BEACH).id : mode === 'party' ? 'club' : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : id);
-export const mapById = (id) => MAPS.find((m) => m.id === id) ?? [RANGE, ...ASSAULTS].find((m) => m.id === id) ?? made.get(id)?.deref() ?? MAPS[0];
+export const placeFor = (mode, id) => (mode === 'six' ? (RAIDS.find((m) => m.id === id) ?? STAR).id : mode === 'landing' ? (ASSAULTS.find((m) => m.id === id) ?? BEACH).id : mode === 'party' ? 'club' : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : id);
+export const mapById = (id) => MAPS.find((m) => m.id === id) ?? [RANGE, ...ASSAULTS, ...RAIDS].find((m) => m.id === id) ?? made.get(id)?.deref() ?? MAPS[0];
 /** Is there an arena of that name here? */
 export const hasMap = (id) => typeof id === 'string' && mapById(id).id === id;
 /** For made.js. */

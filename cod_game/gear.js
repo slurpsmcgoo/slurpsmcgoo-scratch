@@ -162,10 +162,22 @@ const lowAt = (a) => 0.5 - 0.5 * Math.cos(a); // 0 at the front, 1 at the back
 const SCUTTLE = sized([...dome(0.42, 0.36, GREY), ...hoop(0.425, 0.0, 0.1, GREY, { thick: 0.36 }),
   ...hoop(0.47, (a) => -0.1 - 0.05 * lowAt(a), 0.17, RUST, { thick: 0.4 }), ...hoop(0.54, (a) => -0.2 - 0.09 * lowAt(a), 0.16, RUST, { lie: 0.75, thick: 0.34, from: 0.75, to: TAU - 0.75 }), ...hoop(0.6, (a) => -0.25 - 0.1 * lowAt(a), 0.09, GREY.map((v) => v * 1.12), { lie: 0.5, thick: 0.3, from: 0.85, to: TAU - 0.85 }), // the skirt, and its rolled edge
   ...peak(1, RUST, 0.42, 0.16), ...[-1, 1].map((s) => hat([s * 0.43, 0.06, 0.05], [s, 0, 0], [0, 0, 1], [0.12, 0.12, 0.12], GREY.map((v) => v * 0.6))), badge(1, 0.13, 0.43, 0.4, RED, { team: true })]);
+// ---------- for Cod Team Six ----------
+const NIGHT = [0.085, 0.09, 0.105], WEB = [0.15, 0.155, 0.17];
+/** A black plate carrier with pouches and a strap over each shoulder, and a low black helmet with a rail on either side. */
+const slab = (z, a, over, size, tint, more) => ({ at: skinAt(z, a, over), out: [Math.sin(a), Math.cos(a), 0], back: [0, 0, 1], size, tint, plain: -1, ...more });
+const CARRIER = [...sized([...dome(0.39, 0.33, NIGHT, { plain: -1 }), ...hoop(0.4, -0.02, 0.12, NIGHT, { thick: 0.22, more: { plain: -1 } }), // the helmet
+  ...[-1, 1].flatMap((s) => [hat([s * 0.42, 0.05, 0.0], [s, 0, 0], [0, 0, -1], [0.16, 0.1, 0.46], WEB, { plain: -1 }), hat([s * 0.41, -0.12, -0.04], [s, 0, 0], [0, -1, 0], [0.3, 0.16, 0.24], WEB, { plain: -1 })]), hat([0, 0.12, 0.41], [0, 0, 1], [0, -1, 0], [0.3, 0.16, 0.2], WEB, { plain: -1 })]), ...fit([ // rails, ears, and what the tubes hang from
+  ...both((s) => [slab(-0.055, s * 0.62, 0.012, [0.62, 0.14, 0.62], NIGHT), slab(-0.055, s * 1.5, 0.012, [0.78, 0.14, 0.6], NIGHT), slab(-0.055, s * 2.45, 0.012, [0.7, 0.14, 0.62], NIGHT)]), // the plates, flat against it
+  ...both((s) => [-0.12, -0.06, 0.0].map((z) => slab(z, s * 1.95, 0.036, [0.2, 0.16, 0.2], WEB, { back: [0, 1, 0] }))), // three magazines to a side
+  ...both((s) => [-0.115, -0.02].map((z) => ({ ...slab(z, s * 1.2, 0.03, [0.09, 0.06, 0.34], WEB), back: [0, 1, 0] }))), // webbing
+  slab(-0.06, 0, 0.03, [0.34, 0.2, 0.5], WEB), slab(-0.13, 0, 0.055, [0.16, 0.1, 0.12], RED, { team: true, glow: 0.35 }), // a pack, and a patch that friends can see at night
+])];
 export const POTS = [26, 27]; // for whoever attacks, and whoever defends
 /** Their places in the list. Nobody wins them: Codterloo puts them on everyone. */
 export const CHIEF = 24, RANKS = 25;
-const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET, cap(1), cap(-1), FEDORA, BERET, HARDHAT, CAPTAIN, COWBOY, CHEF, BEANIE, PHONES, WIZARD, SCHOLAR, GOWN, BICORNE, SHAKO, POT, SCUTTLE];
+const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET, cap(1), cap(-1), FEDORA, BERET, HARDHAT, CAPTAIN, COWBOY, CHEF, BEANIE, PHONES, WIZARD, SCHOLAR, GOWN, BICORNE, SHAKO, POT, SCUTTLE, CARRIER];
+export const SPECIAL = { gear: 28, face: 3 };
 /** Those that stand up well above the head: the camera steps back for them. */
 export const tall = (skin) => [6, 7, 9, 10, 13, 15, 16, 17, 18, 19, 21, 22, 23].includes(skin?.gear);
 
@@ -187,7 +199,13 @@ const SHADES = sized([
   ...both((s) => [-0.33, -0.28, -0.23].map((z) => ({ at: [s * 0.124, EYE[1] + 0.035, z], out: [0, 1, 0], back: [0, 0, 1], size: [0.12, 0.14, 0.15], tint: BLACK, plain: -1 }))),
   ...[-1, 0, 1].map((i) => ({ at: [i * 0.055, 0.12 - Math.abs(i) * 0.012, -0.4], out: [0, 1, -0.3], back: [1, -i * 0.2, 0], size: [0.18, 0.18, 0.22], tint: BLACK, plain: -1 })),
 ]);
-const OVER = [null, SKI, SHADES];
+/** Four green tubes: they see in the dark. */
+const TUBES = sized([
+  ...panes(0.03, 0.15, [0.25, 1, 0.45], { glow: 0.6 }), ...glint(0.045, [0.12, 0.05, 0.12], [0.8, 1, 0.85], 0.6), ...rims(8, 0.17, 0.02, [0.34, 0.5, 0.18], BLACK),
+  ...both((s) => [{ at: [s * 0.075, 0.075, -0.45], out: [s * 0.3, 0, -1], back: [0, 0, 1], size: [0.24, 0.24, 0.3], tint: BLACK, plain: -1 }, { at: [s * 0.08, 0.075, -0.478], out: [0, 0, -1], back: [0, 1, 0], size: [0.15, 0.1, 0.14], tint: [0.25, 1, 0.45], glow: 0.6, plain: -1 }]),
+  ...Array.from({ length: 11 }, (_, i) => { const a = (i / 10 - 0.5) * 4.6, z = -0.26; return { at: skinAt(z, a, 0.012), out: [Math.sin(a), Math.cos(a), 0], back: [Math.cos(a), -Math.sin(a), 0], size: [0.55, 0.16, 0.27], tint: BLACK, plain: -1 }; }),
+]);
+const OVER = [null, SKI, SHADES, TUBES];
 
 /** Dress a cod in outfit number `gear`. at, turn, size: as given to put for the cod itself.
  *  team: a colour for the coat. bare: it has lost its hat. bend: how it is swimming, so the clothes
