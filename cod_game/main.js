@@ -31,6 +31,7 @@ import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { openReal } from './realview.js';
 import { ACTIONS, bind, cleanPad, nameOf as buttonName, nextBox, readPad, wants } from './pad.js';
+import { glaze, growth, level as lookOf } from './looks.js';
 import { LISTS, fullest, isList, upNext } from './lists.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
@@ -3619,8 +3620,10 @@ function draw() {
   const wet = [];
   if (gory) gore.draw(list, wet, g.ents.filter((e) => !e.dead && !e.off && (e !== cam || menu)).map((e) => ({ id: e.id, x: mix(e.px, e.x), y: mix(e.py, e.y) + middle(e), z: mix(e.pz, e.z), yaw: e.yaw, pitch: e.pitch * 0.5 + e.low * 0.3, vx: e.vx, vz: e.vz, size: shape(e.id) })), glassy);
   if (g.map.snow) snowfall(wet, eye, clock);
+  if (lookOf() > 2) growth(wet, g.map, eye, lookOf(), clock, (x, z) => around(g.map, x, z).some((b) => b.under === undefined && Math.abs(b.x - x) < b.w + 0.05 && Math.abs(b.z - z) < b.d + 0.05) || around(g.map, x, z).some((b) => b.under !== undefined && !b.leaf && Math.abs(b.x - x) < b.w && Math.abs(b.z - z) < b.d));
   loose.set(wet, false, eye);
   if (dark && g.map.front?.lights) drawLights(glassy, list, g, clock, calm);
+  if (lookOf() > 2 && arena?.panes) glaze(glassy, list, arena.panes, eye, g.map);
   glass.set(glassy);
   for (const b of beams) { // a line of glowing cod, nose to tail
     const t = (clock - b.t) / 0.6;
@@ -4022,4 +4025,4 @@ if (gfx) {
   watch();
   showMenu('This browser can’t show 3D', 'Cod needs WebGL 2. Try a newer browser.');
 }
-window.__cod = { get ocean() { return ocean; }, get fly() { return fly; }, get rig() { return rig; }, game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality, editor }; // for automated checks
+window.__cod = { show: (game) => enter(game, 0, true), get ocean() { return ocean; }, get fly() { return fly; }, get rig() { return rig; }, game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality, editor }; // for automated checks

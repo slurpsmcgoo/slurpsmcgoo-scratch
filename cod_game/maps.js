@@ -215,7 +215,7 @@ function wall(x0, z0, x1, z1, top, doors = [], low = 0, look = 0) {
   const flat = z0 === z1, from = flat ? Math.min(x0, x1) : Math.min(z0, z1), to = flat ? Math.max(x0, x1) : Math.max(z0, z1), out = [];
   const add = (a, b, foot) => { if (b - a < 0.3) return; const mid = (a + b) / 2, half = (b - a) / 2; out.push({ x: flat ? mid : x0, z: flat ? z0 : mid, w: flat ? half : 0.2, d: flat ? 0.2 : half, h: top, look, ...(foot > 0 ? { under: foot } : {}) }); };
   let at = from;
-  for (const d of [...doors].sort((a, b) => a - b)) { add(at, d - DOOR / 2, low); add(d - DOOR / 2, d + DOOR / 2, low + HEAD); at = d + DOOR / 2; }
+  for (const d of [...doors].sort((a, b) => a - b)) { add(at, d - DOOR / 2, low); add(d - DOOR / 2, d + DOOR / 2, low + HEAD); if (out.length) out.at(-1).door = true; at = d + DOOR / 2; }
   add(at, to, low);
   return out;
 }
@@ -365,7 +365,7 @@ function front(x0, z0, x1, z1, low, doors = [], windows = [], look = 0) {
     const part = (a, c, foot, top) => ({ ...b, ...(flat ? { x: (a + c) / 2, w: (c - a) / 2 } : { z: (a + c) / 2, d: (c - a) / 2 }), h: low + top, ...(low + foot > 0 ? { under: low + foot } : {}) });
     const parts = [];
     let from = mid - half;
-    for (const v of holes) { parts.push(part(from, v - 0.8, 0, 2.9), part(v - 0.8, v + 0.8, 0, SILL), part(v - 0.8, v + 0.8, 2.3, 2.9)); from = v + 0.8; }
+    for (const v of holes) { parts.push(part(from, v - 0.8, 0, 2.9), part(v - 0.8, v + 0.8, 0, SILL), { ...part(v - 0.8, v + 0.8, 2.3, 2.9), pane: true }); from = v + 0.8; }
     parts.push(part(from, mid + half, 0, 2.9));
     return parts.map((p) => { if (b.under === undefined && p.under === low) delete p.under; return p; });
   });

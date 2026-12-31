@@ -1,7 +1,10 @@
 // The arena, built out of cod.
 import { brickAt, brickPlace, dentAt, dug, hash, holds } from './dig.js';
 import { groundAt, mapById, slopeAt } from './maps.js';
-import { put } from './gl.js';
+import { put as lay0 } from './gl.js';
+import { dress, level } from './looks.js';
+// step 1 is everything as it was, with their eyes shut
+const put = (list, at, turn, size, c, more = {}) => lay0(list, at, turn, size, c, level() ? { ...more, plain: level() === 1 ? (Math.abs(more.plain ?? 0) < 0.9 ? 0.9 : more.plain) : list.ground ? 0.94 : (more.plain ?? 0) < 0 ? -0.95 : 0.95 } : more);
 
 const HALF = Math.PI / 2;
 const rand = (() => { let s = 5; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -72,6 +75,7 @@ const cooked = (color, dent) => (dent < 0.02 ? color : dent < 0.14 ? mix(color, 
 export function buildArena(map) {
   const plants = []; // weed: where each stands in `solid`
   const floor = [], solid = [], roof = [], rubble = [], tiles = [], spans = [], broken = [];
+  floor.ground = true;
   const hills = !!map.land;
   const k = map.tile ?? (hills ? (map.size > 30 ? 1.5 : 1) : map.size > 30 ? 1.3 : 1); // big arenas have gentler hills, so bigger cod will do
   const [gapX, gapZ, wide, long] = hills ? [0.88, 0.94, 1.5, 2.2] : [1.32, 1.62, 2, 3.5];
@@ -161,9 +165,11 @@ export function buildArena(map) {
   const originals = (map.whole ?? mapById(map.id)).boxes; // those already broken are drawn too, then hidden by mend
   const colorOf = (of) => map.crates[(originals[of].look ?? of) % map.crates.length];
   const SNOW = [0.93, 0.95, 0.98], bare = (b) => map.snow && !originals.some((o) => o.under !== undefined && o.under > b.h - 0.2 && !o.leaf && Math.abs(o.x - b.x) < o.w && Math.abs(o.z - b.z) < o.d); // open to the sky
+  const panes = [], env = { colorOf, snow: !!map.snow, leaves: map.leaves, roof, panes, covered: (x, z, y) => originals.some((o) => o.under !== undefined && !o.leaf && o.under > y - 0.2 && Math.abs(x - o.x) < o.w && Math.abs(z - o.z) < o.d) };
   /** Draw one box, whole: a thin wall, a floor, or four walls and a lid. */
   const whole = (b) => {
     if (b.rock) return;
+    if (level() > 1) return void dress(solid, b, env, level());
     if (b.leaf) return void foliage(solid, b, map.leaves ?? [colorOf(b.of)]);
     if (b.bark) return void bark(solid, b, colorOf(b.of));
     const color = colorOf(b.of), grain = (map.grain ?? 1) * (b.coarse ?? 1);
@@ -250,7 +256,7 @@ export function buildArena(map) {
     return out;
   };
   return {
-    floor, solid, roof, rubble, colorOf,
+    floor, solid, roof, rubble, colorOf, panes,
     mend(x, z, reach) {
       const changed = { floor: false, solid: false, roof: false };
       tiles.forEach((t, i) => {
