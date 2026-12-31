@@ -7,7 +7,14 @@ export const WEED = [[0.35, 0.47, 0.2], [0.43, 0.5, 0.22], [0.3, 0.41, 0.18], [0
 /** What grows on an arena (`weed` in maps.js), and so what everybody there wears. tints: of the strands. suit: what is under them. tall, wide: against
  *  ordinary weed. lean: how far they hang over. head: the colour of an ear at the top of some, if they have one. */
 export const weedOf = (map) => ({ tints: WEED, suit: [0.3, 0.33, 0.17], tall: 1, wide: 1, lean: 0.5, head: null, ...map.weed });
-const PLAIN = weedOf({});
+const PLAIN = weedOf({}), cloths = new WeakMap();
+/** A suit for somewhere that has no weed: rags in the colours of its ground, its trees and its walls. */
+export function ragsOf(map) {
+  if (map.ghillie) return weedOf(map);
+  const whole = map.whole ?? map;
+  if (!cloths.has(whole)) { const f = whole.floor ?? [0.5, 0.5, 0.45], w = whole.wall ?? f, l = whole.leaves ?? [w], tone = (c, k) => c.map((v) => Math.min(1, v * k)); cloths.set(whole, { ...PLAIN, tints: [tone(f, 0.92), tone(f, 0.76), tone(l[0], 0.95), tone(l[1] ?? w, 0.85), tone(f, 1.05)], suit: tone(f, 0.7), tall: 0.95, lean: 0.75 }); }
+  return cloths.get(whole);
+}
 /** One strand, standing on its tail at x, y, z. n: which, so that it is the same every time. w: of what kind. */
 export function strand(list, x, y, z, high, n, time = null, w = PLAIN) {
   const c = w.tints[Math.floor(luck(n) * w.tints.length)], v = 0.84 + luck(n + 0.3) * 0.3, tall = high * w.tall, turn = luck(n + 0.5) * 6.28, tilt = (luck(n + 0.7) - 0.5) * w.lean, phase = time ?? x + z;

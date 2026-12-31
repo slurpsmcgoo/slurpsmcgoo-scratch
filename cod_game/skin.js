@@ -13,6 +13,12 @@ export const GEAR = ['Nothing', 'Santa suit', 'Ice spikes', 'Flames', 'Horns and
   'Cod cap', 'Backwards cap', 'Fedora', 'Beret', 'Hard hat', 'Captain’s hat', 'Cowboy hat', 'Chef’s hat', 'Propeller beanie', 'Headphones', 'Wizard hat', 'Scholar’s cap', 'Summa cod laude gown']; // these are won: feats.js, and see LAUDE
 /** What it has over its eyes or in its mouth, whatever else it wears. */
 export const FACES = ['Nothing', 'Ski goggles', 'Sunglasses', 'Corn cod pipe'];
+/** Tattoos, drawn by ink.js: which, in what ink, and where. Free for anybody. */
+export const TATTOOS = ['Nothing', 'Anchor', 'Star', 'Mum', 'Skull', 'Lightning', 'Hook', 'Fishbone', 'Dagger', 'Compass', 'Ship’s wheel', 'Trident', 'Waves', 'Tribal', 'Web', 'Rose', 'Crown', 'Eight ball', 'Moon and stars', 'Tally', 'Barcode', 'Smile', 'Two fish', 'Cod for life', 'Sea snake'];
+export const INKS = [['Ink', '#14202e'], ['White', '#f6f6f2'], ['Red', '#c4212b'], ['Blue', '#1f5fd0'], ['Green', '#17804a'], ['Gold', '#eab021'], ['Pink', '#f04fa0'], ['Teal', '#19b8b0']];
+export const SPOTS = ['Flank', 'Cheek', 'Tail', 'All over'];
+/** The badges of the sides in Hard Tackle Box, and of each cod where there are none: shape and colour go together. */
+export const BADGES = 7;
 /** Finishes for the cod gun, and what it fires: name, colour, and how much it glows. The last one changes colour. */
 export const FINISHES = [['Cod', null], ['Copper', '#d9743a'], ['Mint', '#7fe0b4'], ['Midnight', '#34407f'], ['Bubblegum', '#ff86c4'], ['Ice', '#a8ecff', 0.25], ['Toxic', '#7dff3a', 0.35], ['Magma', '#ff5a1f', 0.4], ['Chrome', '#e4ebf2', 0.12], ['Gold', '#ffc72e', 0.25], ['Rainbow', '#ff5fae', 0.3]];
 /** What comes out of whoever you cod, as well as the usual: name, colours, and how it flies. */
@@ -67,8 +73,8 @@ export const mayUse = (beaten, { pattern = 0, gear = 0, gun = 0, burst = 0, face
 export const nextTrophy = (beaten) => TROPHIES.find(([w]) => w > beaten);
 const isColour = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const within = (v, list) => (Number.isInteger(v) && v >= 0 && v < list.length ? v : 0);
-/** The gun's finish, the burst and the glasses, left out when there is none. They stay when the colours change. */
-export const extras = (from) => { const gun = within(from?.gun, FINISHES), burst = within(from?.burst, BURSTS), face = within(from?.face, FACES); return { ...(gun ? { gun } : {}), ...(burst ? { burst } : {}), ...(face ? { face } : {}) }; };
+/** The tattoo, the gun's finish, the burst and the glasses, left out when there is none. They stay when the colours change. */
+export const extras = (from) => { const gun = within(from?.gun, FINISHES), burst = within(from?.burst, BURSTS), face = within(from?.face, FACES), tattoo = within(from?.tattoo, TATTOOS), ink = within(from?.ink, INKS), spot = within(from?.spot, SPOTS); return { ...(tattoo ? { tattoo, ...(ink ? { ink } : {}), ...(spot ? { spot } : {}) } : {}), ...(gun ? { gun } : {}), ...(burst ? { burst } : {}), ...(face ? { face } : {}) }; };
 /** The name of a level's reward. */
 export const rewardName = ([, part, i]) => ({ gun: `${FINISHES[i]?.[0]} cod gun`, burst: `${BURSTS[i]?.[0]} when you cod someone`, gear: GEAR[i], face: FACES[i], pattern: `${PATTERNS[i]} pattern` })[part];
 /** A whole skin from a saved, old or untrusted one; null if there is nothing usable. */
@@ -80,16 +86,23 @@ export function cleanSkin(from) {
 export const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const whole = (hex) => parseInt(hex.slice(1), 16) || 1; // a 24-bit number, which a float holds exactly; never 0
 const packed = new Map();
-/** Four numbers that tell gl.js how to paint a skin. fins: a team's colour, to use instead. */
-export function packSkin(skin, fins) {
+/** Four numbers that tell gl.js how to paint a skin, and `ink`, another for its tattoo. fins: a team's colour, to use instead. badge: 1 to BADGES, for one on its shoulder. */
+export function packSkin(skin, fins, badge = 0) {
   if (!skin) return null;
-  const key = `${Object.values(skin)}${fins ?? ''}`;
+  const key = `${Object.values(skin)}|${Object.keys(skin).length}|${skin.tattoo ?? 0},${skin.ink ?? 0},${skin.spot ?? 0}|${fins ?? ''}|${badge}`;
   if (!packed.has(key)) {
     if (packed.size > 200) packed.clear();
     const [r, g, b] = rgb(skin.eyes).map((v) => Math.round(v * 31));
-    packed.set(key, [whole(skin.belly), whole(skin.marks), fins ? (Math.round(fins[0] * 255) << 16) + (Math.round(fins[1] * 255) << 8) + Math.round(fins[2] * 255) : whole(skin.fins), 2 + skin.pattern + 64 * (r * 1024 + g * 32 + b)]);
+    packed.set(key, Object.assign([whole(skin.belly), whole(skin.marks), fins ? (Math.round(fins[0] * 255) << 16) + (Math.round(fins[1] * 255) << 8) + Math.round(fins[2] * 255) : whole(skin.fins), 2 + skin.pattern + 64 * (r * 1024 + g * 32 + b) + 2097152 * badge], { ink: skin.tattoo ? skin.tattoo + 32 * (skin.ink ?? 0) + 256 * (skin.spot ?? 0) : 0 }));
   }
   return packed.get(key);
+}
+const hex = (c) => `#${c.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('')}`;
+/** What to wear so as not to be seen on an arena: its own ground, its green or its walls, in patches. n: which of a few, so that not everybody is the same. from: their own skin, whose tattoo and build they keep. */
+export function camouflage(map, n = 0, from = null) {
+  const ground = map.floor ?? [0.5, 0.5, 0.45], other = map.leaves?.length ? map.leaves[n % map.leaves.length] : map.wall ?? ground, mix = (a, b, t) => a.map((v, i) => v * (1 - t) + b[i] * t), k = 0.84 + (n % 3) * 0.06;
+  const body = mix(ground, other, 0.18 + (n % 4) * 0.08).map((v) => v * k), marks = mix(other, ground, 0.2).map((v) => v * 0.7), { tattoo, ink, spot, build = 0 } = from ?? {};
+  return { body: hex(body), belly: hex(mix(ground, [0.8, 0.78, 0.7], 0.25).map((v) => v * 0.82)), marks: hex(marks), fins: hex(mix(body, marks, 0.5)), eyes: '#d8d4c4', pattern: 22, build, gear: 0, ...(tattoo ? { tattoo, ink, spot } : {}) };
 }
 /** Something nobody has picked before. */
 export function randomSkin(random = Math.random) {

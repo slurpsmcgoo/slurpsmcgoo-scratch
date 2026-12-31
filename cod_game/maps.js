@@ -1366,7 +1366,8 @@ export const GILLED = {
 // ---------- more of the same, elsewhere ----------
 // Other country to hide in, each with its own weed and so its own suits (`weed`: see weedOf in ghillie.js). `wild` lays one out: half of it, and the other
 // half is the same turned round. dug: trenches, plots: flat ground for buildings [x0, z0, x1, z1, how high], way: paths, 0 along the middle of one.
-function wild({ salt, dug, plots, land, way = () => 99, deep = 1.75, flats = () => 0, woods = 30, high, fell = tree, grass = 70, fields = [], built, paint, half = 100, ...more }) {
+function wild({ salt, dug, plots, land, way: lane = () => 99, deep = 1.75, flats = () => 0, woods = 30, high, fell = tree, grass = 70, fields = [], built, paint, half = 100, ...more }) {
+  const way = (x, z) => Math.min(lane(x, z), lane(-x, -z)); // everything is the same turned half round, or it would be better on one side: no hill may break that either
   const cut = (x, z) => Math.min(99, ...dug.map((l) => Math.min(fromLine(x, z, ...l), fromLine(-x, -z, ...l)))), shape = flattened(land, plots, 9), edge = (x, z) => Math.abs(x) + Math.abs(z) < 138 && Math.max(Math.abs(x), Math.abs(z)) < 92;
   const clear = (x, z, r) => plots.every(([a, b, c, d]) => [1, -1].every((s) => x * s < a - r || x * s > c + r || z * s < b - r || z * s > d + r)) && cut(x, z) > 2.4 + r && edge(x, z);
   const strew = (n, from, r) => Array.from({ length: n * 4 }, (_, i) => [-92 + chance(salt + from + i) * 184, -92 + chance(salt + from + i + 0.5) * 91]).filter(([x, z]) => clear(x, z, r) && way(x, z) > r + 0.6).slice(0, n);
@@ -1392,7 +1393,7 @@ const ICE = (x, z) => Math.abs(z * 0.94 + x * 0.34 - 5 * Math.sin(x * 0.05)), WI
   id: 'winter', name: 'Cod Winter', salt: 4200, snow: true, wind: [6.2, 2.4],
   dug: [[-80, -30, -58, -24], [-58, -24, -38, -34], [-38, -34, -20, -28], [-58, -24, -62, -44], [16, -38, 38, -44], [38, -44, 60, -36], [38, -44, 36, -62]],
   plots: [[-52, -70, -26, -50, 4], [54, -72, 78, -50, 4.6], [-6, -54, 12, -38, 3.6]],
-  land: (x, z) => (2.6 + 1.9 * Math.cos(x * 0.06 - z * 0.045) + 1.5 * Math.cos(x * 0.034 + z * 0.09 + 0.6) + twinHills(x, z, -30, -16, 3.2, 11) + twinHills(x, z, 52, -14, 4, 13) + twinHills(x, z, -78, -58, 3.4, 13) + 1.2) * ease((ICE(x, z) - 4) / 11) + 0.25,
+  land: (x, z) => (2.6 + 1.9 * Math.cos(x * 0.06 - z * 0.045) + 1.5 * Math.cos(x * 0.034 + z * 0.09) + twinHills(x, z, -30, -16, 3.2, 11) + twinHills(x, z, 52, -14, 4, 13) + twinHills(x, z, -78, -58, 3.4, 13) + 1.2) * ease((ICE(x, z) - 4) / 11) + 0.25,
   flats: (x, z) => ICE(x, z) < 6.5, way: (x, z) => Math.abs(z + 45 - 7 * Math.sin(x * 0.045)),
   woods: 74, fell: (x, z, i) => fir(x, z, 0.95 + (i % 4) * 0.17), grass: 66,
   built: [
@@ -1411,7 +1412,7 @@ const RING = Array.from({ length: 9 }, (_, i) => [Math.cos(i * 0.698) * 7.5, Mat
   id: 'bracken', name: 'Bracken Point', salt: 7300,
   dug: [[-70, -46, -46, -40], [-46, -40, -30, -48], [-30, -48, -10, -40], [-46, -40, -44, -20], [20, -24, 42, -18], [42, -18, 66, -26], [42, -18, 46, -40]],
   plots: [[-76, -76, -50, -58, 5], [8, -72, 30, -54, 4.4], [60, -60, 80, -42, 5.2], [-10, -10, 10, 0, 5.4]],
-  land: (x, z) => 2.6 + 2.2 * Math.cos(x * 0.052 + z * 0.06) + 1.8 * Math.cos(x * 0.09 - z * 0.03 + 1) + twinHills(x, z, 0, 0, 1.9, 17) + twinHills(x, z, -16, -26, 3.2, 10) + twinHills(x, z, 34, -56, 3.4, 12) + twinHills(x, z, -84, -18, 4.2, 14) + 0.4 * Math.cos(x * 0.24 + z * 0.19),
+  land: (x, z) => 2.6 + 2.2 * Math.cos(x * 0.052 + z * 0.06) + 1.8 * Math.cos(x * 0.09 - z * 0.03) + twinHills(x, z, 0, 0, 1.9, 17) + twinHills(x, z, -16, -26, 3.2, 10) + twinHills(x, z, 34, -56, 3.4, 12) + twinHills(x, z, -84, -18, 4.2, 14) + 0.4 * Math.cos(x * 0.24 + z * 0.19),
   way: (x, z) => Math.abs(z + 32 + 8 * Math.sin(x * 0.04 + 0.5)), woods: 20, fell: (x, z, i) => tree(x, z, 2.7 + (i % 3) * 0.5, 1.6 + (i % 3) * 0.3, 2.2, 0.4), grass: 92,
   built: [
     ...wall(-72, -72, -56, -72, 4.4, [-64], 0, 3), ...wall(-72, -62, -62, -62, 3.4, [-68], 0, 3), ...wall(-72, -71.8, -72, -62.2, 5.6, [], 0, 3), ...wall(-56, -71.8, -56, -65, 3.4, [-68.4], 0, 3), boulder(-59, -62.4, 1.3, 0.9, 1.1), boulder(-65, -67, 0.9, 0.5, 1.1), // the chapel
@@ -1431,18 +1432,18 @@ const CORN = wild({
   id: 'corn', name: 'Children of the Cod', salt: 9100,
   dug: [[-88, -34, -62, -36], [-14, -30, 8, -36], [8, -36, 30, -32], [8, -36, 6, -54]], deep: 1.6,
   plots: [[-60, -78, -30, -56, 3], [50, -74, 80, -52, 3.4], [14, -60, 30, -44, 3]],
-  land: (x, z) => 1.5 + 1.3 * Math.cos(x * 0.05 + z * 0.04) + 1.1 * Math.cos(x * 0.028 - z * 0.066 + 0.8) + twinHills(x, z, -30, -14, 2.4, 13) + twinHills(x, z, 60, -24, 2.6, 14) + 0.25 * Math.cos(x * 0.2 + z * 0.16),
+  land: (x, z) => 1.5 + 1.3 * Math.cos(x * 0.05 + z * 0.04) + 1.1 * Math.cos(x * 0.028 - z * 0.066) + twinHills(x, z, -30, -14, 2.4, 13) + twinHills(x, z, 60, -24, 2.6, 14) + 0.25 * Math.cos(x * 0.2 + z * 0.16),
   way: (x, z) => Math.min(Math.abs(x + 22 - 3 * Math.sin(z * 0.05)), Math.abs(x - 22 + 3 * Math.sin(-z * 0.05)), Math.abs(Math.abs(z) - 47 - 2 * Math.sin(x * 0.05) * Math.sign(z))), woods: 16, fell: (x, z, i) => tree(x, z, 3 + (i % 3) * 0.5, 2 + (i % 3) * 0.3, 2.8, 0.42), grass: 22,
   fields: [[-88, -30, -56, -4], [-50, -40, -26, -4], [-16, -26, 16, -2], [28, -42, 52, -4], [60, -44, 88, -6], [-10, -80, 12, -58], [-86, -72, -66, -52], [32, -84, 48, -56]],
   built: [
-    ...barn(-46, -68, true), ...house(-36, -62, 5.4, 5, 2, 1), ...silo(-55, -61), ...bale(-41, -58), ...tractor(-52, -74, true), crate(-34, -72, 0.8, 1.6, 1.3), ...house(64, -64, 6, 5.4, 2, 2), ...hall(74, -58, 5, 4.4, 3), ...car(56, -57, false, 5), ...bale(54, -70, true), ...cabin(22, -52, 1), ...bale(28, -46),
+    ...barn(-50.6, -69.4, true), ...house(-35.2, -62, 5.4, 5, 2, 1), ...silo(-56, -59.4), ...bale(-46, -59), ...tractor(-37, -74.4, true), crate(-33, -70.6, 0.8, 1.6, 1.3), ...house(64, -64, 6, 5.4, 2, 2), ...hall(74, -58, 5, 4.4, 3), ...car(56, -57, false, 5), ...bale(54, -70, true), ...cabin(22, -52, 1), ...bale(28, -46),
     ...fence(-62, -54, -28, -54, [10, 26]), ...fence(48, -50, 82, -50, [14]), ...bale(-60, -48), ...bale(18, -38), ...bale(44, -48, true), ...bale(-20, -82), ...bale(80, -48),
     log(-24, -24, true), log(56, -14, false), log(-72, -44, true), log(20, -76, true),
   ],
   paint: (x, z, d, way) => { const rough = Math.sin(x * 0.33 + 1) * Math.cos(z * 0.28) + Math.sin(x * 0.12 - z * 0.13); return d < 1.7 ? [0.4, 0.31, 0.2] : way < 1.2 ? [0.62, 0.5, 0.33] : rough > 0.6 ? [0.7, 0.57, 0.26] : rough < -0.8 ? [0.54, 0.42, 0.2] : [0.63, 0.5, 0.23]; },
   weed: { tints: [[0.82, 0.62, 0.24], [0.74, 0.57, 0.22], [0.9, 0.72, 0.32], [0.62, 0.54, 0.22], [0.78, 0.56, 0.2]], suit: [0.62, 0.46, 0.18], tall: 1.22, wide: 0.85, lean: 0.35, head: [0.95, 0.78, 0.26] },
   golds: paired([[-20.5, -34.5], [54.5, -34.5], [-62.5, -44.5], [32.5, -52.5], [-24.5, -86.5]]), kegs: paired([[-30.5, -50.5], [58.5, -47.5], [16.5, -64.5], [-64.5, -78.5], [24.5, -24.5]]),
-  picks: [...twins('snipe', -26.5, -74.5), ...twins('snipe', 56.5, -20.5), ...twins('rail', 20.5, -14.5), ...twins('rocket', -53.5, -46.5), ...twins('shell', -24.5, -58.5), ...twins('smg', 26.5, -84.5), ...twins('mini', 84.5, -48.5), ...twins('plate', -58.5, -82.5), ...twins('zap', 46.5, -44.5), ...twins('saw', -90.5, -46.5)],
+  picks: [...twins('snipe', -26.5, -74.5), ...twins('snipe', 56.5, -20.5), ...twins('rail', 20.5, -14.5), ...twins('rocket', -53.5, -46.5), ...twins('shell', -26.5, -54.5), ...twins('smg', 26.5, -84.5), ...twins('mini', 84.5, -48.5), ...twins('plate', -58.5, -82.5), ...twins('zap', 46.5, -44.5), ...twins('saw', -90.5, -46.5)],
   floor: [0.6, 0.5, 0.25], wall: [0.46, 0.42, 0.32], leaves: [[0.4, 0.45, 0.17], [0.52, 0.5, 0.2], [0.6, 0.48, 0.18]],
 });
 /** Everywhere that people wear a ghillie suit. */
