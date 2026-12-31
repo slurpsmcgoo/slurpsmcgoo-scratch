@@ -93,6 +93,18 @@ export const CREW = [
   { name: 'Demolitions', lo: [3, fitted(1, 1, 0), 9, 1, BLAST, PHOSPHOR] }, { name: 'Breacher', lo: [7, fitted(1, 1, 1), 11, 1, BLAST, FRAG] }, { name: 'Overwatch', lo: [5, fitted(1, 2, 0), 10, 1, PHOSPHOR, SMOKE] },
 ];
 
+/** What bots bring where everybody picks: with every kind of gun among them, and somebody with mines. HIDDEN: where they lie in the weed, with more to reach across it. Primary, its parts, sidearm, its parts, and what to throw or lay. */
+const OWNED = [
+  [2, fitted(1, 1, 0), 9, 1, FRAG, SMOKE], [13, fitted(1, 1, 1), 9, 1, FRAG, CODMORE], [3, fitted(1, 1, 0), 10, 1, BLAST, FRAG], [14, fitted(0, 1, 0), 9, 1, CODMORE, FRAG], [7, fitted(0, 1, 1), 11, 1, HOPPER, BLAST], [17, fitted(1, 2, 0), 10, 1, HOPPER, SMOKE],
+  [4, fitted(1, 1, 0), 9, 1, FRAG, PHOSPHOR], [0, fitted(1, 1, 1), 12, 0, FRAG, HOPPER], [16, fitted(0, 1, 0), 9, 1, BLAST, FRAG], [6, fitted(1, 2, 0), 10, 1, CODMORE, SMOKE], [8, fitted(0, 1, 1), 11, 1, FRAG, BLAST], [1, fitted(1, 1, 1), 9, 1, BLAST, HOPPER], [15, fitted(0, 1, 0), 10, 1, FRAG, CODMORE],
+];
+const HIDDEN = [
+  [17, fitted(1, 2, 0), 10, 1, CODMORE, SMOKE], [2, fitted(1, 2, 0), 9, 1, FRAG, SMOKE], [6, fitted(1, 2, 0), 10, 1, HOPPER, FRAG], [15, fitted(1, 1, 0), 9, 1, BLAST, FRAG], [5, fitted(1, 2, 0), 9, 1, HOPPER, SMOKE],
+  [18, fitted(1, 2, 0), 11, 1, CODMORE, FRAG], [13, fitted(1, 1, 0), 9, 1, FRAG, HOPPER], [4, fitted(1, 1, 0), 10, 1, FRAG, PHOSPHOR], [19, fitted(0, 2, 0), 9, 1, FRAG, SMOKE], [16, fitted(1, 1, 0), 9, 1, FRAG, HOPPER], [3, fitted(1, 1, 0), 10, 1, BLAST, FRAG],
+];
+/** Those of bot number id: the same on either side, whose numbers take turns. */
+export const botTackle = (id, hidden) => { const all = hidden ? HIDDEN : OWNED; return [...all[((id >> 1) * 5) % all.length]]; };
+
 const made = new Map();
 /** Everything about a gun with those things on it. code: gun and parts in one number, which is what a shot carries. */
 export function gunWith(i, m) {
