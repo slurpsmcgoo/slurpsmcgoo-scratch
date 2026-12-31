@@ -6,6 +6,7 @@ import { DULL, SEEN, aboard, begin as muster, creeping, facing, flownIn, heli, h
 import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders, settleIn, outFor } from './sectors.js';
 import { EACH, LESSON, QUESTIONS, mark } from './trivia.js';
 import { lurk, stalk } from './stalk.js';
+import { newStash, runStash, stashOrders } from './deaddrop.js';
 import { RANGE as YARD, groundAt, mapById, placeFor, slopeAt } from './maps.js';
 import { HARDER, cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
@@ -258,7 +259,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   const place = ownMap(mapById(placeFor(rules.mode, map)));
   place.pads = rules.pads ? (place.jumps ?? []).map(([x, z, tx, tz, time]) => ({ x, z, y: groundAt(place, x, z), tx, tz, ty: groundAt(place, tx, tz), time })) : [];
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], drops: [], copters: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], clouds: [], mines: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies', 'school'].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], drops: [], copters: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], clouds: [], mines: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies', 'school'].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, stash: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
@@ -273,6 +274,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   if (rules.mode === 'sectors' || front(g)) layOut(g);
   if (six(g)) muster(g);
   if (rules.mode === 'bomb') g.bomb = { round: 0, attack: 0, over: 0, by: -1, x: 0, y: -50, z: 0, planted: -1, fuse: 0, left: ROUND, who: -1, work: 0, aim: 0, idle: true };
+  if (rules.mode === 'stash') g.stash = newStash();
   if (allows(g, KINDS.musket) && rules.guns === 'pickups' && !rules.few && !six(g) && map !== YARD.id) for (const [x, z] of oldGuns(g.map)) g.picks.push({ kind: 'musket', x, z, y: groundAt(place, x, z), wait: 0 });
   if (g.wave) { // the seats nobody defends from are where they come from
     g.home = g.map.spawns[seed % g.map.spawns.length];
@@ -1364,6 +1366,7 @@ function orders(g, e) {
   if (g.bomb) return bombOrders(g, e);
   if (six(g)) return sixOrders(g, e);
   if (g.sectors.length) return sectorOrders(g, e);
+  if (g.stash) return stashOrders(g, e);
   if (!g.flags.length) return null;
   const mine = g.flags[e.team], theirs = g.flags[1 - e.team], H = habits(g, e);
   if (theirs.by === e.id) return mine.home;
@@ -2097,7 +2100,7 @@ function runBot(g, e, dt) {
   const fetching = g.tanks.some((t) => t.fetch === e.id && t.asked > g.t - 2), dash = fetching || roaming ? null : storm(g, e, foe && !foe.dead ? Math.hypot(foe.x - e.x, foe.z - e.z) : Infinity, () => random(g)); // over the beach
   if (dash?.hold) { [mx, mz] = [dash.hold[0] - e.x, dash.hold[1] - e.z].map((v) => Math.max(-1, Math.min(1, v * 2))); e.rest = [e.x, e.z, g.t]; if (!foe) want = Math.PI; }
   else if (dash) { if (dash.run) [mx, mz] = dash.run; else if (foe && e.field) { const to = downhill(g.map, e.field, e), d = to && Math.hypot(...to); if (d) [mx, mz] = to.map((v) => v / d); } if (mx || mz) want = Math.atan2(-mx, -mz); }
-  const running = !!dash && !dash.hold, sneak = g.map.ghillie && !e.zombie && !roaming && !dash && !post ? stalk(g, e, foe && !foe.dead ? foe : null, [mx, mz, want], { reach: gunOf(e) ? e.keep * 1.7 : 24, busy: e.busy, random: () => random(g) }) : null;
+  const running = !!dash && !dash.hold, sneak = g.map.ghillie && !e.zombie && !roaming && !dash && !post ? stalk(g, e, foe && !foe.dead ? foe : null, [mx, mz, want], { reach: gunOf(e) ? e.keep * 1.7 : 24, busy: e.busy, stay: !!g.stash && !!e.goal && g.t > g.stash.due - 4 && Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 1.3 && Math.hypot(g.stash.x - e.x, g.stash.z - e.z) < 3, random: () => random(g) }) : null;
   if (sneak) { [mx, mz, want] = sneak; if (Math.hypot(mx, mz) < 0.5) e.rest = [e.x, e.z, g.t]; } // keeping still isn't being stuck
   const out = wits > 1 ? danger(g, e) : g.tanks.length ? dodge(g, e) : null;
   if (out) [mx, mz] = [out[0] * 1.1, out[1] * 1.1];
@@ -2691,6 +2694,7 @@ export function step(g, input, dt) {
   if (g.sectors.length && !g.winner) runSectors(g, dt);
   if (front(g) && !g.winner && !g.guest) runShells(g);
   if (g.bomb && !g.winner) runBomb(g, dt);
+  if (g.stash && !g.winner) runStash(g, dt, { places: () => clearings(g.map), random: () => random(g), win: (e) => win(g, e) });
   if (g.mines.length && !g.guest) runMines(g, dt);
   if (g.clouds.length) runClouds(g);
   if (six(g) && !g.winner && !g.guest) runSix(g, dt);

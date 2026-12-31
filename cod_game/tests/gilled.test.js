@@ -1,11 +1,13 @@
 // All Gilled Up and what came with it: ghillie suits, bots that stalk, mines, bullets through walls, the big guns and their skins.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, createRange, equip, eyes, fire, flyShots, helps, punch, rayWorld, spawn, spots, step, target } from '../sim.js';
+import { createGame, createRange, equip, eyes, fire, flood, flyShots, helps, placeAt, punch, rayWorld, spawn, spots, step, target } from '../sim.js';
 import { ARMS, CODMORE, HOPPER, NADES, OWN, WRAPS, botTackle, cleanLoadout, gunWith, wrapOf, wrapped } from '../arsenal.js';
 import { cleanRules, tackled } from '../rules.js';
 import { LISTS } from '../lists.js';
-import { groundAt, mapById } from '../maps.js';
+import { WILDS, groundAt, mapById } from '../maps.js';
+import { OPENING } from '../deaddrop.js';
+import { weedOf } from '../ghillie.js';
 import { leafy } from '../stalk.js';
 
 const idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
@@ -99,10 +101,15 @@ test('skins are won gun by gun, and each has one of its own', () => {
   assert.deepEqual(cleanLoadout([2, 0, 8, 0, 0, 1, 999, -1]).slice(6), [0, 0]);
 });
 test('the map: anybody can get anywhere on it from any start, and there is weed all over', () => {
-  const m = mapById('gilled');
-  assert.ok(m.ghillie && m.size >= 90 && m.beds.length > 100 && m.tufts.length > 400);
+  for (const id of WILDS) {
+  const m = mapById(id);
+  assert.ok(m.id === id && m.ghillie && m.size >= 90 && m.beds.length > 100 && m.tufts.length > 400);
+  const way = flood(m, ...m.spawns[0]);
+  for (const [x, z] of [...m.spawns, ...m.bases, ...m.golds, ...mapById(id).picks.map((p) => p.slice(1))]) assert.ok(way[placeAt(m, x, z, groundAt(m, x, z))] >= 0, `${id} ${x},${z}`);
   const high = []; for (let x = -90; x <= 90; x += 10) for (let z = -90; z <= 90; z += 10) high.push(groundAt(m, x, z));
   assert.ok(Math.max(...high) - Math.min(...high) > 4, 'hills');
+  }
+  assert.equal(new Set(WILDS.map((id) => `${weedOf(mapById(id)).tints[0]}`)).size, WILDS.length, 'a suit for each');
 });
 test('the practice range with a loadout: just those guns, changed at once, and never out of anything', () => {
   const g = createRange(3, [14, 0, 9, 0, 4, 5, 0, 0]), [me] = g.ents, { clip, spare } = ARMS[14];
@@ -177,4 +184,33 @@ test('bots bring every kind of gun, alike on both sides, and lay mines and shoot
     for (let i = 0; i < 60 * 12 && !shot; i++) { me.y = -40; me.vy = 0; if (!h.mines.length) { const x = it.x - Math.sin(it.yaw) * 8, z = it.z - Math.cos(it.yaw) * 8; if (Math.abs(x) < 20 && Math.abs(z) < 20) h.mines = [{ id: 900 + n, by: me.id, kind: CODMORE, x, y: groundAt(h.map, x, z), z, yaw: 0, t: h.t, hop: 0 }]; } step(h, idle, 1 / 60); shot += h.mines.some((m) => m.shot === it.id); h.events.length = 0; }
   }
   assert.ok(shot, 'a bot shoots one it has seen');
+});
+test('dead drop: warning, then whoever stays beside it alone opens it, and the next one is far away', () => {
+  const g = createGame({ map: 'gilled', bots: 3, seats: 4, seed: 4, rules: cleanRules({ mode: 'stash', kits: 2, cods: 4, caps: 3 }) }), news = [], run = (s, at = {}) => { for (let i = 0; i < s * 60 && !g.winner; i++) { for (const e of g.ents) { const p = at[e.id] ?? [90, 0, e.id * 3 - 60]; Object.assign(e, { x: p[0], z: p[2], y: p[1] || groundAt(g.map, p[0], p[2]) + 0.1, vx: 0, vy: 0, vz: 0, dead: 0, shield: 9 }); } step(g, idle, 1 / 60); news.push(...g.events.splice(0).filter((e) => e.type === 'stash')); } }, s = g.stash;
+  for (const e of g.ents) e.bot = false;
+  const [a, b] = [g.ents.find((e) => !e.team), g.ents.find((e) => e.team)], here = () => [s.x + 1, 0, s.z];
+  run(1);
+  assert.ok(news.at(-1).what === 'soon' && s.due > g.t + 15 && !s.down);
+  run(5, { [a.id]: here() });
+  assert.equal(s.work, 0, 'it has not landed');
+  run(s.due - g.t + 0.1);
+  run(OPENING / 2, { [a.id]: here() });
+  assert.ok(s.by === a.team && Math.abs(s.work - OPENING / 2) < 0.4, `${s.work}`);
+  const half = s.work;
+  run(3, { [a.id]: here(), [b.id]: here() });
+  assert.ok(Math.abs(s.work - half) < 0.1, 'both there: nothing moves');
+  run(3, { [b.id]: here() });
+  assert.ok(s.work < half / 2, 'undone first');
+  const was = [s.x, s.z];
+  run(OPENING + 5, { [b.id]: here() });
+  assert.deepEqual([...g.teams], b.team ? [0, 1] : [1, 0]);
+  assert.ok(b.score >= 3 && news.some((e) => e.what === 'took' && e.ids.join() === `${b.id}`));
+  run(0.2);
+  assert.ok(Math.hypot(s.x - was[0], s.z - was[1]) > 45 && s.work === 0, 'the next is somewhere else');
+  run(s.due - g.t + 80);
+  assert.ok(news.some((e) => e.what === 'gone'), 'and does not wait for ever');
+  const h = createGame({ map: 'corn', level: 'medium', bots: 15, seats: 16, seed: 2, rules: cleanRules({ mode: 'stash', kits: 2, cods: 16, caps: 3, time: 15 }) });
+  h.ents[0].bot = true;
+  for (let i = 0; i < 60 * 60 * 10 && !h.winner; i++) { step(h, idle, 1 / 60); h.events.length = 0; }
+  assert.ok(h.winner && Math.max(...h.teams) === 3, `${h.teams}`);
 });

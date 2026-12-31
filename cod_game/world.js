@@ -1,5 +1,5 @@
 // The arena, built out of cod.
-import { strand, tuft } from './ghillie.js';
+import { strand, tuft, weedOf } from './ghillie.js';
 import { around, brickAt, brickPlace, dentAt, dug, hash, holds } from './dig.js';
 import { groundAt, mapById, slopeAt } from './maps.js';
 import { put as lay0 } from './gl.js';
@@ -216,14 +216,15 @@ export function buildArena(map, look = level()) {
     for (let y = base; y < l.top - 0.2; y += 2.6) for (const s of [-1, 1]) piece(y + 1.2, [x + px * s * 0.44, Math.min(l.top - 1.1, y + 1.3), z + pz * s * 0.44], [side, (s * HALF), 0], [0.17, 0.2, 2.95], [0.95, 0.76, 0.3], { plain: 0.6 });
     for (let y = base + 0.4, i = 0; y < l.top; y += 0.62, i++) piece(y, [x, y, z], [side + (i % 2 ? Math.PI : 0), 0, 0], [0.13, 0.17, 0.98], [0.9, 0.52, 0.24], { plain: 0.4 });
   }
+  const weed = weedOf(map);
   // Weed: tall thin cod on their noses, swaying. Nothing solid, but good to hide in.
   for (const [bx, bz, r] of map.beds) for (let i = 0, n = Math.round(r * r * 6.5); i < n; i++) {
     const a = i * 2.4, d = r * Math.sqrt((i + 0.5) / n), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d, tall = 1.5 + rand() * 0.9, from = solid.length;
-    if (map.ghillie) strand(solid, x, groundAt(map, x, z), z, tall * 0.92, bx * 7 + i); else put(solid, [x, groundAt(map, x, z) + tall * 0.42, z], [rand() * 6, -HALF + (rand() - 0.5) * 0.3, 0], [tall * 0.13, tall * 0.2, tall], shade(i % 6 ? [0.36, 0.6, 0.22] : [0.62, 0.68, 0.26], 0.3), { wiggle: 0.5, phase: x + z, speed: 1.6, plain: 0.5 });
+    if (map.ghillie) strand(solid, x, groundAt(map, x, z), z, tall * 0.92, bx * 7 + i, null, weed); else put(solid, [x, groundAt(map, x, z) + tall * 0.42, z], [rand() * 6, -HALF + (rand() - 0.5) * 0.3, 0], [tall * 0.13, tall * 0.2, tall], shade(i % 6 ? [0.36, 0.6, 0.22] : [0.62, 0.68, 0.26], 0.3), { wiggle: 0.5, phase: x + z, speed: 1.6, plain: 0.5 });
     plants.push([x, z, from]);
   }
   // Tufts just like somebody hiding (ghillie.js), with nobody in them.
-  if (map.tufts) map.tufts.forEach(([x, z], i) => tuft(solid, x, z, (a, b) => groundAt(map, a, b), i + 100));
+  if (map.tufts) map.tufts.forEach(([x, z], i) => tuft(solid, x, z, (a, b) => groundAt(map, a, b), i + 100, { weed }));
   // Towers beyond the walls: cod standing on their tails.
   if (!map.bare && !map.front) for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + rand() * 0.1;

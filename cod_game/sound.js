@@ -495,6 +495,23 @@ export const rocket = gunfire((near) => clip('launch', 1.25 * near, 0.95 + Math.
 export const crumble = gunfire((near) => { for (let i = 0; i < 9; i++) setTimeout(() => wet(120 + Math.random() * 700, 0.1 + Math.random() * 0.22, 1.5 * near * (1 - i * 0.07)), i * 60 + Math.random() * 50); tone(70, 28, 0.7, 0.6 * near); });
 /** A plate: thrown, bouncing, broken, and through somebody. */
 export const plate = gunfire((near) => clip('throw', 1.1 * near, 0.95 + Math.random() * 0.1));
+let gale = null; // the wind, while there is any
+/** Wind over open ground, rising and falling. how: 0 for none. */
+export function wind(how) {
+  if (!ctx || ctx.state !== 'running') return;
+  if (gale && gale.ctx !== ctx) gale = null; // the sound was started afresh
+  if (!how) { if (gale) { gale.vol.gain.setTargetAtTime(0, ctx.currentTime, 0.2); gale.s.stop(ctx.currentTime + 1); gale = null; } return; }
+  if (!gale) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), vol = ctx.createGain();
+    Object.assign(s, { buffer: hiss, loop: true }); s.playbackRate.value = 0.6;
+    f.type = 'bandpass'; f.Q.value = 1.1; vol.gain.value = 0;
+    s.connect(f).connect(vol).connect(out); s.start();
+    gale = { ctx, s, f, vol };
+  }
+  const t = ctx.currentTime, gust = 0.55 + 0.45 * Math.sin(t * 0.5) * Math.sin(t * 0.23 + 1);
+  gale.f.frequency.setTargetAtTime(260 + 420 * gust, t, 0.3);
+  gale.vol.gain.setTargetAtTime(0.13 * how * (0.35 + gust), t, 0.3);
+}
 /** A window: a hard crack, the pane giving way, and bits raining down. All of it noise, each bit its own, so that no note can be heard in it. */
 export const pane = gunfire((near) => {
   const bit = (freq, sharp, len, vol, wait) => {

@@ -8,7 +8,7 @@ const near = (list, x, z, more = 0) => list.find(([a, b, r = 1.1]) => Math.hypot
 export const leafy = (map, e) => !!(near(map.beds, e.x, e.z) || near(map.tufts ?? [], e.x, e.z));
 /** Somewhere to lie in wait: in the weed, a rush or two away, on the way to wherever the trouble is, and not on top of a friend. */
 export function lair(g, e, random) {
-  const { map } = g, all = [...map.beds, ...(map.tufts ?? [])], wide = map.size * 0.55, a = random() * Math.PI * 2, k = Math.sqrt(random()) * wide, to = e.mem ? [e.mem.x, e.mem.z] : [Math.cos(a) * k, Math.sin(a) * k], mates = g.ents.filter((o) => o !== e && !o.dead && o.stalk?.at);
+  const { map } = g, all = [...map.beds, ...(map.tufts ?? [])], wide = map.size * 0.55, a = random() * Math.PI * 2, k = Math.sqrt(random()) * wide, to = e.mem ? [e.mem.x, e.mem.z] : g.stash && g.stash.due < Infinity ? [g.stash.x + Math.cos(a) * 14, g.stash.z + Math.sin(a) * 14] : [Math.cos(a) * k, Math.sin(a) * k], mates = g.ents.filter((o) => o !== e && !o.dead && o.stalk?.at);
   let best = null, top = -Infinity;
   for (let i = 0; i < 28; i++) {
     const [x, z, r = 0] = all[Math.floor(random() * all.length)], d = Math.hypot(x - e.x, z - e.z), off = Math.hypot(x - to[0], z - to[1]);
@@ -31,7 +31,7 @@ export function noticed(g, e, foe) {
   return g.t - (e.loud ?? -9) < 1.5 && -Math.sin(foe.yaw) * dx - Math.cos(foe.yaw) * dz > 0.8 * Math.hypot(dx, dz);
 }
 /** What it does with where it meant to go: [mx, mz, want], or null to fight as anywhere else. reach: how far its gun is good for. busy: it has an errand. */
-export function stalk(g, e, foe, [mx, mz, want], { reach, busy, random }) {
+export function stalk(g, e, foe, [mx, mz, want], { reach, busy, stay = false, random }) {
   const s = e.stalk;
   if (!s) return null;
   if (e.hp < s.hp) s.hit = g.t;
@@ -42,6 +42,7 @@ export function stalk(g, e, foe, [mx, mz, want], { reach, busy, random }) {
     if (Math.hypot(foe.x - e.x, foe.z - e.z) <= reach) return [0, 0, want];
     return [mx * CREEP, mz * CREEP, want];
   }
+  if (stay) return [0, 0, Math.atan2(e.x - g.stash.x, e.z - g.stash.z) + Math.PI + Math.sin(g.t * 0.7 + e.id) * 1.2]; // at the canister: keep still, and look outwards
   const there = !busy && s.at && Math.hypot(s.at[0] - e.x, s.at[1] - e.z) < 1.3;
   if (there) {
     if (!s.there) { s.there = true; s.until = g.t + WAIT[0] + random() * WAIT[1]; s.look = e.mem ? Math.atan2(e.x - e.mem.x, e.z - e.mem.z) : Math.atan2(e.x, e.z) + (random() - 0.5) * 2; } // towards them, or the middle
