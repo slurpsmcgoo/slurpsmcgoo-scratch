@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RAIDS, groundAt, mapById, placeFor } from '../maps.js';
 import { cleanRules, played } from '../rules.js';
-import { clearings, createGame, crossOver, flood, placeAt, spawn, step, wound } from '../sim.js';
-import { CHARGE, LIFT, TEAM, guns, pack, places, softened, standing, unpack } from '../six.js';
+import { clearings, createGame, crossOver, fire, flood, inClip, placeAt, spawn, step, wound } from '../sim.js';
+import { CHARGE, LIFT, TEAM, aboard, guns, heli, pack, places, silenced, softened, standing, unpack } from '../six.js';
 
 const idle = { x: 0, z: 0, yaw: 0, pitch: 0 }, rules = cleanRules({ mode: 'six', cods: 64, dark: 1 });
 const raid = (more = {}) => createGame({ map: 'codworth', bots: 0, seats: 64, rules, seed: 5, ...more });
@@ -15,7 +15,9 @@ const run = (g, s) => { const all = []; for (let i = 0; i < s * 60 && !g.winner;
 test('six against the rest, with what each side has', () => {
   const g = still(), us = g.ents.filter((e) => !e.team), them = g.ents.filter((e) => e.team);
   assert.deepEqual([us.length, them.length], [TEAM, 58]);
-  assert.ok(us.every((e) => e.copter && e.salvo && e.slugs && e.armor && e.gun && e.w === 7) && new Set(us.map((e) => JSON.stringify([e.shells, e.belt, e.rounds, e.rockets, e.rails]))).size === 6);
+  assert.ok(us.every((e) => e.boat && e.slugs && e.armor && e.gun && e.w === 7) && new Set(us.map((e) => JSON.stringify([e.shells, e.belt, e.rounds, e.rockets, e.rails]))).size === 6);
+  assert.deepEqual([us.filter((e) => e.salvo).length, us.filter((e) => e.copter).length], [1, 1]);
+  assert.ok([0, 3, 7, 8].every((w) => silenced(g, us[0], w)) && !silenced(g, us[0], 2) && !silenced(g, them[0], 0));
   assert.ok(them.every((e) => e.flint === 1 && !e.gun && !e.copter && !e.salvo && !e.nades && e.w === 10));
   assert.equal(played(rules).cods, 64);
   assert.equal(placeFor('six', 'flats'), 'codworth');
@@ -28,26 +30,54 @@ test('the fort can be crossed: from where they begin to every gun, every camp an
 });
 test('nobody knows until they are heard; a silenced gun isn’t', () => {
   const g = still(), [me] = g.ents;
-  run(g, 1);
+  run(g, 13);
   assert.equal(g.ops.alarm, 0);
   me.loud = g.t; // too far from anybody
-  Object.assign(me, { x: 0, z: -80 });
-  for (const e of g.ents) if (e.team) e.z = 40;
+  Object.assign(me, { x: 0, z: -114 });
+  for (const e of g.ents) if (e.team) e.z = 86;
   run(g, 0.1);
   assert.equal(g.ops.alarm, 0);
-  me.loud = g.t; me.z = 20;
+  me.loud = g.t; me.z = 66;
   assert.ok(run(g, 0.1).some((e) => e.type === 'six' && e.what === 'alarm') && g.ops.alarm === 1);
+});
+test('the black copter sets them down, however many there are, and then goes', () => {
+  for (const squad of [1, 2, 6]) {
+    const g = createGame({ map: 'codworth', bots: 63, seats: 64, rules: { ...rules, squad }, seed: 5 }), us = g.ents.filter((e) => !e.team), [x, z] = g.map.six.from;
+    for (const e of g.ents) { e.bot = false; e.remote = true; }
+    assert.equal(us.length, squad);
+    assert.ok(us.some((e) => e.salvo) && us.some((e) => e.copter));
+    run(g, 5);
+    assert.ok(us.every((e) => e.boat && e.y > 15) && heli(g));
+    run(g, 9);
+    assert.ok(us.every((e) => !e.boat && Math.hypot(e.x - x, e.z - z) < 6 && Math.abs(e.y - groundAt(g.map, e.x, e.z)) < 0.6 && !aboard(g, { ...e })));
+    run(g, 9);
+    assert.equal(heli(g), null);
+  }
+});
+test('no rank comes back by the pick-up once the guns are silent', () => {
+  const g = still(), foe = g.ents.find((e) => e.team), [x, z] = g.map.six.out;
+  g.ops.phase = 1;
+  for (const e of standing(g)) for (const at of [[0, 60], [x, z], [40, 100]]) { [e.x, e.z] = at; assert.ok(places(g, foe).every(([a, b]) => Math.hypot(a - x, b - z) > 48)); }
+});
+test('the silenced SMG has thirty in its clip', () => {
+  const g = still(), [me] = g.ents;
+  run(g, 14);
+  Object.assign(me, { slugs: 90, cool: 0 });
+  let n = 0;
+  while (me.cool < 1 && n < 99) { me.cool = 0; assert.equal(fire(g, me, [0, 0.5, -0.8]), 'fire'); n++; }
+  assert.deepEqual([n, me.slugs, inClip(me, 7)], [30, 60, 30]);
 });
 test('a charge takes a while, and then every gun has to go before the copter comes', () => {
   const g = still(), us = g.ents.filter((e) => !e.team);
+  run(g, 14);
   for (const [i, t] of g.tanks.entries()) {
-    for (const e of us) Object.assign(e, { x: t.x + 3, z: t.z, y: t.y, hp: 2, salvo: 0 });
+    for (const e of us) Object.assign(e, { x: t.x + 3, z: t.z, y: t.y, hp: 2 });
     us.slice(1).forEach((e) => { e.x = t.x + 30; });
     const news = run(g, CHARGE - 1);
     assert.equal(guns(g).length, 3 - i);
     news.push(...run(g, 1.2));
     assert.equal(guns(g).length, 2 - i, 'gone');
-    assert.ok(us.every((e) => e.hp === 5 && e.salvo === 1), 'and they are patched up');
+    assert.ok(us.every((e) => e.hp === 5), 'and they are patched up');
     assert.equal(news.some((e) => e.what === 'clear'), i === 2);
   }
   run(g, 60);
@@ -56,6 +86,8 @@ test('a charge takes a while, and then every gun has to go before the copter com
   Object.assign(us[2], { x, z });
   assert.ok(run(g, LIFT - 2).some((e) => e.what === 'lift') && !g.winner);
   run(g, 3);
+  assert.ok(us[2].boat && !us[0].boat && !g.winner, 'on board');
+  run(g, 6);
   assert.deepEqual([g.won, g.winner], [0, us[2]]);
 });
 test('one life for each of the Six, and the others come back in ranks', () => {
@@ -90,6 +122,6 @@ test('a whole match with bots comes to an end, and its news fits through the wir
   assert.ok(g.winner && news.some((e) => e.what === 'alarm') && news.some((e) => e.shot?.ball) && news.every((e) => ['x', 'y', 'z'].every((k) => e[k] === undefined || Number.isFinite(e[k]))));
   unpack(copy, JSON.parse(JSON.stringify(pack(g))));
   assert.deepEqual([copy.ops.phase, copy.ops.rank, copy.ops.alarm], [g.ops.phase, g.ops.rank, g.ops.alarm]);
-  for (const bad of [null, [1], [NaN, 1, 1, 1, 1, 0, 0, 0], ['x', 1, 1, 1, 1, 0, 0, 0], [0, -1, 1, 1, 1, 0, 0, 0]]) { const was = JSON.stringify(copy.ops); unpack(copy, bad); assert.equal(JSON.stringify(copy.ops), was); }
+  for (const bad of [null, [1], [NaN, ...pack(g).slice(1)], ['x', ...pack(g).slice(1)], [0, -1, ...pack(g).slice(2)]]) { const was = JSON.stringify(copy.ops); unpack(copy, bad); assert.equal(JSON.stringify(copy.ops), was); }
   assert.ok(places(g, g.ents.find((e) => e.team)).length > 5 && mapById('codworth').id === 'codworth' && spawn);
 });

@@ -1266,9 +1266,21 @@ const REDANS = [[52, -12, 5.2, 12], [-52, 4, 4.4, 12]], TRACK = [[0, -84, 0, 84]
 const moor = (x, z) => { let h = 2.4 + 1.1 * Math.sin(x * 0.07 + 1) * Math.cos(z * 0.06) + 0.5 * Math.sin(x * 0.17 - z * 0.13); for (const [a, b, up, r] of REDANS) h += up * Math.exp(-((((x - a) ** 2 + (z - b) ** 2) / (r * r)) ** 1.5)); return h; };
 const redan = (x, z, turn) => { const at = (u, v) => [x + u * Math.cos(turn) - v * Math.sin(turn), z + u * Math.sin(turn) + v * Math.cos(turn)]; return [...[-2.6, 0, 2.6].map((u) => { const [a, b] = at(u, -2.6); return { x: a, z: b, w: Math.abs(Math.cos(turn)) > 0.5 ? 1.3 : 0.4, d: Math.abs(Math.cos(turn)) > 0.5 ? 0.4 : 1.3, h: 0.75, look: 9 }; }), ...[-4.2, 4.2].map((u) => { const [a, b] = at(u, -0.8); return { x: a, z: b, w: Math.abs(Math.cos(turn)) > 0.5 ? 0.4 : 1.6, d: Math.abs(Math.cos(turn)) > 0.5 ? 1.6 : 0.4, h: 1.1, look: 9 }; })]; };
 const tent = (x, z, along) => { const w = along ? 2 : 1.3, d = along ? 1.3 : 2; return [{ x, z, w, d, h: 1, look: 2 }, { x, z, w: along ? 2 : 0.7, d: along ? 0.7 : 2, h: 1.8, look: 2 }]; }; // canvas, too low to get into
-export const STAR = {
-  id: 'codworth', name: 'Fort Codworth', levels: true, size: 84, rim: 3, tile: 2, grain: 1.5, steep: 2.15,
-  ...outline(84, (x, z) => Math.abs(x) + Math.abs(z) < 136),
+// The way in: a wooded glen between rocks, that winds so much that nobody sees the fort until they are out of it. Half a minute at a run.
+const DROPPED = [0, -162], GLEN = [[...DROPPED, 42, -147], [42, -147, 42, -131], [42, -131, -42, -112], [-42, -112, -42, -98], [-42, -98, 0, -76]], inGlen = (x, z) => Math.min(...GLEN.map((l) => fromLine(x, z, ...l)));
+const chance = (n) => { const v = Math.sin(n * 91.7 + 3.1) * 43758.5453; return v - Math.floor(v); };
+/** Places along it, one every `gap` metres, near to far metres to either side. */
+const lining = (gap, near, far, salt) => GLEN.flatMap(([a, b, c, d], k) => { const long = Math.hypot(c - a, d - b), n = Math.round(long / gap); return Array.from({ length: n }, (_, i) => { const q = salt + k * 40 + i, t = (i + 0.2 + chance(q) * 0.6) / n, off = (chance(q + 0.5) < 0.5 ? -1 : 1) * (near + chance(q + 0.7) * (far - near)); return [a + (c - a) * t - ((d - b) / long) * off, b + (d - b) * t + ((c - a) / long) * off]; }); })
+  .filter(([x, z]) => z < -80 && inGlen(x, z) > near - 0.4 && inGlen(x, z) < 8.6 && Math.hypot(x - DROPPED[0], z - DROPPED[1]) > 9);
+/** The same arena further north, `by` metres, so that what is added in the south fits. */
+const northward = (m, by) => { const at = (list) => list.map(([x, z, ...rest]) => [x, z + by, ...rest]); return { ...m,
+  height: (x, z) => m.height(x, z - by), paint: (x, z) => m.paint(x, z - by), boxes: m.boxes.map((b) => ({ ...b, z: b.z + by })), picks: m.picks.map(([k, x, z]) => [k, x, z + by]),
+  ...Object.fromEntries(['beds', 'posts', 'spawns', 'bases', 'golds', 'kegs'].map((k) => [k, at(m[k])])),
+  six: { ...m.six, ...Object.fromEntries(['guns', 'posts', 'camps', 'sentries'].map((k) => [k, at(m.six[k])])), from: at([m.six.from])[0], out: at([m.six.out])[0] } }; };
+const NORTH = 46;
+export const STAR = northward({
+  id: 'codworth', name: 'Fort Codworth', levels: true, size: 130, rim: 3, tile: 2.2, grain: 1.5, steep: 2.15,
+  ...outline(130, (x, z) => { z -= NORTH; return z > -78 ? Math.abs(x) + Math.abs(z) < 136 && Math.abs(x) < 84 && z < 84 : inGlen(x, z) < 10 || Math.hypot(x - DROPPED[0], z - DROPPED[1]) < 13.5; }),
   height: (x, z) => {
     const base = moor(x, z), near = ease((34 - Math.hypot(x - FORT[0], z - FORT[1])) / 10), level = base * (1 - near) + 2.6 * near, d = wallAt(x, z), gate = gateAt(x, z);
     const wall = d < -8.5 ? 0 : d < -3.4 ? 4.4 * ((d + 8.5) / 5.1) : d < 0 ? 4.4 : d < 2 ? 4.4 - 3.1 * d : d < 4.6 ? -1.8 : d < 7.4 ? -1.8 + 2.4 * ((d - 4.6) / 2.8) : 0.6 * Math.max(0, 1 - (d - 7.4) / 7);
@@ -1276,7 +1288,8 @@ export const STAR = {
   },
   paint: (x, z) => {
     const d = wallAt(x, z), way = Math.min(...TRACK.map((l) => fromLine(x, z, ...l)));
-    if (d < -9 || (way < 1.7 && Math.abs(z) < 82)) return [0.56, 0.49, 0.38]; // trodden
+    if (d < -9 || (way < 1.7 && Math.abs(z) < 78) || (z < -76 && inGlen(x, z) < 1.1)) return [0.56, 0.49, 0.38]; // trodden
+    if (z < -80) return Math.sin(x * 0.4) * Math.cos(z * 0.37) > 0.2 ? [0.3, 0.27, 0.18] : [0.24, 0.35, 0.18]; // moss and old leaves
     if (d > 0 && d < 5 && gateAt(x, z) < 0.5) return [0.36, 0.31, 0.24];
     if (REDANS.some(([a, b]) => Math.hypot(x - a, z - b) < 5)) return [0.5, 0.44, 0.33];
     if (z > 74) return [0.62, 0.58, 0.46];
@@ -1293,29 +1306,31 @@ export const STAR = {
     // the fields between: walls and hedges to run to
     ...[[-8, -56, 4], [10, -49, 4], [-9, -38, 3.4], [9, -31, 3.6], [-10, -20, 3], [12, -17, 3.4], [-26, -12, 4], [28, -16, 4], [-34, 16, 3.4], [34, 8, 3.4], [-30, 36, 3.6], [30, 34, 3.6], [12, 50, 3.6], [-12, 52, 3.6], [-22, 62, 3], [22, 62, 3]].map(([x, z, w]) => wallOf(x, z, w)),
     hedge(-44, -56, -30, -56, 2, 0.6), hedge(44, -57, 54, -57, 2, 0.6), hedge(-62, -18, -62, -4, 2, 0.6), hedge(64, 4, 64, 18, 2, 0.6), hedge(-52, 26, -40, 26, 1.8, 0.6), hedge(42, 24, 54, 24, 1.8, 0.6),
-    ...[[-12, -68], [13, -66], [-24, -66], [25, -69], [-38, -66], [38, -65], [-4, -74], [6, -77], [-56, -40], [58, -40], [-66, 20], [68, -20], [-58, 40], [58, 42], [-44, 66], [44, 66], [17, -58], [-18, -60]].flatMap(([x, z], i) => tree(x, z, 3.2 + (i % 3) * 0.4, 2 + (i % 2) * 0.4, 3)),
+    ...[[-12, -68], [13, -66], [-24, -66], [25, -69], [-38, -66], [38, -65], [-4, -74], [6, -77], [-56, -40], [58, -40], [-66, 20], [68, -20], [-58, 40], [58, 42], [-44, 66], [44, 66], [17, -58], [-18, -60], ...lining(3.1, 2.9, 8.4, 1)].flatMap(([x, z], i) => tree(x, z, 3.2 + (i % 3) * 0.4, 2 + (i % 2) * 0.4, 3)),
     // their camps
     ...[[-46, 46], [-41, 50], [-47, 52], [46, 46], [41, 50], [47, 53]].flatMap(([x, z], i) => tent(x, z, i % 2 === 0)), log(-38, 45, true, 1.6), log(38, 45, true, 1.6),
     // the jetty
     ...[-6, 6].flatMap((x) => [crate(x, 77, 1.2, 0.8, 1.2), crate(x * 1.5, 71, 0.8, 1.4, 1.5)]), wallOf(0, 66, 3),
   ],
   ladders: [],
-  beds: [[-6, -62, 2.4], [7, -58, 2], [-20, -22, 2.6], [20, -24, 2.6], [-40, -12, 2.4], [40, -6, 2.4], [-22, 46, 2.4], [22, 48, 2.4], [-2, -47, 2.2], [36, 20, 2], [-38, 28, 2]],
+  beds: [[-6, -62, 2.4], [7, -58, 2], [-20, -22, 2.6], [20, -24, 2.6], [-40, -12, 2.4], [40, -6, 2.4], [-22, 46, 2.4], [22, 48, 2.4], [-2, -47, 2.2], [36, 20, 2], [-38, 28, 2], [-14, -70, 2.6], [12, -72, 2.6], ...lining(8, 1.2, 5.5, 300).map(([x, z], i) => [x, z, 2.1 + (i % 3) * 0.35])],
   posts: [[0, 14]],
-  spawns: [[0, -72], [-46, 58], [46, 58]], bases: [[0, -72], [0, 60]],
-  golds: [[-27, -40], [30, -40], [-7.5, 21], [0, 74], [52, -5], [-52, 11]],
+  spawns: [DROPPED, [-46, 58], [46, 58]], bases: [DROPPED, [0, 60]],
+  golds: [], // ammunition is all there is to find
   kegs: [[5, 22.5], [6.5, 23.5], [10.8, 18], [48.5, -7.5], [-48.5, 8.5], [-30.5, -46], [27, -34], [-10, 27]],
-  picks: [['rocket', -3, -76], ['mini', 3, -76], ['snipe', -5.5, -71], ['shell', 5.5, -71], ['ammo', 0, -78], ['armor', -2, -69], ['armor', 2, -69], ['ammo', 48, -9], ['ammo', -48, 7], ['ammo', 2.5, 18], ['ammo', 0, 72], ['ammo', -24, -40], ['ammo', 33, -40], ['rocket', 8, 17], ['armor', 0, 24], ['mini', 5, 75]].map(([k, x, z]) => [k, x, z]),
+  picks: [['ammo', 0, -74], ['ammo', 48, -9], ['ammo', -48, 7], ['ammo', 2.5, 18], ['ammo', 0, 72], ['ammo', -24, -40], ['ammo', 33, -40], ['ammo', 8, 17]].map(([k, x, z]) => [k, x, z]),
   six: {
-    from: [0, -73, 7], out: [0, 75], // where the Six begin, how far apart, and where they are picked up
+    from: [...DROPPED, 7], out: [0, 75], // where the Six begin, how far apart, and where they are picked up
     guns: [[-22.4, 21.3, 0], [52, -12, 0], [-52, 4, 0]].map(([x, z, a]) => [x, z, a]),
     posts: [[0, 14, 11], [0, 14, 11], [52, -10, 7], [-52, 6, 7], [0, -26, 9], [-28, -34, 9], [32, -34, 9], [-44, 48, 9], [44, 48, 9], [0, 58, 9]], // where the others stand to begin with: [x, z, how far apart]
+    sentries: [[41, -134], [43, -137], [-41, -104], [-43, -101]], // in pairs, in the glen
     camps: [[-46, 58, 8], [46, 58, 8], [0, 14, 9], [-60, -20, 7], [60, -28, 7]],
-    say: ['Six of you. Knock out the three guns, then get to the jetty. Nobody knows you’re here yet', 'There are six of them and 58 of you. One ball, then the codonet. Come at them together'],
+    say: ['Three guns to silence, then out by the jetty. Nobody knows you’re coming', 'A few of them, and a lot of you. One ball, then the codonet. Come at them from every side'],
   },
   floor: [0.33, 0.45, 0.26], wall: [0.34, 0.36, 0.34], leaves: [[0.24, 0.38, 0.2], [0.3, 0.42, 0.2], [0.4, 0.36, 0.2]],
   crates: [[0.72, 0.68, 0.6], [0.6, 0.36, 0.28], [0.66, 0.62, 0.5], [0.5, 0.5, 0.48], [0.46, 0.36, 0.24], [0.42, 0.34, 0.24], [0.5, 0.62, 0.68], [0.24, 0.38, 0.2], [0.34, 0.26, 0.2], [0.6, 0.52, 0.36], [0.4, 0.4, 0.4], [0.5, 0.44, 0.36]],
-};
+}, NORTH);
+STAR.boxes.push(...STAR.rock);
 export const RAIDS = [STAR];
 export const ASSAULTS = [BEACH, BULGE, DROP];
 // Jump pads, on the big arenas only: where each is, where it throws you, and for how many seconds. Each has a twin half way round.

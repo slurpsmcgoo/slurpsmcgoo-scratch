@@ -120,6 +120,19 @@ function wet(freq, len, vol) {
   s.start(t);
   s.stop(t + len);
 }
+/** A long low roll: noise with everything but the bottom taken off, sinking as it goes. */
+function roll(from, to, len, vol, wait = 0) {
+  if (!ctx || ctx.state !== 'running' || vol < 0.004) return;
+  const t = ctx.currentTime + wait, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = hiss; s.loop = true;
+  f.type = 'lowpass'; f.Q.value = 0.8;
+  f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len);
+  g.gain.setValueAtTime(0.0008, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + len);
+  s.connect(f).connect(g).connect(out);
+  s.start(t); s.stop(t + len);
+}
+/** The bottom of an explosion: a drop you feel, a note above it that small speakers can manage, and the roll. */
+function boom(vol, deep = 1, wait = 0) { tone(84 / deep, 24, 0.9 * deep, 0.75 * vol, 'sine', wait); tone(150 / deep, 44, 0.4 * deep, 0.3 * vol, 'triangle', wait); roll(420 / deep, 45, 1.25 * deep, 1.1 * vol, wait); }
 /** near is 0..1: how close the noise is. */
 let last = 0;
 /** The cod gun. Never the same one twice running. */
@@ -175,6 +188,12 @@ export const bite = gunfire((near) => { bubble(near, 4, 0.8); wet(900, 0.07, 1.1
 export const horn = (won) => { for (const [i, f] of (won ? [392, 523, 659] : [110, 104, 98]).entries()) tone(f, f * (won ? 1 : 0.94), won ? 0.25 : 0.7, 0.24, won ? 'triangle' : 'sawtooth', i * (won ? 0.12 : 0.28)); };
 /** The Whispercod: a puff, and a click. Nobody far away hears it. */
 export const smg = gunfire((near) => { wet(2600, 0.045, 0.34 * near); tone(520, 180, 0.035, 0.1 * near, 'triangle'); });
+/** With a silencer on: a gun is what is left of it. The cod gun spits and its slide clacks, the shotgun coughs, and the long one still cracks, since the bullet does that, but there is no boom behind it. */
+export const quiet = gunfire((kind, near) => {
+  if (kind === 0) { wet(950, 0.07, 0.85 * near); wet(3400, 0.018, 0.4 * near); tone(230, 85, 0.05, 0.24 * near, 'triangle'); setTimeout(() => { wet(2300, 0.022, 0.4 * near); tone(1250, 800, 0.02, 0.07 * near, 'square'); }, 48); }
+  if (kind === 3) { roll(900, 90, 0.26, 1.3 * near); wet(430, 0.13, 1.1 * near); tone(120, 46, 0.15, 0.5 * near); wet(1900, 0.03, 0.3 * near); }
+  if (kind === 8) { wet(5600, 0.03, 0.85 * near); roll(1300, 120, 0.22, 0.9 * near); tone(98, 44, 0.16, 0.42 * near); setTimeout(() => wet(1500, 0.16, 0.12 * near), 150); }
+});
 /** The guns of 1944: a rifle that rings when it is empty, two that chatter, and one with a bolt. */
 export const war = gunfire((how, near) => {
   if (how === 'garand') { clip('gun1', 0.85 * near, 0.72); wet(1500, 0.09, 0.5 * near); }
@@ -184,7 +203,7 @@ export const war = gunfire((how, near) => {
   if (how === 'nest') { clip('gun2', 0.5 * near, 1.5 + Math.random() * 0.1); wet(1900, 0.03, 0.4 * near); } // so fast that it tears
 });
 /** A ship's guns, a long way off: hardly a crack, and then a roll. */
-export const naval = gunfire((near) => { wet(120, 0.9, 1.5 * near); wet(260, 0.35, 0.7 * near); tone(62, 30, 0.7, 0.5 * near); setTimeout(() => wet(170, 1.1, 0.7 * near), 260); });
+export const naval = gunfire((near) => { boom(near, 1.6); wet(120, 0.9, 0.7 * near); roll(180, 40, 2, 0.8 * near, 0.3); });
 export const ping = gunfire((near) => { for (const [f, v, len] of [[2950, 0.22, 0.55], [4430, 0.12, 0.4], [6210, 0.06, 0.25]]) tone(f, f * 0.995, len, v * near, 'sine'); });
 /** The Long cod: a crack, the boom behind it, and the hills giving it back. */
 export const snipe = gunfire((near) => { clip('gun1', 0.75 * near, 0.55); clip('boom', 0.3 * near, 1.9); wet(4200, 0.05, 0.9 * near); tone(160, 38, 0.32, 0.35 * near, 'triangle'); for (const [t, v] of [[260, 0.3], [470, 0.16], [720, 0.08]]) setTimeout(() => { wet(500, 0.22, v * near); wet(1300, 0.09, v * 0.6 * near); }, t); });
@@ -412,9 +431,9 @@ export const codded = () => { for (const [i, f] of [523, 659, 784].entries()) to
 export const spring = (near) => { if (near > 0.02) { tone(150, 640, 0.34, 0.3 * near, 'triangle'); tone(300, 1100, 0.22, 0.12 * near, 'sine', 0.05); wet(900, 0.2, 0.2 * near); } };
 export const gold = () => { for (const [i, f] of [659, 880, 1319].entries()) tone(f, f, 0.18, 0.18, 'sine', i * 0.07); };
 /** A grenade going off. */
-export const blast = gunfire((near, big) => clip('boom', 1.4 * near, big ? 0.62 : 0.94 + Math.random() * 0.12)); // slower is deeper, and longer
+export const blast = gunfire((near, big) => { clip('boom', 1.05 * near, big ? 0.5 : 0.74 + Math.random() * 0.1); boom(near, big ? 1.35 : 1); }); // slower is deeper, and longer
 /** The big guns, beyond the horizon: a thud you feel, and it rolling about the hills. */
-export const farGun = gunfire(() => { tone(58, 26, 0.5, 0.42, 'sine'); tone(96, 40, 0.16, 0.2, 'triangle'); wet(110, 0.45, 0.75); setTimeout(() => wet(75, 0.9, 0.4), 210); });
+export const farGun = gunfire(() => { boom(0.62, 1.5); roll(170, 40, 2.2, 0.5, 0.35); roll(110, 38, 1.8, 0.28, 0.95); }); // and the hills giving it back, twice
 /** A shell on its way: seconds until it lands. */
 export const whistle = gunfire((near, left) => { tone(1500 + Math.random() * 260, 420, Math.max(0.1, left), 0.075 * near, 'sine'); tone(2250, 640, Math.max(0.1, left), 0.03 * near, 'triangle'); });
 export const throwing = () => { wet(1400, 0.12, 0.35); tone(300, 520, 0.12, 0.14, 'triangle'); };

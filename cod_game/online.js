@@ -518,7 +518,7 @@ export class Guest {
     if (e.type === 'ended') return seat(e.id) && seat(e.who) && Number.isInteger(e.n);
     if (e.type === 'spawn') return seat(e.id) && at(e) && Number.isFinite(e.yaw) && (e.y === undefined || Number.isFinite(e.y)) && Number.isInteger(e.life) && (e.boat === undefined || isSeat(e.boat)) && (e.chute === undefined || e.chute === 1);
     if (e.type === 'grade') return seat(e.id) && Number.isInteger(e.n) && e.n >= 0 && e.n <= 3 && (e.kind === undefined || isPick(e.kind));
-    if (e.type === 'six') return seat(e.id) && ['alarm', 'clear', 'lift'].includes(e.what);
+    if (e.type === 'six') return seat(e.id) && ['alarm', 'clear', 'lift', 'away'].includes(e.what);
     if (e.type === 'wave') return seat(e.id) && ['start', 'clear', 'lost'].includes(e.what) && Number.isInteger(e.n);
     if (e.type === 'copter') return seat(e.id) && ['give', 'call', 'gone', 'down', 'lies'].includes(e.what) && (e.what !== 'down' || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
     if (e.type === 'tank') return seat(e.id) && ['in', 'gun', 'out', 'down', 'back'].includes(e.what) && !!this.g.tanks[e.tank] && (e.from === undefined || e.from === -1 || seat(e.from)) && (!['out', 'down'].includes(e.what) || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
@@ -703,7 +703,7 @@ export class Guest {
     if (e.type === 'spawn') who.chute = front(g) && e.chute ? 1 : 0;
     if (e.type === 'spawn' && mine) {
       const y = e.y ?? groundAt(g.map, e.x, e.z);
-      Object.assign(who, { ...kit(g, who), x: e.x, y, z: e.z, px: e.x, py: y, pz: e.z, vx: 0, vy: 0, vz: 0, yaw: e.yaw, life: e.life, dead: 0, shield: 1.3, boat: front(g) && e.boat ? e.boat : 0, grounded: !e.chute });
+      Object.assign(who, { ...kit(g, who), x: e.x, y, z: e.z, px: e.x, py: y, pz: e.z, vx: 0, vy: 0, vz: 0, yaw: e.yaw, life: e.life, dead: 0, shield: 1.3, boat: (front(g) || six(g)) && e.boat ? e.boat : 0, grounded: !e.chute });
     }
     if (e.type === 'grade' && mine) reward(g, who, e.n, e.kind);
     if (e.type === 'win') { g.winner = who; g.won = g.teams ? who.team : null; }

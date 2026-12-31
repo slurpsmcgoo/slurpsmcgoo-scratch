@@ -174,23 +174,23 @@ export function fineGun(list, F, { aim, way, back, own, glow, hp }) {
   lump(0.62, 0.2, -1.2, [0.42, 0.3, 0.8], WOOD); for (let i = 0; i < 3; i++) lump(0.5 + i * 0.12, 0.38, -1.2, [0.1, 0.1, 0.6], [0.86, 0.66, 0.26]); // its shells
 }
 /** The copter. F: where it is, without a slope; its lean is put on each part. blades: how far round they are. */
-export function fineCopter(list, glassy, F, lean, { own, blades, calm }) {
+export function fineCopter(list, glassy, F, lean, { own, blades, calm, black = false }) {
   const c = Math.cos(lean), s = Math.sin(lean), at = (r, u, a) => F.at(r * c - u * s, r * s + u * c, a), turn = (t = 0, tip = 0, roll = 0) => { const side = Math.cos(t); return [F.yaw + t, tip - Math.sin(t) * lean, roll + side * lean]; };
   const part = (r, u, a, size, col, t, tip, roll, more) => slab(list, at(r, u, a), turn(t, tip, roll), size, col, more), lump = (r, u, a, size, col, t, tip, roll) => put(list, at(r, u, a), turn(t, tip, roll), size, col, { plain: SACK }), dark = dim(own, 0.55), pale = dim(own, 1.12);
   lump(0, -0.1, 0.1, [1.95, 1.9, 3.3], own); lump(0, -0.5, 1.7, [1.5, 0.9, 1.4], dim(own, 0.92)); part(0, -0.92, 0, [1.5, 0.2, 3.2], dark);
   for (const [t, x] of [[0.2, 0.42], [-0.2, -0.42]]) { put(glassy, at(x, 0.3, 1.72), turn(t, -0.62), [0.78, 0.08, 1.15], [0.4, 0.62, 0.72], { plain: -0.97, flash: 0.08 }); part(x * 1.98, 0.3, 1.62, [0.07, 0.07, 1.1], dark, 0, -0.62); }
   part(0, 0.32, 1.76, [0.07, 0.08, 1.15], dark, 0, -0.62);
   for (const q of [-1, 1]) {
-    for (const a of [-0.55, 0.45]) { part(q * 0.97, -0.05, a, [0.08, 1.15, 0.9], a > 0 ? pale : own); put(glassy, at(q * 1.03, 0.22, a), turn(), [0.05, 0.42, 0.6], [0.4, 0.62, 0.72], { plain: -0.97, flash: 0.08 }); part(q * 1.03, -0.22, a - 0.28, [0.05, 0.05, 0.18], [0.8, 0.8, 0.8]); }
+    for (const a of [-0.55, 0.45]) { part(q * 0.97, -0.05, a, [0.08, 1.15, 0.9], a > 0 ? pale : own); put(glassy, at(q * 1.03, 0.22, a), turn(), [0.05, 0.42, 0.6], [0.4, 0.62, 0.72], { plain: -0.97, flash: 0.08 }); part(q * 1.03, -0.22, a - 0.28, [0.05, 0.05, 0.18], black ? dark : [0.8, 0.8, 0.8]); }
     part(q * 0.85, -1.42, 0.15, [0.14, 0.12, 3.3], STEEL); part(q * 0.85, -1.3, 1.9, [0.14, 0.12, 0.5], STEEL, 0, 0.6);
     for (const a of [-0.7, 0.9]) part(q * 0.7, -1.12, a, [0.1, 0.1, 0.62], STEEL, 0, UP + 0.02, q * 0.3); // struts
     lump(q * 0.5, 1.0, -0.5, [0.55, 0.5, 1.5], dim(own, 0.86)); lump(q * 0.5, 1.0, -1.3, [0.36, 0.36, 0.4], [0.12, 0.12, 0.13]); // engines
     part(q * 0.85, 0.2, -4.1, [1.1, 0.07, 0.5], own);
-    put(list, at(q * 1.06, -0.5, -0.1), turn(), [0.06, 0.34, 0.95], blend(own, [1, 1, 0.92], 0.8)); // its badge, wide awake
+    if (!black) put(list, at(q * 1.06, -0.5, -0.1), turn(), [0.06, 0.34, 0.95], blend(own, [1, 1, 0.92], 0.8)); // its badge, wide awake. The black one has none
     for (let i = 0; i < 5; i++) part(q * 1.02, 0.6, -0.9 + i * 0.45, [0.04, 0.05, 0.05], dim(own, 1.3));
   }
   for (const [a, w] of [[-1.9, 0.95], [-2.8, 0.7], [-3.7, 0.52]]) lump(0, 0.22 + (-a - 1.9) * 0.08, a, [w * 0.72, w * 0.85, 1.25], a < -3 ? dim(own, 0.85) : own);
-  part(0, 0.42, -3.35, [0.36, 0.16, 0.24], [0.95, 0.76, 0.3], UP); part(0, 0.95, -4.45, [0.1, 0.5, 1.2], own, 0, -0.95); part(0, -0.02, -4.35, [0.08, 0.4, 0.6], dark, 0, 0.7);
+  part(0, 0.42, -3.35, [0.36, 0.16, 0.24], black ? dark : [0.95, 0.76, 0.3], UP); part(0, 0.95, -4.45, [0.1, 0.5, 1.2], own, 0, -0.95); part(0, -0.02, -4.35, [0.08, 0.4, 0.6], dark, 0, 0.7);
   lump(0, 1.28, -0.1, [0.42, 0.7, 0.5], dark); lump(0, 1.72, -0.1, [0.5, 0.2, 0.5], STEEL);
   const hub = at(0, 1.86, -0.1);
   for (let i = 0; i < 4; i++) { const a = blades + i * UP; for (const [d, l] of [[1.15, 1.9], [2.95, 1.9]]) slab(list, [hub[0] - Math.sin(a) * d, hub[1], hub[2] - Math.cos(a) * d], [a, 0.03, 0], [0.34, 0.06, l], d > 2 ? [0.2, 0.2, 0.22] : [0.28, 0.28, 0.3]); slab(list, [hub[0] - Math.sin(a) * 3.95, hub[1], hub[2] - Math.cos(a) * 3.95], [a, 0.03, 0], [0.34, 0.06, 0.24], [0.95, 0.76, 0.3]); }
