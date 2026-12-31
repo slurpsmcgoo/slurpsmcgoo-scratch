@@ -2,7 +2,7 @@
 // cod; the host decides who is in, what it runs over and how much it can take. Whoever is inside can't be hurt, except by a
 // microwave. Bots drive too, along the streets, and a person can turn out a bot on their own team. Pure.
 import { around, floorAt } from './dig.js';
-import { front, open } from './landing.js';
+import { front, open, sheltering } from './landing.js';
 import { groundAt, slopeAt } from './maps.js';
 import { CHUNK, EYE, MAX_HP, allies, blow, carrying, heading, hurtKeg, kegs, middle, rayWorld, roofGun, sees, wound } from './sim.js';
 
@@ -38,14 +38,14 @@ const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from)
 /** The tanks of a match, each at home. */
 export const park = (g) => (front(g) ? g.map.front.kit.map(([kind, side, ...homes], i) => fresh(g, { i, kind, side, homes })) : g.rules.tanks && ['solo', 'teams', 'flag', 'sectors', 'dinner'].includes(g.rules.mode) ? [...(g.map.tanks ?? []), ...(g.rules.mode === 'dinner' ? g.map.feast ?? [] : [])].map(([x, z, hull], i) => fresh(g, { i, home: [x, z, hull] })) : []);
 const fresh = (g, t) => {
-  if (t.homes) t.home = t.homes[g.line ?? 0];
+  if (t.homes) t.home = !g.rules.tanks && modelOf(t).fast ? null : t.homes[g.line ?? 0]; // without vehicles there are still guns to get on
   if (t.home) return begin(g, t);
   return Object.assign(t, { ...(t.x === undefined ? { x: 0, y: -50, z: 0, hull: 0, v: 0, plan: null } : {}), hp: 0, by: -1, gun: -1, wait: Infinity }); // not in this part of the match
 };
 /** The next line: whatever was wrecked or left behind is where it is needed now. What the other side left can still be used. */
 export function moveUp(g) {
   for (const t of g.tanks) {
-    t.home = t.homes[g.line];
+    t.home = !g.rules.tanks && modelOf(t).fast ? null : t.homes[g.line];
     if (usable(t)) { if (t.home && t.by < 0 && t.gun < 0) fresh(g, t); } else t.wait = t.home ? 2 : Infinity;
   }
 }
@@ -354,7 +354,7 @@ function crush(g, t, e, dt) {
   if (!g.rules.dig || t.crunch > 0 || fast < 1) return;
   for (const r of [0, -0.95, 0.95]) { // cars, crates, fences, hedges, trees and thin posts give way
     const { long, high } = modelOf(t), x = t.x - s * way * (long + 0.35) + c * r, z = t.z - c * way * (long + 0.35) - s * r;
-    const b = around(g.map, x, z).find((q) => !q.rock && Math.abs(x - q.x) < q.w + 0.1 && Math.abs(z - q.z) < q.d + 0.1 && q.h > t.y + 0.45 && (q.under ?? -9) < t.y + high && (q.h < t.y + 2.4 || q.leaf || q.bark || (q.w < 0.6 && q.d < 0.6)));
+    const b = around(g.map, x, z).find((q) => !q.rock && !q.trap && Math.abs(x - q.x) < q.w + 0.1 && Math.abs(z - q.z) < q.d + 0.1 && q.h > t.y + 0.45 && (q.under ?? -9) < t.y + high && (q.h < t.y + 2.4 || q.leaf || q.bark || (q.w < 0.6 && q.d < 0.6)));
     if (!b) continue;
     t.crunch = 0.16;
     const at = [x, Math.max(t.y + 0.7, (b.under ?? -9) + 0.2), z].map(r2);
@@ -372,7 +372,7 @@ function netOf(map) {
   if (!nets.has(whole)) {
     const w = whole.roads ?? 34, n = Math.floor((whole.size - 8) / w), nodes = [], links = [];
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { nodes.push([i * w, j * w]); links.push([]); }
-    const tall = (x, z) => { if (whole.front && Math.hypot(...slopeAt(whole, x, z)) > 0.75) return true; for (const [i, j] of [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) if (around(whole, x + i, z + j).some((b) => solid({ y: groundAt(whole, x, z) }, b) && (b.rock || (b.h > groundAt(whole, x, z) + 2.4 && !b.leaf && !b.bark) || b.under !== undefined) && Math.abs(x - b.x) < b.w + WIDE + 0.15 && Math.abs(z - b.z) < b.d + WIDE + 0.15)) return true; return false; };
+    const tall = (x, z) => { if (whole.front && Math.hypot(...slopeAt(whole, x, z)) > 0.75) return true; for (const [i, j] of [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) if (around(whole, x + i, z + j).some((b) => solid({ y: groundAt(whole, x, z) }, b) && (b.rock || (b.h > groundAt(whole, x, z) + 2.4 && !b.leaf && !b.bark) || b.trap || b.under !== undefined) && Math.abs(x - b.x) < b.w + WIDE + 0.15 && Math.abs(z - b.z) < b.d + WIDE + 0.15)) return true; return false; };
     const m = n * 2 + 1;
     nodes.forEach(([x, z], k) => { for (const [i, j] of [[1, 0], [0, 1]]) {
       const o = k + i + j * m;
@@ -395,7 +395,7 @@ function towards(net, from, to) {
 }
 /** A free one that a bot might fetch. */
 export function spare(g, e) {
-  if (!g.tanks.length || e.tank || e.ride || e.only !== undefined || carrying(g, e)) return null;
+  if (!g.tanks.length || e.tank || e.ride || e.only !== undefined || carrying(g, e) || sheltering(g, e)) return null;
   const fetched = (q) => { const o = g.ents[q.fetch]; return o && o !== e && !o.dead && !o.off && !o.tank && !o.ride && q.asked > g.t - 2; }; // somebody is on their way
   const t = g.tanks.find((q) => usable(q) && q.by < 0 && q.gun < 0 && (q.side === undefined || (q.side === e.team && q.homes[g.line])) && g.t - q.free > (q.homes ? 2 : HOLDOFF) && Math.hypot(q.x - e.x, q.z - e.z) < (q.homes && modelOf(q).fast ? 16 : 34) && (!q.homes || !fetched(q)));
   if (!t || fetched(t)) return null;

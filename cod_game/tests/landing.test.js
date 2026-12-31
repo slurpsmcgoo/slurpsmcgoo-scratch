@@ -2,11 +2,11 @@
 import './plain.mjs'; // first: these play particular matches
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ABOARD, CLASSES, coming, craft, fleet, stray } from '../landing.js';
+import { ABOARD, CLASSES, FIRST, inbound, coming, craft, fleet, stray } from '../landing.js';
 import { BEACH, MAPS, groundAt, mapById, placeFor } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules, kitted, played, settled } from '../rules.js';
-import { pickClass, WAR, WEAPONS, act, clearings, createGame, flood, inClip, placeAt, refill, step, wound } from '../sim.js';
+import { crossOver, pickClass, sees, WAR, WEAPONS, act, clearings, createGame, flood, inClip, placeAt, refill, step, wound } from '../sim.js';
 import { MODELS, boardable, board, leave, modelOf, streets, usable } from '../tank.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 }, rules = (more = {}) => cleanRules({ mode: 'landing', cods: 64, hard: 1, tour: 0, ...more });
@@ -35,13 +35,13 @@ test('more attack than defend, and they start at sea, each in a seat of their ow
   assert.ok(red.length === 40 && blue.length === 24, `${red.length} ${blue.length}`);
   assert.ok(red.every((e) => e.boat > 0) && blue.every((e) => !e.boat && e.z > 20));
   assert.equal(new Set(red.map((e) => e.boat)).size, 40);
-  run(g, 5);
+  run(g, FIRST - 10);
   assert.ok(red.every((e) => e.boat && !e.dead && e.z < -80), 'on their way, and safe');
   assert.ok(fleet(g).length >= 7);
   run(g, 10.5);
   assert.ok(red.every((e) => !e.boat), 'out');
-  const c = craft(g, 0, 0, 15.2);
-  assert.ok(c.ramp === 1 && Math.abs(c.z - BEACH.front.craft.to) < 0.1 && !craft(g, 0, 0, 40));
+  const c = craft(g, 0, 0, FIRST + 0.2);
+  assert.ok(c.ramp === 1 && Math.abs(c.z - BEACH.front.craft.to) < 0.1 && !craft(g, 0, 0, FIRST + 25));
   assert.ok(ABOARD * BEACH.front.craft.lanes.length >= 40, 'one wave holds them all');
 });
 
@@ -195,4 +195,57 @@ test('a class counts from the next life, or at once before the match begins', ()
   g.t = g.head + 1;
   assert.ok(pickClass(g, me, 1) && me.rounds > 0 && !me.tommy && !me.mp, 'not in the middle of one');
   assert.ok(!pickClass(g, me, 4) && !pickClass(createGame({ map: 'flats' }), me, 1));
+});
+test('the fallen drop ammunition, which fills up whatever somebody carries, in whole clips', () => {
+  const g = empty(), me = g.ents[0], put = () => { g.drops = [{ id: 9, kind: 'ammo', n: 1, x: me.x, y: me.y, z: me.z, t: g.t }]; step(g, idle, DT); const got = !g.drops.length; g.drops = []; return got; };
+  Object.assign(me, { team: 0, kind: 0, boat: 0, x: 0, z: 55, y: 10, garand: 13, nades: 0 });
+  assert.ok(put() && me.garand === 45 && me.nades === 1 && inClip(me) === 5, 'what is in the gun stays as it was');
+  assert.ok(put() && me.garand === 69 && me.nades === 2, `${me.garand}`);
+  assert.ok(!put(), 'they have no use for more');
+  Object.assign(me, { garand: 0 });
+  assert.ok(put() && me.garand === 32, 'and with none left at all');
+  const h = match(), foe = h.ents.find((e) => e.team === 1);
+  foe.shield = 0; wound(h, foe, h.ents.find((e) => !e.team).id, 9, 0);
+  assert.ok(h.drops.length === 1 && h.drops[0].kind === 'ammo');
+  const p = createGame({ map: 'flats', bots: 1 }); p.ents[1].shield = 0; wound(p, p.ents[1], 0, 9, 0);
+  assert.equal(p.drops.length, 0, 'only where there are classes');
+});
+test('you can choose to attack or defend: a bot changes places with you, and it is too late once you are in the fight', () => {
+  const g = match(), me = g.ents[0], count = () => [0, 1].map((t) => g.ents.filter((e) => e.team === t).length), had = count();
+  assert.equal(me.team, 0);
+  assert.equal(crossOver(g, me, 1).length, 2);
+  assert.ok(me.team === 1 && !me.boat && me.z > 20 && me.karbine && `${count()}` === `${had}`);
+  crossOver(g, me, 0);
+  assert.ok(me.team === 0 && me.boat && me.garand);
+  run(g, FIRST + 8);
+  if (!me.dead) { me.came = 0; assert.equal(crossOver(g, me, 1), null); }
+  me.dead = 3;
+  assert.ok(crossOver(g, me, 1) && me.team === 1 && me.dead && `${count()}` === `${had}`);
+  assert.equal(crossOver(g, me, 2), null);
+});
+test('whoever joins is in a landing craft, before it begins and in the middle of it, and nobody is left in the water', () => {
+  for (const wait of [2, 9.9, 60]) {
+    const host = new Host({ name: 'Host', bots: true, seed: 3, tour: true, map: 'codmandy', rules: rules({ tour: 1 }) }), air = [], end = (to) => { const h = []; return { send: (m) => air.push([to, JSON.parse(JSON.stringify(m))]), onMessage: (f) => h.push(f), onClose() {}, close() {}, h }; };
+    const ends = [end(1), end(0)], pass = () => { for (const [i, m] of air.splice(0)) for (const f of ends[i].h) f(m); };
+    host.start('medium', true, 'codmandy', rules({ tour: 1 }));
+    for (let i = 0; i < wait * 60; i++) host.step(idle, DT);
+    host.accept(ends[0]);
+    const guest = new Guest(ends[1], 'Guest', { joined() {}, go() {}, who() {}, gone() {}, ranked() {}, plan() {} });
+    let aboard = 0, landed = null;
+    for (let i = 0; i < 60 * 30 && !landed; i++) { host.step(idle, DT); pass(); if (!guest.g) continue; guest.step({ ...idle, yaw: 3 }, DT); pass(); const me = guest.g.ents[guest.seat]; if (me.team || me.dead) continue; if (me.boat) { aboard++; assert.ok(me.z < -66); } else if (aboard) landed = me; }
+    const me = guest.g.ents[guest.seat];
+    if (!me.team) assert.ok(aboard > 60 && landed && landed.z > -72 && landed.z < -60, `after ${wait}: ${aboard} ${landed?.z}`);
+  }
+});
+test('the guns on the bluffs can see the beach, tank traps leave the tanks a way through, and nobody who holds the bluffs runs down to the sand', () => {
+  const g = match();
+  for (const t of g.tanks.filter((q) => q.kind === 'nest' && usable(q))) {
+    let n = 0, all = 0;
+    for (let x = -54; x <= 54; x += 4) for (let z = -66; z <= -24; z += 4) if (Math.abs(x - t.x) < 45) { all++; n += sees(g.map, { x: t.x, y: t.y, z: t.z + 1.05 }, { x, y: groundAt(BEACH, x, z), z }); }
+    assert.ok(n / all > 0.5, `${t.x}: ${n / all}`);
+  }
+  assert.ok(BEACH.boxes.filter((b) => b.trap).length > 30);
+  let low = 0, seen = 0;
+  for (let i = 0; i < 60 * 95 && !g.line; i++) { step(g, idle, DT); g.events.length = 0; if (i % 60 === 0) for (const e of g.ents) if (e.team && !e.dead) { seen++; low += e.z < 0; } }
+  assert.ok(low / seen < 0.02, `${low} of ${seen}`);
 });

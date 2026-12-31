@@ -76,12 +76,25 @@ export function buildArena(map) {
   const k = map.tile ?? (hills ? (map.size > 30 ? 1.5 : 1) : map.size > 30 ? 1.3 : 1); // big arenas have gentler hills, so bigger cod will do
   const [gapX, gapZ, wide, long] = hills ? [0.88, 0.94, 1.5, 2.2] : [1.32, 1.62, 2, 3.5];
   const m = Math.ceil(map.size / gapZ / k) + 2, n = Math.ceil(map.size / gapX / k) + 2;
+  /** Does the ground under one big cod differ from a flat plate by much? */
+  const bends = (x, z) => { const h = map.land(x, z), [a, b] = slopeAt({ height: map.land }, x, z); return [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]].some(([p, q]) => { const dx = p * wide * k * 0.42, dz = q * long * k * 0.42; return Math.abs(map.land(x + dx, z + dz) - h - a * dx - b * dz) > 0.16; }); };
   for (let j = -m; j <= m; j++) for (let i = -n; i <= n; i++) {
     const x = (i * gapX + (j % 2 ? gapX / 2 : 0)) * k, z = j * gapZ * k;
     if (map.within && !map.within(x, z, 2)) continue;
     const y = hills ? map.land(x, z) : 0;
     const [sx, sz] = hills ? slopeAt({ height: map.land }, x, z) : [0, 0], steep = Math.hypot(sx, sz);
     const color = shade((map.paint?.(x, z) ?? map.floor).map((v) => v * (0.86 + Math.min(0.42, y * 0.075)) * (hills ? 1 - Math.min(0.3, steep * 0.25) : 1.16)), 0.12); // higher is paler and slopes are darker, so the shape reads
+    if (map.front && bends(x, z)) { // one flat cod would stick out over an edge, or leave a hole under it: lots of small ones, which follow the ground
+      const F = 3;
+      for (let a = 0; a < F; a++) for (let b = 0; b < F; b++) {
+        const px = x + ((a + 0.5) / F - 0.5) * gapX * k, pz = z + ((b + 0.5) / F - 0.5) * gapZ * k, s = slopeAt({ height: map.land }, px, pz), up = Math.hypot(...s), hue = shade((map.paint?.(px, pz) ?? map.floor).map((v) => v * (0.86 + Math.min(0.42, map.land(px, pz) * 0.075)) * (1 - Math.min(0.3, up * 0.25))), 0.12);
+        for (const yaw of up > 0.6 ? [0, HALF] : [0]) { // on a bank the other way as well, and longer, since it covers more
+          put(floor, [px, map.land(px, pz) - 0.1 - yaw * 0.03, pz], lie(...s, yaw), [(wide * k / F) * 1.15 * Math.min(1.8, Math.hypot(1, up)), 0.24, (long * k / F) * 1.1 * Math.min(1.8, Math.hypot(1, up))], hue, { plain: -1 });
+          tiles.push({ x: px, z: pz, color: hue, bits: null, yaw, F });
+        }
+      }
+      continue;
+    }
     const flat = hills ? lie(sx, sz, 0) : [0, 0.035 / k, 0];
     put(floor, [x, y - (hills ? 0.1 : 0.13) + (i % 2) * 0.012, z], flat, [wide * k, 0.3, long * k], color, { plain: map.front ? -1 : 0.85 });
     tiles.push({ x, z, color, bits: null, yaw: 0 });
@@ -93,14 +106,40 @@ export function buildArena(map) {
   }
   /** Swap a big floor cod for smaller ones that follow the bowl. */
   const nx = Math.max(1, Math.round((gapX * k) / 0.8)), nz = Math.max(1, Math.round((gapZ * k) / 0.8));
+  const [NX, NZ] = [nx, nz];
   const shatter = (t) => {
+    const F = t.F ?? 1, [nx, nz] = [Math.max(1, Math.round(NX / F)), Math.max(1, Math.round(NZ / F))];
     t.bits = [];
     for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
-      const x = t.x + ((a + 0.5) / nx - 0.5) * gapX * k, z = t.z + ((b + 0.5) / nz - 0.5) * gapZ * k;
+      const x = t.x + ((a + 0.5) / nx - 0.5) * gapX * k / F, z = t.z + ((b + 0.5) / nz - 0.5) * gapZ * k / F;
       const dent = dentAt(map, x, z), turn = dent > 0.1 ? ((x * 7 + z * 13) % 1.4) - 0.7 : 0;
-      put(t.bits, [x, groundAt(map, x, z) - 0.09 - t.yaw * 0.04, z], lie(...slopeAt(map, x, z), t.yaw + turn), [(wide * k) / nx * 1.12, dent > 0.12 ? 0.42 : 0.3, (long * k) / nz * 1.15], cooked(t.color, dent), { plain: map.front ? -1 : dent > 0.12 ? 0 : 0.85 });
+      put(t.bits, [x, groundAt(map, x, z) - 0.09 - t.yaw * 0.04, z], lie(...slopeAt(map, x, z), t.yaw + turn), [(wide * k) / F / nx * 1.12, dent > 0.12 ? 0.42 : 0.3, (long * k) / F / nz * 1.15], cooked(t.color, dent), { plain: map.front ? -1 : dent > 0.12 ? 0 : 0.85 });
     }
   };
+  /** C-Day has no walls. The sand, the sea and the bluffs go on as far as anybody can see, and what closes them off is what might: tank traps and wire
+   *  along the beach, posts in the water, and hedgerows inland. All of it only to look at. */
+  function surround() {
+    const [ex, ez] = [58, 130], far = 250, land = (x, z) => map.land(Math.max(-129, Math.min(129, x)), Math.max(-129, Math.min(129, z)));
+    const lay = (K, x, z) => {
+      const s = slopeAt({ height: land }, x, z), up = Math.hypot(...s), c = shade((map.paint(x, z)).map((v) => v * (0.86 + Math.min(0.42, land(x, z) * 0.075)) * (1 - Math.min(0.3, up * 0.25))), 0.12);
+      for (const yaw of up > 0.6 ? [0, HALF] : [0]) put(floor, [x, land(x, z) - 0.14 - yaw * 0.03, z], lie(...s, yaw), [wide * K * Math.min(1.8, Math.hypot(1, up)), 0.3, long * K * Math.min(1.8, Math.hypot(1, up))], c, { plain: -1 });
+    };
+    const sweep = (K, x0, z0, x1, z1, keep) => { for (let j = 0, z = z0; z <= z1; z += gapZ * K, j++) for (let x = x0 + (j % 2 ? (gapX * K) / 2 : 0); x <= x1; x += gapX * K) if (keep(x, z)) lay(K, x, z); };
+    const inside = (x, z, r) => Math.abs(x) < ex + r && Math.abs(z) < ez + r, bank = (z) => z > -8 && z < 12;
+    sweep(k * 3, -far, -far - 90, far, far, (x, z) => !inside(x, z, 1.5) && !bank(z)); // flat, and in big pieces
+    sweep(k * 0.9, -far * 0.75, -10, far * 0.75, 14, (x, z) => !inside(x, z, 1)); // the bluffs, which bend
+    for (const s of [-1, 1]) {
+      for (let z = -63, i = 0; z < -3; z += 3.1, i++) {
+        const x = s * (ex + 0.4 + (i % 2) * 0.7), y = land(x, z) + 0.8;
+        for (let b = 0; b < 3; b++) for (const e of [0, 1]) put(solid, [x, y, z], [b * 2.094 + z + e * Math.PI, e ? -0.72 : 0.72, 0], [0.28, 0.32, 2.9], shade([0.3, 0.29, 0.29], 0.12), { plain: -1 });
+        for (const [u, v] of [[-0.35, 0.5], [0.1, 1.05], [-0.1, 1.5]]) put(solid, [x - s * 0.9 + u * 0.3, y - 0.8 + v, z + 1.5], [(i % 2 ? 0.12 : -0.12) + (v > 1 ? Math.PI : 0), u * 0.3, 0], [0.05, 0.06, 3.6], [0.42, 0.4, 0.38], { plain: 0.2 }); // wire, with all its fins out
+      }
+      for (let z = -126; z < -64; z += 6.5) for (const [d, tip] of [[0, 0.12], [2.2, -0.2]]) put(solid, [s * (ex + 0.6 + d), 0.9, z + d], [z, HALF - tip, 0], [0.34, 0.36, 3.4], shade([0.3, 0.24, 0.19], 0.15), { plain: -1 });
+      for (let z = 8; z < ez; z += 11) foliage(solid, { x: s * (ex + 1), z: z + 5.5, w: 1, d: 5.7, h: land(s * ex, z + 5.5) + 3.4, under: land(s * ex, z + 5.5) - 0.2, leaf: true, square: true, of: 0 }, map.leaves);
+      for (let i = 0; i < 9; i++) { const x = s * (ex + 14 + rand() * 80), z = 26 + rand() * 95; foliage(solid, { x, z, w: 2.4, d: 2.4, h: 15.5 + rand() * 2, under: 12.4, leaf: true, of: 0 }, map.leaves); bark(solid, { x, z, w: 0.45, d: 0.45, h: 12.6, base: 9.7, bark: true, of: 0 }, [0.34, 0.26, 0.2]); } // trees in the fields
+    }
+    for (let x = -ex; x < ex; x += 11) foliage(solid, { x: x + 5.5, z: ez + 1, w: 5.7, d: 1, h: 13.4, under: 9.8, leaf: true, square: true, of: 0 }, map.leaves);
+  }
   const e = map.size + 0.35;
   const grain = map.grain ?? 1; // bigger cod in bigger arenas
   if (map.barrel) { // staves: long cod standing on end, side by side, fatter half way up, held together by hoops
@@ -111,7 +150,7 @@ export function buildArena(map) {
       put(solid, [Math.cos(a + 0.03) * (r + 0.35), y, Math.sin(a + 0.03) * (r + 0.35)], [-a + HALF, HALF, 0], [2.6, 0.5, (top / rows) * 1.7], map.wall.map((v) => v * 0.45), { plain: 1 }); // dark behind, so no light gets in
     }
     for (const y of [1.1, top * 0.36, top * 0.68, top - 0.5]) for (let i = 0, m = 44; i < m; i++) { const a = (i / m) * Math.PI * 2, r = wide(y) - 0.42; put(solid, [Math.cos(a) * r, y, Math.sin(a) * r], [-a, 0, 0], [0.4, 0.62, (r * 6.283 / m) * 1.35], shade([0.36, 0.38, 0.42], 0.1), { plain: 0.6 }); }
-  } else if (map.border) for (const s of map.border) stack(solid, ...s, 3.3 + map.rim, map.wall, 0, 1.6);
+  } else if (map.front) surround(); else if (map.border) for (const s of map.border) stack(solid, ...s, 3.3 + map.rim, map.wall, 0, 1.6);
   else for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3 + map.rim, map.wall);
   const originals = (map.whole ?? mapById(map.id)).boxes; // those already broken are drawn too, then hidden by mend
   const colorOf = (of) => map.crates[(originals[of].look ?? of) % map.crates.length];
@@ -125,6 +164,10 @@ export function buildArena(map) {
     if (b.under !== undefined && b.h - low < 0.5) { // one layer of flat cod, seen from above and below
       const [gx, gz] = (b.roof ? [2.4, 3] : [1, 2.05]).map((v) => v * grain), nx = Math.max(1, Math.round((b.w * 2) / gx)), nz = Math.max(1, Math.round((b.d * 2) / gz));
       for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) put(b.roof ? roof : solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, low + 0.19 + (i % 2) * 0.02, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.55, 0.42, (b.d * 2 / nz) * 1.3], shade(color, 0.14), { plain: 0.85 });
+      return;
+    }
+    if (b.trap) { // three beams through one middle
+      for (let i = 0; i < 3; i++) for (const e of [0, 1]) put(solid, [b.x, low + (b.h - low) * 0.56, b.z], [i * 2.094 + b.x + e * Math.PI, e ? -0.72 : 0.72, 0], [0.24, 0.27, 2.5], shade(color, 0.1), { plain: -1 });
       return;
     }
     if (b.slit) { // its edges have no fins, or there would be no seeing past them
@@ -157,7 +200,7 @@ export function buildArena(map) {
     plants.push([x, z, from]);
   }
   // Towers beyond the walls: cod standing on their tails.
-  if (!map.bare) for (let i = 0; i < 26; i++) {
+  if (!map.bare && !map.front) for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + rand() * 0.1;
     const r = map.size + 12 + rand() * 9, h = 9 + rand() * 11;
     put(solid, [Math.cos(a) * r, h * 0.42, Math.sin(a) * r], [rand() * 6, HALF, 0], [h * 0.26, h * 0.36, h], shade([0.4, 0.66, 0.6], 0.3));

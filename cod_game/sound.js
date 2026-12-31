@@ -183,6 +183,8 @@ export const war = gunfire((how, near) => {
   if (how === 'mp') { clip('gun3', 0.55 * near, 1.12 + Math.random() * 0.08); wet(1100, 0.04, 0.25 * near); }
   if (how === 'nest') { clip('gun2', 0.5 * near, 1.5 + Math.random() * 0.1); wet(1900, 0.03, 0.4 * near); } // so fast that it tears
 });
+/** A ship's guns, a long way off: hardly a crack, and then a roll. */
+export const naval = gunfire((near) => { wet(120, 0.9, 1.5 * near); wet(260, 0.35, 0.7 * near); tone(62, 30, 0.7, 0.5 * near); setTimeout(() => wet(170, 1.1, 0.7 * near), 260); });
 export const ping = gunfire((near) => { for (const [f, v, len] of [[2950, 0.22, 0.55], [4430, 0.12, 0.4], [6210, 0.06, 0.25]]) tone(f, f * 0.995, len, v * near, 'sine'); });
 /** The Long cod: a crack, the boom behind it, and the hills giving it back. */
 export const snipe = gunfire((near) => { clip('gun1', 0.75 * near, 0.55); clip('boom', 0.3 * near, 1.9); wet(4200, 0.05, 0.9 * near); tone(160, 38, 0.32, 0.35 * near, 'triangle'); for (const [t, v] of [[260, 0.3], [470, 0.16], [720, 0.08]]) setTimeout(() => { wet(500, 0.22, v * near); wet(1300, 0.09, v * 0.6 * near); }, t); });
