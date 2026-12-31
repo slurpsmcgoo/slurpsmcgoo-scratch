@@ -111,14 +111,44 @@ export function vehicle(list, t, at, flat, { aim, hot, gone, own, glow, crew, mi
 
 /** A landing craft: high steel sides, an engine behind, and a front that comes down to be run over. c: from craft() in landing.js. */
 export function drawCraft(list, c, time) {
-  const [w, l] = HALF, grey = [0.4, 0.45, 0.46], pale = [0.5, 0.55, 0.55], roll = Math.sin(time * 1.3 + c.lane) * 0.05 * (c.in > 0 ? 1 : 0.1), at = (x, y, z) => [c.x + x, c.y + y + x * roll, c.z + z], more = { plain: -1 };
-  for (const q of [-1.1, -0.4, 0.4, 1.1]) for (const e of [0, 1]) put(list, at(q + e * 0.35 - 0.17, 0.14 - e * 0.05, -0.2), [PI * e, 0, 0], [1, 0.25, l * 2], e ? grey : pale, more); // the floor: heads and tails, or there would be gaps
+  const wide = c.big ? 1.29 : 1, long = c.big ? 1.42 : 1, [w, l] = [HALF[0] * wide, HALF[1] * long], grey = [0.4, 0.45, 0.46], pale = [0.5, 0.55, 0.55], roll = Math.sin(time * 1.3 + c.lane) * 0.05 * (c.in > 0 ? 1 : 0.1), at = (x, y, z) => [c.x + x, c.y + y + x * roll, c.z + z], more = { plain: -1 };
+  for (const q of [-1.1, -0.4, 0.4, 1.1]) for (const e of [0, 1]) put(list, at((q + e * 0.35 - 0.17) * wide, 0.14 - e * 0.05, -0.2), [PI * e, 0, 0], [wide, 0.25, l * 2], e ? grey : pale, more); // the floor: heads and tails, or there would be gaps
   for (const s of [-1, 1]) for (const [u, k] of [[0.55, 0.85], [1.15, 1], [1.7, 0.9]]) put(list, at(s * w, u, -0.2), [PI, 0, 0], [0.24, 0.75, l * 2.02], pale.map((v) => v * k), more);
   for (const u of [0.6, 1.2, 1.75]) put(list, at(0, u, -l), [UP, 0, 0], [0.3, 0.75, w * 2.1], grey, more);
   put(list, at(0, 1.3, -l + 0.8), [PI, 0, 0], [1, 1, 1.3], [0.34, 0.38, 0.4], { plain: -1, wiggle: 0.15, speed: 20 }); // what drives it, and chugs
   const tip = UP - c.ramp * 1.75, reach = 1.05; // the ramp: up in front of them, then flat on the sand
-  for (let i = -4; i <= 4; i++) { const e = i % 2 ? 1 : 0; put(list, at(i * 0.34, 0.25 + Math.sin(tip) * reach, l - 0.1 + Math.cos(tip) * reach + e * 0.06), [e ? 0 : PI, e ? -tip : tip, 0], [0.72, 0.24, 2.5], e ? grey : pale, more); }
+  for (let i = -4; i <= 4; i++) { const e = i % 2 ? 1 : 0; put(list, at(i * 0.34 * wide, 0.25 + Math.sin(tip) * reach, l - 0.1 + Math.cos(tip) * reach + e * 0.06), [e ? 0 : PI, e ? -tip : tip, 0], [0.72 * wide, 0.24, 2.5], e ? grey : pale, more); }
   if (c.in > 0) for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1, k = (time * 1.6 + i / 6) % 1; put(list, [c.x + s * (w + 0.3 + k * 1.3), 0.35, c.z + l - 0.6 - k * 4.5], [PI + s * 0.5, 0, 0.3 * s], [0.5 * (1 - k), 0.32 * (1 - k), 1.5 * (1 - k * 0.5)], [0.9, 0.94, 0.95], { plain: 1, wiggle: 1, speed: 18, phase: i }); } // white water
+}
+/** A parachute over somebody at x, y, z: a big round one with its fins folded, a ring of others round it, and thin ones for the cords. */
+
+export function drawChute(list, [x, y, z], id, time, calm, mine, dark) { // mine: without the cords, which would be right in front of us
+  const sway = calm ? 0 : Math.sin(time * 0.9 + id) * 0.35, top = [x + sway, y + 4.6, z + Math.cos(time * 0.7 + id * 2) * (calm ? 0 : 0.25)], pale = id % 3 ? [0.62, 0.66, 0.5] : [0.8, 0.79, 0.68];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU + id, c = Math.cos(a), s = Math.sin(a);
+    put(list, [top[0] + c * 1.15, top[1] - 0.12, top[2] + s * 1.15], [-a - UP, -0.42, 0], [1.25, 0.3, 2.3], i % 2 ? pale : pale.map((v) => v * 0.85), { plain: -1, flash: dark ? 0.2 : 0 });
+    if (i % 2 && !mine) { const e = [top[0] + c * 1.9, top[1] - 0.6, top[2] + s * 1.9], b = [x, y + 0.9, z], d = e.map((v, k) => v - b[k]), len = Math.hypot(...d); put(list, e.map((v, k) => (v + b[k]) / 2), [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), 0], [0.03, 0.035, len], [0.75, 0.73, 0.66], { plain: 1 }); }
+  }
+  put(list, [top[0], top[1] + 0.32, top[2]], [id, 0, 0], [1.7, 0.4, 1.7], pale, { plain: -1, flash: dark ? 0.2 : 0 });
+}
+/** The planes they jump from: three abreast, low over wherever the next will come down, every so often. */
+export function drawPlanes(list, g, time, high) {
+  const every = 15, t = g.t % every, n = Math.floor(g.t / every), zone = g.map.front.lines[g.line].attack, [, z0, , z1] = Array.isArray(zone[0]) ? zone[0] : zone, way = n % 2 ? 1 : -1, zm = (z0 + z1) / 2;
+  for (const [back, side] of [[0, 0], [16, 13], [16, -13]]) {
+    const x = way * (-230 + t * 34 - back), y = high + side * 0.06, z = zm + side + ((n * 7) % 3) * 6 - 6, c = [0.32, 0.36, 0.3], yaw = -way * UP;
+    if (Math.abs(x) > 240) continue;
+    put(list, [x, y, z], [yaw, 0, 0], [3.2, 3.6, 17], c, { wiggle: 0.03, speed: 3, phase: side });
+    for (const s of [-1, 1]) { put(list, [x, y - 0.4, z + s * 6.5], [s > 0 ? PI : 0, 0, 0], [2.8, 0.9, 13], c.map((v) => v * 0.9), { plain: 0.6 }); put(list, [x + way * 2.4, y - 0.6, z + s * 4.2], [yaw, 0, 0], [1.1, 1.2, 3.6], c.map((v) => v * 0.8), { plain: 0.6 }); }
+    for (const q of [-1.5, 0, 1.5]) put(list, [x - way * 4, y, z + q], [yaw, 0, 0], [0.25, 3.7, 1.2], [0.9, 0.9, 0.86], { plain: 1 }); // stripes
+  }
+}
+/** Searchlights over the town: long see-through ones, feeling about. */
+export function drawLights(glassy, solid, g, time, calm) {
+  g.map.front.lights.forEach(([x, z], i) => {
+    const t = calm ? i : time * 0.16 + i * 2.1, yaw = Math.sin(t) * 1.3 + (i - 1) * 0.5, pitch = 0.95 + Math.sin(t * 1.37 + i) * 0.28, c = Math.cos(pitch), d = [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c], y = g.map.height(x, z) + 1.6;
+    put(solid, [x, y - 0.6, z], [yaw, 0.4, 0], [1.1, 1.2, 1.5], [0.35, 0.38, 0.36], { plain: 0.6 });
+    for (const [far, w, k] of [[24, 1.9, 1], [58, 4.2, 0.7]]) put(glassy, [x + d[0] * far, y + d[1] * far, z + d[2] * far], [yaw, pitch, 0], [w, w, far * 1.15], [0.2 * k, 0.22 * k, 0.28 * k], { plain: 1, flash: 0.1 });
+  });
 }
 /** A shell on its way down, `left` seconds before it lands. low: the height there. */
 export function drawShell(list, s, left, low, time) {
@@ -144,7 +174,7 @@ export function drawShips(list, g, time, calm) {
 }
 /** A shell from one of them, over everybody's heads. b: from inbound() in landing.js. */
 export function drawSalvo(list, b, time) {
-  const [sx, sz] = SHIPS[b.s], k = 1 - Math.max(0, b.left) / b.whole, at = (q) => [sx + (b.x - sx) * q, 9 + (b.y - 9) * q + Math.sin(q * PI) * 46, sz + (b.z - sz) * q], here = at(k), next = at(Math.min(1, k + 0.02)), d = next.map((v, i) => v - here[i]), len = Math.hypot(...d) || 1, turn = [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), time * 5];
+  const [sx, sz] = b.from, k = 1 - Math.max(0, b.left) / b.whole, at = (q) => [sx + (b.x - sx) * q, 9 + (b.y - 9) * q + Math.sin(q * PI) * 46, sz + (b.z - sz) * q], here = at(k), next = at(Math.min(1, k + 0.02)), d = next.map((v, i) => v - here[i]), len = Math.hypot(...d) || 1, turn = [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), time * 5];
   put(list, here, turn, [0.9, 1, 2.8], [0.2, 0.2, 0.2], { plain: -1 });
   for (let j = 1; j < 4; j++) put(list, at(Math.max(0, k - j * 0.012)), turn, [0.7 - j * 0.14, 0.8 - j * 0.15, 2.4], [1, 0.7 - j * 0.1, 0.3], { plain: -1, flash: 0.4 });
 }

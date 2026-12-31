@@ -16,12 +16,12 @@ export function createBattle() {
 
   return {
     /** Returns the noises made: { type, far }. */
-    update(dt, size) {
+    update(dt, size, lift = 0) { // lift: how much higher than over a small arena, to clear what stands there
       for (const g of GUNS) { g.x = Math.cos(g.a) * (size * 1.25 + 9); g.z = Math.sin(g.a) * (size * 1.25 + 9); }
       noises = [];
       if ((next -= dt) <= 0 && planes.length < 4) { // a new formation crosses over
         next = rnd(13, 20);
-        const a = rnd(0, TAU), off = rnd(-1, 1) > 0 ? rnd(16, 42) : rnd(-42, -16), h = rnd(23, 33);
+        const a = rnd(0, TAU), off = rnd(-1, 1) > 0 ? rnd(16, 42) : rnd(-42, -16), h = rnd(23, 33) + lift;
         for (let i = 0; i < 3; i++) {
           const back = 110 + (i ? 13 : 0), side = off + [0, 11, -11][i];
           planes.push({ x: -Math.cos(a) * back - Math.sin(a) * side, y: h + (i ? -1.5 : 0), z: -Math.sin(a) * back + Math.cos(a) * side, dx: Math.cos(a) * 13, dz: Math.sin(a) * 13, vy: 0, hit: false, roll: 0, life: 19, smoke: 0 });
@@ -37,11 +37,11 @@ export function createBattle() {
           p.roll += dt * 2.4;
           if ((p.smoke -= dt) < 0) { p.smoke = 0.09; trails.push({ x: p.x, y: p.y, z: p.z, age: 0, spin: Math.random() * TAU }); }
           if (p.y < 1 && Math.hypot(p.x, p.z) > size * 1.41 + 3) { boom(p.x, 4, p.z, 9, true); noises.push({ type: 'crash', far: Math.hypot(p.x, p.z) }); p.life = 0; }
-          if (p.y < 14 && Math.hypot(p.x, p.z) < size * 1.41 + 5) { p.dx *= 1 + dt * 2; p.dz *= 1 + dt * 2; p.y = 14; p.vy = 0; } // never lands on the players
+          if (p.y < 14 + lift && Math.hypot(p.x, p.z) < size * 1.41 + 5) { p.dx *= 1 + dt * 2; p.dz *= 1 + dt * 2; p.y = 14 + lift; p.vy = 0; } // never lands on the players
         }
       }
       for (const g of GUNS) {
-        const mark = planes.filter((p) => !p.hit && Math.hypot(p.x, p.z) < 85).sort((a, b) => Math.hypot(a.x - g.x, a.z - g.z) - Math.hypot(b.x - g.x, b.z - g.z))[0];
+        const mark = planes.filter((p) => !p.hit && Math.hypot(p.x, p.z) < 85 + lift).sort((a, b) => Math.hypot(a.x - g.x, a.z - g.z) - Math.hypot(b.x - g.x, b.z - g.z))[0];
         g.kick = Math.max(0, g.kick - dt * 7);
         g.wait -= dt;
         const t = mark ? Math.hypot(mark.x - g.x, mark.y, mark.z - g.z) / 75 : 0;

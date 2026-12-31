@@ -186,7 +186,7 @@ export function dig(map, x, y, z, power = 1) {
   broke = rebuild(map) || broke;
   if (broke) for (let n = 0; n < 24; n++) { sag(map, x, z); if (!rebuild(map)) break; } // and what that brings down
   const ground = (map.height ? map.height(x, z) : 0);
-  if (y - ground < 1.4) {
+  if (y - ground < 1.4 && !map.wet?.(x, z)) { // water closes over it
     const n = (map.size * 2) / GRID + 1, r = 2.2 * power;
     if (!map.dents) {
       map.dents = new Float32Array(n * n);

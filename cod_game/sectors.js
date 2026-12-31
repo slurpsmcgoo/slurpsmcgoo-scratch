@@ -7,7 +7,7 @@ import { clearings, conclude, flood, placeAt } from './sim.js';
 import { moveUp } from './tank.js';
 
 export const TAKE = 8; // seconds for one cod to undo what the others have, and as many again to make it their own
-const BEACHHEAD = 22; // and for the first line, where getting there is most of it
+const BEACHHEAD = 13; // and for the first line, where getting there is most of it
 const HOLD = 40; // the same on C-Day, where it is only done once
 const HANDS = 3; // more than this many at once make it no quicker
 const DRAIN = 14; // how much of all the tickets goes in a minute, in hundredths, when the others hold everything
@@ -118,7 +118,7 @@ export function runSectors(g, dt) {
     const [side, next] = [...teams].sort((p, q) => s.who[q] - s.who[p]), more = s.who[side] - s.who[next];
     const crew = near.filter((e) => e.team === side), tell = (what, team) => g.events.push({ type: 'sector', what, team, s: i, id: crew[0]?.id ?? -1, ids: crew.map((e) => e.id) });
     if (more) { // down comes whatever flag is up, and then up goes theirs
-      const by = (Math.min(HANDS, more) * dt) / (front(g) ? (g.line ? HOLD : BEACHHEAD) : TAKE);
+      const by = (Math.min(HANDS, more) * dt) / (front(g) ? g.map.front.take?.[g.line] ?? (g.line ? HOLD : BEACHHEAD) : TAKE);
       if (s.lead !== side && s.lean > by) s.lean -= by;
       else if (s.lead !== side) {
         if (s.own >= 0) { tell('lose', s.own); s.own = -1; }

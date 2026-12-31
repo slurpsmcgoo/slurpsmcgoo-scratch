@@ -131,7 +131,7 @@ test('emplacements stay put, half-tracks are quick, and bots only take what is t
   const fired = run(g, 1, { ...idle, z: 1, fire: true });
   assert.ok(fired.some((e) => e.type === 'shot' && e.shot.tank) && Math.hypot(gun.x - gun.home[0], gun.z - gun.home[1]) < 1e-6);
   leave(g, me);
-  const track = get('track'); Object.assign(track, { x: 0, z: 56, y: 10, hull: 0 }); to(track); board(g, me, track);
+  const track = g.tanks.find((t) => t.kind === 'track' && t.side === 0); Object.assign(track, { wait: 0, first: false, x: 0, z: 56, y: 10, hull: 0 }); to(track); board(g, me, track);
   assert.equal(me.tank, track.i + 1);
   assert.ok(!run(g, 0.5, { ...idle, fire: true }).some((e) => e.type === 'shot'), 'whoever drives it has no gun');
   assert.ok(MODELS.track.fast > MODELS.tank.fast && modelOf({}) === MODELS.tank);
@@ -257,4 +257,104 @@ test('the look round before C-Day works from either side, with the craft still f
     assert.ok(list.length > 1);
     for (const s of list) assert.ok([...s.at, s.a, s.far, s.high].every(Number.isFinite), s.say);
   }
+});
+
+test('until the beach has fallen, the attackers’ vehicles come in craft of their own', async () => {
+  const { barges, lands } = await import('../landing.js');
+  const g = match({ cods: 32 }), theirs = g.tanks.filter((t) => t.side === 0 && ['tank', 'track'].includes(t.kind));
+  assert.ok(theirs.length === 4 && theirs.every((t) => !usable(t)), 'none on the sand to begin with');
+  assert.ok(barges(g).length === 4 && barges(g).every((b) => b.tank >= 0 && b.z < -150));
+  run(g, FIRST + 1);
+  assert.ok(theirs.every((t) => !usable(t)));
+  run(g, 3);
+  for (const t of theirs) assert.equal(usable(t), t.kind === 'tank', t.kind);
+  assert.ok(barges(g).some((b) => b.tank === -1 && b.ramp > 0.9), 'and its craft is still there, empty');
+  run(g, lands(theirs.find((t) => t.kind === 'track')) - g.t + 0.2);
+  assert.ok(theirs.filter((t) => t.kind === 'track').every(usable));
+  const [t] = theirs; Object.assign(t, { hp: 0, wait: 40, by: -1, gun: -1 }); g.line = 0;
+  run(g, 20); assert.ok(!barges(g).some((b) => b.tank === t.i)); run(g, 8); assert.ok(barges(g).some((b) => b.tank === t.i), 'one that was lost is on its way again');
+});
+test('in Hard Cod a machine gun’s belt runs out and has to be changed, and an anti-tank gun is slow to load', async () => {
+  const { BELTS, beltLeft } = await import('../sim.js'), { loadOf } = await import('../tank.js');
+  for (const hard of [1, 0]) {
+    const g = empty({ hard }), me = g.ents[0], nest = g.tanks.find((t) => t.kind === 'nest' && usable(t)), shots = (s) => run(g, s, { ...idle, fire: true }).filter((e) => e.type === 'shot').length;
+    Object.assign(me, { team: 1, boat: 0, x: nest.x, y: nest.y, z: nest.z + 1.2 }); board(g, me, nest);
+    const [most, wait] = BELTS.nest, first = shots(most / 20 + 1);
+    if (!hard) { assert.ok(first > most); continue; }
+    assert.equal(first, most); assert.equal(beltLeft(g, nest), 0);
+    assert.equal(shots(wait - 1.5), 0); assert.ok(shots(1.5) > 5);
+    run(g, wait + 0.5); assert.equal(beltLeft(g, nest), most, 'left alone, it is full again');
+    assert.ok(loadOf(g, { kind: 'gun' }) > 7 && loadOf(g, { kind: 'tank' }) < 3);
+  }
+});
+test('the ships break the bunkers and hurt whoever is out there, but not the guns nor those who have just come', () => {
+  const g = match({ cods: 32 }), guns = g.tanks.filter((t) => ['nest', 'gun'].includes(t.kind) && t.hp > 0), before = g.map.digs.length, all = g.ents.filter((e) => e.team === 1 && !e.off);
+  const news = run(g, FIRST - 9.6);
+  assert.ok(g.map.digs.length > before + 15 && g.map.walls.filter(Boolean).length > 6);
+  assert.ok(guns.every((t) => t.hp === modelOf(t).tough && Math.abs(t.y - groundAt(BEACH, t.x, t.z)) < 0.2), 'and they still stand');
+  assert.equal(news.filter((e) => e.type === 'cod' && all.some((o) => o.id === e.id)).length, 0);
+  const h = empty(), me = h.ents[0]; let hurt = 0;
+  me.team = 1; me.boat = 0;
+  for (let i = 0; i < 60 * 30; i++) { if (me.dead) { hurt = 1; break; } const next = inbound(h)[0]; if (next) Object.assign(me, { x: next.x, z: next.z + 0.8, y: next.y, shield: 0 }); step(h, idle, DT); hurt ||= +(me.hp < 6); }
+  assert.ok(hurt, 'further forward it is another matter');
+});
+test('what goes off in the sea leaves no hole in it', async () => {
+  const { dig } = await import('../dig.js');
+  const g = empty(), at = (z) => g.map.height(3, z), sea = at(-90), sand = at(-64);
+  dig(g.map, 3, 0.3, -90, 1.5); dig(g.map, 3, sand + 0.2, -64, 1.5);
+  assert.ok(at(-90) === sea && at(-64) < sand - 0.3);
+});
+
+test('every assault has a way to everywhere that matters, roads for its vehicles, and words for both sides', async () => {
+  const { ASSAULTS } = await import('../maps.js'), { hides } = await import('../storm.js'), { LISTS } = await import('../lists.js');
+  for (const map of ASSAULTS) {
+    const { lines, kit, words } = map.front, way = flood(map, ...map.posts[0]), ok = (x, z) => way[placeAt(map, x, z)] >= 0;
+    assert.ok(!MAPS.includes(map) && mapById(map.id) === map && placeFor('landing', map.id) === map.id);
+    assert.ok(Object.values(LISTS).some((l) => l.of[0][1][0] === map.id), 'it can be picked');
+    for (const p of [...map.posts, ...map.spawns, ...lines.flatMap((l) => l.stands)]) assert.ok(ok(...p), `${map.id}: ${p}`);
+    for (const l of lines) for (const [a, b, c, d] of [...(Array.isArray(l.attack?.[0]) ? l.attack : [l.attack]), l.defend].filter(Boolean)) { const all = clearings(map).filter(([x, z]) => x >= a && x <= c && z >= b && z <= d); assert.ok(all.length > 60 && all.every((p) => ok(...p)), `${map.id}: room to come back`); }
+    assert.ok(hides(map).length > 20 && words.say.length === 2 && words.on.every((w) => w.length === lines.length));
+    const net = streets(map), at = (x, z) => net.nodes.findIndex(([a, b]) => Math.abs(a - x) < 1 && Math.abs(b - z) < 1), seen = new Set(), go = [at(34, 0)];
+    while (go.length) { const n = go.pop(); if (!seen.has(n)) { seen.add(n); go.push(...net.links[n].map(([o]) => o)); } }
+    for (const [, , ...homes] of kit.filter(([k]) => MODELS[k].fast)) for (const h of homes.filter(Boolean)) assert.ok([...seen].some((n) => Math.hypot(net.nodes[n][0] - h[0], net.nodes[n][1] - h[1]) < 13), `${map.id}: ${h}`);
+  }
+});
+test('the Bilge: over land, with the guns changed round, and nobody moves until the shelling is over', () => {
+  const g = createGame({ map: 'codennes', bots: 31, seats: 32, seed: 4, rules: rules({ cods: 32 }) }), bots = (t) => g.ents.filter((e) => e.bot && !e.off && e.team === t);
+  assert.ok(g.ents.every((e) => !e.boat) && bots(0).every((e) => e.z < -78));
+  assert.ok(bots(0).some((e) => inClip({ ...e, w: 14 }) > 0 || inClip({ ...e, w: 13 }) > 0) && bots(1).some((e) => inClip({ ...e, w: 11 }) > 0), 'the attackers have what defends the beach');
+  const from = bots(0).map((e) => e.z); run(g, 12);
+  assert.ok(bots(0).every((e, i) => Math.abs(e.z - from[i]) < 3));
+  run(g, 30); assert.ok(bots(0).some((e) => !e.dead && e.z > -60));
+  assert.ok(g.map.digs.length > 6);
+});
+
+test('the Night Drop: down by parachute, slowly and where you steer, and the guns fire if the clock runs out', async () => {
+  const { upNext } = await import('../lists.js'), next = upNext('drop');
+  assert.ok(next.map === 'morue' && next.rules.dark === 1 && next.rules.time > 0, 'at night, and against the clock');
+  const drop = (more, over) => createGame({ map: 'morue', bots: 31, seats: 32, seed: 4, rules: rules({ cods: 32, dark: 1, time: 10, ...more }), ...over });
+  const g = drop({}, { bots: 0, seats: 1 }), me = g.ents[0], high = () => me.y - groundAt(g.map, me.x, me.z);
+  assert.ok(!me.team && me.chute === 1 && high() > 30 && !me.grounded);
+  const [x, y] = [me.x, me.y];
+  run(g, 2, { ...idle, x: 1, yaw: Math.PI });
+  assert.ok(y - me.y > 9 && y - me.y < 13 && Math.abs(me.x - x) > 5);
+  run(g, 12); assert.ok(me.grounded && !me.chute && me.hp === 5, 'and nobody is hurt by it');
+  const all = drop(); assert.ok(all.ents.every((e) => e.off || !!e.chute === !e.team));
+  assert.equal(run(all, 20).filter((e) => e.type === 'boom' && e.huge).length, 0, 'nobody shells the place');
+  all.t = 10 * 60 - 0.5; run(all, 1); assert.ok(all.winner && all.won === 1);
+});
+test('online, a guest comes down by parachute too, and the host sees it land', () => {
+  const air = [], host = new Host({ name: 'Host', bots: true, seed: 3, map: 'morue', rules: rules({ dark: 1 }) });
+  const end = (to) => { const h = []; return { send: (m) => air.push([to, JSON.parse(JSON.stringify(m))]), onMessage: (f) => h.push(f), onClose() {}, close() {}, h }; };
+  const ends = [end(1), end(0)], pass = () => { for (const [i, m] of air.splice(0)) for (const f of ends[i].h) f(m); };
+  host.accept(ends[0]);
+  const guest = new Guest(ends[1], 'Guest', { joined() {}, go() {}, who() {}, gone() {}, ranked() {}, plan() {} });
+  pass(); pass(); host.start('medium', true, 'morue', rules({ dark: 1 })); pass();
+  const both = (s) => { for (let i = 0; i < s * 60; i++) { host.step(idle, DT); pass(); guest.step(idle, DT); pass(); } };
+  both(1);
+  const me = guest.g.ents[guest.seat], there = host.g.ents[guest.seat];
+  if (me.team) { guest.link.send({ k: 'side', s: 0 }); pass(); both(0.5); }
+  assert.ok(!me.team && me.chute === 1 && me.y > 20 && Math.abs(there.y - me.y) < 4, `${me.y} ${there.y}`);
+  both(14);
+  assert.ok(me.dead || (!me.chute && me.grounded && !there.chute));
 });
