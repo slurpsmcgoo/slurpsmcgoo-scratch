@@ -28,8 +28,27 @@ const at = (g) => g.t - (g.head ?? 0);
 export function craft(g, wave, lane, t = at(g)) {
   const { lanes, from, to } = g.map.front.craft, left = FIRST + wave * EVERY - t;
   if (left < -STAY - AWAY) return null; // long gone
-  const x = lanes[lane] + (wave % 2 ? 3.6 : -3.6), k = Math.max(0, wave ? Math.min(1, left / RUN) : left / RUN), gone = Math.max(0, -left - STAY) / AWAY, chop = Math.sin(t * 1.7 + lane * 2.1) * 0.16 * Math.min(1, left / 3 + 0.05);
-  return { x, z: to + (from - to) * k - gone * 20, y: (left > 0 ? 0.25 + chop : 0.25) - gone * 4.5, ramp: Math.max(0, Math.min(1, 1 - (left - 0.1) / 0.7)) * (1 - Math.min(1, gone * 3)), in: left, wave, lane };
+  return { ...sailing(lanes[lane] + (wave % 2 ? 3.6 : -3.6), from, to, left, !wave, t + lane * 1.24), wave, lane };
+}
+/** One that lands in `left` seconds. far: may it be further out than where they usually come into sight? */
+function sailing(x, from, to, left, far, t) {
+  const k = Math.max(0, far ? left / RUN : Math.min(1, left / RUN)), gone = Math.max(0, -left - STAY) / AWAY, chop = Math.sin(t * 1.7) * 0.16 * Math.min(1, left / 3 + 0.05);
+  return { x, z: to + (from - to) * k - gone * 20, y: (left > 0 ? 0.25 + chop : 0.25) - gone * 4.5, ramp: Math.max(0, Math.min(1, 1 - (left - 0.1) / 0.7)) * (1 - Math.min(1, gone * 3)), in: left };
+}
+/** The vehicles of whoever lands come in bigger ones, one in each, until the beach has fallen. */
+export const bySea = (g, t) => front(g) && t.side === 0 && !(g.line > 0) && !!t.home && ['tank', 'track', 'car'].includes(t.kind);
+/** When one first lands, in seconds since everybody could move: the tanks just behind the first wave, the half-tracks behind the second. */
+export const lands = (t) => FIRST + (t.kind === 'tank' ? 3 : 13);
+export const PASSAGE = RUN;
+/** Those there are now, each with the number of what it carries (`tank`), or -1 once that is ashore. It follows from how long that has to wait. */
+export function barges(g) {
+  if (!front(g)) return [];
+  const { from, to } = g.map.front.craft, all = [];
+  for (const t of g.tanks) {
+    const left = t.wait > 0 ? (bySea(g, t) && t.wait <= (at(g) < lands(t) ? 90 : RUN) ? t.wait : null) : t.ashore === undefined ? null : t.ashore - g.t;
+    if (left !== null && left > -STAY - AWAY) all.push({ ...sailing(t.homes[0][0], from, to - 1.3, left, true, g.t + t.i), lane: t.i, big: true, tank: left > 0 ? t.i : -1 });
+  }
+  return all;
 }
 /** All of them there are now. */
 export function fleet(g) {
@@ -78,14 +97,17 @@ export function coming(g, ahead) {
 }
 
 // ---------- the ships ----------
-// Before anybody lands they pound the bluffs. It looks worse than it is: nobody is hurt, and the bunkers lose a few chips. All of it follows from the clock.
+// Before anybody lands they pound the bluffs, and it does harm: bunkers lose pieces, and so does whoever is out there. But the guns that stand there are spared,
+// and nothing falls as far back as where the defenders start. All of it follows from the clock.
 /** Where they lie, off the beach: [x, z, how long]. */
 export const SHIPS = [[-118, -196, 40], [-72, -218, 52], [4, -230, 56], [80, -214, 46], [126, -192, 38]];
-const POUND = 26, BEAT = 1.15, FLIGHT = 2.3; // how many shells, seconds between them, and how long each flies
+const POUND = 23, BEAT = 1.15, FLIGHT = 2.3; // how many shells, seconds between them, and how long each flies
+/** Short of any gun that stands there, or the hole would swallow it. */
+const clear = (g, x, z) => (g.map.front.kit.some(([kind, , at]) => at && ['nest', 'gun'].includes(kind) && Math.hypot(at[0] - x, at[1] - z) < 4) ? 1 : z);
 /** Shell i: which ship fires it, when it lands, and where. hard: it is a bunker it hits. */
 export function broadside(g, i) {
   const a = g.sown + i * 5.3, s = i % SHIPS.length, bunkers = g.map.front.bunkers, hard = i % 2 === 0, [bx, bz] = bunkers[Math.floor(luck(a, 11) * bunkers.length)];
-  const x = hard ? bx + (luck(a, 12) - 0.5) * 5 : -54 + luck(a, 13) * 108, z = hard ? bz - 2.3 + luck(a, 14) * 1.5 : 4 + luck(a, 15) * 22, y = hard ? 13.3 : groundAt(g.map, x, z) + 0.2;
+  const x = hard ? bx + (luck(a, 12) - 0.5) * 5 : -54 + luck(a, 13) * 108, z = hard ? bz - 2.3 + luck(a, 14) * 1.5 : clear(g, x, 3 + luck(a, 15) * 17), y = hard ? 13.3 : groundAt(g.map, x, z) + 0.2;
   return { i, s, hard, x, y, z, t: (g.head ?? 0) + 4 + i * BEAT + luck(a, 16) * 0.3 };
 }
 /** Those in the air at time t of the match, or that landed after `since`. */
@@ -103,7 +125,7 @@ export function fired(g, s) {
   return last;
 }
 /** While the ships fire, those who defend keep under cover, and then they run to their guns. */
-const SHELTER = FIRST - 14;
+const SHELTER = FIRST - 9.5; // when the last of those has come down
 export const sheltering = (g, e) => front(g) && !!e.team && at(g) < SHELTER;
 
 // ---------- who has what ----------

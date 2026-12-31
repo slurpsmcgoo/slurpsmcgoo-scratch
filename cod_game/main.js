@@ -10,7 +10,7 @@ import { count, newTally, reckon, triedIn, POUNDS, codOf } from './stats.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { CHIEF, POTS, RANKS, dress, tall as towering } from './gear.js';
-import { CLASSES, armsOf, both, classOf, coming, fired, fleet, front, inbound, SHIPS, open as openNow } from './landing.js';
+import { CLASSES, armsOf, barges, both, classOf, coming, fired, fleet, front, inbound, SHIPS, open as openNow } from './landing.js';
 import { did } from './verbs.js';
 import { SIGHTED, drawCraft, drawSalvo, drawShell, drawShips, gunner as mgCod, vehicle, warGun } from './warview.js';
 import { FEATS, featFor, wonBy } from './feats.js';
@@ -34,9 +34,9 @@ import { ACTIONS, bind, cleanPad, nameOf as buttonName, nextBox, readPad, wants 
 import { LISTS, fullest, isList, upNext } from './lists.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
-import { sight as gunSight, HIGH, LOAD, SWITCH, LONG, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs } from './tank.js';
+import { sight as gunSight, HIGH, LONG, loadOf, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
-import { TUBE, crossOver, pickClass, LEVELS as SKILL, RAM, WAR, inClip, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
+import { beltLeft, TUBE, crossOver, pickClass, LEVELS as SKILL, RAM, WAR, inClip, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -265,7 +265,7 @@ function another() {
 const LIVES = { '#codlife': false, '#codlifetrivia': true }, asksLife = () => Object.hasOwn(LIVES, location.hash);
 $('realistic').addEventListener('click', () => codLife());
 $('curious').addEventListener('click', () => codLife(true));
-addEventListener('hashchange', () => { if (asksLife() && demo() && !net) codLife(LIVES[location.hash]); });
+addEventListener('hashchange', () => { if (location.hash === '#assault' && demo() && !net) askLevel('landing'); if (asksLife() && demo() && !net) codLife(LIVES[location.hash]); });
 for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) askLevel(b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
 $('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
@@ -395,6 +395,10 @@ function enter(game, mine, watching = false) {
   $('feed').textContent = '';
   pounded = 0;
   for (const id of ['shout', 'killed']) $(id).classList.remove('on'); // or the last match's news would be shown again
+  for (const id of ['grab', 'armour', 'chop', 'strike', 'kit']) $(id).hidden = true; // nor anything about where we were: what is still so comes back by itself
+  for (const id of ['wound', 'pinned', 'sting']) $(id).style.opacity = 0;
+  cowed = dimmed = 0;
+  document.body.classList.remove('tanker', 'gunner');
   shown = '';
   play();
   document.body.classList.toggle('party', partying());
@@ -2262,7 +2266,7 @@ function aimAt(me, fov) {
     $('cross').innerHTML = (SIGHTS[w] ?? SIGHTS[0]).map(([a, r, s, t, k]) => `<i style="--a:${a}deg;--r:${r}px;--s:${s}px;--t:${t}deg;--k:${k}">${codIcon('#fff')}</i>`).join('');
   }
   const px = (angle) => (Math.tan(angle) * innerHeight) / 2 / Math.tan(fov / 2);
-  const gap = me.tank ? 8 + 30 * Math.min(1.4, me.cool / LOAD) : [0, 6, 7, 8, 10].includes(w) ? px(spreadOf(me)) + (w === 10 && me.ram > 0 ? 14 : 0) : w === 3 ? px(input.deep ? 0.115 : 0.085) : w === 1 ? 26 * (me.charge > 0 ? me.charge / chargeOf(me) : 1) : 0;
+  const gap = me.tank ? 8 + 30 * Math.min(1.4, me.cool / loadOf(g, tankOf(g, me))) : [0, 6, 7, 8, 10].includes(w) ? px(spreadOf(me)) + (w === 10 && me.ram > 0 ? 14 : 0) : w === 3 ? px(input.deep ? 0.115 : 0.085) : w === 1 ? 26 * (me.charge > 0 ? me.charge / chargeOf(me) : 1) : 0;
   $('cross').style.setProperty('--gap', `${gap.toFixed(1)}px`);
   const [a, b] = calm ? rocking() : [0, 0];
   $('cross').style.translate = a || b ? `${(-px(a)).toFixed(1)}px ${(-px(b)).toFixed(1)}px` : '';
@@ -2354,11 +2358,11 @@ function hud(me) {
   const rest = folk(g).filter((e) => e !== me).reduce((a, b) => (b.score > (a?.score ?? -1) ? b : a), null);
   const under = g.salvo && !me.dead && Math.hypot(me.x - g.salvo.x, me.z - g.salvo.z) < WIDE + 6;
   const falls = front(g) && !me.dead && !g.winner && coming(g, 1.1).some((s) => Math.hypot(s.x - me.x, s.z - me.z) < 11), war = WAR[me.w];
-  const say = g.winner || pointing ? '' : me.boat ? 'Keep your head down. Out when the ramp drops' : falls ? 'Incoming! Get down' : ((war && me.cool > war.every + 0.05) || (g.rules.kits && me.w === 2 && me.cool > 0.4 && me.rockets > 0)) && !me.dead && !me.tank && !me.ride ? 'Loading' : under ? 'Incoming! Get out of there' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? (front(g) && me.how === 'salvo' ? 'A shell landed on you' : 'You codded yourself') : `${me.killer} ${did(me.how, 'you')}`) : '') : me.heat > 0.08 ? 'You’re being cooked!' : me.reload && !me.w ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
+  const say = g.winner || pointing ? '' : me.boat ? 'Keep your head down. Out when the ramp drops' : falls ? 'Incoming! Get down' : ((war && me.cool > war.every + 0.05) || (g.rules.kits && me.w === 2 && me.cool > 0.4 && me.rockets > 0)) && !me.dead && !me.tank && !me.ride ? 'Loading' : me.ride && hard() && !me.dead && g.t < (rideOf(g, me).fed ?? 0) ? 'Changing the belt' : under ? 'Incoming! Get out of there' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? (front(g) && me.how === 'salvo' ? 'A shell landed on you' : 'You codded yourself') : `${me.killer} ${did(me.how, 'you')}`) : '') : me.heat > 0.08 ? 'You’re being cooked!' : me.reload && !me.w ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
   const hint = partying() ? hudParty(me) : me.grounded && !climbed && ladderAt(g.map, me) ? 'Swim into the ladder to climb it' : '';
   climbed ||= !me.grounded && me.y > 3 && !!ladderAt(g.map, me);
   const b = g.bomb, eyesOf = watched(), ride = !fly && !demo() && g.tanks.length ? boardable(g, me) : null, mount = tankOf(g, me) ?? rideOf(g, me), up = !!me.ride, lying = !ride && !mount && !fly && !demo() && !g.winner ? offered(g, me)?.s : null;
-  const now = [me.w === 10 && me.ram > 0, dented, ride?.i, ride?.by, up, mount?.by,  mount && Math.ceil(mount.hp), mount && [mount.ap, me.cool > 0, me.cool > LOAD], lying?.kind, me.gun, b && [b.round, b.by, b.planted, b.who, Math.ceil(b.work * 20), Math.ceil(b.left), b.idle, b.over > 0], eyesOf?.id, me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, hint, g.sectors.length && [g.teams, g.sectors.map((s) => [s.own, Math.round(s.lean * 20), s.who]), sectorSays(me), Math.ceil(g.t)], g.wave && [g.wave.n, foesLeft(), Math.ceil(g.wave.rest)], me.copter, me.salvo, pointing, g.salvo?.by, me.rounds, me.fuel, scoped, g.copters.map((c) => [c.by, c.man]), copterOf(g, me) && Math.ceil(STAY - g.t + copterOf(g, me).from), me.dead > 0, partying() && Math.ceil(g.t), me.w, me.rails, me.rockets, me.shells, me.barrels, me.plates, Math.ceil(me.watts / 10), me.belt, me.slugs, me.w === 3 && me.cool > 0.35, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
+  const now = [me.w === 10 && me.ram > 0, dented, ride?.i, ride?.by, up, mount?.by,  mount && Math.ceil(mount.hp), up && hard() && [Math.ceil(beltLeft(g, mount) / 5), g.t < (mount.fed ?? 0)], mount && [mount.ap, me.cool > 0, me.cool > loadOf(g, mount)], lying?.kind, me.gun, b && [b.round, b.by, b.planted, b.who, Math.ceil(b.work * 20), Math.ceil(b.left), b.idle, b.over > 0], eyesOf?.id, me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, hint, g.sectors.length && [g.teams, g.sectors.map((s) => [s.own, Math.round(s.lean * 20), s.who]), sectorSays(me), Math.ceil(g.t)], g.wave && [g.wave.n, foesLeft(), Math.ceil(g.wave.rest)], me.copter, me.salvo, pointing, g.salvo?.by, me.rounds, me.fuel, scoped, g.copters.map((c) => [c.by, c.man]), copterOf(g, me) && Math.ceil(STAY - g.t + copterOf(g, me).from), me.dead > 0, partying() && Math.ceil(g.t), me.w, me.rails, me.rockets, me.shells, me.barrels, me.plates, Math.ceil(me.watts / 10), me.belt, me.slugs, me.w === 3 && me.cool > 0.35, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
   if (now === shown) return;
   shown = now;
   [...$('hp').children].forEach((c, i) => c.classList.toggle('gone', i >= me.hp || !!me.dead));
@@ -2384,7 +2388,7 @@ function hud(me) {
   $('armour').hidden = !mount;
   if (mount) {
     $('armour').querySelector('b').textContent = `${modelOf(mount).name} ${Math.ceil((mount.hp / modelOf(mount).tough) * 100)}%`;
-    $('armour').querySelector('small').textContent = up ? `You’re on the gun. ${touch ? 'Tap' : 'E'} to ${job(g, me, mount) === 'wheel' ? 'take the wheel' : 'get out'}` : `${!modelOf(mount).shell ? 'Somebody else fires' : mount.ap ? 'Armour-piercing' : 'High explosive'}${me.cool > 0 && modelOf(mount).shell ? ', loading' : ''}. ${!modelOf(mount).shell || (touch && !hard()) ? '' : `${touch ? 'Grenade button' : 'R'} for ${mount.ap ? 'high explosive' : 'armour-piercing'}. `}${touch ? 'Tap' : 'E'} to get out`;
+    $('armour').querySelector('small').textContent = up ? `${!hard() ? 'You’re on the gun' : g.t < (mount.fed ?? 0) ? 'Changing the belt' : `${beltLeft(g, mount)} left on the belt`}. ${touch ? 'Tap' : 'E'} to ${job(g, me, mount) === 'wheel' ? 'take the wheel' : 'get out'}` : `${!modelOf(mount).shell ? 'Somebody else fires' : mount.ap ? 'Armour-piercing' : 'High explosive'}${me.cool > 0 && modelOf(mount).shell ? ', loading' : ''}. ${!modelOf(mount).shell || (touch && !hard()) ? '' : `${touch ? 'Grenade button' : 'R'} for ${mount.ap ? 'high explosive' : 'armour-piercing'}. `}${touch ? 'Tap' : 'E'} to get out`;
     $('armour').querySelector('i').style.width = `${(mount.hp / modelOf(mount).tough) * 100}%`;
     $('armour').classList.toggle('low', mount.hp < modelOf(mount).tough * 0.3);
   }
@@ -2397,7 +2401,7 @@ function hud(me) {
   $('slide').classList.toggle('none', me.slideCool > 0.5);
   $('deep').hidden = up || (!mount && (hard() ? slapping(g, me) : !other(g, me.w)));
   $('deep').lastElementChild.textContent = hard() ? (scoped ? 'lower' : 'sights') : mount ? (mount.ap ? 'load HE' : 'load AP') : ['burst', 'thru walls', 'big one', 'both', 'on edge', '', 'spin up', '', me.w === 10 ? 'stab' : scoped ? 'lower' : 'scope'][me.w];
-  $('deep').classList.toggle('none', hard() ? false : mount ? me.cool > LOAD : me.w === 3 ? me.barrels < 2 || me.cool > 0.35 : [1, 2].includes(me.w) && !endless(g) && me[WEAPONS[me.w].special] < costOf({ deep: true }));
+  $('deep').classList.toggle('none', hard() ? false : mount ? me.cool > loadOf(g, mount) : me.w === 3 ? me.barrels < 2 || me.cool > 0.35 : [1, 2].includes(me.w) && !endless(g) && me[WEAPONS[me.w].special] < costOf({ deep: true }));
   [...$('guns').children].forEach((b, i) => {
     const n = me[WEAPONS[i].special];
     b.setAttribute('aria-checked', i === me.w);
@@ -2567,6 +2571,11 @@ function barrel(list, k) {
 const craters = []; // the latest, which still smoke
 const SMOKE = 14; // seconds they do
 function explosion({ x, y, z, keg, big, huge, tank: shell }) {
+  if (sunk(x, y, z)) { // a column of water, and a ring of it
+    const k = huge ? 1.6 : big || shell ? 1.25 : 0.9;
+    for (let i = 0; i < 46; i++) { const a = i * 2.4, u = (i % 3 ? 0.9 + Math.random() * 1.4 : 4 + Math.random() * 2.5) * k, white = i % 4 !== 1; bits.push({ x: x + Math.cos(a) * 0.5, y: 0.3, z: z + Math.sin(a) * 0.5, vx: Math.cos(a) * u, vy: (i % 3 ? 9 + Math.random() * 8 : 3.5 + Math.random() * 2) * k, vz: Math.sin(a) * u, spin: a, life: 1.3 + Math.random() * 0.9, tint: white ? [0.9, 0.95, 0.97] : [0.5, 0.66, 0.74], size: (0.45 + Math.random() * 0.4) * k }); }
+    return;
+  }
   heatUp(x, y, z, huge ? 7 : big ? 5.5 : 3.8, 14);
   if (keg !== undefined) for (let i = 0; i < 14; i++) { const a = i * 2.4, u = 3 + Math.random() * 6; bits.push({ x, y: y + 0.3, z, vx: Math.cos(a) * u, vy: 5 + Math.random() * 6, vz: Math.sin(a) * u, spin: Math.random() * TAU, life: 2.5 + Math.random() * 2, tint: i % 4 ? [0.8, 0.15, 0.12] : [1, 0.8, 0.2], size: 0.75, shape: [0.24, 0.3], lasting: true }); }
   blasts.push({ x, y: y + 0.4, z, t: clock, k: huge ? 2.6 : big ? BIG * 1.25 : shell ? 1.7 : 1 });
@@ -2574,6 +2583,8 @@ function explosion({ x, y, z, keg, big, huge, tank: shell }) {
   if (g.rules.dig && y - groundAt(g.map, x, z) < 1.8) { craters.push({ x, z, k: huge ? 2 : big || shell ? 1.5 : 1, t: clock, due: clock + 0.35 }); if (craters.length > 9) craters.shift(); }
   if (huge) for (let i = 0; i < 10; i++) { const a = Math.random() * TAU, u = Math.random() * 3; bits.push({ x: x + Math.cos(a) * u, y: y + 0.5, z: z + Math.sin(a) * u, vx: Math.cos(a) * u * 0.8, vy: 9 + Math.random() * 7, vz: Math.sin(a) * u * 0.8, spin: Math.random() * TAU, life: 1.6 + Math.random(), tint: i % 3 ? [0.36, 0.33, 0.32] : g.map.floor, size: 0.9 + Math.random() * 0.7 }); } // a column of dirt and smoke
 }
+/** Does it go off in the sea? */
+const sunk = (x, y, z) => !!g.map.wet?.(x, z) && y - groundAt(g.map, x, z) < 2.5;
 const pellets = []; // from shotguns, on their way, and from sniper rifles (`fast`), which have hit already: this is only to see
 const BULLET = 700; // metres a second
 const beams = []; // railcod shots, fading
@@ -2962,7 +2973,7 @@ function react(events, playing) {
   for (const e of events) {
     const who = g.ents[e.id], by = g.ents[e.by];
     if (['shot', 'scatter', 'rail', 'snipe'].includes(e.type) && !e.shot?.smg) noises.set(e.id, clock);
-    if (e.type === 'load' && e.id === seat && playing) { sound.reopen(); tell(tankOf(g, who)?.ap ? 'Loading armour-piercing: for tanks, and through walls' : 'Loading high explosive: for cod and buildings'); }
+    if (e.type === 'load' && e.belt) { if (e.id === seat && playing) { sound.reopen(); setTimeout(() => sound.fuss('slurp'), 1600); setTimeout(() => sound.fuss('clunk'), 3600); } } else if (e.type === 'load' && e.id === seat && playing) { sound.reopen(); tell(tankOf(g, who)?.ap ? 'Loading armour-piercing: for tanks, and through walls' : 'Loading high explosive: for cod and buildings'); }
     if (['shot', 'scatter', 'rail', 'snipe', 'zap', 'saw'].includes(e.type) && who) { const [fx, , fz] = heading(who.yaw); const f = firing.get(who.id); if (f) f.t = clock; else firing.set(who.id, { t: clock, k: 0 }); heatUp(who.x + fx * 1.2, who.y + 0.8, who.z + fz * 1.2, e.type === 'shot' && e.shot?.smg ? 0.5 : e.type === 'scatter' || e.type === 'snipe' ? 1.9 : 1.2, 0.16); } // a muzzle
     if (e.type === 'splat' && e.id === -1 && g.copters.length && !e.pop) heatUp(e.x, e.y, e.z, 0.9, 3);
     if (e.type === 'shot') {
@@ -3068,7 +3079,8 @@ function react(events, playing) {
       sound.splat(near(e.x, e.z));
     } else if (e.type === 'salvo') { if (playing) salvoNews(e, who); } else if (e.type === 'copter') { if (playing) copterNews(e, who); } else if (e.type === 'tank') { if (playing) tankNews(e, who); } else if (e.type === 'toss') { if (playing && e.id === seat) sound.throwing(); } else if (e.type === 'boom') {
       explosion(e);
-      if (g.rules.dig) { // cooked flakes, and any blood there has gone
+      if (sunk(e.x, e.y, e.z)) sound.splash(Math.max(0.12, near(e.x, e.z)));
+      else if (g.rules.dig) { // cooked flakes, and any blood there has gone
         spray(e.big ? 34 : 12, e.x, e.y + 0.4, e.z, e.big ? 9.5 : 6.5, FLAKE, 0.34, { shape: [0.36, 0.3], life: 6, lasting: true });
         gore.clean(e.x, e.z, e.big ? 3.3 : 2.3);
         sound.sizzle(near(e.x, e.z));
@@ -3226,7 +3238,7 @@ function update(dt) {
   const stage = live ? net.g : g; // the one in a party, not the menu's
   sound.dance(!demo() && stage.song && !stage.winner && (mode !== 'paused' || live) ? stage.t : null, stage.ents[seat]?.w ?? 0, stage.song);
   if (mode === 'paused' && !live) return;
-  if (skies()) for (const n of battle.update(dt, g.map.size)) if (mode === 'play' && !g.map.night && !g.wave) sound.distant(n.type, n.far);
+  if (skies()) for (const n of battle.update(dt, g.map.size, liftOf(g.map))) if (mode === 'play' && !g.map.night && !g.wave) sound.distant(n.type, n.far);
   if (net?.quiet > 20) return net.end('lost');
   if (live) g = net.g;
   const me = self();
@@ -3656,11 +3668,11 @@ function draw() {
   }
   for (const t of g.tanks) if (runs(t)) tank(list, t, mix, aloftNow);
   for (const c of fleet(g)) drawCraft(list, c, calm ? 0 : clock);
+  for (const c of barges(g)) { drawCraft(list, c, calm ? 0 : clock); if (c.tank >= 0) { rolled.delete(c.tank); tank(list, { ...g.tanks[c.tank], hp: 99, x: c.x, y: c.y + 0.2, z: c.z + 1.3, by: -1, gun: -1, hull: Math.PI }, mix, aloftNow); } } // and what is in them
   if (front(g) && !menu) for (const b of inbound(g, pounded)) { // from the ships
     if (b.left > 0) { drawSalvo(list, b, clock); continue; }
     pounded = b.t;
     if (g.t - b.t > 1) continue; // we weren't here for that one
-    explosion({ x: b.x, y: b.y, z: b.z, tank: true });
     for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, u = 1 + Math.random() * 5; bits.push({ x: b.x, y: b.y, z: b.z, vx: Math.cos(a) * u, vy: 4 + Math.random() * 7, vz: Math.sin(a) * u - 1, spin: a, life: 1 + Math.random(), tint: b.hard ? [0.62, 0.6, 0.56] : i % 2 ? [0.4, 0.32, 0.22] : [0.36, 0.44, 0.24], size: 0.5, lift: b.hard ? 0 : 3 }); }
     const off = Math.hypot(b.x - self().x, b.z - self().z);
     if (mode === 'play') { sound.blast(Math.max(0.16, (1 - off / 130) ** 1.4 || 0), true); if (off < 26 && !calm) { canvas.classList.remove('shake'); void canvas.offsetWidth; canvas.classList.add('shake'); } }
@@ -3733,12 +3745,13 @@ function draw() {
   if (spilt) pools.set(spilt);
 
   // Up above: a cod for a sun, cod for clouds, and a passing school.
+  const lift = liftOf(g.map), broad = 1 + Math.min(0.7, g.map.size / 190), far = (x, y, z) => { const k = 222 / Math.hypot(x, y, z); return [eye[0] + x * k, eye[1] + y * k, eye[2] + z * k]; }; // the sun, the moon and the stars are nowhere near anything, wherever we look from
   if (dark) { // a pale one for a moon, and small bright ones for stars
-    put(sky, [-62, 58, -95], [-0.8, 0.1, 0], [13, 17, 30], [0.74, 0.79, 0.92], { flash: 0.15 });
-    for (let i = 0; i < 90; i++) { const a = i * 2.39996, up = 0.14 + ((i * 37) % 90) / 78, far = 150, k = 0.5 + ((i * 13) % 7) * 0.13; put(sky, [Math.cos(a) * Math.cos(up) * far, Math.sin(up) * far, Math.sin(a) * Math.cos(up) * far], [a, 0.6, 0], [0.45 * k, 0.5 * k, 1.1 * k], [1, 1, 1], { plain: -1, flash: 0.75 + 0.2 * Math.sin(clock * 1.3 + i * 5) * (calm ? 0 : 1) }); }
-  } else put(sky, [-62, 58, -95], [-0.8, 0.1, 0], [15, 20, 40], [1, 0.8, 0.22], { flash: 0.25 });
-  for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 0.006; put(sky, [Math.cos(a) * (75 + (i % 3) * 18), 32 + (i * 7) % 19, Math.sin(a) * (75 + (i % 3) * 18)], [-a, 0, 0], [9 + (i % 4), 7, 24 + (i % 3) * 7], dark ? [0.5, 0.56, 0.75] : [1, 1, 1], { wiggle: 0.06, phase: i, speed: 0.8, flash: dark ? 0 : 0.45 }); }
-  for (let i = 0; i < 16; i++) { const a = clock * 0.22 - i * 0.09 + (i % 3) * 0.05; put(sky, [Math.cos(a) * 28, 15 + Math.sin(i * 2.1 + clock) * 1.6, Math.sin(a) * 28], [Math.PI - a, 0, 0], [0.7, 0.9, 2.1], [0.5, 0.68, 0.74], { wiggle: 0.5, phase: i, speed: 6 }); }
+    put(sky, far(-62, 58, -95), [-0.8, 0.1, 0], [23, 30, 53], [0.74, 0.79, 0.92], { flash: 0.15 });
+    for (let i = 0; i < 90; i++) { const a = i * 2.39996, up = 0.14 + ((i * 37) % 90) / 78, k = 0.8 + ((i * 13) % 7) * 0.2; put(sky, far(Math.cos(a) * Math.cos(up), Math.sin(up), Math.sin(a) * Math.cos(up)), [a, 0.6, 0], [0.45 * k, 0.5 * k, 1.1 * k], [1, 1, 1], { plain: -1, flash: 0.75 + 0.2 * Math.sin(clock * 1.3 + i * 5) * (calm ? 0 : 1) }); }
+  } else put(sky, far(-62, 58, -95), [-0.8, 0.1, 0], [26, 35, 70], [1, 0.8, 0.22], { flash: 0.25 });
+  for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 0.006; put(sky, [Math.cos(a) * (75 + (i % 3) * 18) * broad, 32 + lift + (i * 7) % 19, Math.sin(a) * (75 + (i % 3) * 18) * broad], [-a, 0, 0], [9 + (i % 4), 7, 24 + (i % 3) * 7], dark ? [0.5, 0.56, 0.75] : [1, 1, 1], { wiggle: 0.06, phase: i, speed: 0.8, flash: dark ? 0 : 0.45 }); }
+  for (let i = 0; i < 16; i++) { const a = clock * 0.22 - i * 0.09 + (i % 3) * 0.05; put(sky, [Math.cos(a) * 28, 15 + lift + Math.sin(i * 2.1 + clock) * 1.6, Math.sin(a) * 28], [Math.PI - a, 0, 0], [0.7, 0.9, 2.1], [0.5, 0.68, 0.74], { wiggle: 0.5, phase: i, speed: 6 }); }
   if (club && !dark) sky.length = 0;
   aloft.set(sky);
   const fight = [];
@@ -3882,15 +3895,18 @@ function draw() {
       warGun(gun, w, [gx - 0.01, gy - down * 0.06, -0.72 + kick * 0.06], 0.1 + down * 0.25, 0.06 + kick * 0.05 + down * 0.3, 0.78, { load: loading, wounds: hurt, bolt: t > 0.25 && t < 0.8 ? Math.sin(((t - 0.25) / 0.55) * Math.PI) : 0 });
     } else if (slapping(g, me)) put(gun, [gx, gy, -0.72], [0.09, 0.05, -0.12], [0.225, 0.3, 0.92], SLAPPER, { wiggle: 0.12, speed: 5, wounds: hurt });
     else rifle(gun, [gx - 0.01, gy + 0.01 + kick * 0.01, -0.68 + kick * 0.07], 0.2, 0.12 + kick * 0.06 + dip * 0.2, 0.8, finish(me)?.[0] ?? [0.96, 0.78, 0.38], { flash: finish(me)?.[1] || 0, wounds: hurt, kick, mag: load < 1 ? Math.min(1, Math.sin(load * Math.PI) * 1.25) : 0, wiggle: kick * 0.2 });
-    if (flare > 0 && ![4, 5, 7, 9].includes(w)) { const [gx, gy] = hard() && zoom > 0.5 ? [w === 2 ? 0.13 : 0.05, -0.2] : [gx0, gy0]; // a star of burning cod
-      const [mx, my, mz, size] = [[-0.18, 0.14, -1.55, 0.75], [-0.13, 0.08, -1.7, 1], [-0.05, 0.06, -1.3, 0.95], [-0.04, 0.09, -1.42, 1], 0, 0, [0, 0.04, -1.5, 0.8], 0, [-0.06, 0.05, -1.75, 0.9], 0, [-0.1, 0.03, -1.9, 1.3], [-0.06, 0.08, -1.6, 0.95], [-0.04, 0.05, -1.35, 0.8], [-0.06, 0.08, -1.7, 1.05], [-0.04, 0.05, -1.35, 0.75]][w], hues = w === 1 ? [[0.8, 1, 1], [0.45, 0.9, 1], me.deep ? DEEPLY : [0.3, 0.7, 1]] : [[1, 0.93, 0.5], [1, 0.62, 0.12], [1, 0.36, 0.08]];
-      for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 50, r = (0.1 + (i % 3) * 0.05) * size, k = flare * size; put(gun, [gx + mx + Math.cos(a) * r, gy + my + Math.sin(a) * r, mz - (i % 2) * 0.1], [Math.cos(a) * 1.1, -Math.sin(a) * 1.1, a], [0.17 * k, 0.21 * k, 0.8 * k], hues[i % 3], { flash: 0.12, plain: 1 }); }
-    }
+    const star = (down) => { // a star of burning cod, at the end of the barrel. down: we are looking along it
+      const [mx, my, mz, size] = [[-0.18, 0.14, -1.55, 0.75], [-0.13, 0.08, -1.7, 1], [-0.05, 0.06, -1.3, 0.95], [-0.04, 0.09, -1.42, 1], 0, 0, [0, 0.04, -1.5, 0.8], 0, [-0.06, 0.05, -1.75, 0.9], 0, [-0.1, 0.03, -1.9, 1.3], [-0.06, 0.08, -1.6, 0.95], [-0.04, 0.05, -1.35, 0.8], [-0.06, 0.08, -1.7, 1.05], [-0.04, 0.05, -1.35, 0.75]][w], [x, y] = down ? [0, -EYED[w][5] - 0.05] : [gx0 + mx, gy0 + my], big = down ? size * 0.6 : size, hues = w === 1 ? [[0.8, 1, 1], [0.45, 0.9, 1], me.deep ? DEEPLY : [0.3, 0.7, 1]] : [[1, 0.93, 0.5], [1, 0.62, 0.12], [1, 0.36, 0.08]];
+      for (let i = 0; i < 9; i++) { const a = i * 0.7 + clock * 50, r = (0.1 + (i % 3) * 0.05) * big, k = flare * big; put(gun, [x + Math.cos(a) * r, y + Math.sin(a) * r, mz - (i % 2) * 0.1], [Math.cos(a) * 1.1, -Math.sin(a) * 1.1, a], [0.17 * k, 0.21 * k, 0.8 * k], hues[i % 3], { flash: 0.12, plain: 1 }); }
+    }, blazing = flare > 0 && !nest && ![4, 5, 7, 9].includes(w); // an MG cod has its own
     if (swing > 0 && w !== 10) { // a wet fish, held by the tail, from right to left
       const s = 1 - swing, a = 1 - 2.3 * Math.min(1, s * 1.7), reach = aspect > 1 ? 0.5 : 0.3;
       put(gun, [Math.sin(a) * reach, -0.1 - Math.max(0, s - 0.6) * 1.2, -0.85], [-a * 1.1, 0.35, 1.1], [0.2, 0.3, 0.85], SLAPPER, { wiggle: 1.3, speed: 30, wounds: gory ? 0.3 : 0 });
     }
-    if (hard() && zoom > 0.01 && ([0, 2, 3, 6, 7].includes(w) || (WAR[w] && me.cool <= WAR[w].every + 0.05) || (w === 10 && !(me.ram > 0) && !(swing > 0))) && !slapping(g, me)) toEye(gun, w, [gx, gy], zoom);
+    const along = hard() && zoom > 0.01 && ([0, 2, 3, 6, 7].includes(w) || (WAR[w] && me.cool <= WAR[w].every + 0.05) || (w === 10 && !(me.ram > 0) && !(swing > 0))) && !slapping(g, me);
+    if (blazing && !(along && zoom > 0.5)) star(false);
+    if (along) toEye(gun, w, [gx, gy], zoom);
+    if (blazing && along && zoom > 0.5) star(true);
     hand.set(gun);
     const front = []; // your own shield, along the bottom
     if (me.armor > 0) drawOwnWard(front, me.armor, Math.max(0, 0.5 - (clock - (guarded.get(me.id) ?? -9)) * 3));
@@ -3900,6 +3916,13 @@ function draw() {
   }
 }
 
+const lifts = new WeakMap();
+/** How much higher the sky has to be than over a small arena: above the tallest thing there, and above where we look round the place from. */
+function liftOf(map) {
+  const whole = map.whole ?? map;
+  if (!lifts.has(whole)) lifts.set(whole, Math.max(0, Math.max(...whole.boxes.map((b) => b.h), 0) + 14 - 15, Math.min(70, whole.size * 1.15) * 0.62 * 1.2 + 8 - 15));
+  return lifts.get(whole);
+}
 let last = 0;
 let slow = 0;
 let frames = 0, counted = 0;
@@ -3949,12 +3972,13 @@ if (gfx) {
   document.body.classList.toggle('touch', touch);
   showAccount();
   goHome();
-  const life = asksLife(), shown = /^#arena=([\w-]{6,20})$/.exec(location.hash)?.[1], invited = shown || life ? '' : tidyCode(location.hash.slice(1));
+  const life = asksLife(), shown = /^#arena=([\w-]{6,20})$/.exec(location.hash)?.[1], assault = location.hash === '#assault', invited = shown || life || assault ? '' : tidyCode(location.hash.slice(1));
   if (shown) visitMade(shown);
   if (invited.length === 5) meet(invited);
   if (life) codLife(LIVES[location.hash]); // from /codlife or /codlifetrivia
   arrive();
-  if (!life && !shown && !invited) resumed();
+  if (assault) askLevel('landing'); // from /assault
+  else if (!life && !shown && !invited) resumed();
   if (tuneful && !sound.isMuted()) sound.unlock(); // most browsers wait for a tap, but not all, and it can be fetched meanwhile
   requestAnimationFrame((t) => { frame(t); document.body.classList.remove('loading'); }); // with something behind it
 } else {

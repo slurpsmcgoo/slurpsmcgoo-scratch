@@ -131,7 +131,7 @@ test('emplacements stay put, half-tracks are quick, and bots only take what is t
   const fired = run(g, 1, { ...idle, z: 1, fire: true });
   assert.ok(fired.some((e) => e.type === 'shot' && e.shot.tank) && Math.hypot(gun.x - gun.home[0], gun.z - gun.home[1]) < 1e-6);
   leave(g, me);
-  const track = get('track'); Object.assign(track, { x: 0, z: 56, y: 10, hull: 0 }); to(track); board(g, me, track);
+  const track = g.tanks.find((t) => t.kind === 'track' && t.side === 0); Object.assign(track, { wait: 0, first: false, x: 0, z: 56, y: 10, hull: 0 }); to(track); board(g, me, track);
   assert.equal(me.tank, track.i + 1);
   assert.ok(!run(g, 0.5, { ...idle, fire: true }).some((e) => e.type === 'shot'), 'whoever drives it has no gun');
   assert.ok(MODELS.track.fast > MODELS.tank.fast && modelOf({}) === MODELS.tank);
@@ -257,4 +257,50 @@ test('the look round before C-Day works from either side, with the craft still f
     assert.ok(list.length > 1);
     for (const s of list) assert.ok([...s.at, s.a, s.far, s.high].every(Number.isFinite), s.say);
   }
+});
+
+test('until the beach has fallen, the attackers’ vehicles come in craft of their own', async () => {
+  const { barges, lands } = await import('../landing.js');
+  const g = match({ cods: 32 }), theirs = g.tanks.filter((t) => t.side === 0 && ['tank', 'track'].includes(t.kind));
+  assert.ok(theirs.length === 4 && theirs.every((t) => !usable(t)), 'none on the sand to begin with');
+  assert.ok(barges(g).length === 4 && barges(g).every((b) => b.tank >= 0 && b.z < -150));
+  run(g, FIRST + 1);
+  assert.ok(theirs.every((t) => !usable(t)));
+  run(g, 3);
+  for (const t of theirs) assert.equal(usable(t), t.kind === 'tank', t.kind);
+  assert.ok(barges(g).some((b) => b.tank === -1 && b.ramp > 0.9), 'and its craft is still there, empty');
+  run(g, lands(theirs.find((t) => t.kind === 'track')) - g.t + 0.2);
+  assert.ok(theirs.filter((t) => t.kind === 'track').every(usable));
+  const [t] = theirs; Object.assign(t, { hp: 0, wait: 40, by: -1, gun: -1 }); g.line = 0;
+  run(g, 20); assert.ok(!barges(g).some((b) => b.tank === t.i)); run(g, 8); assert.ok(barges(g).some((b) => b.tank === t.i), 'one that was lost is on its way again');
+});
+test('in Hard Cod a machine gun’s belt runs out and has to be changed, and an anti-tank gun is slow to load', async () => {
+  const { BELTS, beltLeft } = await import('../sim.js'), { loadOf } = await import('../tank.js');
+  for (const hard of [1, 0]) {
+    const g = empty({ hard }), me = g.ents[0], nest = g.tanks.find((t) => t.kind === 'nest' && usable(t)), shots = (s) => run(g, s, { ...idle, fire: true }).filter((e) => e.type === 'shot').length;
+    Object.assign(me, { team: 1, boat: 0, x: nest.x, y: nest.y, z: nest.z + 1.2 }); board(g, me, nest);
+    const [most, wait] = BELTS.nest, first = shots(most / 20 + 1);
+    if (!hard) { assert.ok(first > most); continue; }
+    assert.equal(first, most); assert.equal(beltLeft(g, nest), 0);
+    assert.equal(shots(wait - 1.5), 0); assert.ok(shots(1.5) > 5);
+    run(g, wait + 0.5); assert.equal(beltLeft(g, nest), most, 'left alone, it is full again');
+    assert.ok(loadOf(g, { kind: 'gun' }) > 7 && loadOf(g, { kind: 'tank' }) < 3);
+  }
+});
+test('the ships break the bunkers and hurt whoever is out there, but not the guns nor those who have just come', () => {
+  const g = match({ cods: 32 }), guns = g.tanks.filter((t) => ['nest', 'gun'].includes(t.kind) && t.hp > 0), before = g.map.digs.length, all = g.ents.filter((e) => e.team === 1 && !e.off);
+  const news = run(g, FIRST - 9.6);
+  assert.ok(g.map.digs.length > before + 15 && g.map.walls.filter(Boolean).length > 6);
+  assert.ok(guns.every((t) => t.hp === modelOf(t).tough && Math.abs(t.y - groundAt(BEACH, t.x, t.z)) < 0.2), 'and they still stand');
+  assert.equal(news.filter((e) => e.type === 'cod' && all.some((o) => o.id === e.id)).length, 0);
+  const h = empty(), me = h.ents[0]; let hurt = 0;
+  me.team = 1; me.boat = 0;
+  for (let i = 0; i < 60 * 30; i++) { if (me.dead) { hurt = 1; break; } const next = inbound(h)[0]; if (next) Object.assign(me, { x: next.x, z: next.z + 0.8, y: next.y, shield: 0 }); step(h, idle, DT); hurt ||= +(me.hp < 6); }
+  assert.ok(hurt, 'further forward it is another matter');
+});
+test('what goes off in the sea leaves no hole in it', async () => {
+  const { dig } = await import('../dig.js');
+  const g = empty(), at = (z) => g.map.height(3, z), sea = at(-90), sand = at(-64);
+  dig(g.map, 3, 0.3, -90, 1.5); dig(g.map, 3, sand + 0.2, -64, 1.5);
+  assert.ok(at(-90) === sea && at(-64) < sand - 0.3);
 });

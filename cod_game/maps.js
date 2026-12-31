@@ -998,7 +998,8 @@ const pillbox = (x, z = EDGE, w = 2.6, d = 2.2) => [
 ].map((b) => ({ ...b, look: 3, fixed: true, h: TOP + b.h, ...(b.under ? { under: TOP + b.under } : { base: TOP - 2.6 }) }));
 /** Three steel beams crossed: they stop tanks, and bullets. None stand where the tanks have to get through. */
 const trap = (x, z) => ({ x, z, w: 0.65, d: 0.65, h: 1.25, look: 10, trap: true });
-const TRAPS = [-60, -52, -44, -35].flatMap((z, j) => Array.from({ length: 16 }, (_, i) => [-56 + i * 7.4 + (j % 2) * 3.7, z + ((i * 7 + j * 3) % 5) * 0.5 - 1])).filter(([x]) => Math.abs(x) < 56 && Math.abs(Math.abs(x) - DRAW) > 3.4 && Math.abs(Math.abs(x) - 17) > 3.2);
+const WRECKS = [[-54, -57], [-27, -53], [8, -57], [50, -57], [-9.5, -41], [27, -42], [-45, -38], [10, -37], [47, -34], [-27, -31], [-1, -30]]; // landing craft that got no further, between the lanes for vehicles: what there is to run between
+const TRAPS = [-60, -52, -44, -35].flatMap((z, j) => Array.from({ length: 16 }, (_, i) => [-56 + i * 7.4 + (j % 2) * 3.7, z + ((i * 7 + j * 3) % 5) * 0.5 - 1])).filter(([x, z]) => Math.abs(x) < 56 && Math.abs(Math.abs(x) - DRAW) > 3.4 && Math.abs(Math.abs(x) - 19) > 5 && !WRECKS.some(([a, b]) => Math.abs(x - a) < 3.4 && Math.abs(z - b) < 3));
 /** Sandbags on three sides of a gun that looks at the sea. */
 const bags = (x, z, w = 1.5, h = 0.66) => [{ x, z: z - 1.25, w, d: 0.35, h, look: 9, slit: true }, ...[-1, 1].map((s) => ({ x: x + s * (w + 0.3), z: z - 0.4, w: 0.35, d: 1.2, h: 0.95, look: 9 }))];
 const seaWall = [[-57, -39.5], [-28.5, -19], [-15, -4], [4, 15], [19, 28.5], [39.5, 57]].map(([a, b]) => ({ x: (a + b) / 2, z: -22, w: (b - a) / 2, d: 0.45, h: 1.15, look: 3 }));
@@ -1014,6 +1015,7 @@ export const BEACH = {
     if (z < 0 && z > -20) h -= 1.1 * cutBy(LOW, x, z, 0.9, 1.4);
     return Math.max(0, h);
   },
+  wet: (x, z) => z < -69.5,
   paint: (x, z) => {
     const edge = -69 + 1.2 * Math.sin(x * 0.16) + 0.6 * Math.sin(x * 0.41);
     if (z < edge - 1.6) return Math.sin(z * 0.9 + Math.sin(x * 0.12) * 2) > 0.8 ? [0.44, 0.55, 0.58] : [0.24, 0.36, 0.42];
@@ -1031,6 +1033,7 @@ export const BEACH = {
     ...TRAPS.map(([x, z]) => trap(x, z)),
     ...[[-24, -49], [7, -45], [45, -50], [-52, -40], [30, -33]].map(([x, z], i) => log(x, z, i % 2 === 0, 1.7)),
     { x: -5, z: -57.5, w: 1.6, d: 2.5, h: 1.9, look: 10 }, { x: 28, z: -51, w: 1.5, d: 2.4, h: 1.7, look: 10 }, { x: -46, z: -49, w: 2.4, d: 1.5, h: 1.7, look: 10 }, // hulks that got no further
+    ...WRECKS.map(([x, z], i) => ({ x, z, w: i % 3 ? 1.9 : 2.3, d: i % 3 ? 1.5 : 1.2, h: 1.75 + (i % 2) * 0.3, look: 10 })), // and more, to run between
     ...[-1, 1].flatMap((s) => [...bags(s * 15.3, 8.6, 1.1, 0.35), ...bags(s * 5.6, 9.4, 0.9, 0.4), ...bags(s * 45.4, 9.2, 0.9, 0.4)]), // for whoever fires from the edge
     crate(-39, -6, 1.6, 0.7, 1.2), crate(39, -6, 1.6, 0.7, 1.2), crate(-29, -5, 0.8, 1.4, 1.5), crate(29, -5, 0.8, 1.4, 1.5),
     // the bluffs
@@ -1058,6 +1061,7 @@ export const BEACH = {
   golds: [], kegs: [], picks: [],
   front: {
     bunkers: [-51, -20.6, -10, 10, 20.6, 51].map((x) => [x, EDGE]),
+    pits: PITS, ditch: LOW, // where to get down (storm.js)
     craft: { lanes: [-48, -34.5, -21, -7, 7, 21, 34.5, 48], from: -125, to: -68 },
     lines: [ // shelled: where the guns are aimed. stands: good places to shoot from. attack: none, since they come by sea
       { defend: [-48, 28, 48, 46], shelled: [-54, -64, 54, -25], stands: [[-24.4, 10], [24.4, 10], [-5.6, 9.5], [5.6, 9.5], [-45.4, 9.3], [45.4, 9.3], [-12, 24], [12, 24.5], [-22, 23.5], [22, 24.5], [-42, 24], [42, 24]] },
@@ -1069,8 +1073,8 @@ export const BEACH = {
       ...[[-20.6, 7.7], [20.6, 7.7], [-51, 7.7], [51, 7.7], [-15.3, 7.9], [15.3, 7.9]].map(([x, z]) => ['nest', 1, [x, z, 0], null, null]), ['gun', 1, [-10, 8.6, 0], null, null], ['gun', 1, [10, 8.6, 0], null, null],
       ...[[-38.5, 31.5], [38.5, 31.5], [-8, 33], [8, 33]].map(([x, z]) => ['nest', 1, null, [x, z, 0], null]), ['gun', 1, null, [-28, 48, 0], null], ['gun', 1, null, [28, 48, 0], null],
       ...[[-17, 71.5], [17, 71.5], [0, 88]].map(([x, z]) => ['nest', 1, null, null, [x, z, 0]]), ['gun', 1, null, null, [0, 101, 0]],
-      ['tank', 0, [-34, -64, Math.PI], [-34, -18, Math.PI], [-34, 34, Math.PI]], ['tank', 0, [34, -64, Math.PI], [34, -18, Math.PI], [34, 34, Math.PI]],
-      ['track', 0, [-17, -62, Math.PI], [-20, -18, Math.PI], [-17, 50, Math.PI]], ['track', 0, [17, -62, Math.PI], [20, -18, Math.PI], [17, 50, Math.PI]], ['car', 0, null, [0, -19, Math.PI], [0, 48, Math.PI]],
+      ['tank', 0, [-34.5, -68, Math.PI], [-34, -18, Math.PI], [-34, 34, Math.PI]], ['tank', 0, [34.5, -68, Math.PI], [34, -18, Math.PI], [34, 34, Math.PI]],
+      ['track', 0, [-21, -68, Math.PI], [-20, -18, Math.PI], [-17, 50, Math.PI]], ['track', 0, [21, -68, Math.PI], [20, -18, Math.PI], [17, 50, Math.PI]], ['car', 0, null, [0, -19, Math.PI], [0, 48, Math.PI]],
       ['tank', 1, null, [0, 68, 0], [-17, 119, 0]], ['car', 1, null, [-34, 68, 0], [17, 119, 0]], ['track', 1, null, [34, 68, 0], [34, 119, 0]],
     ],
   },

@@ -443,6 +443,8 @@ export function announce(n) {
   s.connect(g).connect(out);
   s.start(ctx.currentTime + (n === 'dayum' ? 0 : 0.18));
 }
+/** Something going off in the sea: a thump from below, and a lot of water coming down again. */
+export const splash = gunfire((near) => { tone(90, 38, 0.35, 0.7 * near); wet(500, 0.5, 1.4 * near); setTimeout(() => { wet(1800, 0.9, 0.9 * near); wet(3600, 1.2, 0.45 * near); }, 260); });
 /** Hot ground: the hiss of fish in a pan. */
 export const sizzle = gunfire((near) => { wet(4200, 0.9, 0.5 * near); wet(2600, 0.5, 0.3 * near); });
 export const charge = gunfire((near, deep) => { if (deep) { tone(55, 900, 2.2, 0.32 * near, 'sawtooth'); tone(82, 1350, 2.2, 0.2 * near, 'square'); tone(40, 120, 2.2, 0.4 * near); return; } tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); });

@@ -3,7 +3,7 @@
 // others a moment in the past, so everything stays smooth. No DOM and no networking
 // here: a link is anything with send(message, fast), onMessage, onClose and close().
 // fast messages may be lost or arrive out of order; the others always arrive.
-import { front, isSeat } from './landing.js';
+import { bySea, front, isSeat } from './landing.js';
 import { outFor } from './sectors.js';
 import { isList } from './lists.js';
 import { groundAt, mapById } from './maps.js';
@@ -17,7 +17,7 @@ import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as 
 import { HOLE } from './salvo.js';
 import { crossOver, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 59; // raise when the messages change
+export const VERSION = 60; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -619,6 +619,7 @@ export class Guest {
       const gun = g.ents[q[8]] && !g.ents[q[8]].off ? q[8] : -1;
       if (s.gun !== gun) { if (g.ents[s.gun]?.ride === i + 1) g.ents[s.gun].ride = 0; if (gun === this.seat) mount(g, s, g.ents[gun]); s.gun = gun; }
       if (gun >= 0) g.ents[gun].ride = i + 1;
+      if (s.wait > 0 && s.wait < 9 && !q[2] && bySea(g, s)) s.ashore = g.t; // its craft has just landed
       Object.assign(s, { hp: q[1], wait: until(q[2]) });
       if (mine) return; // we know better where that is
       const at = by < 0 ? { x: q[4], y: q[5], z: q[6] } : g.ents[by], turn = Math.atan2(Math.sin(q[3] - s.hull), Math.cos(q[3] - s.hull));

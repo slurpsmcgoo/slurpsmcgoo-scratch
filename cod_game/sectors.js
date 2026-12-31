@@ -7,7 +7,7 @@ import { clearings, conclude, flood, placeAt } from './sim.js';
 import { moveUp } from './tank.js';
 
 export const TAKE = 8; // seconds for one cod to undo what the others have, and as many again to make it their own
-const BEACHHEAD = 22; // and for the first line, where getting there is most of it
+const BEACHHEAD = 13; // and for the first line, where getting there is most of it
 const HOLD = 40; // the same on C-Day, where it is only done once
 const HANDS = 3; // more than this many at once make it no quicker
 const DRAIN = 14; // how much of all the tickets goes in a minute, in hundredths, when the others hold everything
