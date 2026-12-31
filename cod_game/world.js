@@ -90,7 +90,7 @@ export function buildArena(map, look = level()) {
     const y = hills ? map.land(x, z) : 0;
     const [sx, sz] = hills ? slopeAt({ height: map.land }, x, z) : [0, 0], steep = Math.hypot(sx, sz);
     const color = shade((map.paint?.(x, z) ?? map.floor).map((v) => v * (0.86 + Math.min(0.42, y * 0.075)) * (hills ? 1 - Math.min(0.3, steep * 0.25) : 1.16)), 0.12); // higher is paler and slopes are darker, so the shape reads
-    if (map.front && bends(x, z)) { // one flat cod would stick out over an edge, or leave a hole under it: lots of small ones, which follow the ground
+    if ((map.front || map.six) && bends(x, z)) { // one flat cod would stick out over an edge, or leave a hole under it: lots of small ones, which follow the ground
       const F = 3;
       for (let a = 0; a < F; a++) for (let b = 0; b < F; b++) {
         const px = x + ((a + 0.5) / F - 0.5) * gapX * k, pz = z + ((b + 0.5) / F - 0.5) * gapZ * k, s = slopeAt({ height: map.land }, px, pz), up = Math.hypot(...s), hue = shade((map.paint?.(px, pz) ?? map.floor).map((v) => v * (0.86 + Math.min(0.42, map.land(px, pz) * 0.075)) * (1 - Math.min(0.3, up * 0.25))), 0.12);
@@ -102,11 +102,11 @@ export function buildArena(map, look = level()) {
       continue;
     }
     const flat = hills ? lie(sx, sz, 0) : [0, 0.035 / k, 0];
-    put(floor, [x, y - (hills ? 0.1 : 0.13) + (i % 2) * 0.012, z], flat, [wide * k, 0.3, long * k], color, { plain: map.front ? -1 : 0.85 });
+    put(floor, [x, y - (hills ? 0.1 : 0.13) + (i % 2) * 0.012, z], flat, [wide * k, 0.3, long * k], color, { plain: map.front || map.six ? -1 : 0.85 });
     tiles.push({ x, z, color, bits: null, yaw: 0 });
     if (hills && steep > 0.85) for (const [a, b] of [[0, 0], [0.5, 0.5]]) { // more, laid across, so steep banks have no gaps
       const px = x + a * gapX * k, pz = z + b * gapZ * k;
-      put(floor, [px, map.land(px, pz) - 0.16, pz], lie(...slopeAt({ height: map.land }, px, pz), HALF), [wide * k, 0.3, long * k], color, { plain: map.front ? -1 : 0.85 });
+      put(floor, [px, map.land(px, pz) - 0.16, pz], lie(...slopeAt({ height: map.land }, px, pz), HALF), [wide * k, 0.3, long * k], color, { plain: map.front || map.six ? -1 : 0.85 });
       tiles.push({ x: px, z: pz, color, bits: null, yaw: HALF });
     }
   }

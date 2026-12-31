@@ -14,6 +14,7 @@ export const LISTS = {
   quick: { name: 'Quick fight', says: 'Every cod for itself', most: 10, dark: DARK, of: [[{ mode: 'solo', cods: 10, time: 10 }, TIGHT]] },
   squads: { name: 'Squads', says: 'Teams of six', most: 12, dark: DARK, of: [[{ mode: 'teams', cods: 12, goal: 50, time: 10 }, MIDDLING], [{ mode: 'flag', cods: 12, time: 10 }, MIDDLING], [{ mode: 'sectors', cods: 12, time: 10 }, MIDDLING]] },
   zombies: { name: 'Zombies', says: 'All together, wave by wave', most: 8, dark: 0.5, of: [[{ mode: 'zombies' }, ['forest', 'city', 'fort', 'harbour', 'atlantis', 'reef']]] },
+  six: { name: 'Cod Team Six', says: 'Six of you, by night, against 58 Codskets', most: 64, dark: 1, of: [[{ mode: 'six', cods: 64, time: 20 }, ['codworth']]] },
   dinner: { name: 'Microwave dinner', says: 'Tanks, sniper rifles and microwaves', most: 16, dark: DARK, of: [[{ mode: 'dinner', cods: 16, time: 10 }, [...STREETS, ...WIDE]]] },
   hard: { name: 'Hard Cod', says: 'No crosshair, no aim help, less health', most: 12, dark: DARK, of: [[{ mode: 'teams', cods: 12, goal: 50, time: 10, hard: 1, friendly: 1 }, [...MIDDLING, ...STREETS]], [{ mode: 'solo', cods: 10, time: 10, hard: 1, friendly: 1 }, TIGHT]] },
   bighard: { name: 'Big Hard Cod', says: 'Hard Cod for 32 to 64, on huge arenas', most: 64, dark: DARK, of: [[{ mode: 'teams', cods: 64, time: 15, hard: 1, friendly: 1 }, WIDE], [{ mode: 'sectors', cods: 32, time: 15, hard: 1, friendly: 1 }, STREETS], [{ mode: 'flag', cods: 48, time: 15, hard: 1, friendly: 1 }, WIDE]] },

@@ -216,3 +216,17 @@ export function fineCraft(list, c, [w, l], roll, time) {
   for (const q of [0.3, 0.9, 1.5, 2.05]) P(0, 0.25 + Math.sin(tip) * q + 0.08, l - 0.1 + Math.cos(tip) * q - 0.08, [0.08, 0.08, w * 1.9], dark, UP); // bars to keep a footing
   put(list, at(w * 0.55, 1.5, l + 0.02 + Math.cos(tip) * 0.2), [PI, 0, 0], [0.05, 0.05, 0.05], dark, { plain: SACK });
 }
+/** A field gun of 1815, on two big wheels and a trail. hot: 0 to 1, how lately it fired. */
+export function fieldGun(list, F, { hot = 0, glow = 0 }) {
+  const { plate, lump } = kit(list, F, glow, 0), bronze = [0.62, 0.47, 0.22], back = hot * 0.5, green = [0.3, 0.36, 0.3];
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2; plate(s * 0.72, 0.6 + Math.sin(a) * 0.54, Math.cos(a) * 0.54 - back, [0.12, 0.11, 0.32], WOOD, 0, a + UP); }
+    for (let i = 0; i < 6; i++) plate(s * 0.72, 0.6, -back, [0.06, 0.07, 1.0], dim(WOOD, 0.8), 0, (i * PI) / 6);
+    lump(s * 0.74, 0.6, -back, [0.2, 0.2, 0.26], STEEL, UP);
+    plate(s * 0.26, 0.5, -0.75 - back, [0.12, 0.22, 1.7], green, 0, 0.32);
+  }
+  plate(0, 0.6, -back, [1.5, 0.12, 0.14], STEEL); plate(0, 0.24, -1.55 - back, [0.5, 0.14, 0.2], STEEL);
+  lump(0, 0.92, -0.35 - back, [0.42, 0.42, 0.7], bronze, 0, 0.12); lump(0, 1.0, 0.4 - back, [0.34, 0.34, 1.3], bronze, 0, 0.12); lump(0, 1.07, 1.0 - back, [0.4, 0.4, 0.18], dim(bronze, 0.85), 0, 0.12); lump(0, 0.88, -0.75 - back, [0.16, 0.16, 0.16], bronze);
+  for (let i = 0; i < 6; i++) lump(1.15 + (i % 3) * 0.24 - (i > 2 ? 0.12 : 0), i > 2 ? 0.32 : 0.12, -0.6, [0.23, 0.23, 0.23], [0.13, 0.13, 0.14]); // its balls
+  plate(-1.15, 0.3, -0.7, [0.5, 0.5, 0.7], WOOD); if (hot > 0) lump(0, 1.15, 1.5, [0.9 * hot, 0.9 * hot, 1.3 * hot], [1, 0.7, 0.3], 0, 0, 0, 0.5);
+}

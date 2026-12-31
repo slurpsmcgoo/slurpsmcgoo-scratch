@@ -5,6 +5,7 @@
 // fast messages may be lost or arrive out of order; the others always arrive.
 import { bySea, front, isSeat } from './landing.js';
 import { outFor } from './sectors.js';
+import { pack, six, unpack } from './six.js';
 import { isList } from './lists.js';
 import { groundAt, mapById } from './maps.js';
 import { openMade } from './made.js';
@@ -17,7 +18,7 @@ import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as 
 import { HOLE } from './salvo.js';
 import { crossOver, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 63; // raise when the messages change
+export const VERSION = 64; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -392,6 +393,7 @@ export class Host {
     say('cop', g.copters.length ? g.copters.flatMap((c) => [c.by, r2(c.from), c.turn, +c.man]) : 0); // four for each
     if (g.tanks.length) say('tanks', g.tanks.map((t, i) => [t.by, Math.ceil(t.hp), due(`t${i}`, t.wait), Math.round(t.hull * 20) / 20, ...(t.by < 0 ? [r2(t.x), r2(t.y), r2(t.z)] : [0, 0, 0]), +t.ap, t.gun]));
     if (g.head) say('head', r2(g.head));
+    if (six(g)) say('ops', pack(g));
     if (front(g)) say('line', [g.line, g.sown, r2(g.fell)]);
     say('sal', g.salvo ? [g.salvo.by, r2(g.salvo.from), g.salvo.seed, g.salvo.x, g.salvo.y, g.salvo.z] : 0);
     if (g.wave) say('wave', [g.wave.n, g.wave.left + g.wave.alive, due('rest', g.wave.rest)]);
@@ -516,6 +518,7 @@ export class Guest {
     if (e.type === 'ended') return seat(e.id) && seat(e.who) && Number.isInteger(e.n);
     if (e.type === 'spawn') return seat(e.id) && at(e) && Number.isFinite(e.yaw) && (e.y === undefined || Number.isFinite(e.y)) && Number.isInteger(e.life) && (e.boat === undefined || isSeat(e.boat)) && (e.chute === undefined || e.chute === 1);
     if (e.type === 'grade') return seat(e.id) && Number.isInteger(e.n) && e.n >= 0 && e.n <= 3 && (e.kind === undefined || isPick(e.kind));
+    if (e.type === 'six') return seat(e.id) && ['alarm', 'clear', 'lift'].includes(e.what);
     if (e.type === 'wave') return seat(e.id) && ['start', 'clear', 'lost'].includes(e.what) && Number.isInteger(e.n);
     if (e.type === 'copter') return seat(e.id) && ['give', 'call', 'gone', 'down', 'lies'].includes(e.what) && (e.what !== 'down' || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
     if (e.type === 'tank') return seat(e.id) && ['in', 'gun', 'out', 'down', 'back'].includes(e.what) && !!this.g.tanks[e.tank] && (e.from === undefined || e.from === -1 || seat(e.from)) && (!['out', 'down'].includes(e.what) || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
@@ -609,6 +612,7 @@ export class Guest {
     if (g.teams && Array.isArray(a.teams) && a.teams.length === g.teams.length && a.teams.every(Number.isInteger)) g.teams = [...a.teams];
     if (g.teams?.length > 2 && list(a.homes, g.teams.length) && a.homes.every((h) => Number.isInteger(h) && h >= 0 && h < g.teams.length)) g.homes = a.homes;
     if (num(a.head, 0, 1e6) !== null) g.head = a.head;
+    if (six(g) && a.ops) unpack(g, a.ops);
     if (front(g) && list(a.line, 3) && g.map.front.lines[a.line[0]]) [g.line, g.sown, g.fell] = a.line;
     g.salvo = list(a.sal, 6) && g.ents[a.sal[0]] ? { by: a.sal[0], from: a.sal[1], seed: a.sal[2], x: a.sal[3], y: a.sal[4], z: a.sal[5] } : null;
     g.tanks.forEach((s, i) => {
@@ -695,7 +699,7 @@ export class Guest {
       g.shots = g.shots.filter((s) => s.by === this.seat || s.id !== e.shot);
       if (who && e.hurt) who.hurt = 0.18;
     }
-    if (e.type === 'cod') { who.dead = who.out = outFor(g); who.killer = e.by === e.id ? 'You' : g.ents[e.by].name; }
+    if (e.type === 'cod') { who.dead = who.out = outFor(g, who); who.killer = e.by === e.id ? 'You' : g.ents[e.by].name; }
     if (e.type === 'spawn') who.chute = front(g) && e.chute ? 1 : 0;
     if (e.type === 'spawn' && mine) {
       const y = e.y ?? groundAt(g.map, e.x, e.z);

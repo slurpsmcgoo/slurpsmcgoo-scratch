@@ -4,6 +4,7 @@
 import { around, floorAt } from './dig.js';
 import { PASSAGE, bySea, front, lands, open, sheltering } from './landing.js';
 import { groundAt, slopeAt } from './maps.js';
+import { six } from './six.js';
 import { CHUNK, EYE, MAX_HP, allies, blow, carrying, heading, hurtKeg, kegs, middle, rayWorld, roofGun, sees, wound } from './sim.js';
 
 export const TOUGH = 40; // what one can take
@@ -28,6 +29,7 @@ export const MODELS = {
   tank: { name: 'Tank', tough: TOUGH, long: LONG, wide: WIDE, high: HIGH, fast: FAST, wheel: true, top: true, shell: true, load: LOAD, mouth: MOUTH, rise: RISE },
   track: { name: 'Half-track', tough: 15, long: 2.5, wide: 1.25, high: 1.95, fast: 9.2, wheel: true, top: true },
   car: { name: 'Armoured car', tough: 17, long: 2.1, wide: 1.15, high: 2.1, fast: 10.5, wheel: true, shell: true, load: 1.15, weak: 0.45, mouth: 2.5, rise: 1.7 },
+  cannon: { name: 'Cannon', tough: 14, long: 1.3, wide: 0.85, high: 1.2, fast: 0, soft: 0.2 }, // nobody gets on it: it is what Cod Team Six come for
   nest: { name: 'MG cod 42', tough: 7, long: 0.4, wide: 0.4, high: 0.62, fast: 0, top: true },
   gun: { name: 'Anti-tank gun', tough: 12, long: 1.3, wide: 0.95, high: 1.45, fast: 0, wheel: true, shell: true, load: 5, slow: 7.5, mouth: 2.4, rise: 1.12, soft: 2 },
 };
@@ -38,7 +40,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** The tanks of a match, each at home. */
-export const park = (g) => (front(g) ? g.map.front.kit.map(([kind, side, ...homes], i) => fresh(g, { i, kind, side, homes })) : g.rules.tanks && ['solo', 'teams', 'flag', 'sectors', 'dinner'].includes(g.rules.mode) ? [...(g.map.tanks ?? []), ...(g.rules.mode === 'dinner' ? g.map.feast ?? [] : [])].map(([x, z, hull], i) => fresh(g, { i, home: [x, z, hull] })) : []);
+export const park = (g) => (six(g) ? g.map.six.guns.map((home, i) => begin(g, { i, kind: 'cannon', side: 1, home })) : front(g) ? g.map.front.kit.map(([kind, side, ...homes], i) => fresh(g, { i, kind, side, homes })) : g.rules.tanks && ['solo', 'teams', 'flag', 'sectors', 'dinner'].includes(g.rules.mode) ? [...(g.map.tanks ?? []), ...(g.rules.mode === 'dinner' ? g.map.feast ?? [] : [])].map(([x, z, hull], i) => fresh(g, { i, home: [x, z, hull] })) : []);
 const fresh = (g, t) => {
   if (t.homes) t.home = !g.rules.tanks && modelOf(t).fast ? null : t.homes[g.line ?? 0]; // without vehicles there are still guns to get on
   if (t.home) return bySea(g, t) ? Object.assign(begin(g, t), t.sailed ? { wait: PASSAGE } : { wait: lands(t), first: true, sailed: true }) : begin(g, t); // out at sea, to begin with
@@ -97,6 +99,7 @@ export const metTank = (g, x, y, z, by) => g.tanks.find((t) => within(t, x, y, z
 export function job(g, e, t) {
   const driver = g.ents[t.by], gunner = g.ents[t.gun], sits = (o) => o && o !== e, m = modelOf(t);
   if (e.bot && t.side !== undefined && t.side !== e.team) return null; // people may use what the others left
+  if (!m.wheel && !m.top) return null;
   if (g.range && driver?.dummy) return gunner || e.ride ? null : 'gun'; // so that there is somewhere to try it
   if ([driver, gunner].some((o) => sits(o) && !allies(g, o, e))) return null;
   if (!m.wheel) return !gunner || (gunner.bot && !e.bot) ? 'gun' : null;
@@ -296,7 +299,7 @@ export function drive(g, e, input, dt, told) {
 const BULLETS = new Set(['shot', 'smg', 'mini', 'mg', 'shell', 'garand', 'tommy', 'karbine', 'mp']);
 /** Something has hit it. amount: how many shots, bites or pellets, or how much of the blast. */
 export function dent(g, t, by, how, amount = 1) {
-  if (g.guest || !usable(t) || ours(g, t, by)) return;
+  if (g.guest || !usable(t) || ours(g, t, by) || (six(g) && g.ents[by]?.team)) return;
   const driver = g.ents[t.by];
   const was = t.hp;
   t.hp -= amount * (DENT[how] ?? 0.2) * (BULLETS.has(how) ? modelOf(t).soft ?? 1 : 1) * g.rules.damage;
@@ -304,7 +307,7 @@ export function dent(g, t, by, how, amount = 1) {
   t.hurt = g.t;
   for (const e of [driver, g.ents[t.gun]]) if (e?.bot && !e.aim) e.aim = { id: by, wait: 0.6 };
   if (t.hp > 0) return;
-  Object.assign(t, { hp: 0, wait: g.range ? FRESH : g.rules.mode === 'dinner' ? SOON : t.homes && !t.home ? Infinity : BACK });
+  Object.assign(t, { hp: 0, wait: six(g) ? Infinity : g.range ? FRESH : g.rules.mode === 'dinner' ? SOON : t.homes && !t.home ? Infinity : BACK });
   const gunner = g.ents[t.gun];
   if (driver) { driver.tank = 0; driver.shield = 0; }
   if (gunner) { gunner.ride = 0; gunner.shield = 0; t.gun = -1; }
@@ -401,7 +404,7 @@ function towards(net, from, to) {
 }
 /** A free one that a bot might fetch. */
 export function spare(g, e) {
-  if (!g.tanks.length || e.tank || e.ride || e.only !== undefined || carrying(g, e) || sheltering(g, e)) return null;
+  if (!g.tanks.length || six(g) || e.tank || e.ride || e.only !== undefined || carrying(g, e) || sheltering(g, e)) return null;
   const fetched = (q) => { const o = g.ents[q.fetch]; return o && o !== e && !o.dead && !o.off && !o.tank && !o.ride && q.asked > g.t - 2; }; // somebody is on their way
   const t = g.tanks.find((q) => usable(q) && q.by < 0 && q.gun < 0 && (q.side === undefined || (q.side === e.team && q.homes[g.line])) && g.t - q.free > (q.homes ? 2 : HOLDOFF) && Math.hypot(q.x - e.x, q.z - e.z) < (q.homes && modelOf(q).fast ? 16 : q.homes && modelOf(q).top ? 48 : 34) && (!q.homes || !fetched(q)));
   if (!t || fetched(t)) return null;
