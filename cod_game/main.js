@@ -87,6 +87,8 @@ let mapId = 'flats'; // the arena picked in the menu
 let field = 'landing'; // which of the assaults, by its name in lists.js
 const arenaId = () => placeFor(rules.mode, rules.mode === 'landing' ? LISTS[field].of[0][1][0] : mapId);
 const isAssault = (list) => LISTS[list]?.of[0][0].mode === 'landing';
+/** Is it asked which side you want, before a match of this kind? Each of them keeps rules of its own. */
+const picksSide = (list) => isAssault(list) || list === 'six', ownRules = () => ['landing', 'six'].includes(rules.mode);
 /** Is this a party, and not just the menu's view of the club? */
 const partying = () => !!g.song;
 let rules = cleanRules(); // the match settings picked in the menu
@@ -95,7 +97,7 @@ let seat = 0; // which cod is ours
 let g = null; // the match on screen; bots play one behind the menu
 const self = () => g.ents[seat];
 /** Is there one life to a round, or a wave? */
-const oneLife = () => !!(g.bomb || g.wave || (six(g) && (fly ? false : !self().team)));
+const oneLife = (e = self()) => !!(g.bomb || g.wave || (six(g) && e && !e.team));
 /** Beside the names of bots: a cod with an aerial. */
 /** What the best in the world at Cod School is called, wherever their name is shown. */
 const honours = (e) => (e?.skin?.title || (e && g && e === g.ents[seat] && !demo() && laude()) ? `<small class="laude">${HONOURS}</small>` : '');
@@ -270,7 +272,7 @@ function openSolo() {
   mode = 'menu';
   showMenu('Your own rules', 'Against bots. Pick a difficulty to start.', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave');
 }
-$('solo').addEventListener('click', () => { if (rules.mode === 'landing' && others) setRules(others); openSolo(); });
+$('solo').addEventListener('click', () => { if (ownRules() && others) setRules(others); openSolo(); });
 let own = ''; // the battle whose settings are in use
 const ownKey = () => (own === 'landing' ? 'cod-landing' : `cod-landing-${own}`);
 let others = null; // the rules you had for other matches, while C-Day's are in use
@@ -278,24 +280,28 @@ let asking = null; // which kind of match to go into, once we know how good its 
 /** Before any match with bots: how good should they be? Online too, where matches of different levels are kept apart. */
 function askLevel(list) {
   mode = 'menu';
-  const landing = isAssault(list), watching = landing && store('cod-side') === '2', alone = landing && (watching || store('cod-alone') === '1');
+  const landing = isAssault(list), sides = picksSide(list), side = store(sideKey(list)) ?? '0', watching = sides && side === '2', alone = sides && (watching || store('cod-alone') === '1');
   if (landing) store('cod-field', field = list);
-  if (landing && (rules.mode !== 'landing' || own !== list)) { // each battle keeps settings of its own
-    if (rules.mode !== 'landing') others = rules;
+  if (sides && (!ownRules() || own !== list)) { // each battle keeps settings of its own
+    if (!ownRules()) others = rules;
     own = list;
-    setRules({ ...cleanRules(), ...LISTS[list].of[0][0], dark: +(LISTS[list].dark === 1), ...saved(ownKey()), mode: 'landing' });
+    const rule = LISTS[list].of[0][0];
+    setRules({ ...cleanRules(), ...rule, dark: +(LISTS[list].dark === 1), ...saved(ownKey()), mode: rule.mode });
   }
-  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${landing ? `${PLACES[list]} ` : list === 'any' ? 'Online, with whoever is there. ' : ''}How good should the bots be?`, ...(landing ? ['cday'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
+  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'any' ? 'Online, with whoever is there. ' : ''}How good should the bots be?`, ...(sides ? ['cday'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
   viewing = watching; // nobody to wait for, and nobody to be
   $('cday-alone').hidden = watching;
+  $('cday-field').hidden = !landing;
+  ['Attack', 'Defend'].forEach((s, i) => { $('cday-side').children[i].textContent = landing ? s : ['The Six', 'The 58'][i]; });
   asking = alone ? null : list;
-  const on = { 'cday-field': list, 'cday-side': store('cod-side') ?? '0', 'cday-alone': alone ? '1' : '0' };
+  const on = { 'cday-field': list, 'cday-side': side, 'cday-alone': alone ? '1' : '0' };
   for (const [id, v] of Object.entries(on)) for (const b of $(id).children) b.setAttribute('aria-checked', b.dataset.v === v);
   $('levels').querySelector(`[data-l=${level}]`)?.setAttribute('aria-current', 'true'); // what it was last time
   $('going').hidden = true;
   if (!alone) findGoing(list);
 }
-for (const [id, key] of [['cday-side', 'cod-side'], ['cday-alone', 'cod-alone']]) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; store(key, v); sound.change(); askLevel(field); });
+for (const id of ['cday-side', 'cday-alone']) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; store(id === 'cday-side' ? sideKey(own) : 'cod-alone', v); sound.change(); askLevel(own); });
+const sideKey = (list) => (list === 'six' ? 'cod-six-side' : 'cod-side');
 /** People already playing this kind of match, at whatever level: they can be joined instead. */
 async function findGoing(list) {
   if (!SERVER) return;
@@ -313,7 +319,7 @@ $('play').firstElementChild.innerHTML = $('onward').firstElementChild.innerHTML 
 // ---------- one tap to play (lists.js) ----------
 let quickly = null; // what we are playing that way, on this device: { list, last }
 const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], drop: ['#7f8fc9', '#39457d', codIcon('#c9c6a4')], bulge: ['#c9dbe6', '#6d8796', tankIcon], six: ['#8fa3a0', '#3a4c4e', codIcon('#2f3b3f')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
-const PLACES = { landing: 'Codmandy Beach, June 1944.', drop: 'Sainte-Morue, the night before C-Day.', bulge: 'The Codennes, December 1944.' };
+const PLACES = { six: 'Fort Codworth, after dark.', landing: 'Codmandy Beach, June 1944.', drop: 'Sainte-Morue, the night before C-Day.', bulge: 'The Codennes, December 1944.' };
 const FIELDS = Object.keys(LISTS).filter(isAssault);
 $('cday-field').innerHTML = FIELDS.map((k) => `<button type="button" role="radio" data-v="${k}" style="--c:${LOOKS[k][0]}"><b>${LISTS[k].name}</b><small>${LISTS[k].says.replace(/\.? ?(64 cod, )?1944$/, '')}</small></button>`).join('');
 $('cday-field').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v && v !== field) { sound.change(); askLevel(v); } });
@@ -507,6 +513,7 @@ function startWatching(l) {
   level = l;
   store('cod-level', l);
   enter(createGame({ level, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules, bots: Math.min(NAMES.length, rules.mode === 'party' ? 12 : 64, rules.cods), ghost: true }), 0, true);
+  if (six(g)) follow(1); // straight to the Six
   tell(touch ? 'Left thumb flies where you look. Tap the arrows to follow a cod' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click to follow a cod, right-click to see through its eyes');
   lines.at(-1).until = clock + 9;
 }
@@ -523,15 +530,16 @@ $('range').addEventListener('click', toRange);
 $('reset').addEventListener('click', toRange);
 /** Follow the next cod still in the game, or the one before. */
 function follow(way) {
-  const on = [...folk(g).filter((e) => !e.dead || !oneLife()), ...g.copters.map((c) => ({ id: COPTER + c.by }))], i = on.findIndex((e) => e.id === fly.on);
+  const on = [...folk(g).filter((e) => !e.dead || !oneLife(e)).sort((p, q) => (six(g) ? p.team - q.team : 0)), ...g.copters.map((c) => ({ id: COPTER + c.by }))], i = on.findIndex((e) => e.id === fly.on);
   if (on.length) fly.on = on[i < 0 ? (way > 0 ? 0 : on.length - 1) : (i + way + on.length) % on.length].id;
 }
 /** Between behind them and through their eyes. */
 function swap() { if (fly.on < 0) follow(1); else fly.eyes = !fly.eyes; }
 $('perch').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button');
-  if (!b || !fly || mode !== 'play') return;
+  if (!b || mode !== 'play') return;
   e.preventDefault();
+  if (!fly) return void nextMate(+b.dataset.p || 1);
   if (b.dataset.p) follow(+b.dataset.p); else swap();
 });
 /** Move the camera: whichever way we look, through anything. */
@@ -546,7 +554,7 @@ function soar(dt) {
   }
   if (fly.on >= COPTER && !flown()) follow(1); // it has gone home, or been shot down
   const who = g.ents[fly.on];
-  fly.gone = who?.dead && oneLife() ? fly.gone + dt : 0; // out for the round: on to somebody else
+  fly.gone = who?.dead && oneLife(who) ? fly.gone + dt : 0; // out for the round: on to somebody else
   if (fly.gone > 2) { fly.gone = 0; follow(1); }
 }
 // ---------- how far zombies have been held off, on each arena ----------
@@ -882,6 +890,7 @@ function hold(dt) {
   if (Math.hypot(...move) > 0 || pushed) [input.x, input.z] = move;
   pushed = Math.hypot(...move) > 0;
   look(lx * 3.5 * dt * (padding.speed / 100), -ly * 2.4 * dt * (padding.speed / 100), 1);
+  if (!fly && watched() && (pressed.next || pressed.fire || pressed.prev)) return nextMate(pressed.prev ? -1 : 1);
   if (fly) { input.jump = down.jump; input.slide = down.slide; if (pressed.next || pressed.fire) follow(1); if (pressed.prev) follow(-1); if (pressed.use || pressed.sights) swap(); return; }
   if (picksKit() && !six(g) && !(me.dead && g.sectors.length && !front(g)) && (pressed.next || pressed.prev)) return suit((classOf(me) + (pressed.next ? 1 : CLASSES.length - 1)) % CLASSES.length);
   if (me.dead && g.sectors.length && (pressed.next || pressed.prev)) { const all = [-1, ...g.sectors.map((s, i) => (s.own === me.team ? i : -2)).filter((i) => i >= 0)], n = all.indexOf(me.want ?? -1); return choose(all[(n + (pressed.next ? 1 : all.length - 1)) % all.length]); }
@@ -1550,7 +1559,7 @@ function setRules(r, from = null) {
   rules = cleanRules(r);
   setup = from;
   store('cod-rules', JSON.stringify(toKeep(rules)));
-  if (rules.mode === 'landing' && own) store(ownKey(), JSON.stringify(rules)); // for next time
+  if (ownRules() && own) store(ownKey(), JSON.stringify(rules)); // for next time
   showTune();
   showMap();
   if (leading()) { plan(); people(); }
@@ -1567,7 +1576,7 @@ function fit() {
 }
 $('tune').addEventListener('click', () => {
   const [was, over] = [mode, mode === 'over'];
-  backTo = net ? () => lobby(over) : rules.mode === 'landing' && !over ? () => askLevel(field) : openSolo;
+  backTo = net ? () => lobby(over) : ownRules() && own && !over ? () => askLevel(own) : openSolo;
   showMenu('Match rules', net ? 'These apply from the next start.' : '', 'rules');
   mode = net ? was : 'menu';
   if (over && !net) { seat = 0; watch(); }
@@ -2082,6 +2091,7 @@ addEventListener('keydown', (e) => {
   if (mode !== 'play') return;
   if (trip && ['Space', 'Enter'].includes(e.code)) { e.preventDefault(); return skipTour(); }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (!fly && mode === 'play' && !e.repeat && ['KeyE', 'KeyQ'].includes(e.code) && watched()) return nextMate(e.code === 'KeyE' ? 1 : -1);
   if (fly) { if (!e.repeat) { if (e.code === 'KeyE') follow(1); if (e.code === 'KeyQ') follow(-1); if (e.code === 'KeyR') swap(); } keys.add(e.code); return; }
   if (['KeyG', 'KeyQ'].includes(e.code) && !e.repeat) input.toss = true;
   if (['KeyF', 'KeyV'].includes(e.code) && !e.repeat) input.slap = true;
@@ -2269,6 +2279,7 @@ function press(e, role) {
   if (self().tank && !self().dead && (role === 'toss' || (!sighting() && (role === 'deep' || (e.pointerType === 'mouse' && e.button === 2))))) { input.load = true; return; } // the other kind of shell. In Hard Cod that button is for the sight, so it is on another
   if (sighting() && !self().dead && role === 'deep') { scoped = !scoped; sound.change(); return; }
   if (squeezing(e)) return squeeze(e);
+  if (!fly && mode === 'play' && watched() && e.pointerType === 'mouse') return nextMate(e.button === 2 ? -1 : 1);
   if (fly && e.pointerType === 'mouse' && document.pointerLockElement) return e.button === 2 ? swap() : follow(1);
   if (e.pointerType === 'mouse' && e.button === 2 && !other(g, self().w)) { input.toss = true; return; }
   if ((self().w === 8 || (hard() && !slapping(g, self()))) && !self().dead && (role === 'deep' || (e.pointerType === 'mouse' && e.button === 2)) && !gunning(g, self())) { scoped = !scoped; sound.change(); return; } // up to the eye, or down
@@ -2463,6 +2474,8 @@ function hud(me) {
   const say = g.winner || pointing ? '' : me.boat ? 'Keep your head down. Out when the ramp drops' : me.chute ? 'Steer to where you want to come down' : falls ? 'Incoming! Get down' : ((war && me.cool > war.every + 0.05) || (g.rules.kits && me.w === 2 && me.cool > 0.4 && me.rockets > 0)) && !me.dead && !me.tank && !me.ride ? 'Loading' : me.ride && hard() && !me.dead && g.t < (rideOf(g, me).fed ?? 0) ? 'Changing the belt' : under ? 'Incoming! Get out of there' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? (front(g) && me.how === 'salvo' ? 'A shell landed on you' : 'You codded yourself') : `${me.killer} ${did(me.how, 'you')}`) : '') : me.heat > 0.08 ? 'You’re being cooked!' : me.reload && !me.w ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
   const hint = partying() ? hudParty(me) : me.grounded && !climbed && ladderAt(g.map, me) ? 'Swim into the ladder to climb it' : '';
   climbed ||= !me.grounded && me.y > 3 && !!ladderAt(g.map, me);
+  document.body.classList.toggle('fallen', !!watched());
+  if (watched()) $('whom').textContent = watched().name;
   const b = g.bomb, eyesOf = watched(), ride = !fly && !demo() && g.tanks.length ? boardable(g, me) : null, mount = tankOf(g, me) ?? rideOf(g, me), up = !!me.ride, lying = !ride && !mount && !fly && !demo() && !g.winner ? offered(g, me)?.s : null;
   const now = [me.w === 10 && me.ram > 0, dented, ride?.i, ride?.by, up, mount?.by,  mount && Math.ceil(mount.hp), up && hard() && [Math.ceil(beltLeft(g, mount) / 5), g.t < (mount.fed ?? 0)], mount && [mount.ap, me.cool > 0, me.cool > loadOf(g, mount)], lying?.kind, me.gun, b && [b.round, b.by, b.planted, b.who, Math.ceil(b.work * 20), Math.ceil(b.left), b.idle, b.over > 0], eyesOf?.id, me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, hint, g.sectors.length && [g.teams, g.sectors.map((s) => [s.own, Math.round(s.lean * 20), s.who]), sectorSays(me), Math.ceil(g.t)], g.wave && [g.wave.n, foesLeft(), Math.ceil(g.wave.rest)], me.copter, me.salvo, pointing, g.salvo?.by, me.rounds, me.fuel, scoped, g.copters.map((c) => [c.by, c.man]), copterOf(g, me) && Math.ceil(STAY - g.t + copterOf(g, me).from), me.dead > 0, partying() && Math.ceil(g.t), me.w, me.rails, me.rockets, me.shells, me.barrels, me.plates, Math.ceil(me.watts / 10), me.belt, me.slugs, me.w === 3 && me.cool > 0.35, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
   if (now === shown) return;
@@ -2845,7 +2858,11 @@ function graded(e) {
   if (e.n === 3) sound.gold();
   banner(EARNED[e.n][0], `${EARNED[e.n][1]}${e.kind ? ` ${{ smg: 'the silenced SMG', plate: 'plates', shell: 'the shotgun', zap: 'the microwave', rocket: 'rockets', mini: 'the minigun', snipe: 'the sniper rifle', rail: 'the Railcod' }[e.kind] ?? 'a gun'}` : ''}`);
 }
-const watched = () => { const me = self(); return !fly && oneLife() && me.dead && !demo() && clock - diedAt > 1.8 && !g.winner ? g.ents.find((e) => !e.off && !e.dead && allies(g, e, me)) ?? null : null; };
+const watched = () => { const me = self(); return !fly && oneLife() && me.dead && !demo() && clock - diedAt > 1.8 && !g.winner ? (g.ents[mate] && upYet(g.ents[mate]) ? g.ents[mate] : g.ents.find(upYet)) ?? null : null; };
+let mate = -1; // whose eyes we look through once we are out, if we have picked somebody
+const upYet = (e) => !e.off && !e.dead && e !== self() && allies(g, e, self());
+/** Out for good, or for now: look through the eyes of another of ours. */
+function nextMate(way) { const at = watched(), all = g.ents.filter(upYet); if (at && all.length > 1) { mate = all[(all.indexOf(at) + way + all.length) % all.length].id; sound.change(); } }
 let hush = 0;
 /** A killstreak, shouted to everyone. */
 function shout(e, n) {
