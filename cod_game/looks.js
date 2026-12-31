@@ -15,7 +15,7 @@ const vary = (c, by) => { const k = 1 + (rnd() - 0.5) * by; return c.map((v) => 
 const dim = (c, k) => c.map((v) => v * k), blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 /** One cod that fills w by h by l metres, more or less. Lies along yaw. */
 const LOAF = -0.97, SACKED = -0.96;
-const slab = (list, at, turn, [w, h, l], c, more = {}) => put(list, at, turn, [w * 1.07, h * 1.05, l * 1.08], c, { plain: LOAF, ...more });
+export const slab = (list, at, turn, [w, h, l], c, more = {}) => put(list, at, turn, [w * 1.07, h * 1.05, l * 1.08], c, { plain: LOAF, ...more });
 /** One in many looks back at you. */
 const seen = (lv) => (rnd() < (lv === 2 ? 0.03 : 0.008) ? { plain: 0.25 } : {});
 const WOOD = [0.42, 0.3, 0.2], PALE = [0.86, 0.83, 0.76], SACK = [0.68, 0.6, 0.44], GREEN = [[0.3, 0.44, 0.36], [0.33, 0.42, 0.52], [0.5, 0.26, 0.22], [0.55, 0.5, 0.36]];
@@ -48,7 +48,7 @@ function boards(list, lv, x0, z0, x1, z1, y, color, thick = 0.16, lengthways = x
     slab(list, lengthways ? [x0 + u, y, z0 + v] : [x0 + v, y, z0 + u], [(lengthways ? HALF : 0) + ((i + j) % 2 ? PI : 0), 0, 0], [(W / n) * 0.96, thick, (L / m) * 1.0], vary(color, 0.2));
   }
 }
-const beam = (list, a, b, t, c, more) => { const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d); slab(list, a.map((v, i) => (v + b[i]) / 2), [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / l), 0], [t, t, l], c, more); };
+export const beam = (list, a, b, t, c, more) => { const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d); slab(list, a.map((v, i) => (v + b[i]) / 2), [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / l), 0], [t, t, l], c, more); };
 /** Bags of sand, each a fat cod, laid like bricks. */
 function bags(list, lv, b, low) {
   const along = b.w > b.d, len = Math.max(b.w, b.d) * 2, deep = Math.min(b.w, b.d) * 2, tall = b.h - low, bl = [0, 0, 0.8, 0.62][lv], bh = [0, 0, 0.3, 0.23][lv], rows = Math.max(1, Math.round(tall / bh)), n = Math.max(1, Math.round(len / bl)), m = Math.max(1, Math.round(deep / (bl * 0.7)));
@@ -75,10 +75,85 @@ function leaves(list, lv, b, colours, snow) {
     leaf([b.x + ox * b.w * q, mid + up * half * q, b.z + oz * b.d * q], Math.atan2(ox, oz), -Math.asin(up) * 0.7 + 0.35, snow && up > 0.1 && rnd() < 0.75 ? [0.93, 0.95, 0.98] : dim(tint, 0.62 + 0.5 * (up * 0.5 + 0.5)));
   }
 }
+/** What goes in the openings under a piece of wall: the frame, and glass in a window. Then, the finer it is, shutters or a door folded back.
+ *  Everything here hangs on the walls round it (`fittings`). `env.trims` gets one entry for each opening. */
+export function openings(list, b, env, lv) {
+  const along = b.w > b.d;
+  if (!b.pane && !b.door && !b.panes) return;
+  for (const v of b.panes ?? [along ? b.x : b.z]) {
+    const o = b.panes ? { ...b, ...(along ? { x: v, w: 0.8 } : { z: v, d: 0.8 }), pane: true } : b, from = list.length, glass = env.panes.length;
+    opening(list, o, env, lv, along);
+    if (list.length > from) env.trims.push({ b: o, from, to: list.length, was: list.slice(from), panes: env.panes.slice(glass), cod: null });
+  }
+}
+function opening(list, b, env, lv, along) {
+  const len = Math.max(b.w, b.d) * 2, P = (u, y, v = 0) => (along ? [b.x + u, y, b.z + v] : [b.x + v, y, b.z + u]), half = len / 2, top = b.under, foot = b.pane ? top - 1.6 : top - 2.4, metal = b.city;
+  const F = metal ? [0.23, 0.26, 0.3] : b.pane ? PALE : dim(WOOD, 0.9), out = env.covered(...((p) => [p[0], p[2], top - 0.5])(P(0, 0, 1.4))) ? -1 : 1, paint = GREEN[Math.abs(Math.round(b.x + b.z)) % 4];
+  if (lv < 2) { // hardly more than the glass
+    if (!b.pane) return;
+    for (const s of [-1, 1]) beam(list, P(s * half, foot, 0), P(s * half, top, 0), 0.14, F, { plain: SHUT });
+    for (const y of [foot, top]) beam(list, P(-half, y, 0), P(half, y, 0), 0.14, F, { plain: SHUT });
+  } else {
+    for (const s of [-1, 1]) beam(list, P(s * half, foot, 0), P(s * half, top, 0), 0.16, F, { plain: SHUT });
+    for (const s of [-1, 1]) beam(list, P(s * half, foot, out * 0.18), P(s * half, top, out * 0.18), 0.13, F);
+    beam(list, P(-half - 0.12, top + 0.05, out * 0.16), P(half + 0.12, top + 0.05, out * 0.16), 0.17, F);
+    if (b.pane) beam(list, P(-half - 0.16, foot - 0.02, out * 0.24), P(half + 0.16, foot - 0.02, out * 0.24), 0.2, env.snow ? [0.93, 0.95, 0.98] : metal ? [0.55, 0.56, 0.58] : F);
+  }
+  if (b.pane && metal) { // two tall ones, with a thin bar between
+    beam(list, P(0, foot, 0), P(0, top, 0), 0.06, F);
+    for (const s of [-1, 1]) env.panes.push({ at: P(s * 0.4, foot + 0.8, 0), yaw: along ? HALF : 0, w: 0.78, h: 1.58, broken: 0, along, seed: rnd(), far: P(s * 0.4, foot, out * 0.6) });
+    return;
+  }
+  if (b.pane) {
+    const y = foot + 0.8;
+    beam(list, P(0, foot, 0), P(0, top, 0), 0.06, F); beam(list, P(-half, y + 0.12, 0), P(half, y + 0.12, 0), 0.06, F);
+    for (const s of [-1, 1]) for (const [q, h] of [[foot + 0.46, 0.92], [foot + 1.26, 0.68]]) env.panes.push({ at: P(s * 0.39, q, 0), yaw: along ? HALF : 0, w: 0.76, h, broken: 0, along, seed: rnd(), far: P(s * 0.39, foot, out * 0.6) });
+  }
+  if (lv < 3 || metal) return;
+  const leaf = (s, w, h, y, planks) => { // folded back against the wall
+    for (let i = 0; i < planks; i++) slab(list, P(s * (half + 0.08 + (i + 0.5) * (w / planks)), y + h / 2, out * 0.27), [along ? HALF : 0, HALF, 0], [0.07, (w / planks) * 1.15, h * 0.96], vary(paint, 0.16));
+    for (const q of [0.18, 0.82]) beam(list, P(s * (half + 0.08), y + h * q, out * 0.32), P(s * (half + 0.08 + w), y + h * q, out * 0.32), 0.07, dim(paint, 0.7));
+  };
+  for (const s of [-1, 1]) if (b.pane) leaf(s, 0.62, 1.6, foot, 3); else leaf(s, 1.2, 2.3, foot, 4);
+}
+/** A car in the street: its body, or the cab on top. Only its boxes are solid. */
+export function car(list, b, color, lv) {
+  const low = b.under ?? b.base ?? 0, along = b.w > b.d, L = Math.max(b.w, b.d), W = Math.min(b.w, b.d), yaw = along ? HALF : 0, P = (r, u, a) => (along ? [b.x + a, low + u, b.z + r] : [b.x + r, low + u, b.z + a]), T = (turn = 0, tip = 0) => [yaw + turn, tip, 0];
+  const p = (r, u, a, size, c, turn, tip, more) => slab(list, P(r, u, a), T(turn, tip), size, c, more), dark = [0.12, 0.12, 0.14], chrome = [0.74, 0.76, 0.8], H = b.h - low;
+  if (b.car === 'cab') { // starts from the ground, like the body: glass all round above it, posts at the corners, and a roof
+    const g = [0.42, 0.6, 0.7];
+    p(0, 1.36, 0, [W * 1.8, 0.46, L * 1.75], g, 0, 0, { plain: LOAF, flash: 0.06 });
+    for (const s of [-1, 1]) for (const e of [-1, 0, 1]) p(s * W * 0.9, 1.36, e * L * 0.84, [0.09, 0.09, 0.56], color, 0, HALF - e * 0.28);
+    for (const s of [-0.5, 0.5]) p(s * W * 0.9, 1.66, 0, [W * 0.92, 0.12, L * 1.62], vary(color, 0.05), s > 0 ? PI : 0);
+    return;
+  }
+  const van = b.car === 'van', dull = dim(color, 0.82);
+  p(0, 0.5, 0, [W * 1.7, 0.34, L * 1.85], dark);
+  for (const s of [-1, 1]) {
+    p(s * W * 0.88, 0.72, 0, [0.2, 0.42, L * 1.9], color, s > 0 ? PI : 0); // sides, with a line along them, and doors
+    p(s * W * 0.96, 0.82, 0, [0.06, 0.05, L * 1.7], chrome);
+    for (const a of [-0.28, 0.24]) { p(s * W * 0.99, 0.66, a * L, [0.03, 0.4, 0.05], dull); p(s * W, 0.86, (a + 0.1) * L, [0.05, 0.05, 0.16], chrome); }
+    for (const a of [-0.62, 0.62]) { // wheels, under their arches
+      for (const k of lv > 1 ? [0, 0.8, 1.6, 2.4] : [0, 1.57]) put(list, P(s * W * 0.9, 0.32, a * L), [yaw + (0), k, 0], [0.22, 0.36, 0.68], [0.09, 0.09, 0.1], { plain: SACKED });
+      put(list, P(s * W * 1.02, 0.32, a * L), [yaw + HALF, 0, 0], [0.3, 0.32, 0.12], chrome, { plain: SACKED });
+      p(s * W * 0.93, 0.66, a * L, [0.16, 0.14, 0.86], dull);
+    }
+    p(s * W * 0.62, 0.72, L * 0.97, [0.26, 0.24, 0.1], [0.98, 0.95, 0.78], 0, 0, { plain: SACKED, flash: 0.1 });
+    p(s * W * 0.66, 0.72, -L * 0.97, [0.22, 0.16, 0.08], [0.8, 0.12, 0.1], 0, 0, { plain: SACKED });
+  }
+  for (const e of [-1, 1]) { p(0, 0.44, e * L * 0.97, [0.14, 0.16, W * 1.9], chrome, HALF); p(0, 0.72, e * L * 0.92, [0.16, 0.4, W * 1.6], e > 0 ? dark : color, HALF); }
+  if (lv > 1) for (const q of [-0.3, -0.1, 0.1, 0.3]) p(q, 0.74, L * 0.96, [0.04, 0.3, 0.06], chrome);
+  if (!van) { for (const [a, l] of [[0.72, 0.6], [-0.74, 0.55]]) for (const s of [-0.5, 0.5]) p(s * W * 0.88, 0.98, a * L, [W * 0.92, 0.16, l * L], vary(color, 0.06), s > 0 ? PI : 0, a > 0 ? -0.05 : 0.04); p(0, 0.98, 0, [W * 1.7, 0.16, L * 0.9], dark); return; }
+  for (const s of [-1, 1]) { for (const u of [1.15, H - 0.75, H - 0.35]) p(s * W * 0.92, u, -L * 0.18, [0.14, 0.44, L * 1.55], vary(color, 0.05), s > 0 ? PI : 0); p(s * W * 0.9, H - 0.7, L * 0.78, [0.08, 0.5, 0.5], [0.42, 0.6, 0.7]); p(s * W * 0.9, 1.1, L * 0.78, [0.14, 0.4, L * 0.38], color); }
+  p(0, H - 0.7, L * 0.9, [0.1, 0.62, W * 1.7], [0.42, 0.6, 0.7], HALF); p(0, 1.05, L * 0.94, [0.16, 0.4, W * 1.8], color, HALF);
+  for (const u of [1.15, H - 0.75, H - 0.35]) p(0, u, -L * 0.93, [0.14, 0.44, W * 1.8], vary(color, 0.05), HALF);
+  for (const s of [-0.5, 0.5]) p(s * W * 0.9, H - 0.07, 0, [W * 0.94, 0.16, L * 1.9], vary(color, 0.05), s > 0 ? PI : 0);
+}
 /** Draw box b at level 2 or more. env: { colorOf, covered(x, z, y): is that under a roof?, snow, leaves, roof, panes }. */
 export function dress(list, b, env, lv) {
   const low = b.under ?? b.base ?? 0, color = env.colorOf(b.of), tall = b.h - low, thin = Math.min(b.w, b.d) < 0.31, along = b.w > b.d, snow = env.snow && !env.covered(b.x, b.z, b.h);
   if (b.leaf) return leaves(list, lv, b, env.leaves ?? [color], env.snow);
+  if (b.car) return car(list, b, color, lv);
   if (b.bark && !b.lying) { const n = [0, 0, 9, 13][lv], parts = Math.max(1, Math.round(tall / 1.6)); for (let p = 0; p < parts; p++) for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2 + p * 0.4, f = p ? 0.8 : 0.95; slab(list, [b.x + Math.cos(a) * b.w * f, low + ((p + 0.5) / parts) * tall, b.z + Math.sin(a) * b.d * f], [-a + HALF, i % 2 ? HALF : -HALF, 0], [(b.w * 8.5) / n, (b.w * 8.5) / n, (tall / parts) * 1.25], vary(color, 0.45), { plain: SACKED }); } return; }
   if (b.trap) { for (let i = 0; i < 3; i++) for (const s of [-0.09, 0.09]) for (const e of [0, 1]) put(list, [b.x + Math.cos(i * 2.094 + b.x) * s, low + tall * 0.56, b.z - Math.sin(i * 2.094 + b.x) * s], [i * 2.094 + b.x + e * PI, e ? -0.72 : 0.72, 0], [0.3, lv > 2 ? 1 : 0.8, 2.5], vary([0.33, 0.27, 0.23], 0.25), { plain: SHUT }); return; }
   if (b.under !== undefined && tall < 0.5 && !thin) { // a floor or a roof
@@ -87,36 +162,18 @@ export function dress(list, b, env, lv) {
     boards(b.roof ? env.roof : list, lv, b.x - b.w, b.z - b.d, b.x + b.w, b.z + b.d, low + 0.08, dim(blend(color, WOOD, 0.5), 0.8), 0.18);
     return;
   }
-  if (b.look === 9 && tall < 1.3) return bags(list, lv, b, low);
+  if (env.war && b.look === 9 && tall < 1.3) return bags(list, lv, b, low);
   if (b.slit) return courses(list, lv, { ax: b.x, az: b.z, along: true, len: b.w * 2, low, tall, deep: b.d * 2, color, stuff: 'concrete' });
   const stuff = b.fixed && b.look === 3 ? 'concrete' : ['plaster', 'brick', 'stone', 'stone'][(b.look ?? 0) % 4];
   if (thin) {
     const len = Math.max(b.w, b.d) * 2, P = (u, y, v = 0) => (along ? [b.x + u, y, b.z + v] : [b.x + v, y, b.z + u]);
     courses(list, lv, { ax: b.x, az: b.z, along, len, low, tall, deep: 0.4, color: stuff === 'plaster' ? blend(color, PALE, 0.35) : color, stuff, snow: snow && !b.under });
-    if (stuff === 'plaster' && !b.under && tall > 2 && lv > 2) for (const v of [-0.2, 0.2]) { // its timbers
+    if (stuff === 'plaster' && !b.under && !b.city && tall > 2 && lv > 2) for (const v of [-0.2, 0.2]) { // its timbers
       const n = Math.max(1, Math.round(len / 1.5)), T = dim(WOOD, 0.75);
       for (let i = 0; i <= n; i++) beam(list, P(((i / n) - 0.5) * len * 0.97, low, v), P(((i / n) - 0.5) * len * 0.97, b.h, v), 0.15, vary(T, 0.2));
       for (const y of [low + 0.1, low + tall * 0.5, b.h - 0.1]) beam(list, P(-len / 2, y, v), P(len / 2, y, v), 0.15, vary(T, 0.2));
     }
-    if (b.pane || b.door) { // what goes in the opening under it
-      env.trim = list.length;
-      const half = len / 2, top = b.under, foot = b.pane ? top - 1.6 : top - 2.4, F = b.pane ? PALE : dim(WOOD, 0.9), out = env.covered(...((p) => [p[0], p[2], low])(P(0, 0, 1.4))) ? -1 : 1, paint = GREEN[Math.abs(Math.round(b.x + b.z)) % 4];
-      for (const s of [-1, 1]) beam(list, P(s * half, foot, 0), P(s * half, top, 0), 0.16, F, { plain: SHUT });
-      for (const s of [-1, 1]) beam(list, P(s * half, foot, out * 0.18), P(s * half, top, out * 0.18), 0.13, F);
-      beam(list, P(-half - 0.12, top + 0.05, out * 0.16), P(half + 0.12, top + 0.05, out * 0.16), 0.17, F);
-      if (b.pane) beam(list, P(-half - 0.16, foot - 0.02, out * 0.24), P(half + 0.16, foot - 0.02, out * 0.24), 0.2, env.snow ? [0.93, 0.95, 0.98] : F);
-      if (lv < 3) return;
-      const leaf = (s, w, h, y, planks) => { // folded back against the wall
-        for (let i = 0; i < planks; i++) slab(list, P(s * (half + 0.08 + (i + 0.5) * (w / planks)), y + h / 2, out * 0.27), [along ? HALF : 0, HALF, 0], [0.07, (w / planks) * 1.15, h * 0.96], vary(paint, 0.16));
-        for (const q of [0.18, 0.82]) beam(list, P(s * (half + 0.08), y + h * q, out * 0.32), P(s * (half + 0.08 + w), y + h * q, out * 0.32), 0.07, dim(paint, 0.7));
-      };
-      if (b.pane) {
-        const y = foot + 0.8;
-        beam(list, P(0, foot, 0), P(0, top, 0), 0.06, F); beam(list, P(-half, y + 0.12, 0), P(half, y + 0.12, 0), 0.06, F);
-        for (const s of [-1, 1]) for (const [q, h] of [[foot + 0.46, 0.92], [foot + 1.26, 0.68]]) env.panes.push({ at: P(s * 0.39, q, 0), yaw: along ? HALF : 0, w: 0.76, h, broken: 0, along, seed: rnd(), far: P(s * 0.39, foot, out * 0.6) });
-        for (const s of [-1, 1]) leaf(s, 0.62, 1.6, foot, 3);
-      } else for (const s of [-1, 1]) leaf(s, 1.2, 2.3, foot, 4);
-    }
+    openings(list, b, env, lv);
     return;
   }
   const big = tall > 2.4 || Math.max(b.w, b.d) > 2.6 || b.look === 3 || b.lying, W = b.w * 2, D = b.d * 2;
@@ -138,17 +195,19 @@ export function dress(list, b, env, lv) {
   if (lv > 2) for (const t of [-1, 1]) { beam(list, [b.x - b.w, low, b.z + t * (b.d + 0.02)], [b.x + b.w, b.h, b.z + t * (b.d + 0.02)], 0.13, vary(E, 0.2)); beam(list, [b.x + t * (b.w + 0.02), low, b.z - b.d], [b.x + t * (b.w + 0.02), b.h, b.z + b.d], 0.13, vary(E, 0.2)); }
   boards(list, lv, b.x - b.w, b.z - b.d, b.x + b.w, b.z + b.d, b.h - 0.07, snow ? [0.93, 0.95, 0.98] : wood, 0.14);
 }
-/** The glass: whole panes to see through, or what is left of one in its frame and under it. */
-export function glaze(glassy, solid, panes, eye, map) {
+/** The glass that is whole, as a list to draw once: one cod to a pane, in the order of `panes`. */
+export function sheets(panes) {
+  const out = [];
+  for (const p of panes) put(out, p.at, [p.yaw, 0, 0], [0.05, p.h * 1.05, p.w * 1.08], [0.5, 0.7, 0.82], { plain: LOAF, flash: 0.08 });
+  return out;
+}
+/** What is left of the broken ones near enough to see: some in the frame, and some on the ground under it. */
+export function shards(solid, panes, eye, map) {
   for (const p of panes) {
-    const d = Math.hypot(p.at[0] - eye[0], p.at[2] - eye[2]);
-    if (d > 55) continue;
-    const [x, y, z] = p.at, cx = Math.sin(p.yaw), cz = Math.cos(p.yaw), n = d < 16 ? 1 : 0;
-    if (p.gone) continue;
-    if (!p.broken) { put(glassy, [x, y, z], [p.yaw, 0, 0], [0.05, p.h * 1.05, p.w * 1.08], [0.55, 0.74, 0.84], { plain: LOAF, flash: 0.1 }); continue; }
-    if (!n) continue;
-    for (let i = 0; i < 6; i++) { const a = ((i + 0.6 * ((i * 3 + Math.floor(p.seed * 9)) % 2)) / 6) * PI * 2 + p.seed * 6, u = Math.cos(a), v = Math.sin(a), long = 0.14 + ((i * 7 + Math.floor(p.seed * 5)) % 5) * 0.05, ex = Math.max(-1, Math.min(1, u * 1.4)) * p.w * 0.46, ey = Math.max(-1, Math.min(1, v * 1.4)) * p.h * 0.47; put(solid, [x + cx * (ex - u * long * 0.12), y + ey - v * long * 0.12, z + cz * (ex - u * long * 0.12)], [p.yaw + (u > 0 ? 0 : PI), (u > 0 ? 1 : 1) * -Math.asin(v) * 0.9, 0], [0.03, 0.15, long * 1.5], [0.72, 0.86, 0.92], { plain: SHUT, flash: 0.08 }); }
-    const gy = groundAt(map, p.far[0], p.far[2]);
+    if (!p.broken || p.gone || Math.hypot(p.at[0] - eye[0], p.at[1] - eye[1], p.at[2] - eye[2]) > 16) continue;
+    const [x, y, z] = p.at, cx = Math.sin(p.yaw), cz = Math.cos(p.yaw), n = p.h > 1 ? 10 : 6;
+    for (let i = 0; i < n; i++) { const a = ((i + 0.6 * ((i * 3 + Math.floor(p.seed * 9)) % 2)) / n) * PI * 2 + p.seed * 6, u = Math.cos(a), v = Math.sin(a), long = 0.14 + ((i * 7 + Math.floor(p.seed * 5)) % 5) * 0.05, ex = Math.max(-1, Math.min(1, u * 1.4)) * p.w * 0.46, ey = Math.max(-1, Math.min(1, v * 1.4)) * p.h * 0.47; put(solid, [x + cx * (ex - u * long * 0.12), y + ey - v * long * 0.12, z + cz * (ex - u * long * 0.12)], [p.yaw + (u > 0 ? 0 : PI), Math.asin(v) * -0.9, 0], [0.03, 0.15, long * 1.5], [0.72, 0.86, 0.92], { plain: SHUT, flash: 0.08 }); }
+    const gy = floorAt(map, p.far[0], p.far[2], y);
     if (y - gy < 2.4) for (let i = 0; i < 9; i++) { const a = i * 2.4 + x, r = 0.15 + ((i * 5) % 7) * 0.09; put(solid, [p.far[0] + Math.cos(a) * r, gy + 0.03, p.far[2] + Math.sin(a) * r], [a, 0, 0.5], [0.3, 0.06, 0.12 + (i % 3) * 0.06], [0.82, 0.93, 0.97], { plain: -1, flash: 0.2 }); }
   }
 }
@@ -177,18 +236,19 @@ export function growth(list, map, eye, taken) {
 const FLOATS = 24, SOOT = [0.17, 0.14, 0.12];
 const size = (d, i) => Math.hypot(d[i], d[i + 1], d[i + 2]);
 /** What a box is made of, for how it breaks. */
-export function madeOf(b) {
+export function madeOf(b, war) {
   const tall = b.h - (b.under ?? b.base ?? 0), thin = Math.min(b.w, b.d) < 0.31;
   if (b.leaf) return 'leaf';
+  if (b.car) return 'metal';
   if (b.bark || b.trap) return 'wood';
   if (b.under !== undefined && tall < 0.5 && !thin) return 'wood';
-  if (b.look === 9 && tall < 1.3) return 'sack';
+  if (war && b.look === 9 && tall < 1.3) return 'sack';
   return thin || b.slit || tall > 2.4 || Math.max(b.w, b.d) > 2.6 || b.look === 3 ? 'stone' : 'wood';
 }
 /** What is left of a broken box. was: its cod when it was whole. w: its bricks, as dig.js keeps them. Whatever stood in a brick that has gone goes
  *  with it, long ones are cut where the hole is, and the edge of the hole gets splinters or chips. Then some of it on the ground. */
 export function remains(was, w, map, color) {
-  const out = [], b = w.box, { nx, ny, nz } = w, stuff = madeOf(b), low = w.low;
+  const out = [], b = w.box, { nx, ny, nz } = w, stuff = madeOf(b, !!map.front), low = w.low;
   const clamp = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v)));
   const cell = (x, y, z) => brickAt(w, clamp((x - b.x + b.w) / w.sx, nx), clamp((y - low) / w.sy, ny), clamp((z - b.z + b.d) / w.sz, nz));
   for (let c = 0; c < was.length; c += FLOATS) {
@@ -206,6 +266,7 @@ export function remains(was, w, map, color) {
     }
   }
   if (stuff === 'leaf') return out;
+  if (stuff === 'metal') color = blend(color, [0.3, 0.3, 0.32], 0.4);
   const up = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz && w.up[brickAt(w, i, j, k)], inside = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz;
   const luck = (n, q) => hash(n * 7 + q, b.of), core = dim(color, 0.5);
   let heap = 0;
@@ -251,10 +312,16 @@ export function fittings(was, b, solid) {
   }
   return { cod: out, whole: over && sill && sides[0] && sides[1] };
 }
+const SQUARE = 5, square = (x, z) => Math.floor(x / SQUARE) * 4096 + Math.floor(z / SQUARE), where = new WeakMap(); // where each pane is, not to look at all of them
 /** Break every pane that something crosses on its way from a to b. Returns those it broke. */
 export function crack(panes, a, b) {
-  const hit = [];
-  for (const p of panes) {
+  if (!where.has(panes)) { const by = new Map(); for (const p of panes) { const k = square(p.at[0], p.at[2]); if (by.has(k)) by.get(k).push(p); else by.set(k, [p]); } where.set(panes, by); }
+  const by = where.get(panes), hit = [], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / SQUARE)), seen = new Set();
+  for (let i = 0; i <= n; i++) {
+    const x = a[0] + ((b[0] - a[0]) * i) / n, z = a[2] + ((b[2] - a[2]) * i) / n;
+    for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) seen.add(square(x + u * SQUARE, z + v * SQUARE));
+  }
+  for (const k of seen) for (const p of by.get(k) ?? []) {
     if (p.broken) continue;
     const k = p.along ? 2 : 0, u = p.along ? 0 : 2, da = a[k] - p.at[k], db = b[k] - p.at[k];
     if (da * db > 0 || da === db) continue;

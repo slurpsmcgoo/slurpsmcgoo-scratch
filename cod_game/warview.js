@@ -1,6 +1,7 @@
 // What C-Day looks like: its guns, vehicles, emplacements and landing craft, all of cod. Drawing only.
 import { put } from './gl.js';
 import { HALF, SHIPS, fired } from './landing.js';
+import { fineCraft } from './vehicles.js';
 
 const { PI } = Math, UP = PI / 2, TAU = PI * 2;
 const WOOD = [0.42, 0.27, 0.15], STEEL = [0.24, 0.25, 0.28], PALE = [0.42, 0.44, 0.48], BRASS = [0.9, 0.68, 0.26], OLIVE = [0.36, 0.4, 0.24];
@@ -110,14 +111,17 @@ export function vehicle(list, t, at, flat, { aim, hot, gone, own, glow, crew, mi
 }
 
 /** A landing craft: high steel sides, an engine behind, and a front that comes down to be run over. c: from craft() in landing.js. */
-export function drawCraft(list, c, time) {
+export function drawCraft(list, c, time, close = false) {
   const wide = c.big ? 1.29 : 1, long = c.big ? 1.42 : 1, [w, l] = [HALF[0] * wide, HALF[1] * long], grey = [0.4, 0.45, 0.46], pale = [0.5, 0.55, 0.55], roll = Math.sin(time * 1.3 + c.lane) * 0.05 * (c.in > 0 ? 1 : 0.1), at = (x, y, z) => [c.x + x, c.y + y + x * roll, c.z + z], more = { plain: -1 };
+  if (close) fineCraft(list, c, [w, l], roll, time);
+  else {
   for (const q of [-1.1, -0.4, 0.4, 1.1]) for (const e of [0, 1]) put(list, at((q + e * 0.35 - 0.17) * wide, 0.14 - e * 0.05, -0.2), [PI * e, 0, 0], [wide, 0.25, l * 2], e ? grey : pale, more); // the floor: heads and tails, or there would be gaps
   for (const s of [-1, 1]) for (const [u, k] of [[0.55, 0.85], [1.15, 1], [1.7, 0.9]]) put(list, at(s * w, u, -0.2), [PI, 0, 0], [0.24, 0.75, l * 2.02], pale.map((v) => v * k), more);
   for (const u of [0.6, 1.2, 1.75]) put(list, at(0, u, -l), [UP, 0, 0], [0.3, 0.75, w * 2.1], grey, more);
   put(list, at(0, 1.3, -l + 0.8), [PI, 0, 0], [1, 1, 1.3], [0.34, 0.38, 0.4], { plain: -1, wiggle: 0.15, speed: 20 }); // what drives it, and chugs
   const tip = UP - c.ramp * 1.75, reach = 1.05; // the ramp: up in front of them, then flat on the sand
   for (let i = -4; i <= 4; i++) { const e = i % 2 ? 1 : 0; put(list, at(i * 0.34 * wide, 0.25 + Math.sin(tip) * reach, l - 0.1 + Math.cos(tip) * reach + e * 0.06), [e ? 0 : PI, e ? -tip : tip, 0], [0.72 * wide, 0.24, 2.5], e ? grey : pale, more); }
+  }
   if (c.in > 0) for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1, k = (time * 1.6 + i / 6) % 1; put(list, [c.x + s * (w + 0.3 + k * 1.3), 0.35, c.z + l - 0.6 - k * 4.5], [PI + s * 0.5, 0, 0.3 * s], [0.5 * (1 - k), 0.32 * (1 - k), 1.5 * (1 - k * 0.5)], [0.9, 0.94, 0.95], { plain: 1, wiggle: 1, speed: 18, phase: i }); } // white water
 }
 /** A parachute over somebody at x, y, z: a big round one with its fins folded, a ring of others round it, and thin ones for the cords. */

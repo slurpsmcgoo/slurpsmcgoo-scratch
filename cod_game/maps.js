@@ -209,7 +209,7 @@ export const slopeAt = (map, x, z) => (map.height ? [(map.height(x + 0.2, z) - m
 const SILL = 0.7; // how high a window starts: eyes are at 1.15, so any higher and you can't see the street from upstairs
 const DOOR = 2.6, HEAD = 2.4; // how wide a door is, and how high
 /** Boxes and the same turned half way round. */
-const both = (list) => [...list, ...list.map((b) => ({ ...b, x: -b.x, z: -b.z }))];
+const both = (list) => [...list, ...list.map((b) => ({ ...b, x: -b.x, z: -b.z, ...(b.panes ? { panes: b.panes.map((v) => -v) } : {}) }))];
 /** A wall 0.4 m thick from one point to another, straight along x or z, from height low to top. doors: how far along each is. */
 function wall(x0, z0, x1, z1, top, doors = [], low = 0, look = 0) {
   const flat = z0 === z1, from = flat ? Math.min(x0, x1) : Math.min(z0, z1), to = flat ? Math.max(x0, x1) : Math.max(z0, z1), out = [];
@@ -404,18 +404,39 @@ function hall(x, z, a, b, look = 0) {
 }
 /** A lookout on four legs. */
 const lookout = (x, z) => [...grid([-2, 2]).map(([i, j]) => post(x + i, z + j, 2.9)), ...deck(x - 3, z - 3, x + 3, z + 3, 3.3, { size: 3 }), ...stairs(x - 9, z + 0.5, 1, 0, 3.3), ...wall(x - 3, z - 3, x + 3, z - 3, 4.2, [], 3.3), ...wall(x + 3, z - 2.8, x + 3, z + 2.8, 4.2, [], 3.3)];
+/** One side of a tall building, closed but for its doors and a row of windows, as few boxes as will do: one along the bottom, one along the top, and
+ *  what is between the windows. The one along the top knows what is under it: `panes`, how far along each window is. windows: their middles. */
+function facade(x0, z0, x1, z1, low, doors, windows, look) {
+  const flat = z0 === z1, [from, to] = flat ? [x0, x1] : [z0, z1], out = [], side = flat ? z0 : x0;
+  const add = (a, b, foot, top, more = {}) => { if (b - a > 0.12) out.push({ x: flat ? (a + b) / 2 : side, z: flat ? side : (a + b) / 2, w: flat ? (b - a) / 2 : 0.2, d: flat ? 0.2 : (b - a) / 2, h: low + top, ...(low + foot > 0 ? { under: low + foot } : {}), look, city: true, ...more }); };
+  let at = from;
+  for (const d of [...[...doors].sort((p, q) => p - q), null]) { // each stretch between two doors
+    const end = d === null ? to : d - DOOR / 2, seen = windows.filter((v) => v - 0.8 > at + 0.25 && v + 0.8 < end - 0.25);
+    if (!seen.length) add(at, end, 0, 2.9);
+    else {
+      add(at, end, 0, SILL);
+      let edge = at;
+      for (const v of seen) { add(edge, v - 0.8, SILL, 2.3); edge = v + 0.8; }
+      add(edge, end, SILL, 2.3);
+      add(at, end, 2.3, 2.9, { panes: seen });
+    }
+    if (d !== null) { add(d - DOOR / 2, d + DOOR / 2, HEAD, 2.9, { door: true }); at = d + DOOR / 2; }
+  }
+  return out;
+}
 /** A tall building: a lobby with doors all round and pillars, stairs to two floors above it, and more floors that only
- *  a ladder or a jump gets you into. Every floor has open windows between its pillars, all the way round.
- *  All of it breaks: what stands over a missing piece comes down. */
+ *  a ladder or a jump through a window gets you into. All of it breaks: what stands over a missing piece comes down. */
 function tower(x, z, a, b, floors, look = 0) {
   const [w, e, s, n] = [x - a, x + a, z - b, z + b], out = [];
   const ring = (low, top) => [...wall(w, s, e, s, top, [], low, look), ...wall(w, n, e, n, top, [], low, look), ...wall(w, s + 0.2, w, n - 0.2, top, [], low, look), ...wall(e, s + 0.2, e, n - 0.2, top, [], low, look)];
-  // Corners, one in the middle of each long side, and a broad one behind each ladder.
-  const piers = (y) => [...[-1, 0, 1].flatMap((t) => [s, n].map((q) => [x + t * (a - 0.4), q, 0.6, 0.2])), [e, z + b * 0.6, 0.2, 0.9], [w, z - b * 0.6, 0.2, 0.9], [e, z - b * 0.35, 0.2, 0.5], [w, z + b * 0.35, 0.2, 0.5]].map(([px, pz, pw, pd]) => ({ x: px, z: pz, w: pw, d: pd, h: y + 2.9, under: y + SILL, look }));
+  // A window every 2.7 m or so, but none behind a ladder: there, one to each side of it, to climb in by.
+  const row = (mid, half) => { const n = Math.floor((half * 2 - 1) / 2.7), gap = (half * 2 - 1) / n; return Array.from({ length: n }, (_, i) => mid - half + 0.5 + (i + 0.5) * gap); };
+  const beside = (l) => { const all = []; for (const s of [-1, 1]) for (let v = l + s * 1.85; Math.abs(v - z) < b - 1.3; v += s * 2.7) all.push(v); return all.sort((p, q) => p - q); };
+  const sides = (y, [south, north, west, east]) => [...facade(w, s, e, s, y, south, row(x, a), look), ...facade(w, n, e, n, y, north, row(x, a), look), ...facade(w, s + 0.2, w, n - 0.2, y, west, beside(z - b * 0.6), look), ...facade(e, s + 0.2, e, n - 0.2, y, east, beside(z + b * 0.6), look)];
   for (let f = 0; f < floors; f++) {
     const y = f * 3.3, up = f % 2 === 0;
-    if (f) out.push(...ring(y, y + SILL), ...piers(y));
-    else out.push(...wall(w, s, e, s, 2.9, [x + a / 2], 0, look), ...wall(w, n, e, n, 2.9, [x - a / 2, x + a / 2], 0, look), ...wall(w, s + 0.2, w, n - 0.2, 2.9, [z + 0.5], 0, look), ...wall(e, s + 0.2, e, n - 0.2, 2.9, [z], 0, look), ...[-0.45, 0.45].map((i) => post(x + i * a, z + 0.45 * b, 2.9, 0, 0.5)));
+    out.push(...sides(y, f ? [[], [], [], []] : [[x + a / 2], [x - a / 2, x + a / 2], [z + 0.5], [z]]));
+    if (!f) out.push(...[-0.45, 0.45].map((i) => post(x + i * a, z + 0.45 * b, 2.9, 0, 0.5)));
     out.push(post(x, z, y + 2.9, y, 1));
     if (f < 2) out.push(...stairs(up ? w + 1 : e - 1, up ? s + 1.5 : n - 1.5, up ? 1 : -1, 0, y + 3.3, y), ...holed(w - 0.2, s - 0.2, e + 0.2, n + 0.2, y + 3.3, up ? [w + 2, s + 0.2, w + 7, s + 2.8] : [e - 7, n - 2.8, e - 2, n - 0.2]));
     else out.push(...deck(w - 0.2, s - 0.2, e + 0.2, n + 0.2, y + 3.3, { size: 5 }));
@@ -427,7 +448,7 @@ function tower(x, z, a, b, floors, look = 0) {
 const ladders = (x, z, a, b, top) => [{ x: x + a + 1.7, z: z + b * 0.6, dx: -1, dz: 0, top }, { x: x - a - 1.7, z: z - b * 0.6, dx: 1, dz: 0, top }].flatMap((l) => [l, { ...l, x: -l.x, z: -l.z, dx: -l.dx }]);
 const GLASS = 6, LEAF = 7, BARK = 8; // looks: which of an arena's crates
 /** A car to hide behind, or a van. along: it stands along x. */
-const car = (x, z, along, look, tall = 0) => [{ x, z, w: along ? 2.1 : 0.95, d: along ? 0.95 : 2.1, h: 1.1 + tall, look }, ...(tall ? [] : [{ x, z, w: along ? 1 : 0.8, d: along ? 0.8 : 1, h: 1.7, look: GLASS }])];
+const car = (x, z, along, look, tall = 0) => [{ x, z, w: along ? 2.1 : 0.95, d: along ? 0.95 : 2.1, h: 1.1 + tall, look, car: tall ? 'van' : 'car' }, ...(tall ? [] : [{ x, z, w: along ? 1 : 0.8, d: along ? 0.8 : 1, h: 1.7, look: GLASS, car: 'cab' }])];
 // ---------- foliage ----------
 // leaf and bark boxes are walls like any other, only drawn as greenery (world.js). A crown rests on its trunk, and falls with it.
 /** high: where the crown starts. r: half its width. feet: on a slope, both stand on the ground by the trunk. */
@@ -1038,7 +1059,7 @@ export const BEACH = {
     crate(-39, -6, 1.6, 0.7, 1.2), crate(39, -6, 1.6, 0.7, 1.2), crate(-29, -5, 0.8, 1.4, 1.5), crate(29, -5, 0.8, 1.4, 1.5),
     // the bluffs
     { x: 0, z: 6.5, w: 3.4, d: 3.4, h: TOP, look: 11, fixed: true }, // a face to lean ladders on
-    ...pillbox(-20.6), ...pillbox(20.6), ...pillbox(-51), ...pillbox(51), ...pillbox(-10, EDGE, 2.4), ...pillbox(10, EDGE, 2.4),
+    ...pillbox(-20.6), ...pillbox(20.6), ...pillbox(-50.6), ...pillbox(50.6), ...pillbox(-9.5, EDGE, 2.4), ...pillbox(9.5, EDGE, 2.4),
     // the batteries
     ...[-1, 1].flatMap((s) => [
       { x: s * 28, z: 51.2, w: 3.6, d: 0.4, h: 3, look: 3 }, { x: s * 28 - 3.6, z: 48.6, w: 0.4, d: 2.6, h: 3, look: 3 }, { x: s * 28 + 3.6, z: 48.6, w: 0.4, d: 2.6, h: 3, look: 3 }, { x: s * 28, z: 49.4, w: 4, d: 2.2, h: 3.6, under: 3, look: 3 }, // open to the front
@@ -1060,7 +1081,8 @@ export const BEACH = {
   spawns: [[-34, -30], [34, -30], [0, 66], [-17, 119], [17, 119]], bases: [[0, -64], [0, 119]],
   golds: [], kegs: [], picks: [],
   front: {
-    bunkers: [-51, -20.6, -10, 10, 20.6, 51].map((x) => [x, EDGE]),
+    bunkers: [-50.6, -20.6, -9.5, 9.5, 20.6, 50.6].map((x) => [x, EDGE]),
+    share: 1.35, // it takes this many more lives than elsewhere
     storm: -25, pits: PITS, ditch: LOW, // how far up they go from cover to cover, and where to get down (storm.js)
     words: { say: ['When the ramp drops, get off the sand and up the draws. Take the bunkers at A and B', 'Hold the bunkers at A and B. Get on a machine gun, and keep them on the sand'], on: [['', 'Off the beach', 'Into the village'], ['', 'They are off the beach', 'They are in the village']], lives: 'Landing' },
     craft: { lanes: [-48, -34.5, -21, -7, 7, 21, 34.5, 48], from: -125, to: -68 },
@@ -1071,7 +1093,7 @@ export const BEACH = {
     ],
     // What stands where: its kind, whose it is, and where it is while each line holds. null: not then.
     kit: [
-      ...[[-20.6, 7.7], [20.6, 7.7], [-51, 7.7], [51, 7.7], [-15.3, 7.9], [15.3, 7.9]].map(([x, z]) => ['nest', 1, [x, z, 0], null, null]), ['gun', 1, [-10, 8.6, 0], null, null], ['gun', 1, [10, 8.6, 0], null, null],
+      ...[[-20.6, 7.7], [20.6, 7.7], [-50.6, 7.7], [50.6, 7.7], [-15.3, 7.9], [15.3, 7.9]].map(([x, z]) => ['nest', 1, [x, z, 0], null, null]), ['gun', 1, [-9.5, 8.6, 0], null, null], ['gun', 1, [9.5, 8.6, 0], null, null],
       ...[[-38.5, 31.5], [38.5, 31.5], [-8, 33], [8, 33]].map(([x, z]) => ['nest', 1, null, [x, z, 0], null]), ['gun', 1, null, [-28, 48, 0], null], ['gun', 1, null, [28, 48, 0], null],
       ...[[-17, 71.5], [17, 71.5], [0, 88]].map(([x, z]) => ['nest', 1, null, null, [x, z, 0]]), ['gun', 1, null, null, [0, 101, 0]],
       ['tank', 0, [-34.5, -68, Math.PI], [-34, -18, Math.PI], [-34, 34, Math.PI]], ['tank', 0, [34.5, -68, Math.PI], [34, -18, Math.PI], [34, 34, Math.PI]],

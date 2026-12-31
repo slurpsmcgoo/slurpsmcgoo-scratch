@@ -403,7 +403,7 @@ function towards(net, from, to) {
 export function spare(g, e) {
   if (!g.tanks.length || e.tank || e.ride || e.only !== undefined || carrying(g, e) || sheltering(g, e)) return null;
   const fetched = (q) => { const o = g.ents[q.fetch]; return o && o !== e && !o.dead && !o.off && !o.tank && !o.ride && q.asked > g.t - 2; }; // somebody is on their way
-  const t = g.tanks.find((q) => usable(q) && q.by < 0 && q.gun < 0 && (q.side === undefined || (q.side === e.team && q.homes[g.line])) && g.t - q.free > (q.homes ? 2 : HOLDOFF) && Math.hypot(q.x - e.x, q.z - e.z) < (q.homes && modelOf(q).fast ? 16 : 34) && (!q.homes || !fetched(q)));
+  const t = g.tanks.find((q) => usable(q) && q.by < 0 && q.gun < 0 && (q.side === undefined || (q.side === e.team && q.homes[g.line])) && g.t - q.free > (q.homes ? 2 : HOLDOFF) && Math.hypot(q.x - e.x, q.z - e.z) < (q.homes && modelOf(q).fast ? 16 : q.homes && modelOf(q).top ? 48 : 34) && (!q.homes || !fetched(q)));
   if (!t || fetched(t)) return null;
   Object.assign(t, { fetch: e.id, asked: g.t });
   return t;
@@ -464,28 +464,49 @@ export function botDrive(g, e, dt, random) {
   e.yaw += Math.max(-most, Math.min(most, turnTo(e.yaw, want)));
   }
 }
-/** A bot at the machine gun: whoever is nearest and not inside something, in bursts. */
+/** A bot at the machine gun: whoever is nearest and not inside something, in bursts. One dug in on three legs hardly stops: it goes from one
+ *  to the next, and when nobody shows, it rakes the place where somebody went to ground. */
 export function botGun(g, e, dt, random) {
   const t = rideOf(g, e), L = e.level ?? g.level;
   seat(t, e);
+  const nest = !modelOf(t).wheel, warm = nest && g.t - (t.shot ?? -99) < 3;
   if ((e.think -= dt) <= 0) {
-    e.think = 0.35 + random() * 0.3;
+    e.think = nest ? 0.2 + random() * 0.15 : 0.35 + random() * 0.3;
     let best = null, near = (g.rules.dark ? 34 : 48) + (modelOf(t).wheel ? 0 : 36);
     for (const o of g.ents) {
       if (o === e || o.dead || o.off || o.tank || o.shield > 0 || allies(g, o, e)) continue;
       const d = Math.hypot(o.x - e.x, o.z - e.z) - (e.aim?.id === o.id ? 5 : 0);
       if (d < near && sees(g.map, e, o)) [near, best] = [d, o];
     }
-    if (!best) e.aim = null; else if (e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction + random() * 0.4 };
+    if (!best) e.aim = null; else if (e.aim?.id !== best.id) e.aim = { id: best.id, wait: (L.reaction + random() * 0.4) * (warm ? 0.35 : 1) };
+    if (best) e.rake = null; else if (nest) e.rake = hiding(g, e, near);
   }
   const foe = e.aim && g.ents[e.aim.id];
   if (!foe && t.homes && !t.homes[g.line] && random() < dt * 0.3) return void leave(g, e); // the fighting has moved on
+  if (!foe && e.rake) { // to and fro over it, low
+    const [x, y, z] = e.rake, off = turnTo(e.yaw, Math.atan2(-(x - e.x), -(z - e.z)) + Math.sin(g.t * 2.2 + e.id) * 0.06), most = L.turn * 0.6 * dt;
+    e.yaw += Math.max(-most, Math.min(most, off));
+    e.pitch = Math.atan2(y - e.y - EYE, Math.hypot(x - e.x, z - e.z));
+    if (Math.abs(off) < 0.12 && (g.t + e.id * 0.37) % 1.6 < 0.7) roofGun(g, e, heading(e.yaw, e.pitch));
+    return;
+  }
   if (!foe || foe.dead || foe.tank) return;
-  const d = Math.hypot(foe.x - e.x, foe.z - e.z), nest = !modelOf(t).wheel, lead = (d / (nest ? 850 : 80)) * L.lead, wob = L.error * (nest ? 0.5 : 1.1); // on three legs it hardly moves
+  const d = Math.hypot(foe.x - e.x, foe.z - e.z), lead = (d / (nest ? 850 : 80)) * L.lead, wob = L.error * (nest ? 0.65 : 1.1); // on three legs it hardly moves
   const want = Math.atan2(-(foe.x + foe.vx * lead - e.x), -(foe.z + foe.vz * lead - e.z)) + Math.sin(g.t * 3.1 + e.id) * wob, most = L.turn * dt, off = turnTo(e.yaw, want);
   e.yaw += Math.max(-most, Math.min(most, off));
   e.pitch = Math.atan2(foe.y + middle(foe) - e.y - EYE, d) + Math.sin(g.t * 2.3 + e.id * 2) * wob * 0.5;
   if ((e.aim.wait -= dt) <= 0 && Math.abs(off) < 0.1 && (g.t + e.id * 0.37) % 1.3 < (nest ? 1 : 0.8)) roofGun(g, e, heading(e.yaw, e.pitch));
+}
+/** Where the nearest of those who are out of sight went to ground, in front of a gun: [x, y, z], or null. */
+function hiding(g, e, near) {
+  let best = null;
+  const [fx, , fz] = heading(rideOf(g, e).hull);
+  for (const o of g.ents) {
+    if (o === e || o.dead || o.off || o.tank || o.boat || o.chute || o.shield > 0 || allies(g, o, e)) continue;
+    const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
+    if (d < near && d > 8 && (dx * fx + dz * fz) / d > 0.4) [near, best] = [d, [o.x, o.y + 0.9, o.z]];
+  }
+  return best;
 }
 /** Where a dart will go in and out of things on a line, nearest first: [how far, ...]. Things that touch count as one. */
 export function pierces(map, [x, y, z], d, far) {

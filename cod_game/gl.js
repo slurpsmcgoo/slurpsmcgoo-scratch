@@ -31,6 +31,7 @@ void main() {
     nn = vec3(u.x * abs(u.x) * abs(u.x) * 9.0, u.y * abs(u.y) * abs(u.y) * 6.6, pos.z < -0.46 ? -9.0 : pos.z > 0.38 ? 9.0 : 0.0);
   } else if (shut && form > 0.955 && part < 1.5) p.xy *= vec2(0.7, 0.62);
   if (misc.w < -0.5 && part > 0.5 && part < 1.5) p.xy *= 0.45; // clothes: its fins folded in
+  if (form > 0.935 && form < 0.945 && part > 0.5 && part < 1.5) p = vec3(0.0); // the ground: none at all
   float bend = (p.z + 0.45) * (p.z + 0.45) * tint.w;
   p.x += sin(time * mod(misc.z, 1000.0) + misc.x - p.z * 5.0) * bend; // swim
   vec4 w = m * vec4(p, 1.0);
@@ -465,6 +466,8 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     rough: (eyes = true, moving = false) => batch(meshes[eyes ? 1 : 2], meshes[eyes ? 1 : 2], meshes[eyes ? 3 : 4], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
     /** Walls laid from thousands of small ones: only the nearest have eyes. */
     bricks: () => batch(meshes[1], meshes[2], meshes[4], gl.STATIC_DRAW),
+    /** Window panes: many flat ones, broken one at a time. */
+    panes: () => batch(meshes[4], meshes[4], meshes[4], gl.STATIC_DRAW),
     /** Sand: many flat cod that are never looked at closely. */
     bed: () => batch(meshes[4], meshes[4], meshes[4], gl.DYNAMIC_DRAW),
     /** sea: [light, half the angle across, width over height, how near the sand is], under the real sea. */

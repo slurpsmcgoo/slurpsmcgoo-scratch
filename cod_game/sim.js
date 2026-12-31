@@ -330,7 +330,7 @@ export function empty(e) {
 /** Is this weapon in the match? Without the cod gun, holding weapon 0 means a slap. */
 export const allows = (g, w) => !!((g.rules.arms >> w) & 1);
 const single = (g) => (g.rules.guns === 'all' && Number.isInteger(Math.log2(g.rules.arms)) && g.rules.arms > 1 ? Math.log2(g.rules.arms) : 0); // the only weapon there is
-const loaded = (e) => WEAPONS.findIndex((w) => w.special && e[w.special] > 0);
+const loaded = (e) => { const n = WEAPONS.findIndex((w) => w.special && w.special !== 'flint' && e[w.special] > 0); return n < 0 && e.flint > 0 ? 10 : n; }; // a Codsket only when there is nothing else
 /** Has it got its cod gun? Everyone starts with one, but it can be swapped away. */
 const hasGun = (g, e) => allows(g, 0) && e.gun !== false;
 export const slapping = (g, e) => !e.w && !hasGun(g, e);

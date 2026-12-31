@@ -358,3 +358,16 @@ test('online, a guest comes down by parachute too, and the host sees it land', (
   both(14);
   assert.ok(me.dead || (!me.chute && me.grounded && !there.chute));
 });
+test('bots can walk to every gun that the defenders have, in every assault', async () => {
+  const { ASSAULTS, groundAt: low } = await import('../maps.js'), { flood, placeAt } = await import('../sim.js'), { ownMap } = await import('../dig.js');
+  for (const one of ASSAULTS) {
+    const map = ownMap(one);
+    for (const [kind, side, ...homes] of map.front.kit) homes.forEach((h, l) => {
+      if (!h || side !== 1) return;
+      const [x0, z0, x1, z1] = [map.front.lines[l].defend].flat(2), way = flood(map, h[0], h[1], low(map, h[0], h[1]));
+      let from = 0;
+      for (let i = 0; i < 40; i++) { const x = x0 + (x1 - x0) * ((i * 0.37) % 1), z = z0 + (z1 - z0) * ((i * 0.61) % 1); if (way[placeAt(map, x, z, low(map, x, z))] > 0) from++; }
+      assert.ok(from > 15, `${one.id}: ${kind} at ${h[0]}, ${h[1]} can be reached from ${from} places in 40`);
+    });
+  }
+});
