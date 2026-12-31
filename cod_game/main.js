@@ -216,13 +216,15 @@ const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[
 $('lists').innerHTML = ['big', 'quick', 'squads', 'zombies'].map(listCard).join('');
 $('lists-too').innerHTML = ['hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
-$('realistic').addEventListener('click', () => {
-  ocean ??= openReal({ gfx, sound, touch, calm, turning: () => feel.look / 100, home: () => goHome() });
+function codLife() {
+  ocean ??= openReal({ gfx, sound, touch, calm, turning: () => feel.look / 100, home: () => { if (location.hash === '#codlife') history.replaceState(null, '', location.pathname); goHome(); } });
   mode = 'real';
   $('menu').hidden = $('hud').hidden = $('touch').hidden = true;
   document.body.classList.remove('front');
   ocean.start();
-});
+}
+$('realistic').addEventListener('click', codLife);
+addEventListener('hashchange', () => { if (location.hash === '#codlife' && demo() && !net) codLife(); });
 for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) quickPlay(b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
 $('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
@@ -3663,9 +3665,10 @@ if (gfx) {
   document.body.classList.toggle('touch', touch);
   showAccount();
   goHome();
-  const shown = /^#arena=([\w-]{6,20})$/.exec(location.hash)?.[1], invited = shown ? '' : tidyCode(location.hash.slice(1));
+  const life = location.hash === '#codlife', shown = /^#arena=([\w-]{6,20})$/.exec(location.hash)?.[1], invited = shown || life ? '' : tidyCode(location.hash.slice(1));
   if (shown) visitMade(shown);
   if (invited.length === 5) meet(invited);
+  if (life) codLife(); // from /codlife
   arrive();
   if (tuneful && !sound.isMuted()) sound.unlock(); // most browsers wait for a tap, but not all, and it can be fetched meanwhile
   requestAnimationFrame(frame);
