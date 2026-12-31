@@ -18,7 +18,7 @@ import { SIGHTED, drawChute, drawCraft, drawLights, drawPlanes, drawSalvo, drawS
 import { FEATS, featFor, wonBy } from './feats.js';
 import { around, floorAt, ownMap } from './dig.js';
 import { AMMO, createGore } from './gore.js';
-import { ARMS, KINDS_OF, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, opticsFor, parts, stock } from './arsenal.js';
+import { ARMS, KINDS_OF, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, opticsFor, parts, stock } from './arsenal.js';
 import { WEED, tuft } from './ghillie.js';
 import { drawOwnWard, drawPad, drawWard, longCod, drawMine, modernGun, sightLine, rifle, flyingRocket, launcher } from './props.js';
 import { fought } from './fights.js';
@@ -526,6 +526,17 @@ $('watch').addEventListener('click', () => {
 /** How many we have codded with gun i, and what we last put on each. */
 const withGun = (i) => Number(tried()[`arm.${i}`]) || 0, chosenWraps = () => { const v = saved('cod-wraps'); return v && typeof v === 'object' ? v : {}; };
 const wornBy = (i) => { const w = chosenWraps()[i]; return Number.isInteger(w) && (wrapped(w, withGun(i)) || (owner() && master)) ? w : 0; };
+/** Loadouts we have kept, on this device. place: the one we took last, which is the one to change. */
+const favourites = () => cleanFavourites(saved('cod-favourites')), same = (a, b) => !!a && !!b && `${a}` === `${b}`, short = (l) => ARMS[l[0]].name;
+const keepIn = (n, l) => { const all = favourites(); all[n] = l; store('cod-favourites', JSON.stringify(all)); };
+let place = -1;
+/** Carry this: from the next life, or at once if that hasn't begun. */
+function carry(l) {
+  lo = l;
+  store('cod-loadout', JSON.stringify(lo));
+  if (equip(g, self(), lo)) input.w = self().w;
+  if (net && !(net instanceof Host)) net.link.send({ k: 'lo', l: lo });
+}
 let lo = cleanLoadout(null), tray = 0, deploy = null; // which part is open: 0 primary, 1 sidearm, 2 grenades
 /** The page of guns, before a match. go: what starts it. */
 function openArms(go, midway = false) {
@@ -537,18 +548,21 @@ function openArms(go, midway = false) {
   if (!midway) mode = 'menu';
   backTo = midway ? go : () => (from && (page || ownRules()) ? askLevel(from) : openSolo());
   playing2 = midway;
+  place = favourites().findIndex((l) => same(l, lo));
   showArms();
 }
 /** The same page in the middle of a match. What is picked counts from the next life. */
 function armsNow() {
   if (mode !== 'play') return;
   pause();
-  const go = () => { lo = cleanLoadout(saved('cod-loadout')); if (equip(g, self(), lo)) input.w = self().w; if (net && !(net instanceof Host)) net.link.send({ k: 'lo', l: lo }); $('resume').click(); };
+  const go = () => { carry(cleanLoadout(saved('cod-loadout'))); $('resume').click(); };
   openArms(go, true);
 }
 const choice = (group, now, list) => `<div class="pick parts" role="radiogroup" aria-label="${group[1]}"><b>${group[1]}</b>${list.map(([v, a, b]) => `<button type="button" role="radio" data-${group[0]}="${v}" aria-checked="${v === now}">${a}<small>${b}</small></button>`).join('')}</div>`;
 function showArms() {
   const tabs = `<div class="pick" role="tablist" aria-label="Part">${['Primary', 'Sidearm', 'Grenades'].map((s, i) => `<button type="button" role="tab" data-tray="${i}" aria-checked="${tray === i}" aria-selected="${tray === i}">${s}</button>`).join('')}</div>`;
+  const kept = favourites(), on = kept.findIndex((l) => same(l, lo)), mine = on < 0 && kept[place] ? place : on;
+  const favs = `<h2>Favourites</h2><div class="favs">${kept.map((l, n) => `<button type="button" data-fav="${n}" aria-pressed="${n === on}" aria-label="${l ? `Favourite ${n + 1}: ${short(l)}, ${ARMS[l[2]].name}` : `Save this as favourite ${n + 1}`}"${l ? '' : ' class="none"'}><b>${n + 1}</b><small>${l ? short(l) : 'Save'}</small></button>`).join('')}</div>${mine < 0 ? kept.every(Boolean) ? '<p>All five are in use. Take one, change it, and save over it.</p>' : '' : `<div class="pick">${on < 0 ? `<button type="button" data-over="${mine}">Save over ${mine + 1}</button>` : ''}<button type="button" data-clear="${mine}">Clear ${mine + 1}</button></div>`}`;
   let body;
   if (tray === 2) body = [4, 5].map((k, n) => `<h2>${n ? 'And' : 'First'}</h2><div class="racks" role="radiogroup" aria-label="Grenade ${n + 1}">${NADES.map((q, i) => `<button type="button" role="radio" data-nade="${k}:${i}" aria-checked="${lo[k] === i}"><b>${q.name}</b><small>${q.what}, ${q.many}</small></button>`).join('')}</div><p>${NADES[lo[k]].says}</p>`).join('');
   else {
@@ -559,12 +573,19 @@ function showArms() {
     body = `<p class="says"><b>${gun.name}.</b> ${gun.says}</p><div class="bars">${bars(gun).map(([s, v]) => `<span>${s}</span><u><i style="width:${v}%"></i><s style="left:${bare[s]}%"></s></u>`).join('')}</div>
       <div class="racks" role="radiogroup" aria-label="Gun">${rack}</div>${choice(['muzzle', 'Muzzle'], muzzle, list(MUZZLES))}${choice(['optic', 'Optic'], optic, list(OPTICS, opticsFor(i)))}${choice(['rail', 'Rail'], rail, list(RAILS))}${says.map((q) => `<p><b>${q.name}:</b> ${q.says}.</p>`).join('')}<h2>Skins <small>${withGun(i)} codded with it</small></h2><div class="skins" role="radiogroup" aria-label="Skin">${WRAPS.map((_, w) => { const q = wrapOf(i, w), open = wrapped(w, withGun(i)) || (owner() && master); return `<button type="button" role="radio" data-wrap="${w}" aria-checked="${lo[6 + tray] === w}" ${open ? '' : 'disabled '}style="--c:${q?.skin.body ?? '#3a3f46'};--d:${q?.skin.marks ?? '#23262b'}"><u></u>${q?.name ?? WRAPS[0].name}${open ? '' : `<small>${withGun(i)} of ${WRAPS[w].at}</small>`}</button>`; }).join('')}</div>`;
   }
-  $('arms').innerHTML = `${tabs}${body}<button type="button" class="go" id="deploy">${codIcon('#2f3b3f')}<span>${playing2 ? 'Back to it' : 'Deploy'}<small>${ARMS[lo[0]].name}, ${ARMS[lo[2]].name}, ${pouchName(NADES[lo[4]]).toLowerCase()} and ${pouchName(NADES[lo[5]]).toLowerCase()}</small></span></button>`;
+  $('arms').innerHTML = `${favs}${tabs}${body}<button type="button" class="go" id="deploy">${codIcon('#2f3b3f')}<span>${playing2 ? 'Back to it' : 'Deploy'}<small>${ARMS[lo[0]].name}, ${ARMS[lo[2]].name}, ${pouchName(NADES[lo[4]]).toLowerCase()} and ${pouchName(NADES[lo[5]]).toLowerCase()}</small></span></button>`;
 }
 $('arms').addEventListener('click', (e) => {
   const b = e.target.closest('button'), d = b?.dataset;
   if (!b) return;
   if (b.id === 'deploy') return deploy?.();
+  if (d.fav !== undefined) { // take what is there, or keep what we have
+    const n = +d.fav, had = favourites()[n];
+    if (had) { lo = had; store('cod-loadout', JSON.stringify(lo)); } else keepIn(n, lo);
+    place = n;
+  }
+  if (d.over !== undefined) keepIn(+d.over, lo);
+  if (d.clear !== undefined) { keepIn(+d.clear, null); place = -1; }
   const at = tray * 2, was = parts(lo[at + 1] ?? 0), next = [...lo];
   if (d.tray !== undefined) tray = +d.tray;
   if (d.gun !== undefined) { next[at] = +d.gun; next[at + 1] = fitOut(was[0], was[1] < opticsFor(+d.gun) ? was[1] : 1, was[2]); }
@@ -2253,14 +2274,15 @@ let sided2 = null; // the match we have asked in
 /** The classes, to come back as or to begin as. */
 function showKit() {
   if (mode === 'play' && six(g) && !fly && sided2 !== g) { sided2 = g; const t = store('cod-six-side'); if (['0', '1'].includes(t) && touring(g) && +t !== self().team) pickSide(+t); }
-  if (mode === 'play' && !fly && !demo() && carries(g, self()) && !self().dead && armed !== g) { armed = g; lo = cleanLoadout(saved('cod-loadout')); if (equip(g, self(), lo)) input.w = self().w; if (net && !(net instanceof Host)) net.link.send({ k: 'lo', l: lo }); }
+  if (mode === 'play' && !fly && !demo() && carries(g, self()) && !self().dead && armed !== g) { armed = g; carry(cleanLoadout(saved('cod-loadout'))); }
   if (mode === 'play' && front(g) && !fly && sided2 !== g) { sided2 = g; const t = store('cod-side'); if (['0', '1'].includes(t) && +t !== self().team) pickSide(+t); }
   const me = self(), on = picksKit(), c = $('kit'), early = touring(g), map = g.sectors.length && !front(g) && !early; // the big map is up as well, and has the numbers
   if (c.hidden === on) c.hidden = !on;
   if (!on) return;
   c.classList.toggle('aside', !!map);
+  c.classList.toggle('own', carries(g, me) && !early); // above the thumbs' buttons, on a phone held upright
   if (carries(g, me) && !six(g)) {
-    const now = cleanLoadout(me.next ?? me.lo), html = `<button type="button" data-arms>${touch ? '' : '<kbd>L</kbd> '}Loadout<small>${ARMS[now[0]].name}, ${ARMS[now[2]].name}</small></button>`;
+    const now = cleanLoadout(me.next ?? me.lo), html = `<button type="button" data-arms>${touch ? '' : '<kbd>L</kbd> '}Loadout<small>${ARMS[now[0]].name}, ${ARMS[now[2]].name}</small></button>${((all) => (all.some(Boolean) ? `<div class="favs">${all.map((l, n) => (l ? `<button type="button" data-fav="${n}" aria-pressed="${same(l, now)}" aria-label="Favourite ${n + 1}: ${short(l)}, ${ARMS[l[2]].name}"><b>${n + 1}</b><small>${short(l)}</small></button>` : '')).join('')}</div>` : ''))(favourites())}`;
     if (kitted !== html) c.innerHTML = kitted = html;
     return;
   }
@@ -2275,7 +2297,7 @@ function showKit() {
 let pounded = 0; // when the last shell from the ships landed
 const boomed = []; // how lately each of them fired
 let kitted = '', heard = -1; // what is on the buttons, and the last shell we heard coming
-$('kit').addEventListener('pointerdown', (e) => { if (e.target.closest('[data-arms]')) { e.preventDefault(); e.stopPropagation(); return armsNow(); } const k = e.target.closest('[data-k]')?.dataset.k, t = e.target.closest('[data-side]')?.dataset.side; if (t !== undefined) { e.preventDefault(); e.stopPropagation(); if (+t !== self().team) pickSide(+t); } if (k !== undefined) { e.preventDefault(); e.stopPropagation(); suit(+k); } });
+$('kit').addEventListener('pointerdown', (e) => { if (e.target.closest('[data-arms]')) { e.preventDefault(); e.stopPropagation(); return armsNow(); } const f = e.target.closest('[data-fav]')?.dataset.fav; if (f !== undefined) { e.preventDefault(); e.stopPropagation(); const l = favourites()[+f]; if (l) { carry(l); sound.change(); } return; } const k = e.target.closest('[data-k]')?.dataset.k, t = e.target.closest('[data-side]')?.dataset.side; if (t !== undefined) { e.preventDefault(); e.stopPropagation(); if (+t !== self().team) pickSide(+t); } if (k !== undefined) { e.preventDefault(); e.stopPropagation(); suit(+k); } });
 let plannedAt = 0;
 /** The map in the corner, on arenas big enough to get lost in, and with sectors everywhere. While you are out it is where you pick your way back. */
 function showPlan() {

@@ -63,6 +63,9 @@ export function cleanLoadout(v) {
   const a = Array.isArray(v) ? v : [], p = PRIMARY.includes(a[0]) ? a[0] : USUAL[0], s = SIDEARM.includes(a[2]) ? a[2] : USUAL[2], nade = (n, or) => (NADES[n] ? n : or);
   return [p, cleanParts(p, PRIMARY.includes(a[0]) ? a[1] : USUAL[1]), s, cleanParts(s, SIDEARM.includes(a[2]) ? a[3] : USUAL[3]), nade(a[4], USUAL[4]), nade(a[5], USUAL[5]), ...[a[6], a[7]].map((w) => (Number.isInteger(w) && WRAPS[w] ? w : 0))];
 }
+/** The favourites somebody has kept: always FAVOURITES places, each a loadout or null. */
+export const FAVOURITES = 5;
+export const cleanFavourites = (v) => Array.from({ length: FAVOURITES }, (_, i) => (Array.isArray(v) && Array.isArray(v[i]) ? cleanLoadout(v[i]) : null));
 // ---------- skins ----------
 const wrap = (name, at, body, belly, marks, fins, pattern, glow = 0) => ({ name, at, glow, skin: { body, belly, marks, fins, eyes: '#ffffff', pattern, build: 0, gear: 0 } });
 /** What a gun can wear, and how many it takes with that gun. The fifth is the gun's own: see OWN. Patterns are those of skin.js. */
