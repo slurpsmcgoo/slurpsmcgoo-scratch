@@ -1,6 +1,6 @@
 // The page's half of Cod Life: what a cod sees (nearly all the way round, not far, and without much red), what its whisker
 // tastes, what the line along its sides feels, and otherwise nothing: no score, no map, no health. The sea itself is in real.js.
-import { SIGHT, createReal, epitaph, feel, floorOf, foodNear, hash, live, taste } from './real.js';
+import { SIGHT, createReal, epitaph, feel, regard, floorOf, foodNear, hash, live, taste } from './real.js';
 import { lookFrom, put } from './gl.js';
 import { QUESTIONS } from './trivia.js';
 
@@ -10,11 +10,11 @@ const $ = (id) => document.getElementById(id);
 
 /** next: the number of a question that hasn't been asked for a while, for Cod Life Trivia. gfx, sound: ours. touch: is it a phone? feel(): how far the view turns, 1 is normal. home(): back to the menu. */
 export function openReal({ gfx, sound, touch, turning, home, next, calm = false }) {
-  const bed = gfx.bed(), things = gfx.rough(true, true), alive = gfx.fine(true), box = $('real'), veil = box.querySelector('canvas'), pen = veil.getContext('2d');
+  const ghost = gfx.fine(true), bed = gfx.bed(), things = gfx.rough(true, true), alive = gfx.fine(true), box = $('real'), veil = box.querySelector('canvas'), pen = veil.getContext('2d');
   const input = { x: 0, z: 0, yaw: 0, pitch: 0, burst: false }, keys = new Set(), hands = new Map(), rings = [], beaten = new Map();
   const snow = Array.from({ length: touch ? 90 : 140 }, () => [Math.random() * 9, Math.random() * 6, Math.random() * 9, Math.random() * TAU]);
   let trivia = false, asking = null, told = 0, look0 = null;
-  let r, open = false, still = false, clock = 0, laid = '', from = [0, 0, 0], bolt = 0, ended = 0, whisker = { side: 0, power: 0 }, gone = 0;
+  let r, open = false, still = false, clock = 0, laid = '', from = [0, 0, 0], bolt = 0, ended = 0, whisker = { side: 0, power: 0 }, gone = 0, like = { id: -1, shown: 0, side: 1 }; // like: whose size we are held against, and how plainly
 
   const say = (lines) => { const p = box.querySelector('p'); p.innerHTML = ''; for (const l of lines) p.append(Object.assign(document.createElement('span'), { textContent: l })); };
   function begin() {
@@ -24,7 +24,7 @@ export function openReal({ gfx, sound, touch, turning, home, next, calm = false 
     clock = bolt = ended = gone = 0; laid = ''; still = false;
     rings.length = 0; beaten.clear(); hands.clear(); keys.clear();
     box.className = 'intro';
-    say(['An Atlantic cod. 30 cm long, 94 metres down.', touch ? 'Left thumb swims, right thumb looks. Tap on the right to dart.' : 'W swims, the mouse looks, Shift darts, Escape stops.', trivia ? 'There are bottles on the bottom, with questions in them. Keep away from anything three times your size.' : 'Eat what is on the bottom. Keep away from anything three times your size.']);
+    say(['An Atlantic cod. 30 cm long, 94 metres down.', touch ? 'Left thumb swims, right thumb looks. Tap on the right to dart.' : 'W swims, the mouse looks, Shift darts, Escape stops.', trivia ? 'There are bottles on the bottom, with questions in them. Keep away from anything three times your size.' : 'Eat what is on the bottom. Keep away from anything three times your size.', 'The pale one beside another fish is you, for size. Red rings can eat you.']);
     if (!touch) box.requestPointerLock?.()?.catch?.(() => {});
   }
   /** Waiting: nothing is lost, since nothing is going on. */
@@ -121,11 +121,14 @@ export function openReal({ gfx, sound, touch, turning, home, next, calm = false 
     const t = taste(r), ease = Math.min(1, dt * 5);
     whisker.power += (t.power - whisker.power) * ease;
     whisker.side += ((t.power ? Math.max(-1.5, Math.min(1.5, t.side)) : 0) - whisker.side) * ease;
+    const who = ended ? null : regard(r), same = who && who.id === like.id;
+    if (who && !same && like.shown < 0.05) Object.assign(like, { id: who.id, side: who.y - floorOf(who.x, who.z) > 0.7 ? -1 : 1 });
+    like.shown += ((same ? 1 : 0) - like.shown) * Math.min(1, dt * 6);
     for (const f of feel(r)) { // each beat of a tail is felt once
       const n = Math.floor(f.beat);
       if (beaten.get(f.id) === n) continue;
       beaten.set(f.id, n);
-      rings.push({ side: f.side, power: f.power, len: f.len, t: 0 });
+      rings.push({ next: f.next, side: f.side, power: f.power, len: f.len, t: 0 });
       sound.tail(f.power, f.len, Math.sin(f.side));
       if (f.len > 90 && f.power > 0.45) navigator.vibrate?.(Math.round(12 + 30 * f.power));
     }
@@ -168,7 +171,7 @@ export function openReal({ gfx, sound, touch, turning, home, next, calm = false 
   }
 
   function draw(w, h) {
-    const aspect = w / h, half = Math.max(1.05, Math.min(1.8, 1.7 * aspect)), light = (0.92 + 0.12 * Math.sin(r.t / 90)) * (ended ? 0.25 : r.over?.how === 'cod' ? Math.max(0, 1 - gone * 2) : 1);
+    const aspect = w / h, half = Math.max(1.05, Math.min(1.55, 1.7 * aspect)), light = (0.92 + 0.12 * Math.sin(r.t / 90)) * (ended ? 0.25 : r.over?.how === 'cod' ? Math.max(0, 1 - gone * 2) : 1);
     lay();
     const stroke = clock * (1.6 + r.v * 4), sway = calm ? 0 : Math.sin(stroke) * 0.012 * Math.min(1, 0.3 + r.v), yaw = input.yaw + sway, pitch = input.pitch - r.gulp * 0.10, roll = calm ? 0 : Math.sin(stroke * 0.5) * 0.008;
     const eye = [r.x - from[0], r.y, r.z - from[2]], sea = { look: lookFrom(eye, yaw, pitch, roll), light, sight: SIGHT, half, aspect, at: [from[0] % 1000, from[2] % 1000] };
@@ -193,10 +196,14 @@ export function openReal({ gfx, sound, touch, turning, home, next, calm = false 
       bx += dx; by += dy; bz += dz;
     }
     for (const f of r.fish) { const l = f.len / 100, wag = 0.30 + Math.min(0.35, f.v * 0.18); put(fish, [f.x - from[0], f.y, f.z - from[2]], [f.yaw, f.pitch, 0], f.small ? [l * 0.12, l * 0.19, l] : [l * 0.19, l * 0.27, l], f.small ? SILVER : COD.map((c) => c * (0.85 + hash(f.id, 1) * 0.3)), { wiggle: wag, phase: f.beat * TAU, speed: 0 }); }
+    // Ourselves, pale, beside whoever we are looking at and just as far off, since nobody can see how big they are from inside
+    const other = r.fish.find((f) => f.id === like.id), me = [];
+    if (other && like.shown > 0.04) { const l = (r.len / 100) * (0.6 + 0.4 * like.shown), gap = other.len * 0.00135 + r.len * 0.00135 + 0.05; put(me, [other.x - from[0], other.y + gap * like.side, other.z - from[2]], [other.yaw, 0, 0], [l * 0.19, l * 0.27, l], [0.95, 1, 0.98], { wiggle: 0.25, phase: clock * 7, speed: 0, flash: 0.75 }); }
+    ghost.set(me);
     things.set(bits); alive.set(fish);
     gfx.gritty = false;
     gfx.begin(w, h, pitch, 1, null, [light, half, aspect, Math.max(0, Math.min(1, 1.6 - (r.y - floorOf(r.x, r.z)) / 2.5))]);
-    gfx.draw(sea.look, eye, clock, { plain: [bed, things, alive], sea });
+    gfx.draw(sea.look, eye, clock, { plain: [bed, things, alive], glass: [ghost], sea });
     look0 = { m: sea.look, half, aspect };
     feelings(half);
     if (r.quiz?.open && !ended) letters();
@@ -221,10 +228,11 @@ export function openReal({ gfx, sound, touch, turning, home, next, calm = false 
     for (const q of rings) {
       const big = Math.min(1, q.len / 130), out = Math.abs(q.side) > half, a = q.power * (1 - q.t) ** 1.5 * 0.34;
       if (a < 0.01) continue;
-      for (const x of out && Math.abs(q.side) > 2.7 ? [0, 1] : [Math.max(0, Math.min(1, q.side / half / 2 + 0.5))]) for (let i = 0; i < 2; i++) {
+      const [red, green, blue] = q.next > 0 ? [255, 120, 96] : q.next < 0 ? [250, 214, 120] : [190, 232, 226]; // it could eat us, we could eat it, or neither
+      for (const x of out && Math.abs(q.side) > 2.7 ? [0, 1] : [Math.max(0, Math.min(1, q.side / half / 2 + 0.5))]) for (let i = 0; i < (q.next > 0 ? 3 : q.next < 0 ? 1 : 2); i++) {
         const grown = (q.t + i * 0.16) * Math.min(h, w * 1.2) * (0.35 + big * 0.75);
-        pen.strokeStyle = `rgba(190,232,226,${(a * (i ? 0.5 : 1)).toFixed(3)})`;
-        pen.lineWidth = 1 + big * 9 * (1 - q.t * 0.5);
+        pen.strokeStyle = `rgba(${red},${green},${blue},${(a * (i ? 0.5 : 1) * (q.next ? 1.5 : 1)).toFixed(3)})`;
+        pen.lineWidth = (1 + big * 9 * (1 - q.t * 0.5)) * (q.next < 0 ? 0.7 : 1);
         pen.beginPath();
         pen.ellipse(x * w, h * 0.5, grown * 0.55, grown, 0, 0, TAU);
         pen.stroke();

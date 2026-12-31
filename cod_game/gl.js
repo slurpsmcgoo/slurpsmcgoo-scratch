@@ -295,9 +295,9 @@ void main() {
     if (blood || lump) c += l > 0.955 ? 0.4 : l > 0.9 ? 0.12 : 0.0; // wet
   }
   if (sea.x > 0.0) { // red goes first, then everything
-    c *= exp(-dist * vec3(0.24, 0.07, 0.055)) * vec3(0.70, 0.88, 0.88);
+    c *= exp(-dist * vec3(0.24, 0.07, 0.055) * (1.0 - 0.8 * smoothstep(0.5, 0.75, flash))) * vec3(0.70, 0.88, 0.88);
     float far = dist / sea.y;
-    o = vec4(mix(c, water(normalize(world - eye).y), 1.0 - exp(-far * far * 3.4)) * sea.x, 1.0);
+    o = vec4(mix(c, water(normalize(world - eye).y), 1.0 - exp(-far * far * 3.4)) * sea.x * solid, solid);
     return;
   }
   if (club.x > 2.5) { // infrared: cold things dark grey, anything alive or lately on fire white

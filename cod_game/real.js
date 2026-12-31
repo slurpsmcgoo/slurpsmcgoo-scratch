@@ -162,7 +162,15 @@ export function taste(r) {
   return best;
 }
 /** What the line along the sides feels: [{ id, power 0..1, side, beat, len }], whoever is swimming about, seen or not. */
-export const feel = (r) => r.fish.map((f) => ({ id: f.id, side: bearing(r, f), beat: f.beat, len: f.len, power: Math.max(0, 1 - Math.hypot(f.x - r.x, f.y - r.y, f.z - r.z) / FEEL) * Math.min(1, 0.25 + f.len / 110) })).filter((f) => f.power > 0.02);
+/** Next to us, is a fish one that could swallow us (1), one we could (-1), or neither (0)? */
+export const beside = (r, f) => (swallows(f.len, r.len) ? 1 : swallows(r.len, f.len) ? -1 : 0);
+/** Whoever we are looking at, near enough to be seen: the one nearest the middle of the view. */
+export function regard(r, far = SIGHT * 0.8, wide = 0.6) {
+  let best = null, least = wide;
+  for (const f of r.fish) { const off = Math.abs(bearing(r, f)); if (off < least && Math.hypot(f.x - r.x, f.y - r.y, f.z - r.z) < far) [least, best] = [off, f]; }
+  return best;
+}
+export const feel = (r) => r.fish.map((f) => ({ id: f.id, next: beside(r, f), side: bearing(r, f), beat: f.beat, len: f.len, power: Math.max(0, 1 - Math.hypot(f.x - r.x, f.y - r.y, f.z - r.z) / FEEL) * Math.min(1, 0.25 + f.len / 110) })).filter((f) => f.power > 0.02);
 
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const count = (n, one, many) => `${NUMBERS[n] ?? n} ${n === 1 ? one : many}`;

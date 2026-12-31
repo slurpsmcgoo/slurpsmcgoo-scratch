@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FEEL, SIGHT, START, createReal, epitaph, feel, floorOf, foodNear, live, swallows, taste } from '../real.js';
+import { FEEL, SIGHT, START, beside, createReal, epitaph, feel, floorOf, foodNear, live, regard, swallows, taste } from '../real.js';
 
 const DT = 1 / 30, on = { x: 0, z: 1, yaw: 0, pitch: 0, burst: false };
 const other = (r, more) => { const f = { id: 99, x: r.x, y: r.y, z: r.z - 5, yaw: 0, pitch: 0, v: 0.4, base: 0.4, len: 40, up: r.y - floorOf(r.x, r.z - 5), beat: 0, mood: '', until: 0, hungry: false, tired: 0, ...more }; r.fish = [f]; r.next = 1e9; return f; };
@@ -88,4 +88,17 @@ test('Cod Life Trivia: a bottle ahead, four shrimp, and what you eat is your ans
   Object.assign(r, { x: r.x + 40 }); live(r, { ...on, z: 0 }, DT); live(r, { ...on, z: 0 }, DT);
   assert.ok(r.quiz.q === 7 && Math.hypot(r.quiz.x - r.x, r.quiz.z - r.z) < 14, 'the same question is ahead again');
   assert.equal(createReal(1).ask, null);
+});
+test('how big others are next to us, and whom we are looking at', () => {
+  const r = createReal(8), big = other(r, { id: 1, len: 100, z: -5 }), same = other(r, { id: 2, len: 35, x: 3, z: -3 }), small = other(r, { id: 3, len: 9, x: -6, z: 0 });
+  r.fish = [big, same, small];
+  assert.deepEqual([big, same, small].map((f) => beside(r, f)), [1, 0, -1]);
+  assert.deepEqual(feel(r).map((f) => f.next), [1, 0, -1]);
+  assert.equal(regard(r), big);
+  r.yaw = -0.8;
+  assert.equal(regard(r), same);
+  r.yaw = Math.PI;
+  assert.equal(regard(r), null);
+  r.len = 34; big.len = 100;
+  assert.equal(beside(r, big), 0, 'we have grown');
 });
