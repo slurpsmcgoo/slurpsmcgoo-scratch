@@ -19,6 +19,7 @@ export const LISTS = {
   bighard: { name: 'Big Hard Cod', says: 'Hard Cod for 32 to 64, on huge arenas', most: 64, dark: DARK, of: [[{ mode: 'teams', cods: 64, time: 15, hard: 1, friendly: 1 }, WIDE], [{ mode: 'sectors', cods: 32, time: 15, hard: 1, friendly: 1 }, STREETS], [{ mode: 'flag', cods: 48, time: 15, hard: 1, friendly: 1 }, WIDE]] },
   landing: { name: 'C-Day', says: 'Storm the beach. 64 cod, 1944', most: 64, dark: 0, of: [[{ mode: 'landing', cods: 64, hard: 1, friendly: 0 }, ['codmandy']]] },
   bulge: { name: 'Battle of the Bilge', says: 'Snow, tanks and a thin line. 1944', most: 64, dark: 0, of: [[{ mode: 'landing', cods: 64, hard: 1, friendly: 0 }, ['codennes']]] },
+  drop: { name: 'The Night Drop', says: 'By parachute, to silence the guns. 1944', most: 64, dark: 1, of: [[{ mode: 'landing', cods: 64, hard: 1, friendly: 0, time: 10 }, ['morue']]] },
   terloo: { name: 'Codterloo', says: 'Codskets, codonets, and ground to take', most: 24, dark: 0, of: [[{ mode: 'sectors', cods: 24, time: 10, hard: 2, friendly: 1 }, ['trenches', 'seamount', 'caldera', 'fort', 'highlands', 'dunes', 'terraces', 'trench']]] },
   school: { name: 'Cod School', says: 'Right answers get you guns', most: 10, dark: 0, of: [[{ mode: 'school', cods: 10, time: 15 }, TIGHT]] },
   party: { name: 'Cod party', says: 'Fire on the beat. Experimental', most: 12, dark: 0, of: [[{ mode: 'party', cods: 12, song: 'techno' }, ['club']], [{ mode: 'party', cods: 12, song: 'breaks' }, ['club']]] },

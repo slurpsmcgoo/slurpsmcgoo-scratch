@@ -12,7 +12,7 @@ import { createRenderer, put, viewProjection } from './gl.js';
 import { CHIEF, POTS, RANKS, dress, tall as towering } from './gear.js';
 import { CLASSES, armsOf, barges, both, classOf, coming, fired, fleet, front, gunsOf, inbound, open as openNow } from './landing.js';
 import { did } from './verbs.js';
-import { SIGHTED, drawCraft, drawSalvo, drawShell, drawShips, gunner as mgCod, vehicle, warGun } from './warview.js';
+import { SIGHTED, drawChute, drawCraft, drawLights, drawPlanes, drawSalvo, drawShell, drawShips, gunner as mgCod, vehicle, warGun } from './warview.js';
 import { FEATS, featFor, wonBy } from './feats.js';
 import { around, floorAt, ownMap } from './dig.js';
 import { AMMO, createGore } from './gore.js';
@@ -216,10 +216,12 @@ function openSolo() {
   showMenu('Your own rules', 'Against bots. Pick a difficulty to start.', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave');
 }
 $('solo').addEventListener('click', () => { if (rules.mode === 'landing' && others) setRules(others); openSolo(); });
+let own = ''; // the battle whose settings are in use
+const ownKey = () => (own === 'landing' ? 'cod-landing' : `cod-landing-${own}`);
 let others = null; // the rules you had for other matches, while C-Day's are in use
-const PLACES = { landing: 'Codmandy Beach, June 1944.', bulge: 'The Codennes, December 1944.' };
+const PLACES = { landing: 'Codmandy Beach, June 1944.', drop: 'Sainte-Morue, the night before C-Day.', bulge: 'The Codennes, December 1944.' };
 const FIELDS = Object.keys(LISTS).filter(isAssault);
-$('cday-field').innerHTML = FIELDS.map((k) => `<button type="button" role="radio" data-v="${k}">${LISTS[k].name.replace('Battle of the ', '')}</button>`).join('');
+$('cday-field').innerHTML = FIELDS.map((k) => `<button type="button" role="radio" data-v="${k}">${LISTS[k].name.replace(/^Battle of the |^The /, '')}</button>`).join('');
 $('cday-field').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v && v !== field) { sound.change(); askLevel(v); } });
 let asking = null; // which kind of match to go into, once we know how good its bots should be
 /** Before any match with bots: how good should they be? Online too, where matches of different levels are kept apart. */
@@ -227,7 +229,11 @@ function askLevel(list) {
   mode = 'menu';
   const landing = isAssault(list), alone = landing && store('cod-alone') === '1';
   if (landing) store('cod-field', field = list);
-  if (landing && rules.mode !== 'landing') { others = rules; setRules({ ...cleanRules(), ...(saved('cod-landing') ?? { cods: 64, hard: 1, friendly: 0 }), mode: 'landing' }); }
+  if (landing && (rules.mode !== 'landing' || own !== list)) { // each battle keeps settings of its own
+    if (rules.mode !== 'landing') others = rules;
+    own = list;
+    setRules({ ...cleanRules(), ...LISTS[list].of[0][0], dark: +(LISTS[list].dark === 1), ...saved(ownKey()), mode: 'landing' });
+  }
   showMenu(list === 'any' ? 'Play' : LISTS[list].name, `${landing ? `${PLACES[list]} ` : list === 'any' ? 'Online, with whoever is there. ' : ''}How good should the bots be?`, ...(landing ? ['cday'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
   asking = alone ? null : list;
   const on = { 'cday-field': list, 'cday-side': store('cod-side') ?? '0', 'cday-alone': alone ? '1' : '0' };
@@ -253,10 +259,10 @@ $('makers').firstElementChild.innerHTML = codIcon('#8a6238');
 $('play').firstElementChild.innerHTML = $('onward').firstElementChild.innerHTML = codIcon('#ffd76a');
 // ---------- one tap to play (lists.js) ----------
 let quickly = null; // what we are playing that way, on this device: { list, last }
-const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], bulge: ['#c9dbe6', '#6d8796', tankIcon], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
+const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], drop: ['#7f8fc9', '#39457d', codIcon('#c9c6a4')], bulge: ['#c9dbe6', '#6d8796', tankIcon], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
 const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
 $('lists').innerHTML = ['big', 'quick', 'squads', 'zombies'].map(listCard).join('');
-$('lists-too').innerHTML = ['landing', 'bulge', 'hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
+$('lists-too').innerHTML = ['landing', 'bulge', 'drop', 'hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
 /** trivia: with bottles on the bottom, and questions in them. */
 function codLife(trivia = false) {
@@ -1484,7 +1490,7 @@ function setRules(r, from = null) {
   rules = cleanRules(r);
   setup = from;
   store('cod-rules', JSON.stringify(toKeep(rules)));
-  if (rules.mode === 'landing') store('cod-landing', JSON.stringify(rules)); // for next time
+  if (rules.mode === 'landing' && own) store(ownKey(), JSON.stringify(rules)); // for next time
   showTune();
   showMap();
   if (leading()) { plan(); people(); }
@@ -2366,8 +2372,9 @@ function hud(me) {
   if (fly) { if (partying()) hudParty(self()); return hudWatch(); }
   const rest = folk(g).filter((e) => e !== me).reduce((a, b) => (b.score > (a?.score ?? -1) ? b : a), null);
   const under = g.salvo && !me.dead && Math.hypot(me.x - g.salvo.x, me.z - g.salvo.z) < WIDE + 6;
+  if (g.map.front?.words.late && front(g) && g.rules.time && !g.winner && !fly) { const left = Math.ceil(g.rules.time * 60 + (g.head ?? 0) - g.t), at = [180, 60, 30].find((v) => left <= v && left > v - 3); if (at && at !== warned) { warned = at; banner(at === 180 ? 'Three minutes' : `${at} seconds`, self().team ? 'until the guns are ready to fire' : 'until the guns fire on the beach'); } else if (!at) warned = 0; }
   const falls = front(g) && !me.dead && !g.winner && coming(g, 1.1).some((s) => Math.hypot(s.x - me.x, s.z - me.z) < 11), war = WAR[me.w];
-  const say = g.winner || pointing ? '' : me.boat ? 'Keep your head down. Out when the ramp drops' : falls ? 'Incoming! Get down' : ((war && me.cool > war.every + 0.05) || (g.rules.kits && me.w === 2 && me.cool > 0.4 && me.rockets > 0)) && !me.dead && !me.tank && !me.ride ? 'Loading' : me.ride && hard() && !me.dead && g.t < (rideOf(g, me).fed ?? 0) ? 'Changing the belt' : under ? 'Incoming! Get out of there' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? (front(g) && me.how === 'salvo' ? 'A shell landed on you' : 'You codded yourself') : `${me.killer} ${did(me.how, 'you')}`) : '') : me.heat > 0.08 ? 'You’re being cooked!' : me.reload && !me.w ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
+  const say = g.winner || pointing ? '' : me.boat ? 'Keep your head down. Out when the ramp drops' : me.chute ? 'Steer to where you want to come down' : falls ? 'Incoming! Get down' : ((war && me.cool > war.every + 0.05) || (g.rules.kits && me.w === 2 && me.cool > 0.4 && me.rockets > 0)) && !me.dead && !me.tank && !me.ride ? 'Loading' : me.ride && hard() && !me.dead && g.t < (rideOf(g, me).fed ?? 0) ? 'Changing the belt' : under ? 'Incoming! Get out of there' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? (front(g) && me.how === 'salvo' ? 'A shell landed on you' : 'You codded yourself') : `${me.killer} ${did(me.how, 'you')}`) : '') : me.heat > 0.08 ? 'You’re being cooked!' : me.reload && !me.w ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
   const hint = partying() ? hudParty(me) : me.grounded && !climbed && ladderAt(g.map, me) ? 'Swim into the ladder to climb it' : '';
   climbed ||= !me.grounded && me.y > 3 && !!ladderAt(g.map, me);
   const b = g.bomb, eyesOf = watched(), ride = !fly && !demo() && g.tanks.length ? boardable(g, me) : null, mount = tankOf(g, me) ?? rideOf(g, me), up = !!me.ride, lying = !ride && !mount && !fly && !demo() && !g.winner ? offered(g, me)?.s : null;
@@ -2911,6 +2918,7 @@ function swimming(dt) {
 }
 const quick = (s) => !(s.rocket || s.plate || s.spit || s.copter || s.tank || s.dart || s.big);
 /** Somebody's shot going by snaps and hisses past your ear. In Hard Cod it pins you down too: the edges close in, and your aim shakes. */
+let warned = 0; // which of the warnings about the clock is up
 let cowed = 0;
 function duck(by, s, much) {
   const me = self();
@@ -3159,6 +3167,8 @@ function react(events, playing) {
     else if (e.type === 'reload' && e.id === seat && playing) sound.reload();
     else if (e.type === 'line') { if (playing) lineNews(e); }
     else if (e.type === 'win' && playing) {
+      const late = g.map.front?.words.late; // the guns could not be stopped
+      if (late && front(g) && g.won === 1 && g.rules.time && g.t >= g.rules.time * 60 + (g.head ?? 0) - 1) { banner(late[0], late[1]); for (let i = 0; i < 6; i++) setTimeout(() => sound.naval(0.9), 200 + i * 520); }
       sound.over(triumph());
       mode = 'over';
       setTimeout(() => {
@@ -3380,7 +3390,7 @@ let lamps = null; // where they hang on this arena: { map, list: [[x, y, z]] }
 function lampsOf(map) {
   if (lamps?.map === map) return lamps.list;
   const list = [], apart = map.size > 50 ? 16 : 9;
-  for (const [x, z] of [...map.golds, ...map.spawns, ...map.picks.map((p) => p.slice(1))]) {
+  for (const [x, z] of [...(map.lamps ?? []), ...map.golds, ...map.spawns, ...map.picks.map((p) => p.slice(1))]) {
     if (list.length >= 40 || list.some((q) => Math.hypot(q[0] - x, q[2] - z) < apart)) continue;
     const ground = groundAt(map, x, z), top = topAt(map, x, z);
     list.push([x, (top - ground > 1.2 ? top : ground) + 3.1, z]);
@@ -3610,6 +3620,7 @@ function draw() {
   if (gory) gore.draw(list, wet, g.ents.filter((e) => !e.dead && !e.off && (e !== cam || menu)).map((e) => ({ id: e.id, x: mix(e.px, e.x), y: mix(e.py, e.y) + middle(e), z: mix(e.pz, e.z), yaw: e.yaw, pitch: e.pitch * 0.5 + e.low * 0.3, vx: e.vx, vz: e.vz, size: shape(e.id) })), glassy);
   if (g.map.snow) snowfall(wet, eye, clock);
   loose.set(wet, false, eye);
+  if (dark && g.map.front?.lights) drawLights(glassy, list, g, clock, calm);
   glass.set(glassy);
   for (const b of beams) { // a line of glowing cod, nose to tail
     const t = (clock - b.t) / 0.6;
@@ -3677,6 +3688,10 @@ function draw() {
     }
   }
   for (const t of g.tanks) if (runs(t)) tank(list, t, mix, aloftNow);
+  if (g.map.front?.air && front(g)) {
+    for (const e of g.ents) if (e.chute && !e.dead && !e.off) { const x = mix(e.px, e.x), y = mix(e.py, e.y), z = mix(e.pz, e.z); if (e !== self() && !e.bot && y < topAt(g.map, x, z) + 0.6) e.chute = 0; else drawChute(list, [x, y, z], e.id, clock, calm, e === self() && !fly, dark); }
+    if (!menu) drawPlanes(list, g, clock, 30 + liftOf(g.map));
+  }
   for (const c of fleet(g)) drawCraft(list, c, calm ? 0 : clock);
   for (const c of barges(g)) { drawCraft(list, c, calm ? 0 : clock); if (c.tank >= 0) { rolled.delete(c.tank); tank(list, { ...g.tanks[c.tank], hp: 99, x: c.x, y: c.y + 0.2, z: c.z + 1.3, by: -1, gun: -1, hull: Math.PI }, mix, aloftNow); } } // and what is in them
   if (front(g) && !menu) for (const b of inbound(g, pounded)) { // from the ships

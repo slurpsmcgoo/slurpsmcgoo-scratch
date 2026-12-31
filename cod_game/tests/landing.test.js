@@ -312,7 +312,7 @@ test('every assault has a way to everywhere that matters, roads for its vehicles
     assert.ok(!MAPS.includes(map) && mapById(map.id) === map && placeFor('landing', map.id) === map.id);
     assert.ok(Object.values(LISTS).some((l) => l.of[0][1][0] === map.id), 'it can be picked');
     for (const p of [...map.posts, ...map.spawns, ...lines.flatMap((l) => l.stands)]) assert.ok(ok(...p), `${map.id}: ${p}`);
-    for (const l of lines) for (const [a, b, c, d] of [l.attack, l.defend].filter(Boolean)) { const all = clearings(map).filter(([x, z]) => x >= a && x <= c && z >= b && z <= d); assert.ok(all.length > 60 && all.every((p) => ok(...p)), `${map.id}: room to come back`); }
+    for (const l of lines) for (const [a, b, c, d] of [...(Array.isArray(l.attack?.[0]) ? l.attack : [l.attack]), l.defend].filter(Boolean)) { const all = clearings(map).filter(([x, z]) => x >= a && x <= c && z >= b && z <= d); assert.ok(all.length > 60 && all.every((p) => ok(...p)), `${map.id}: room to come back`); }
     assert.ok(hides(map).length > 20 && words.say.length === 2 && words.on.every((w) => w.length === lines.length));
     const net = streets(map), at = (x, z) => net.nodes.findIndex(([a, b]) => Math.abs(a - x) < 1 && Math.abs(b - z) < 1), seen = new Set(), go = [at(34, 0)];
     while (go.length) { const n = go.pop(); if (!seen.has(n)) { seen.add(n); go.push(...net.links[n].map(([o]) => o)); } }
@@ -327,4 +327,34 @@ test('the Bilge: over land, with the guns changed round, and nobody moves until 
   assert.ok(bots(0).every((e, i) => Math.abs(e.z - from[i]) < 3));
   run(g, 30); assert.ok(bots(0).some((e) => !e.dead && e.z > -60));
   assert.ok(g.map.digs.length > 6);
+});
+
+test('the Night Drop: down by parachute, slowly and where you steer, and the guns fire if the clock runs out', async () => {
+  const { upNext } = await import('../lists.js'), next = upNext('drop');
+  assert.ok(next.map === 'morue' && next.rules.dark === 1 && next.rules.time > 0, 'at night, and against the clock');
+  const drop = (more, over) => createGame({ map: 'morue', bots: 31, seats: 32, seed: 4, rules: rules({ cods: 32, dark: 1, time: 10, ...more }), ...over });
+  const g = drop({}, { bots: 0, seats: 1 }), me = g.ents[0], high = () => me.y - groundAt(g.map, me.x, me.z);
+  assert.ok(!me.team && me.chute === 1 && high() > 30 && !me.grounded);
+  const [x, y] = [me.x, me.y];
+  run(g, 2, { ...idle, x: 1, yaw: Math.PI });
+  assert.ok(y - me.y > 9 && y - me.y < 13 && Math.abs(me.x - x) > 5);
+  run(g, 12); assert.ok(me.grounded && !me.chute && me.hp === 5, 'and nobody is hurt by it');
+  const all = drop(); assert.ok(all.ents.every((e) => e.off || !!e.chute === !e.team));
+  assert.equal(run(all, 20).filter((e) => e.type === 'boom' && e.huge).length, 0, 'nobody shells the place');
+  all.t = 10 * 60 - 0.5; run(all, 1); assert.ok(all.winner && all.won === 1);
+});
+test('online, a guest comes down by parachute too, and the host sees it land', () => {
+  const air = [], host = new Host({ name: 'Host', bots: true, seed: 3, map: 'morue', rules: rules({ dark: 1 }) });
+  const end = (to) => { const h = []; return { send: (m) => air.push([to, JSON.parse(JSON.stringify(m))]), onMessage: (f) => h.push(f), onClose() {}, close() {}, h }; };
+  const ends = [end(1), end(0)], pass = () => { for (const [i, m] of air.splice(0)) for (const f of ends[i].h) f(m); };
+  host.accept(ends[0]);
+  const guest = new Guest(ends[1], 'Guest', { joined() {}, go() {}, who() {}, gone() {}, ranked() {}, plan() {} });
+  pass(); pass(); host.start('medium', true, 'morue', rules({ dark: 1 })); pass();
+  const both = (s) => { for (let i = 0; i < s * 60; i++) { host.step(idle, DT); pass(); guest.step(idle, DT); pass(); } };
+  both(1);
+  const me = guest.g.ents[guest.seat], there = host.g.ents[guest.seat];
+  if (me.team) { guest.link.send({ k: 'side', s: 0 }); pass(); both(0.5); }
+  assert.ok(!me.team && me.chute === 1 && me.y > 20 && Math.abs(there.y - me.y) < 4, `${me.y} ${there.y}`);
+  both(14);
+  assert.ok(me.dead || (!me.chute && me.grounded && !there.chute));
 });

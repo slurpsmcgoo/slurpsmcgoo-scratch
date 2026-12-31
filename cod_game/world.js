@@ -119,7 +119,7 @@ export function buildArena(map) {
   /** C-Day has no walls. The sand, the sea and the bluffs go on as far as anybody can see, and what closes them off is what might: tank traps and wire
    *  along the beach, posts in the water, and hedgerows inland. All of it only to look at. */
   function surround() {
-    const [ex, ez] = [58, 130], far = 250, land = (x, z) => map.land(Math.max(-129, Math.min(129, x)), Math.max(-129, Math.min(129, z)));
+    const [ex, ez] = [map.front.half ?? 58, 130], far = 250, land = (x, z) => map.land(Math.max(-129, Math.min(129, x)), Math.max(-129, Math.min(129, z)));
     const lay = (K, x, z) => {
       const s = slopeAt({ height: land }, x, z), up = Math.hypot(...s), c = shade((map.paint(x, z)).map((v) => v * (0.86 + Math.min(0.42, land(x, z) * 0.075)) * (1 - Math.min(0.3, up * 0.25))), 0.12);
       for (const yaw of up > 0.6 ? [0, HALF] : [0]) put(floor, [x, land(x, z) - 0.14 - yaw * 0.03, z], lie(...s, yaw), [wide * K * Math.min(1.8, Math.hypot(1, up)), 0.3, long * K * Math.min(1.8, Math.hypot(1, up))], c, { plain: -1 });
@@ -128,23 +128,23 @@ export function buildArena(map) {
     const inside = (x, z, r) => Math.abs(x) < ex + r && Math.abs(z) < ez + r, sea = !!map.front.craft, bank = (z) => sea && z > -8 && z < 12;
     sweep(k * 3, -far, -far - 90, far, far, (x, z) => !inside(x, z, 1.5) && !bank(z)); // flat, and in big pieces
     if (sea) sweep(k * 0.9, -far * 0.75, -10, far * 0.75, 14, (x, z) => !inside(x, z, 1)); // the bluffs, which bend
-    if (!sea) for (const s of [-1, 1]) for (let z = -ez + 2, i = 0; z < ez; z += 3.4, i++) for (const d of i % 2 ? [1.5, 11 + rand() * 26] : [3.4, 20 + rand() * 40]) { // a wood, too thick to get through
+    if (map.snow) for (const s of [-1, 1]) for (let z = -ez + 2, i = 0; z < ez; z += 3.4, i++) for (const d of i % 2 ? [1.5, 11 + rand() * 26] : [3.4, 20 + rand() * 40]) { // a wood, too thick to get through
       const x = s * (ex + d), low = land(x, z), q = 0.95 + rand() * 0.5;
       foliage(solid, { x, z, w: 1.8 * q, d: 1.8 * q, h: low + 7 * q, under: low + 1.2, leaf: true, of: 0 }, map.leaves);
       bark(solid, { x, z, w: 0.36, d: 0.36, h: low + 1.6, base: low - 0.2, bark: true, of: 0 }, [0.34, 0.26, 0.2]);
     }
-    if (!sea) for (let i = 0, x = -ex; x < ex; x += 3.6, i++) for (const z of [-ez - 2 - (i % 2) * 2, ez + 2 + (i % 2) * 2]) foliage(solid, { x, z, w: 2, d: 2, h: land(x, z) + 7.5, under: land(x, z) + 0.6, leaf: true, of: 0 }, map.leaves);
-    if (sea) for (const s of [-1, 1]) {
-      for (let z = -63, i = 0; z < -3; z += 3.1, i++) {
+    if (map.snow) for (let i = 0, x = -ex; x < ex; x += 3.6, i++) for (const z of [-ez - 2 - (i % 2) * 2, ez + 2 + (i % 2) * 2]) foliage(solid, { x, z, w: 2, d: 2, h: land(x, z) + 7.5, under: land(x, z) + 0.6, leaf: true, of: 0 }, map.leaves);
+    if (!map.snow) for (const s of [-1, 1]) {
+      if (sea) for (let z = -63, i = 0; z < -3; z += 3.1, i++) {
         const x = s * (ex + 0.4 + (i % 2) * 0.7), y = land(x, z) + 0.8;
         for (let b = 0; b < 3; b++) for (const e of [0, 1]) put(solid, [x, y, z], [b * 2.094 + z + e * Math.PI, e ? -0.72 : 0.72, 0], [0.28, 0.32, 2.9], shade([0.3, 0.29, 0.29], 0.12), { plain: -1 });
         for (const [u, v] of [[-0.35, 0.5], [0.1, 1.05], [-0.1, 1.5]]) put(solid, [x - s * 0.9 + u * 0.3, y - 0.8 + v, z + 1.5], [(i % 2 ? 0.12 : -0.12) + (v > 1 ? Math.PI : 0), u * 0.3, 0], [0.05, 0.06, 3.6], [0.42, 0.4, 0.38], { plain: 0.2 }); // wire, with all its fins out
       }
-      for (let z = -126; z < -64; z += 6.5) for (const [d, tip] of [[0, 0.12], [2.2, -0.2]]) put(solid, [s * (ex + 0.6 + d), 0.9, z + d], [z, HALF - tip, 0], [0.34, 0.36, 3.4], shade([0.3, 0.24, 0.19], 0.15), { plain: -1 });
-      for (let z = 8; z < ez; z += 11) foliage(solid, { x: s * (ex + 1), z: z + 5.5, w: 1, d: 5.7, h: land(s * ex, z + 5.5) + 3.4, under: land(s * ex, z + 5.5) - 0.2, leaf: true, square: true, of: 0 }, map.leaves);
-      for (let i = 0; i < 9; i++) { const x = s * (ex + 14 + rand() * 80), z = 26 + rand() * 95; foliage(solid, { x, z, w: 2.4, d: 2.4, h: 15.5 + rand() * 2, under: 12.4, leaf: true, of: 0 }, map.leaves); bark(solid, { x, z, w: 0.45, d: 0.45, h: 12.6, base: 9.7, bark: true, of: 0 }, [0.34, 0.26, 0.2]); } // trees in the fields
+      if (sea) for (let z = -126; z < -64; z += 6.5) for (const [d, tip] of [[0, 0.12], [2.2, -0.2]]) put(solid, [s * (ex + 0.6 + d), 0.9, z + d], [z, HALF - tip, 0], [0.34, 0.36, 3.4], shade([0.3, 0.24, 0.19], 0.15), { plain: -1 });
+      for (let z = sea ? 8 : -ez; z < ez; z += 11) foliage(solid, { x: s * (ex + 1), z: z + 5.5, w: 1, d: 5.7, h: land(s * ex, z + 5.5) + 3.4, under: land(s * ex, z + 5.5) - 0.2, leaf: true, square: true, of: 0 }, map.leaves);
+      for (let i = 0; i < 9; i++) { const x = s * (ex + 14 + rand() * 80), z = (sea ? 26 : -110) + rand() * (sea ? 95 : 230), low = land(x, z) - 9.8; foliage(solid, { x, z, w: 2.4, d: 2.4, h: low + 15.5 + rand() * 2, under: low + 12.4, leaf: true, of: 0 }, map.leaves); bark(solid, { x, z, w: 0.45, d: 0.45, h: low + 12.6, base: low + 9.7, bark: true, of: 0 }, [0.34, 0.26, 0.2]); } // trees in the fields
     }
-    if (sea) for (let x = -ex; x < ex; x += 11) foliage(solid, { x: x + 5.5, z: ez + 1, w: 5.7, d: 1, h: 13.4, under: 9.8, leaf: true, square: true, of: 0 }, map.leaves);
+    if (!map.snow) for (const z of sea ? [ez + 1] : [-ez - 1, ez + 1]) for (let x = -ex; x < ex; x += 11) foliage(solid, { x: x + 5.5, z, w: 5.7, d: 1, h: land(x, z) + 3.4, under: land(x, z) - 0.2, leaf: true, square: true, of: 0 }, map.leaves);
   }
   const e = map.size + 0.35;
   const grain = map.grain ?? 1; // bigger cod in bigger arenas

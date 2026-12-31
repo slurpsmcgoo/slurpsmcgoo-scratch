@@ -94,7 +94,7 @@ export function stray(g, n) {
 }
 /** Those that can be seen or heard coming, `ahead` seconds before they land. */
 export function coming(g, ahead) {
-  if (!front(g) || g.winner) return [];
+  if (!front(g) || g.winner || g.map.front.quiet) return []; // quiet: nobody shells the place, since nobody knows who is where
   const n = Math.floor((g.t - (g.head ?? 0) - open3(g)) / GAP), all = [];
   for (let i = Math.max(0, n - 1); i <= n + 2; i++) { const s = stray(g, i); if (s.t > g.t && s.t - g.t < ahead) all.push(s); }
   return all;

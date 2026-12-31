@@ -1098,7 +1098,7 @@ const FIRS = [ // never where the roads are: 0, 17, 34 and 51 metres from the mi
 ].filter(([x, z]) => ![[-24, 8], [24, 8]].some(([a, b]) => Math.hypot(x - a, z - b) < 5.5) && !FOX.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 1.2) && !DUGOUT.some((l) => fromLine(x, z, ...l) < 2));
 const wallOf = (x, z, w) => ({ x, z, w, d: 0.4, h: 1.15, look: 3 }), stack2 = (x, z) => ({ x, z, w: 1.5, d: 1.3, h: 1.9, look: 9 });
 /** A place dug in and roofed with logs, open to the front and the back. */
-const dugout = (x, z) => [...[-1, 1].map((s) => ({ x: x + s * 2.4, z, w: 0.3, d: 2, h: 1.95, look: BARK })), { x, z: z - 2, w: 2.1, d: 0.3, h: 0.5, look: 9, slit: true }, { x, z, w: 2.9, d: 2.4, h: 2.4, under: 1.95, look: BARK }];
+const dugout = (x, z, look = BARK) => [...[-1, 1].map((s) => ({ x: x + s * 2.4, z, w: 0.3, d: 2, h: 1.95, look })), { x, z: z - 2, w: 2.1, d: 0.3, h: 0.5, look: 9, slit: true }, { x, z, w: 2.9, d: 2.4, h: 2.4, under: 1.95, look }];
 export const BULGE = {
   id: 'codennes', name: 'The Codennes', levels: true, size: 130, rim: 2, tile: 2.6, grain: 1.7, steep: 2.15, roads: 17, snow: true,
   ...outline(130, (x) => Math.abs(x) < 58),
@@ -1164,8 +1164,78 @@ export const BULGE = {
   crates: [[0.72, 0.68, 0.6], [0.62, 0.5, 0.4], [0.6, 0.36, 0.28], [0.56, 0.56, 0.53], [0.46, 0.38, 0.28], [0.4, 0.42, 0.3], [0.5, 0.62, 0.68], [0.28, 0.4, 0.3], [0.34, 0.26, 0.2], [0.66, 0.58, 0.4], [0.32, 0.31, 0.32], [0.6, 0.56, 0.48]],
 };
 BULGE.boxes.push(...BULGE.rock);
+// ---------- the night before ----------
+// The assault that comes before C-Day: at night, by parachute, into the fields all round a small town. Behind the town stand the guns that would
+// fire on the beach in the morning. Twice as wide as the others, so that there is somewhere to come down.
+const SAFE_ROAD = (v) => Math.min(...[0, 17, 34, 51, 68].map((r) => Math.abs(Math.abs(v) - r)));
+const FLOOD = (x, z) => ((x + 56) / 21) ** 2 + ((z + 88) / 17) ** 2 < 1; // a field under water
+const HEDGED = [
+  ...[-110.5, -76.5, -42.5, 59.5, 110.5].flatMap((z, j) => [-73, -59.5, -42.5, -25.5, -8.5, 8.5, 25.5, 42.5, 59.5, 73].filter((_, i) => (i * 7 + j * 5) % 6).map((x) => [x - 5.7, z, x + 5.7, z])),
+  ...[-59.5, -25.5, 25.5, 59.5].flatMap((x, j) => [-93.5, -59.5].filter((_, i) => (i + j) % 3).map((z) => [x, z - 5.9, x, z + 5.9])),
+  ...[-59.5, 59.5].flatMap((x) => [-25.5, -8.5, 8.5, 25.5, 42.5, 76.5, 93.5].filter((_, i) => i % 3 !== 1).map((z) => [x, z - 5.9, x, z + 5.9])),
+].filter(([a, b, c, d]) => !FLOOD((a + c) / 2, (b + d) / 2));
+const YARD2 = [[-25.5, -25.5], [25.5, -25.5], [-25.5, 8.5], [25.5, 8.5], [-25.5, 80], [25.5, 80]];
+const ORCHARD = [[-69, -112], [-48, -104], [-30, -116], [-14, -101], [8, -115], [23, -103], [43, -113], [70, -103], [66, -86], [47, -91], [12, -86], [-10, -88], [-31, -85], [-13, -65], [10, -69], [41, -68], [70, -68], [-46, -63], [-70, -57], [-72, -34], [-65, -5], [-72, 15], [-66, 37], [-71, 63], [-64, 90], [-71, 112], [70, -36], [64, -12], [72, 11], [66, 32], [71, 57], [65, 84], [72, 108], [-43, 60], [43, 62], [-8, 58], [10, 100], [-10, 113], [40, 108], [-42, 101], [28, 119], [-27, 117], [-12, 42], [13, 44], [-41, 42], [40, 45]];
+/** One of the big guns, looking out over the coast, with sacks of sand round it. */
+const bigGun = (x, z) => [{ x, z, w: 1.1, d: 1.4, h: 1.9, look: 10 }, { x, z: z + 4, w: 0.29, d: 3.6, h: 2.75, under: 2.1, look: 10 }, ...[-1, 1].map((s) => ({ x: x + s * 3, z: z + 0.5, w: 0.4, d: 2.6, h: 1.05, look: 9 })), { x, z: z - 3, w: 2, d: 0.4, h: 1.05, look: 9 }, crate(x + 1.9, z - 1.4, 0.5, 0.5, 0.8)];
+export const DROP = {
+  id: 'morue', name: 'Sainte-Morue', levels: true, size: 130, rim: 2, tile: 2.6, grain: 1.7, steep: 2.15, roads: 17,
+  ...outline(130, (x) => Math.abs(x) < 80),
+  height: (x, z) => {
+    const town = (1 - ease((Math.abs(x) - 50) / 10)) * (1 - ease((Math.abs(z - 4) - 46) / 10)), guns = (1 - ease((Math.abs(x) - 46) / 10)) * (1 - ease((Math.abs(z - 82) - 12) / 9)), flat = Math.max(town, guns);
+    const h = 2 + 0.8 * Math.sin(x * 0.05 + 0.6) * Math.cos(z * 0.045) + 0.5 * Math.sin(z * 0.08 + x * 0.03);
+    return Math.max(0, FLOOD(x, z) ? 0.9 : h + (2 - h) * flat);
+  },
+  wet: FLOOD,
+  paint: (x, z) => {
+    if (FLOOD(x, z)) return Math.sin(z * 0.9 + Math.sin(x * 0.2) * 2) > 0.8 ? [0.44, 0.55, 0.58] : [0.26, 0.38, 0.42];
+    const road = Math.min(SAFE_ROAD(x), SAFE_ROAD(z)), town = Math.abs(x) < 52 && z > -36 && z < 36;
+    if (town) return road < 2.6 ? [0.56, 0.54, 0.5] : YARD2.some(([a, b]) => Math.abs(x - a) < 6 && Math.abs(z - b) < 6) ? [0.6, 0.55, 0.46] : [0.45, 0.5, 0.33];
+    if (Math.abs(x) < 46 && z > 70 && z < 95) return [0.5, 0.47, 0.41];
+    if (Math.min(...[0, 34].map((r) => Math.abs(Math.abs(x) - r)), Math.abs(z + 51), Math.abs(z - 51)) < 1.8) return [0.55, 0.47, 0.35];
+    return (Math.floor((x + 200) / 34) * 3 + Math.floor((z + 200) / 34) * 5) % 4 === 1 ? [0.6, 0.56, 0.32] : Math.sin(x * 0.13) * Math.cos(z * 0.11) > 0.25 ? [0.36, 0.47, 0.27] : [0.41, 0.53, 0.3];
+  },
+  boxes: [
+    ...HEDGED.map(([a, b, c, d]) => hedge(a, b, c, d, 1.9, 0.6)),
+    ...ORCHARD.filter(([x, z]) => !FLOOD(x, z)).flatMap(([x, z], i) => tree(x, z, 3 + (i % 3) * 0.4, 2 + (i % 2) * 0.4)),
+    ...[[-24, -96], [30, -94], [58, -100], [-12, -54], [15, -57], [45, -55], [-40, -72], [22, -74], [64, -50], [-66, -20], [66, 20], [-66, 52], [64, 98], [-28, 63], [30, 57], [-6, 66]].map(([x, z]) => stack2(x, z)),
+    wallOf(-8.5, -37.5, 5), wallOf(8.5, -37.5, 5), wallOf(-42.5, -37.5, 5), wallOf(42.5, -37.5, 5),
+    // the town: two farmyards at its edge, and two squares in the middle
+    ...house(-8.5, -25.5, 6, 5.4, 1, 2), ...house(8.5, -25.5, 6, 5.4, 2, 0), ...house(-42.5, -25.5, 6, 5.4, 1, 1), ...house(42.5, -25.5, 6, 5.4, 1, 2),
+    ...house(-8.5, -8.5, 6, 5.4, 2, 1), ...house(8.5, -8.5, 6, 5.4, 1, 0), ...house(-25.5, -8.5, 6, 5.4, 1, 0), ...house(25.5, -8.5, 6, 5.4, 2, 2), ...house(-42.5, -8.5, 6, 5.4, 1, 2), ...house(42.5, -8.5, 6, 5.4, 1, 1),
+    ...house(-8.5, 8.5, 6, 5.4, 1, 0), ...house(8.5, 8.5, 6, 5.4, 2, 1), ...house(-42.5, 8.5, 6, 5.4, 2, 1),
+    ...house(-8.5, 25.5, 6, 5.4, 2, 2), ...house(8.5, 25.5, 6, 5.4, 1, 1), ...house(-25.5, 25.5, 6, 5.4, 1, 1), ...house(25.5, 25.5, 6, 5.4, 1, 0), ...house(-42.5, 25.5, 6, 5.4, 1, 0), ...house(42.5, 25.5, 6, 5.4, 2, 2),
+    ...hall(42.5, 8.5, 5.8, 5.4, 3), { x: 42.5, z: 15.4, w: 2, d: 1.2, h: 15, look: 3 }, { x: 42.5, z: 15.4, w: 1.3, d: 0.9, h: 18.5, under: 15, look: 2 },
+    ...[-1, 1].flatMap((s) => [crate(s * 25.5 - 4.6, -21.5, 1.4, 0.6, 1.2), crate(s * 25.5 + 4.6, -29.6, 0.6, 1.4, 1.2), stack2(s * 25.5 + s * 4.4, -22.5), ...bags(s * 25.5, -31, 1.7), crate(s * 25.5 - 4.6, 12.4, 1.4, 0.6, 1.2), crate(s * 25.5 + 4.8, 4.6, 0.6, 1.4, 1.6), ...bags(s * 34, -31.5, 1.2), ...bags(s * 17, 1, 1.2)]), { x: -30, z: 4.8, w: 1.1, d: 1.1, h: 1.3, look: 3 }, { x: -30, z: 4.8, w: 0.45, d: 0.45, h: 2.6, look: 3 }, // a well
+    ...bags(0, -31.5, 1.2), ...bags(0, 1, 1.2), ...car(-17, -14, false, 10), ...car(34, 20, false, 9),
+    // the battery
+    ...[-37.5, -13.5, 13.5, 37.5].flatMap((x) => bigGun(x, 82)), ...dugout(-25.5, 80, 3), ...dugout(25.5, 80, 3), ...[-34, 0, 34].flatMap((x) => bags(x, 67, 1.2)), ...[-20, 20].map((x) => crate(x, 88, 1.6, 0.8, 1.6)), wallOf(-25.5, 71, 3.4), wallOf(25.5, 71, 3.4), wallOf(-8.5, 71.5, 3.4), wallOf(8.5, 71.5, 3.4),
+  ],
+  ladders: [], beds: [],
+  posts: YARD2, spawns: [[-34, -68], [34, -68], [0, 60], [-17, 119], [17, 119]], bases: [[0, -100], [0, 119]],
+  golds: [], kegs: [], picks: [],
+  lamps: [[-17, -34], [17, -34], [-34, -17], [0, -17], [34, -17], [-17, 0], [17, 0], [-34, 17], [0, 17], [34, 17], [-17, 34], [17, 34], [-51, 0], [51, 0], [-25.5, 74], [25.5, 74], [0, 80]],
+  front: {
+    half: 80, air: true, // they come down by parachute, all the time
+    first: 0, quiet: true, take: [44, 64, 76], share: 0.51, storm: -38, calm: -66, pits: [], ditch: [], lights: [[-42, 34], [40, -34], [2, 62]],
+    words: { say: ['Steer on the way down, and find each other. Take the farmyards at A and B, and be at the guns before the clock runs out', 'They are coming down in the fields. Hold the farmyards at A and B until the guns can fire'], on: [['', 'Into the town', 'To the guns'], ['', 'They are in the town', 'They are at the guns']], lives: 'Drop', late: ['The guns are firing', 'They are firing on the beach'] },
+    bunkers: [],
+    lines: [
+      { attack: [[-72, -106, 72, -54], [-76, -38, -57, 26], [57, -38, 76, 26]], defend: [-50, 0, 50, 34], stands: [[-34, -29.5], [0, -29.5], [34, -29.5], [-17, -22], [17, -22], [-25.5, -28.5], [25.5, -28.5], [-31, -20], [31, -20], [-51, -17], [51, -17], [0, -18]] },
+      { attack: [[-72, -80, 72, -44], [-76, -44, -60, 16], [60, -44, 76, 16]], defend: [-50, 38, 50, 58], stands: [[-17, 3], [0, 3], [17, 3], [-22, 13], [30, 12.5], [-34, 0], [34, 0], [-17, 14], [17, 14], [-25.5, 15], [25.5, 15], [0, 17]] },
+      { attack: [[-50, 38, 50, 52], [-76, 20, -60, 66], [60, 20, 76, 66]], defend: [-50, 100, 50, 124], stands: [[-34, 69], [0, 69], [34, 69], [-20, 78], [20, 78], [-31, 78], [31, 78], [-8, 80], [8, 80], [-44, 80], [44, 80], [0, 86]] },
+    ],
+    kit: [
+      ...[[-34, -32], [0, -32], [34, -32]].map(([x, z]) => ['nest', 1, [x, z, 0], null, null]), ...[[-17, 0.5], [0, 0.5], [17, 0.5], [-34, 18.5], [34, 14]].map(([x, z]) => ['nest', 1, null, [x, z, 0], null]), ...[[-34, 66.5], [0, 66.5], [34, 66.5], [-20, 76], [20, 76]].map(([x, z]) => ['nest', 1, null, null, [x, z, 0]]),
+      ['car', 1, [0, 17, 0], [0, 51, 0], [17, 102, 0]], ['tank', 1, null, [-17, 34, 0], [0, 102, 0]], ['track', 1, null, [34, 51, 0], [-17, 102, 0]],
+    ],
+  },
+  floor: [0.42, 0.54, 0.31], wall: [0.44, 0.48, 0.5], leaves: [[0.26, 0.42, 0.2], [0.32, 0.46, 0.2], [0.3, 0.4, 0.22]],
+  crates: BEACH.crates,
+};
+DROP.boxes.push(...DROP.rock);
 /** The arenas for an assault, in which one side attacks from line to line (landing.js). */
-export const ASSAULTS = [BEACH, BULGE];
+export const ASSAULTS = [BEACH, BULGE, DROP];
 // Jump pads, on the big arenas only: where each is, where it throws you, and for how many seconds. Each has a twin half way round.
 // The whole flight has to be clear, with room to land: tests/pads.test.js flies them all.
 const JUMPS = {

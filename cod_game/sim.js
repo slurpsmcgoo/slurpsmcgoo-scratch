@@ -539,8 +539,10 @@ export function spawn(g, e) {
   e.off = false;
   e.came = g.t;
   if (sea) { e.boat = seatFor(g, e, () => random(g)); ferry(g, e); Object.assign(e, { px: e.x, py: e.y, pz: e.z, yaw: Math.PI }); } else if (front(g)) e.yaw = e.team ? 0 : Math.PI;
+  e.chute = +!!(front(g) && !e.team && g.map.front.air); // out of a plane
+  if (e.chute) { e.y = e.py = y + 34 + random(g) * 14 + (g.t < 1 ? random(g) * 22 : 0); e.grounded = false; }
   e.life++;
-  g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, ...(up === undefined ? {} : { y }), ...(e.boat ? { boat: e.boat } : {}), yaw: e.yaw, life: e.life });
+  g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, ...(e.chute ? { y: r2(e.y), chute: 1 } : up === undefined ? {} : { y }), ...(e.boat ? { boat: e.boat } : {}), yaw: e.yaw, life: e.life });
 }
 /** C-Day: somebody would rather be on the other side. While they are out, before it begins or in their first moments. A bot changes places with
  *  them, so that there are as many of each as before. Returns who has moved, or null. */
@@ -557,7 +559,9 @@ export function crossOver(g, e, team) {
   return [e.id, ...(o ? [o.id] : [])];
 }
 /** Clear places in a part of the arena: [x0, z0, x1, z1]. */
-function within(g, [a, b, c, d]) {
+function within(g, box) {
+  if (Array.isArray(box[0])) return box.flatMap((b) => within(g, b));
+  const [a, b, c, d] = box;
   g.fields ??= new Map();
   const key = `${a},${b},${c},${d}`;
   if (!g.fields.has(key)) g.fields.set(key, clearings(g.map).filter(([x, z]) => x >= a && x <= c && z >= b && z <= d));
@@ -1445,6 +1449,7 @@ function cling(map, e, x, z, dt) {
   e.z -= (b / l) * up;
 }
 export const WINDED = 10; // seconds from one slide to the next in Hard Cod
+const DRIFT = 6; // metres a second, under a parachute
 /** Walk, jump, slide on your belly, and follow the ground. mx, mz is the wanted velocity 0..1. */
 export function move(g, e, mx, mz, jump, dt, slide = false) {
   const { map, rules } = g;
@@ -1541,11 +1546,13 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   }
   e.grounded = false;
   e.vy -= GRAVITY * rules.gravity * dt;
+  if (e.chute) e.vy = Math.max(e.vy, -DRIFT);
   e.y += e.vy * dt;
   if (e.vy > 0 && e.y + TALL > roof) { e.y = Math.max(floor, roof - TALL); e.vy = 0; }
   if (e.y <= floor) {
     e.y = floor;
     e.vy = 0;
+    e.chute = 0;
     e.grounded = true;
     e.launch = false;
     if (e.fly > 0) { e.vx *= 0.3; e.vz *= 0.3; } // a pad drops you there: no skidding on into something
@@ -2438,6 +2445,7 @@ function runShells(g) {
     g.pounded = b.t;
     explode(g, { id: ++g.shotId, by: g.ents.find((e) => !e.team && !e.off)?.id ?? 0, x: b.x, y: b.y, z: b.z, tank: true, wild: true, ships: true });
   }
+  if (g.map.front.quiet) return;
   for (let s = strayShell(g, g.shells); s.t <= g.t; s = strayShell(g, ++g.shells)) explode(g, { id: ++g.shotId, by: g.ents.find((e) => e.team === 1 && !e.off)?.id ?? 0, x: s.x, y: topAt(g.map, s.x, s.z) + 0.2, z: s.z, huge: true, wild: true });
 }
 /** When the match ends by the clock, or 0. A party ends with the song. */
@@ -2463,6 +2471,7 @@ export function step(g, input, dt) {
     }
     if (g.winner) continue;
     if (e.dummy) { hold(g, e); continue; }
+    if (e.chute && e.remote && e.y < topAt(g.map, e.x, e.z) + 0.6) e.chute = 0;
     if (e.boat && (e.bot || e.remote) && ferry(g, e)) { if (e.bot) e.yaw = Math.PI + Math.sin(g.t * 0.7 + e.id) * 0.3; continue; }
     if (e.zombie) { runZombie(g, e, dt); continue; }
     if (e.bot && e.salvo && !g.salvo && e.aim && random(g) < dt / 2) { const foe = g.ents[e.aim.id], d = [foe.x - e.x, foe.y - e.y - eyes(e) + 0.1, foe.z - e.z], far = Math.hypot(...d); if (!foe.dead && far > 19) strikeAt(g, e, spotted(g, e, d.map((v) => v / far))); }

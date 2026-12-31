@@ -46,7 +46,7 @@ function next(g, e, luck) {
 /** What a bot does on the beach now: { run: [x, z] } to dash that way, { run: null } to run where it was going anyway, { hold: [x, z] } to stay
  *  down there and shoot if it can, or null if it isn't its concern. foe: how far off whoever it is after is. */
 export function storm(g, e, foe, luck) {
-  if (!front(g) || e.team || g.line || !(e.z < g.map.front.storm) || sheltering(g, e)) { e.dash = null; return null; } // past there they go for what is on top
+  if (!front(g) || e.team || g.line || !(e.z < g.map.front.storm) || e.z < (g.map.front.calm ?? -999) || e.chute || sheltering(g, e)) { e.dash = null; return null; } // past there they go for what is on top
   if (e.dash?.life !== e.life) e.dash = { life: e.life, to: null, down: 0, until: 0, open: 0 };
   const s = e.dash;
   if (foe < 9) { Object.assign(s, { to: null, down: 0 }); return null; }
