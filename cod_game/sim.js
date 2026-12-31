@@ -1224,7 +1224,8 @@ export function sitesOf(map, team) {
       return best?.slice(0, 2) ?? [side * s * 0.5, s * 0.4];
     }));
   }
-  return sites.get(whole).map(([x, z]) => (team ? [x, z] : [-x, -z]));
+  const all = sites.get(whole);
+  return all.length > 2 ? all.slice(team ? 0 : 2, team ? 2 : 4) : all.map(([x, z]) => (team ? [x, z] : [-x, -z])); // an uneven map names both teams' own
 }
 const bombEvent = (g, what, id = -1, more = {}) => g.events.push({ type: 'bomb', what, id, ...more });
 const alive = (g, team) => g.ents.filter((e) => !e.off && !e.dead && e.team === team);

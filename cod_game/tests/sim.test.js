@@ -694,7 +694,7 @@ test('arenas place barrels fairly, in the open, and clear of what matters', () =
     const g = createGame({ map: m.id, bots: 1, rules: { mode: 'bomb' } }), where = m.kegs.map(([x, z]) => `${x || 0},${z || 0}`);
     for (const [x, z] of m.kegs) {
       const at = `${m.id} ${x},${z}`, y = groundAt(m, x, z);
-      assert.ok(where.includes(`${-x || 0},${-z || 0}`), `${at} has a twin`);
+      assert.ok(m.uneven || where.includes(`${-x || 0},${-z || 0}`), `${at} has a twin`);
       assert.ok(!m.boxes.some((b) => Math.abs(x - b.x) < b.w + 0.5 && Math.abs(z - b.z) < b.d + 0.5 && y < b.h && y + 1.35 > (b.under ?? -9)), `${at} is in a box`);
       for (const [px, pz] of [...m.spawns, ...m.bases, ...sitesOf(g.map, 0), ...sitesOf(g.map, 1)]) assert.ok(Math.hypot(px - x, pz - z) > 4, `${at} is too near something`);
     }
