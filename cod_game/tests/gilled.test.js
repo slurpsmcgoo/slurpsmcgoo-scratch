@@ -1,9 +1,10 @@
 // All Gilled Up and what came with it: ghillie suits, bots that stalk, mines, bullets through walls, the big guns and their skins.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, equip, fire, flyShots, helps, punch, spawn, spots, step, target } from '../sim.js';
+import { createGame, createRange, equip, fire, flyShots, helps, punch, spawn, spots, step, target } from '../sim.js';
 import { ARMS, CODMORE, HOPPER, NADES, OWN, WRAPS, cleanLoadout, gunWith, wrapOf, wrapped } from '../arsenal.js';
-import { cleanRules } from '../rules.js';
+import { cleanRules, tackled } from '../rules.js';
+import { LISTS } from '../lists.js';
 import { groundAt, mapById } from '../maps.js';
 import { leafy } from '../stalk.js';
 
@@ -102,4 +103,23 @@ test('the map: anybody can get anywhere on it from any start, and there is weed 
   assert.ok(m.ghillie && m.size >= 90 && m.beds.length > 100 && m.tufts.length > 400);
   const high = []; for (let x = -90; x <= 90; x += 10) for (let z = -90; z <= 90; z += 10) high.push(groundAt(m, x, z));
   assert.ok(Math.max(...high) - Math.min(...high) > 4, 'hills');
+});
+test('the practice range with a loadout: just those guns, changed at once, and never out of anything', () => {
+  const g = createRange(3, [14, 0, 9, 0, 4, 5, 0, 0]), [me] = g.ents, { clip, spare } = ARMS[14];
+  assert.deepEqual([me.lo, me.w, me.prime], [[14, 0, 9, 0, 4, 5, 0, 0], 15, clip * (1 + spare)]);
+  let loads = 0;
+  for (let i = 0; i < 60 * 60; i++) { step(g, { ...idle, w: 15, fire: true }, 1 / 60); loads += g.events.splice(0).filter((e) => e.type === 'reload' && e.id === 0).length; }
+  assert.ok(loads >= 3 && me.prime > clip, `${loads} belts, ${me.prime} left`);
+  assert.ok(equip(g, me, [19, 0, 9, 0, 0, 1, 0, 0]) && me.lo[0] === 19 && me.prime === ARMS[19].clip * (1 + ARMS[19].spare), 'at once');
+  for (let i = 0; i < 60 * 12; i++) step(g, { ...idle, toss: i % 120 === 5, pitch: 0.3 }, 1 / 60);
+  assert.ok(me.nades + me.nades2 > 1 && !g.ents.slice(1).some((e) => e.bot));
+  assert.ok(createRange(3).ents[0].rockets > 0, 'and every weapon without one');
+});
+test('Hard Tackle Box is Tackle Box with the rules of Hard Cod', () => {
+  for (const [i, [r]] of LISTS.hardbox.of.entries()) { const [easy] = LISTS.tackle.of[i]; assert.ok(tackled(cleanRules(r)) && r.hard === 1 && r.mode === easy.mode); }
+  const g = createGame({ map: 'harbour', bots: 11, seed: 3, rules: cleanRules(LISTS.hardbox.of[0][0]) });
+  g.ents[0].bot = true;
+  let kills = 0;
+  for (let i = 0; i < 60 * 60; i++) { step(g, idle, 1 / 60); kills += g.events.splice(0).filter((e) => e.type === 'cod').length; }
+  assert.ok(kills > 5 && g.ents.every((e) => e.lo));
 });
