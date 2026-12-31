@@ -137,7 +137,7 @@ function finest() {
 }
 finest();
 
-const floor = gfx?.rough(false), big = gfx?.rough(), small = gfx?.bricks(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), glass = gfx?.fine(true), ownGlass = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), turf = gfx?.rough(false, true), windowed = gfx?.panes(), war = gfx?.fine(true), outfits = gfx?.rough(true, true), roof = gfx?.rough(false);
+const floor = gfx?.rough(false), big = gfx?.rough(), small = gfx?.bricks(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), glass = gfx?.fine(true), faint = gfx && Object.assign(gfx.fine(true), { solid: 0.24 }), ownGlass = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), turf = gfx?.rough(false, true), windowed = gfx?.panes(), war = gfx?.fine(true), outfits = gfx?.rough(true, true), roof = gfx?.rough(false);
 let solid = big; // walls
 const rubble = new Map(); // and what has been broken, a square at a time
 const battle = createBattle();
@@ -189,7 +189,7 @@ function smash(p, [dx, dy, dz]) {
   const d = Math.hypot(dx, dy, dz) || 1, near = Math.max(0, 1 - Math.hypot(self().x - p.at[0], self().z - p.at[2]) / 34);
   if (!near) return;
   for (let i = 0; i < 9; i++) { const u = (Math.random() - 0.5) * p.w, k = 1 + Math.random() * 3; bits.push({ x: p.at[0] + (p.along ? u : 0), y: p.at[1] + (Math.random() - 0.5) * p.h, z: p.at[2] + (p.along ? 0 : u), vx: (dx / d) * k + Math.random() - 0.5, vy: (dy / d) * k + Math.random(), vz: (dz / d) * k + Math.random() - 0.5, spin: Math.random() * TAU, life: 1.2 + Math.random(), tint: [0.8, 0.93, 0.98], size: 0.2 + Math.random() * 0.16, shape: [0.12, 0.7], plain: -1, flash: 0.15 }); }
-  if (clock - tinkled > 0.07) { tinkled = clock; sound.clink(near, true); }
+  if (playingNow() && clock - tinkled > 0.07) { tinkled = clock; sound.pane(near * 1.2); }
 }
 /** Windows break when something goes through them: shots, and cod. Only to see and hear: nothing is stopped by them, so nobody else needs telling. */
 function windows() {
@@ -815,7 +815,7 @@ function levelCard() {
 const verdict = () => (six(g) && g.winner ? (g.won ? 'Cod Team Six is no more' : 'Cod Team Six got away') : g.wave ? `${fresh ? 'New record! ' : ''}You got to wave ${g.wave.n}` : g.won !== null ? `${TEAMS[g.won].name} win${!fly && self().team === g.won ? '. That’s you!' : ''}` : g.winner.id === seat ? 'You are the top cod!' : `${g.winner.name} is the top cod`);
 const triumph = () => !!fly || (g.wave ? !!fresh : g.won !== null ? self().team === g.won : g.winner.id === seat);
 const FLYING = touch ? 'Left thumb flies where you look, right thumb looks. The arrows follow a cod, and its name switches between behind it and its eyes.' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click or E for the next cod, Q for the last, right-click or R for its eyes.';
-const HELP = touch ? 'Left thumb swims, right thumb aims. Push the left one only halfway and nobody hears you.' : 'WASD to swim, X to go slowly and make no noise, mouse to aim and fire, 1 to 0 or wheel to switch guns, R to reload, F to slap, G to throw, E to swap the gun you hold for one on the ground, E also to get in and out of a tank, H to call the cod copter when you have one, and again to aim its gun, B for a map to aim the big guns on. Right-click changes shells in a tank, and otherwise fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
+const HELP = touch ? 'Left thumb swims, right thumb aims. Push the left one only halfway and nobody hears you.' : 'WASD to swim, X to go slowly and make no noise, mouse to aim and fire, 1 to 0 or wheel to switch guns, R to reload, F to slap, G to throw, T for your other kind of grenade, E to swap the gun you hold for one on the ground, E also to get in and out of a tank, H to call the cod copter when you have one, and again to aim its gun, B for a map to aim the big guns on. Right-click changes shells in a tank, and otherwise fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1, 3, 2][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (!b) return; const l = b.dataset.l, q = asking; if (mode !== 'paused' && !viewing && choosesGuns(q)) openArms(() => (q ? quickPlay(q, l) : against(l))); else if (mode === 'paused' && fly) regrade(l); else if (viewing) startWatching(l); else if (asking) quickPlay(asking, l); else against(l); });
 $('resume').addEventListener('click', play);
@@ -2617,7 +2617,10 @@ function hud(me) {
   [...$('armor').children].forEach((c, i) => { c.hidden = i >= Math.ceil(me.armor); });
   const mineNow = me.lo && carries(g, me) ? NADES[me.lo[4 + (me.second ? 1 : 0)]] : null, have = mineNow && me.second ? me.nades2 : me.nades;
   $('pouch').hidden = !mineNow || me.dead > 0;
-  if (mineNow) $('pouch').innerHTML = `${touch ? '' : '<kbd>T</kbd> '}${pouchName(mineNow)} <b>${have}</b>`;
+  if (mineNow) { // on a keyboard: what G throws, and what T changes to
+    const other = NADES[me.lo[4 + (me.second ? 0 : 1)]];
+    $('pouch').innerHTML = touch ? `${pouchName(mineNow)} <b>${have}</b>` : `<kbd>G</kbd> ${pouchName(mineNow)} <b>${have}</b> <small><kbd>T</kbd> ${pouchName(other)} ${me.second ? me.nades : me.nades2}</small>`;
+  }
   $('toss').style.color = mineNow ? POUCH[me.lo[4 + (me.second ? 1 : 0)]] : '';
   const bag = mineNow ? mineNow.many : Math.max(g.rules.nades, me.nades); // Cod School starts you with none, and gives some for a right answer
   if ($('bag').children.length !== bag) $('bag').innerHTML = `<i>${FAT}</i>`.repeat(bag);
@@ -2861,6 +2864,8 @@ const BULLET = 700; // metres a second
 const beams = []; // railcod shots, fading
 const pinned = []; // cod spiked to walls
 const guarded = new Map(); // whose shield was hit → when
+/** Does it have a shield to be seen? The Six wear theirs, as a vest (gear.js). */
+const warded = (e) => e.armor > 0 && !six(g);
 const sprung = new Map(); // which jump pad → when it last threw somebody
 const slaps = new Map(); // who is slapping → when they started
 /** Whoever a railcod catches flies to the wall and stays there. */
@@ -3416,7 +3421,7 @@ function react(events, playing) {
       if (e.how === 'zap') { sound.ding(e.id === seat || e.by === seat ? +playing : near(who.x, who.z)); sticks(who); }
       if (e.how === 'rail') { pin(who, e); sound.spike(e.id === seat ? +playing : near(...[e.at[0], e.at[2]])); }
       if (gory) {
-        if (e.ward !== undefined && e.how !== 'zap') gore.ward(who, e.ward);
+        if (e.ward !== undefined && e.how !== 'zap' && !six(g)) gore.ward(who, e.ward);
         const b = blasts.at(-1), from = ['rocket', 'lob', 'nade', 'keg', 'salvo', 'tank'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : d;
         if (['plate', 'saw', 'dart'].includes(e.how)) gore.kill(who, 'plate', Number(e.dx) || dx / d, Number(e.dz) || dz / d, tint(e.id), e.edge || (e.how === 'saw' && who.id % 2) ? 1 : 0, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
         else gore.kill(who, ['keg', 'lob', 'salvo', 'tank', 'squash'].includes(e.how) ? 'rocket' : ['mini', 'smg', 'mg', 'copter', 'bite', 'spit', 'snipe', 'musket', 'codonet', 'slam', 'sting', 'garand', 'tommy', 'karbine', 'mp'].includes(e.how) ? 'shot' : e.how === 'pop' ? 'rocket' : e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
@@ -3493,7 +3498,7 @@ function update(dt) {
   if (gory && (mode !== 'paused' || net)) {
     for (const e of g.ents) if (!e.dead && !e.off && !e.zombie && e.hp <= 3 && Math.random() < dt * [30, 22, 11, 4][Math.floor(e.hp)]) gore.leak(e.x, e.y + 0.6, e.z);
     for (const p of pinned) if (clock - p.t < 7 && (p.wet -= dt) < 0) { p.wet = 0.09; gore.leak(p.at[0], p.at[1] - 0.2, p.at[2]); }
-    gore.step(Math.min(dt, 0.04), g.map, g.ents.filter((e) => e.armor > 0 && !e.dead && !e.off).map((e) => ({ x: e.x, y: e.y + middle(e), z: e.z, yaw: e.yaw })));
+    gore.step(Math.min(dt, 0.04), g.map, g.ents.filter((e) => warded(e) && !e.dead && !e.off).map((e) => ({ x: e.x, y: e.y + middle(e), z: e.z, yaw: e.yaw })));
   }
   for (const s of g.shots) if (s.rocket && mode !== 'paused') bits.push({ x: s.x, y: s.y, z: s.z, vx: 0, vy: 2, vz: 0, spin: Math.random() * TAU, life: 0.5, tint: Math.random() < 0.4 ? [1, 0.6, 0.2] : [0.94, 0.94, 0.9], size: 0.26 });
   while (pinned.length && clock - pinned[0].t > 12) pinned.shift();
@@ -3840,7 +3845,7 @@ function draw() {
     if (s < 1 && e.w !== 10) { const a = e.yaw + 1.1 - s * 2.2, [ax, , az] = heading(a); put(list, [x + ax * 1.35, y + 0.15, z + az * 1.35], [a, 0.2, 1.2], [0.26, 0.4, 1.3], SLAPPER, { wiggle: 1, speed: 30 }); }
   }
   for (const e of g.ents) { // a shield is a row of cod on their tails, round the front and sides
-    if (!(e.armor > 0) || e.dead || e.off || (e.id === seat && !menu)) continue;
+    if (!warded(e) || e.dead || e.off || (e.id === seat && !menu)) continue;
     drawWard(glassy, [mix(e.px, e.x), mix(e.py, e.y) + middle(e), mix(e.pz, e.z)], e.yaw, { left: e.armor, flash: Math.max(0, 0.5 - (clock - (guarded.get(e.id) ?? -9)) * 3) });
   }
   for (const s of g.drops) put(list, [s.x, s.y + 0.05, s.z], lie(...slopeAt(g.map, s.x, s.z), 0.8), [0.8, 0.08, 1.3], PICKED[s.kind].map((v) => v * 0.6), { plain: 1 });
@@ -3985,13 +3990,15 @@ function draw() {
     }
     if (hot && !calm && Math.random() < 0.6) { const a = Math.random() * TAU, u = Math.random() * r; bits.push({ x: c.x + Math.cos(a) * u, y: c.y + 0.4, z: c.z + Math.sin(a) * u, vx: Math.cos(a) * 2, vy: 3 + Math.random() * 4, vz: Math.sin(a) * 2, spin: a, life: 0.8, tint: [1, 0.97, 0.8], size: 0.22, flash: 0.4 }); }
   }
+  const lines2 = []; // seen through nearly altogether
   if (!menu && (six(g) || g.rules.kits === 2)) for (const e of g.ents) if (carries(g, e) && !e.dead && !e.off && !e.boat && gunOf(e)?.laser) { // a thin red one from under the barrel to wherever it points, and a spark there
     const at = e === self() && !fly ? [e.x, e.y, e.z, input.yaw, input.pitch] : [mix(e.px, e.x), mix(e.py, e.y), mix(e.pz, e.z), e.yaw, e.pitch], d = heading(at[3], at[4]), from = [at[0] + d[0] * 0.9 - d[2] * 0.3, at[1] + 0.85, at[2] + d[2] * 0.9 + d[0] * 0.3], top = at[1] + 1.15, far = rayWorld(g.map, at[0], top, at[2], ...d, 60), to = [at[0] + d[0] * far, top + d[1] * far, at[2] + d[2] * far];
     let end = to; for (const o of g.ents) if (o !== e && !o.dead && !o.off && allies(g, o, e) === false) { const k = (o.x - at[0]) * d[0] + (o.y + 0.9 - top) * d[1] + (o.z - at[2]) * d[2]; if (k > 0 && k < far && Math.hypot(at[0] + d[0] * k - o.x, top + d[1] * k - o.y - 0.9, at[2] + d[2] * k - o.z) < 0.55) end = [at[0] + d[0] * (k - 0.4), top + d[1] * (k - 0.4), at[2] + d[2] * (k - 0.4)]; }
     const v = end.map((q, i) => q - from[i]), l = Math.hypot(...v);
-    if (l > 0.5) put(list, from.map((q, i) => q + v[i] / 2), [Math.atan2(-v[0], -v[2]), Math.asin(v[1] / l), 0], [0.012, 0.014, l], [1, 0.1, 0.08], { plain: 1, flash: 0.22 });
+    if (l > 0.5) put(lines2, from.map((q, i) => q + v[i] / 2), [Math.atan2(-v[0], -v[2]), Math.asin(v[1] / l), 0], [0.012, 0.014, l], dark ? [0.3, 0.03, 0.024] : [1, 0.1, 0.08], { plain: 1, flash: 0.22 });
     put(list, end, [clock * 3, 0, 0], [0.09, 0.1, 0.1], [1, 0.12, 0.08], { plain: 1, flash: 0.6 });
   }
+  faint.set(lines2);
   const spot = g.salvo ?? (pointing && !menu ? offPlan(g, side(), ...mark2) : null);
   if (spot && !menu) { // a ring of red cod round where they will land, and a tall one in the middle
     const slow = calm ? 0 : clock * 0.5, beat = calm ? 0.25 : 0.25 + 0.15 * Math.sin(clock * 4);
@@ -4123,7 +4130,7 @@ function draw() {
   document.body.classList.toggle('hard', hard() && !menu);
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0, club: dark ? MOON : null, hot: dark ? COLD : null });
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12, club: dark ? MOON : null, hot: dark ? COLD : null });
-  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, ...rubble.values(), pools, loose, turf] : [floor, ...rubble.values(), pools, loose, turf, roof], inked: [solid, crowd, outfits], glass: [windowed, glass], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null });
+  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, ...rubble.values(), pools, loose, turf] : [floor, ...rubble.values(), pools, loose, turf, roof], inked: [solid, crowd, outfits], glass: [windowed, glass, faint], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null });
 
   if (arming && (demo() || mode === 'paused') && !champion) { // the gun, turning a little above the page, or the grenades
     const one = [], beside = aspect > 1, half = Math.tan(0.5), low = $('head').getBoundingClientRect().top + (parseFloat(getComputedStyle($('head')).paddingTop) || 0), room = low - notch, sway = calm ? 0 : Math.sin(clock * 0.6) * 0.35;
@@ -4277,7 +4284,7 @@ function draw() {
     if (blazing && along && zoom > 0.5) star(true);
     hand.set(gun);
     const front = []; // your own shield, along the bottom
-    if (me.armor > 0) drawOwnWard(front, me.armor, Math.max(0, 0.5 - (clock - (guarded.get(me.id) ?? -9)) * 3));
+    if (warded(me)) drawOwnWard(front, me.armor, Math.max(0, 0.5 - (clock - (guarded.get(me.id) ?? -9)) * 3));
     ownGlass.set(front);
     const o = [0, 0, 0];
     gfx.draw(viewProjection(o, 0, 0, 0, touch ? 1.22 : 1, aspect, 0.05, 10), o, clock, { inked: [hand], glass: [ownGlass], onTop: true, fog: 0, ink: 0.006, club: aloftNow ? INFRARED : dark ? MOON : club && [2, club[1], 0, 0], hot: aloftNow ? COLD : dark ? LAMP : null });
