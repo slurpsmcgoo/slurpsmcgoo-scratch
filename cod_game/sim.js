@@ -567,7 +567,7 @@ function lobAt(far, up) {
 /** The machine gun on a tank: whoever is at it never runs out. */
 export function roofGun(g, e, dir, ago = 0) {
   if (e.cool > 0) return null;
-  e.cool = rideOf(g, e)?.kind === 'nest' ? 0.055 : 0.1; // twenty a second, or near it: nobody could tell the shots apart
+  e.cool = rideOf(g, e)?.kind === 'nest' ? 0.045 : 0.1; // twenty a second, at sixty steps in one
   e.dug = rideOf(g, e)?.kind === 'nest'; // steadier
   e.loud = g.t;
   launch(g, e, stray(e, dir), ago, SPEEDS.mg, { mg: true });

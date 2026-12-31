@@ -475,7 +475,7 @@ export function botGun(g, e, dt, random) {
   const foe = e.aim && g.ents[e.aim.id];
   if (!foe && t.homes && !t.homes[g.line] && random() < dt * 0.3) return void leave(g, e); // the fighting has moved on
   if (!foe || foe.dead || foe.tank) return;
-  const d = Math.hypot(foe.x - e.x, foe.z - e.z), nest = !modelOf(t).wheel, lead = (d / (nest ? 850 : 80)) * L.lead, wob = L.error * (nest ? 0.35 : 1.1); // on three legs it hardly moves
+  const d = Math.hypot(foe.x - e.x, foe.z - e.z), nest = !modelOf(t).wheel, lead = (d / (nest ? 850 : 80)) * L.lead, wob = L.error * (nest ? 0.5 : 1.1); // on three legs it hardly moves
   const want = Math.atan2(-(foe.x + foe.vx * lead - e.x), -(foe.z + foe.vz * lead - e.z)) + Math.sin(g.t * 3.1 + e.id) * wob, most = L.turn * dt, off = turnTo(e.yaw, want);
   e.yaw += Math.max(-most, Math.min(most, off));
   e.pitch = Math.atan2(foe.y + middle(foe) - e.y - EYE, d) + Math.sin(g.t * 2.3 + e.id * 2) * wob * 0.5;

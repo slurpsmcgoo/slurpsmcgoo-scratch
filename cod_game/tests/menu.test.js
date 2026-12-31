@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { thumpAt } from '../sound.js';
 
@@ -15,4 +16,10 @@ test('the title jumps with the kicks, and goes on doing so once the song has gon
 test('Cod Life takes the touches, and not what is under it', async () => {
   const { readFile } = await import('node:fs/promises'), page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(page, /[}\n]#real\{position:fixed;inset:0;pointer-events:auto;touch-action:none/); // a rule of its own: it was once stuck to the end of another, and nobody could swim
+});
+
+test('nothing half made is shown while the game loads, and all of it once it has', () => {
+  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), main = readFileSync(new URL('../main.js', import.meta.url), 'utf8');
+  assert.ok(page.includes('<body class="loading">') && /\.loading>:not\(script\)\{visibility:hidden!important\}/.test(page));
+  assert.equal(main.split("classList.remove('loading')").length, 3, 'with 3D, and without');
 });

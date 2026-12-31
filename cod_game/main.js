@@ -11,6 +11,7 @@ import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { CHIEF, POTS, RANKS, dress, tall as towering } from './gear.js';
 import { CLASSES, both, classOf, coming, fleet, front, open as openNow } from './landing.js';
+import { did } from './verbs.js';
 import { SIGHTED, drawCraft, drawShell, gunner as mgCod, vehicle, warGun } from './warview.js';
 import { FEATS, featFor, wonBy } from './feats.js';
 import { around, floorAt, ownMap } from './dig.js';
@@ -2278,7 +2279,7 @@ function hud(me) {
   const rest = folk(g).filter((e) => e !== me).reduce((a, b) => (b.score > (a?.score ?? -1) ? b : a), null);
   const under = g.salvo && !me.dead && Math.hypot(me.x - g.salvo.x, me.z - g.salvo.z) < WIDE + 6;
   const falls = front(g) && !me.dead && !g.winner && coming(g, 1.1).some((s) => Math.hypot(s.x - me.x, s.z - me.z) < 11), war = WAR[me.w];
-  const say = g.winner || pointing ? '' : me.boat ? 'Keep your head down. Out when the ramp drops' : falls ? 'Incoming! Get down' : war && me.cool > war.every + 0.05 && !me.dead ? 'Loading' : under ? 'Incoming! Get out of there' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? (front(g) && me.how === 'salvo' ? 'A shell landed on you' : 'You codded yourself') : `${me.killer} ${VERBS[me.how] ?? 'codded'} you`) : '') : me.heat > 0.08 ? 'You’re being cooked!' : me.reload && !me.w ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
+  const say = g.winner || pointing ? '' : me.boat ? 'Keep your head down. Out when the ramp drops' : falls ? 'Incoming! Get down' : war && me.cool > war.every + 0.05 && !me.dead ? 'Loading' : under ? 'Incoming! Get out of there' : net?.quiet > 1.5 ? 'Waiting for the host…' : me.dead ? (me.killer ? (me.killer === 'You' ? (front(g) && me.how === 'salvo' ? 'A shell landed on you' : 'You codded yourself') : `${me.killer} ${did(me.how, 'you')}`) : '') : me.heat > 0.08 ? 'You’re being cooked!' : me.reload && !me.w ? 'Reloading cod' : me.shield > 0 && g.t > 2 ? 'Slippery! No one can hit you yet' : '';
   const hint = partying() ? hudParty(me) : me.grounded && !climbed && ladderAt(g.map, me) ? 'Swim into the ladder to climb it' : '';
   climbed ||= !me.grounded && me.y > 3 && !!ladderAt(g.map, me);
   const b = g.bomb, eyesOf = watched(), ride = !fly && !demo() && g.tanks.length ? boardable(g, me) : null, mount = tankOf(g, me) ?? rideOf(g, me), up = !!me.ride, lying = !ride && !mount && !fly && !demo() && !g.winner ? offered(g, me)?.s : null;
@@ -2429,13 +2430,12 @@ function mark(vp, eye, mix, from) {
     el.style.transform = `translate(${px.toFixed(1)}px,${(plain ? (0.5 - v / 2) * innerHeight : py).toFixed(1)}px) translate(-50%,-50%)`;
   });
 }
-const VERBS = { tank: 'tanked', dart: 'skewered', mg: 'mowed down', squash: 'flattened', shot: 'codded', rail: 'spiked', deep: 'spiked', rocket: 'codsploded', lob: 'codsploded', shell: 'blasted', both: 'double-barrelled', plate: 'sliced', zap: 'cooked', mini: 'shredded', smg: 'hushed', snipe: 'sniped', garand: 'shot', tommy: 'gunned down', karbine: 'picked off', mp: 'gunned down', salvo: 'shelled', saw: 'sawed up', musket: 'shot down', codonet: 'ran through', copter: 'strafed', bite: 'bit', spit: 'spat on', pop: 'burst on', slam: 'squashed', sting: 'stung', nade: 'codsploded', keg: 'barrelled', slap: 'slapped' };
 function feed(by, who, how) {
   if (by === who && how === 'salvo' && front(g)) { // nobody's doing
     lines = [...lines, { html: `${codIcon(css(tint(who.id)))}A shell got ${safe(label(who).replace('You', 'you'))}${botMark(who)}`, until: clock + 4 }].slice(-4);
     return drawFeed();
   }
-  lines.push({ html: `${safe(label(by))}${botMark(by)}${honours(by)}${codIcon(css(tint(by.id)))}${VERBS[how] ?? 'codded'} ${safe(by === who ? (by.id === seat ? 'yourself' : 'themselves') : label(who).replace('You', 'you'))}${by === who ? '' : botMark(who)}`, until: clock + 4 });
+  lines.push({ html: `${safe(label(by))}${botMark(by)}${honours(by)}${codIcon(css(tint(by.id)))}${did(how, `${safe(by === who ? (by.id === seat ? 'yourself' : 'themselves') : label(who).replace('You', 'you'))}${by === who ? '' : botMark(who)}`)}`, until: clock + 4 });
   lines = lines.slice(-4);
   drawFeed();
 }
@@ -3856,8 +3856,9 @@ if (gfx) {
   if (life) codLife(LIVES[location.hash]); // from /codlife or /codlifetrivia
   arrive();
   if (tuneful && !sound.isMuted()) sound.unlock(); // most browsers wait for a tap, but not all, and it can be fetched meanwhile
-  requestAnimationFrame(frame);
+  requestAnimationFrame((t) => { frame(t); document.body.classList.remove('loading'); }); // with something behind it
 } else {
+  document.body.classList.remove('loading');
   watch();
   showMenu('This browser can’t show 3D', 'Cod needs WebGL 2. Try a newer browser.');
 }

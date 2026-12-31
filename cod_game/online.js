@@ -292,7 +292,7 @@ export class Host {
         roost(rideOf(g, e), e);
         if (m.k === 'grab') climb(g, e);
         if (m.k !== 'fire' || e.due > g.t) return;
-        e.due = Math.max(e.due ?? 0, g.t - 0.4) + (rideOf(g, e).kind === 'nest' ? 0.052 : 0.095);
+        e.due = Math.max(e.due ?? 0, g.t - 0.4) + (rideOf(g, e).kind === 'nest' ? 0.047 : 0.095);
         Object.assign(e, { cool: 0, fired: Number.isInteger(m.n) ? m.n - 1 : e.fired });
         roofGun(g, e, dir, ago);
         return;
