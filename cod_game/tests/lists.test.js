@@ -1,3 +1,4 @@
+import './plain.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { BREATHER, LISTS, fullest, isList, upNext } from '../lists.js';

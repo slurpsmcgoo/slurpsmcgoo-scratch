@@ -1,3 +1,4 @@
+import './plain.mjs';
 import assert from 'node:assert/strict';
 import { fromWire } from '../wire.js';
 import { after, before, test } from 'node:test';

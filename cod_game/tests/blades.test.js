@@ -1,3 +1,4 @@
+import './plain.mjs';
 // The Long cod (a bolt-action sniper rifle) and the Codsaw.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

@@ -1,3 +1,4 @@
+import './plain.mjs';
 // Jump pads: every one of them, flown.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

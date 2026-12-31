@@ -1,3 +1,4 @@
+import './plain.mjs';
 // Two guns each: swapping one for another, and where the old one goes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

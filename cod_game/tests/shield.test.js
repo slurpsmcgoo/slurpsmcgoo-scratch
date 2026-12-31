@@ -1,3 +1,4 @@
+import './plain.mjs';
 // The cod shield, what gets round it, and how plates fly.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
