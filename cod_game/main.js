@@ -297,7 +297,10 @@ function askLevel(list) {
   $('cday-field').hidden = !landing;
   ['Attack', 'Defend'].forEach((s, i) => { $('cday-side').children[i].textContent = landing ? s : ['The Six', `The ${playedRules(rules).cods - rules.squad}`][i]; });
   $('cday-squad').hidden = list !== 'six' || !alone;
-  for (const b of $('cday-squad').querySelectorAll('[data-v]')) b.setAttribute('aria-checked', +b.dataset.v === rules.squad);
+  $('cday-foes').hidden = $('cday-squad').hidden;
+  for (const [id, k] of [['cday-squad', 'squad'], ['cday-foes', 'foes']]) for (const b of $(id).querySelectorAll('[data-v]')) b.setAttribute('aria-checked', +b.dataset.v === rules[k]);
+  $('cday-foes').children[1].textContent = `Fair: ${16 + 7 * rules.squad}`;
+  $('cday-foes').lastElementChild.textContent = 64 - rules.squad;
   asking = alone ? null : list;
   const on = { 'cday-field': list, 'cday-side': side, 'cday-alone': alone ? '1' : '0' };
   for (const [id, v] of Object.entries(on)) for (const b of $(id).children) b.setAttribute('aria-checked', b.dataset.v === v);
@@ -306,7 +309,7 @@ function askLevel(list) {
   if (!alone) findGoing(list);
 }
 for (const id of ['cday-side', 'cday-alone']) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; store(id === 'cday-side' ? sideKey(own) : 'cod-alone', v); sound.change(); askLevel(own); });
-$('cday-squad').addEventListener('click', (e) => { const v = +e.target.closest('[data-v]')?.dataset.v; if (!v) return; setRules({ ...rules, squad: v }); store(ownKey(), JSON.stringify(rules)); sound.change(); askLevel(own); });
+for (const [id, k] of [['cday-squad', 'squad'], ['cday-foes', 'foes']]) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; setRules({ ...rules, [k]: +v }); store(ownKey(), JSON.stringify(rules)); sound.change(); askLevel(own); });
 const sideKey = (list) => (list === 'six' ? 'cod-six-side' : 'cod-side');
 /** People already playing this kind of match, at whatever level: they can be joined instead. */
 async function findGoing(list) {

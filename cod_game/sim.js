@@ -1708,8 +1708,8 @@ function choose(g, e, d) {
   const got = [+hasGun(g, e), e.rails, e.rockets, e.shells, e.plates, e.watts, e.belt, e.slugs, e.rounds, e.fuel, e.flint, e.garand, e.tommy, e.karbine, e.mp];
   return best.find((w) => got[w] > 0 && !(w === 10 && e.ram > 0 && d > 4) && !(w === 7 && d > (g.rules.hard ? 40 : 13)) && !(w === 2 && d < 5)) ?? (hasGun(g, e) ? 0 : Math.max(0, loaded(e)));
 }
-/** Does this one charge with an empty Codsket? It changes its mind from life to life. */
-const reckless = (e) => (e.id * 7 + (e.life || 0)) % 3 > 0;
+/** Where everybody has a Codsket: does this one charge with an empty one? It changes its mind from life to life. */
+const reckless = (g, e) => (six(g) || g.rules.hard === 2) && (e.id * 7 + (e.life || 0)) % 3 > 0;
 /** Somewhere near, out of sight of foe, to get to and be hidden. */
 function shelter(g, e, foe, far) {
   let best = null, least = Infinity;
@@ -1863,7 +1863,7 @@ function runBot(g, e, dt) {
     if (Math.abs(off) < 0.08) fire(g, e, to.map((v) => v / far));
     return void move(g, e, Math.cos(e.yaw) * Math.sin(g.t * 1.7 + e.id) * 0.6, -Math.sin(e.yaw) * Math.sin(g.t * 1.7 + e.id) * 0.6, false, dt, false);
   }
-  const watching = e.aim && g.ents[e.aim.id], slaps = slapping(g, e) || (e.w === 10 && e.ram > 0 && !!watching && Math.hypot(watching.x - e.x, watching.z - e.z) < (reckless(e) ? 30 : 8)); // near enough for the codonet: in with it. Two in three don't wait to load, but charge from wherever they are. The others keep off, and load
+  const watching = e.aim && g.ents[e.aim.id], slaps = slapping(g, e) || (e.w === 10 && e.ram > 0 && !!watching && Math.hypot(watching.x - e.x, watching.z - e.z) < (reckless(g, e) ? 30 : 8)); // near enough for the codonet: in with it. Two in three don't wait to load, but charge from wherever they are. The others keep off, and load
   // Getting nowhere for two seconds: forget that goal, and wander until we are free.
   const posted = front(g) && (e.team || sheltering(g, e)) && e.goal && Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 3; // standing where they should be isn't being stuck
   if (!e.rest || e.aim || g.bomb || posted || Math.hypot(e.x - e.rest[0], e.z - e.rest[1]) > 0.6) e.rest = [e.x, e.z, g.t];

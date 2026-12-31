@@ -103,7 +103,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
 #who{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center}#who span{display:flex;gap:6px;align-items:center}#who svg{width:26px}
 #set{display:grid;gap:10px}#bots{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#bots button{padding:8px 2px;border-radius:12px;background:#fff2;font-size:15px}#bots [aria-checked=true]{background:#7ad0ff;color:#23180a}
 #note:empty{display:none}
-.pick{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:16px;background:#0007}.pick button{padding:7px 2px;border-radius:12px;background:none;font-size:15px}.pick [aria-checked=true]{background:#fff;color:#23180a;text-shadow:none}
+.pick{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:16px;background:#0007}.pick b{align-self:center;font-size:15px;padding-left:10px;text-align:left}.pick button{padding:7px 2px;border-radius:12px;background:none;font-size:15px}.pick [aria-checked=true]{background:#fff;color:#23180a;text-shadow:none}
 #version{position:absolute;z-index:5;left:max(10px,var(--l));bottom:max(3px,calc(var(--b) - 16px));padding:1px 5px;border-radius:7px;background:#0005;font-size:12px;line-height:1.35;pointer-events:none;opacity:.85}#version.old{pointer-events:auto;background:#ffd76a;color:#23180a;opacity:1;padding:6px 10px;font-size:14px}
 #gorecam{position:absolute;inset:0;overflow:hidden}#gorecam i{position:absolute;animation:drip 2.6s ease-in forwards}
 @keyframes drip{0%{opacity:.95}60%{opacity:.85}to{opacity:0;translate:0 46px}}
@@ -190,6 +190,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
     <div class="pick" id="cday-side" role="radiogroup" aria-label="Side"><button type="button" role="radio" data-v="0">Attack</button><button type="button" role="radio" data-v="1">Defend</button><button type="button" role="radio" data-v="2">Spectate</button></div>
     <div class="pick" id="cday-alone" role="radiogroup" aria-label="With whom"><button type="button" role="radio" data-v="0">Online</button><button type="button" role="radio" data-v="1">Just bots, my rules</button></div>
     <div class="pick" id="cday-squad" role="radiogroup" aria-label="How many of the Six" hidden><b>Squad</b><button type="button" role="radio" data-v="1">1</button><button type="button" role="radio" data-v="2">2</button><button type="button" role="radio" data-v="3">3</button><button type="button" role="radio" data-v="4">4</button><button type="button" role="radio" data-v="5">5</button><button type="button" role="radio" data-v="6">6</button></div>
+    <div class="pick" id="cday-foes" role="radiogroup" aria-label="How many against them" hidden><b>Enemies</b><button type="button" role="radio" data-v="0">0</button><button type="button" role="radio" data-v="10">10</button><button type="button" role="radio" data-v="20">20</button><button type="button" role="radio" data-v="30">30</button><button type="button" role="radio" data-v="45">45</button><button type="button" role="radio" data-v="63">63</button></div>
   </div>
   <button class="go" id="onward" hidden><i></i><span>Next match<small></small></span></button>
   <div id="rate" class="panel" hidden></div>

@@ -54,6 +54,12 @@ test('the black copter sets them down, however many there are, and then goes', (
     assert.equal(heli(g), null);
   }
 });
+test('as many against them as somebody likes, up to a full match', () => {
+  for (const [squad, foes, many] of [[1, 63, 63], [6, 63, 58], [1, 0, 23], [6, 0, 58], [2, 10, 10]]) {
+    const g = createGame({ map: 'codworth', bots: 63, seats: 64, rules: { ...rules, squad, foes }, seed: 5 }), there = g.ents.filter((e) => !e.off);
+    assert.deepEqual([there.filter((e) => !e.team).length, there.filter((e) => e.team).length], [squad, many]);
+  }
+});
 test('no rank comes back by the pick-up once the guns are silent', () => {
   const g = still(), foe = g.ents.find((e) => e.team), [x, z] = g.map.six.out;
   g.ops.phase = 1;
