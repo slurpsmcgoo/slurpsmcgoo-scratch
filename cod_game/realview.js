@@ -89,6 +89,13 @@ export function openReal({ gfx, sound, touch, turning, home, next, calm = false 
     line('b', e.right ? 'That was a good one.' : `That one was off. It was ${'ABCD'[e.was]}: ${picks[0]}.`);
     line('i', e.right ? fact : `${fact} And somebody big has heard you.`);
   }
+  let padded = null;
+  /** From a controller: { x, z, look: [right, up], dart, rest }. */
+  function steer(p, dt, speed) {
+    if (p.rest) return rest();
+    look(p.look[0] * 2.6 * dt * speed, -p.look[1] * 1.8 * dt * speed, 1);
+    padded = p;
+  }
   /** One step. Everything a cod finds out, it finds out here. */
   function tick(dt) {
     clock += dt;
@@ -96,13 +103,16 @@ export function openReal({ gfx, sound, touch, turning, home, next, calm = false 
     if (!ended) {
       const k = (...c) => +c.some((x) => keys.has(x));
       if (!touch || keys.size) { input.x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'); input.z = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'); }
+      if (padded && (padded.x || padded.z || padded.was)) { input.x = padded.x; input.z = padded.z; }
       bolt = Math.max(0, bolt - dt);
-      const dart = !!k('ShiftLeft', 'ShiftRight', 'Space') || bolt > 0;
-      for (const e of live(r, { ...input, z: bolt > 0 && !input.x && !input.z ? 1 : input.z, burst: dart }, dt)) {
+      const dart = !!k('ShiftLeft', 'ShiftRight', 'Space') || bolt > 0 || !!padded?.dart;
+      const swims = padded && !!(padded.x || padded.z);
+      for (const e of live(r, { ...input, z: dart && !input.x && !input.z && !keys.size ? 1 : input.z, burst: dart }, dt)) {
         if (e.type === 'eat') sound.munch();
         if (['ask', 'left', 'answer'].includes(e.type)) quiz(e);
         if (e.type === 'gone') { sound.munch(); if (e.how === 'cod') sound.tail(1, 185); gone = 0.001; navigator.vibrate?.(200); }
       }
+      padded = swims ? { x: 0, z: 0, was: true } : null; // let go, unless it says otherwise by the next step
       if (box.className === 'intro' && r.t > 9) box.className = '';
     }
     if (gone && !ended) { gone += dt; if (r.over.how === 'hook') r.y += dt * 3.2 * Math.min(1, gone); if (gone > (r.over.how === 'hook' ? 2.6 : 0.7)) stop(); }
@@ -223,7 +233,8 @@ export function openReal({ gfx, sound, touch, turning, home, next, calm = false 
   }
   return {
     start(quizzes = false) { trivia = quizzes; open = true; box.hidden = false; sound.unlock(); begin(); },
-    tick, draw,
+    tick, draw, steer, rest,
+    get waiting() { return still || !!ended; },
     get r() { return r; }, input, // for automated checks
   };
 }
