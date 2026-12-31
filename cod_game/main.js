@@ -214,17 +214,25 @@ let quickly = null; // what we are playing that way, on this device: { list, las
 const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
 const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
 $('lists').innerHTML = ['big', 'quick', 'squads', 'zombies'].map(listCard).join('');
-$('lists-too').innerHTML = ['hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button>`;
+$('lists-too').innerHTML = ['hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
-function codLife() {
-  ocean ??= openReal({ gfx, sound, touch, calm, turning: () => feel.look / 100, home: () => { if (location.hash === '#codlife') history.replaceState(null, '', location.pathname); goHome(); } });
+/** trivia: with bottles on the bottom, and questions in them. */
+function codLife(trivia = false) {
+  ocean ??= openReal({ next: another, gfx, sound, touch, calm, turning: () => feel.look / 100, home: () => { if (asksLife()) history.replaceState(null, '', location.pathname); goHome(); } });
   mode = 'real';
   $('menu').hidden = $('hud').hidden = $('touch').hidden = true;
   document.body.classList.remove('front');
-  ocean.start();
+  ocean.start(trivia);
 }
-$('realistic').addEventListener('click', codLife);
-addEventListener('hashchange', () => { if (location.hash === '#codlife' && demo() && !net) codLife(); });
+let dealt = []; // questions for Cod Life Trivia. What has been asked counts for Cod School too, and the other way round
+function another() {
+  if (!dealt.length) { const asked = (saved('cod-asked') ?? []).filter?.((i) => QUESTIONS[i]) ?? []; dealt = deal(asked); store('cod-asked', JSON.stringify(asked)); }
+  return dealt.pop();
+}
+const LIVES = { '#codlife': false, '#codlifetrivia': true }, asksLife = () => Object.hasOwn(LIVES, location.hash);
+$('realistic').addEventListener('click', () => codLife());
+$('curious').addEventListener('click', () => codLife(true));
+addEventListener('hashchange', () => { if (asksLife() && demo() && !net) codLife(LIVES[location.hash]); });
 for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) quickPlay(b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
 $('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
@@ -3665,10 +3673,10 @@ if (gfx) {
   document.body.classList.toggle('touch', touch);
   showAccount();
   goHome();
-  const life = location.hash === '#codlife', shown = /^#arena=([\w-]{6,20})$/.exec(location.hash)?.[1], invited = shown || life ? '' : tidyCode(location.hash.slice(1));
+  const life = asksLife(), shown = /^#arena=([\w-]{6,20})$/.exec(location.hash)?.[1], invited = shown || life ? '' : tidyCode(location.hash.slice(1));
   if (shown) visitMade(shown);
   if (invited.length === 5) meet(invited);
-  if (life) codLife(); // from /codlife
+  if (life) codLife(LIVES[location.hash]); // from /codlife or /codlifetrivia
   arrive();
   if (tuneful && !sound.isMuted()) sound.unlock(); // most browsers wait for a tap, but not all, and it can be fetched meanwhile
   requestAnimationFrame(frame);
