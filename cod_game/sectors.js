@@ -7,6 +7,7 @@ import { clearings, conclude, flood, placeAt } from './sim.js';
 import { moveUp } from './tank.js';
 
 export const TAKE = 8; // seconds for one cod to undo what the others have, and as many again to make it their own
+const BEACHHEAD = 22; // and for the first line, where getting there is most of it
 const HOLD = 40; // the same on C-Day, where it is only done once
 const HANDS = 3; // more than this many at once make it no quicker
 const DRAIN = 14; // how much of all the tickets goes in a minute, in hundredths, when the others hold everything
@@ -14,6 +15,8 @@ const GRIND = 12; // and at Codterloo, where there is one to hold
 /** Codterloo's battle: one place in the middle, and whoever falls comes back from home, in ranks. */
 export const battle = (g) => g.rules.mode === 'sectors' && g.rules.hard === 2;
 const RANK = 10, REST = 2.5; // seconds between one rank and the next, and the least anybody waits
+/** Which rank came back last in a battle, counted from the start of the match, or -1 where nobody comes back in ranks. */
+export const rankOf = (g) => (battle(g) ? Math.floor(g.t / RANK) : -1);
 /** How long somebody who falls now is out. */
 export const outFor = (g) => { if (!battle(g)) return g.rules.respawn; const left = RANK - (g.t % RANK); return left < REST ? left + RANK : left; };
 /** The sectors of a match: all the arena has, or for a battle only what is in the middle, which is two where something stands between them. */
@@ -115,7 +118,7 @@ export function runSectors(g, dt) {
     const [side, next] = [...teams].sort((p, q) => s.who[q] - s.who[p]), more = s.who[side] - s.who[next];
     const crew = near.filter((e) => e.team === side), tell = (what, team) => g.events.push({ type: 'sector', what, team, s: i, id: crew[0]?.id ?? -1, ids: crew.map((e) => e.id) });
     if (more) { // down comes whatever flag is up, and then up goes theirs
-      const by = (Math.min(HANDS, more) * dt) / (front(g) ? HOLD : TAKE);
+      const by = (Math.min(HANDS, more) * dt) / (front(g) ? (g.line ? HOLD : BEACHHEAD) : TAKE);
       if (s.lead !== side && s.lean > by) s.lean -= by;
       else if (s.lead !== side) {
         if (s.own >= 0) { tell('lose', s.own); s.own = -1; }

@@ -9,9 +9,9 @@ import { HARDER, cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
-import { beside, board, boardable, botDrive, botGun, man, circle, dent, dodge, drive, metTank, park, rayGround, rayTank, rideOf, rock, runTanks, skewer, spare } from './tank.js';
+import { beside, board, boardable, botDrive, botGun, leave, man, circle, dent, dodge, drive, metTank, park, rayGround, rayTank, rideOf, rock, runTanks, skewer, spare } from './tank.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
-import { CLASSES, classOf, ferry, front, landAt, seatFor, stray as strayShell, SHARE } from './landing.js';
+import { CLASSES, armsOf, classOf, ferry, front, landAt, seatFor, stray as strayShell, SHARE, inbound } from './landing.js';
 import { SLUMP, STAY, TOUGH, busy, copterAt, sway, volley } from './copter.js';
 
 export const RADIUS = 0.55;
@@ -262,9 +262,9 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   if (inRange(g) && map !== YARD.id) { const at = aside(g.map); if (at) g.picks.push({ kind: 'salvo', x: at[0], z: at[1], y: groundAt(place, ...at), wait: RARE.salvo[0] }); }
   if (g.level.plan && place.size >= 26 && bots > place.size * 0.1 && !open) perchesOf(place); // takes a moment, so not in the middle of the match
   deal(g);
+  g.head = tour && g.rules.tour && !party(g) ? TOUR : 0; // before anybody is given a seat in a landing craft
   for (const e of g.ents) if (!e.off && !e.zombie) { spawn(g, e); if (school(g)) enrol(e); }
   g.events.length = 0;
-  g.head = tour && g.rules.tour && !party(g) ? TOUR : 0;
   return g;
 }
 
@@ -337,13 +337,20 @@ const LOADS = { rails: SPECIALS, rockets: SPECIALS, shells: SHELLS, plates: PLAT
 /** Can this cod use weapon w now? */
 export const usable = (g, e, w) => (w ? e[WEAPONS[w].special] > 0 : hasGun(g, e) || loaded(e) < 0);
 /** Do the big weapons never run out? */
-const KINDS = { gun: 0, rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9, musket: 10, garand: 11, tommy: 12, karbine: 13, mp: 14 };
+const KINDS = { gun: 0, rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9, musket: 10, garand: 11, tommy: 12, karbine: 13, mp: 14, ammo: 15 }; // and what the fallen drop in 1944, which is nobody's weapon
 export const endless = (g) => g.rules.ammo === 'endless' || single(g) > 0;
 /** What a cod starts a life with. */
 const all = (g) => ({ mag: MAG, gun: allows(g, 0), nades: g.rules.nades, rails: g.rules.guns === 'all' && allows(g, 1) ? SPECIALS : 0, rockets: g.rules.guns === 'all' && allows(g, 2) ? SPECIALS : 0, shells: g.rules.guns === 'all' && allows(g, 3) ? SHELLS : 0, barrels: 2, plates: g.rules.guns === 'all' && allows(g, 4) ? PLATES : 0, watts: g.rules.guns === 'all' && allows(g, 5) ? WATTS : 0, belt: g.rules.guns === 'all' && allows(g, 6) ? BELT : 0, slugs: g.rules.guns === 'all' && allows(g, 7) ? SLUGS : 0, rounds: g.rules.guns === 'all' && allows(g, 8) ? ROUNDS : 0, fuel: g.rules.guns === 'all' && allows(g, 9) ? FUEL : 0, flint: +(g.rules.guns === 'all' && allows(g, 10)), ram: 0, spin: 0, heat: 0, warm: 0, bloom: 0, burst: 0, fired: 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: g.rules.guns === 'all' && !allows(g, 0) && g.rules.arms ? Math.log2(g.rules.arms & -g.rules.arms) : 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false, ...Object.fromEntries(Object.entries(WAR).map(([w, { how }]) => [how, g.rules.guns === 'all' && allows(g, +w) ? LOADS[how] : 0])) });
+/** Somebody picks a class. It counts from their next life, or at once while everybody waits for the match to begin. */
+export function pickClass(g, e, k) {
+  if (!g.rules.kits || !CLASSES[k]) return false;
+  e.kind = k;
+  if (touring(g) && !e.dead) Object.assign(e, kit(g, e));
+  return true;
+}
 export function kit(g, e) {
-  if (!front(g) || !e) return all(g);
-  const { nades, guns, other } = CLASSES[classOf(e)], mine = e.team ? other : guns, none = Object.fromEntries(Object.keys(LOADS).map((k) => [k, 0]));
+  if (!g.rules.kits || !e) return all(g);
+  const { nades, guns, other } = CLASSES[classOf(e)], mine = armsOf(g, e) ? other : guns, none = Object.fromEntries(Object.keys(LOADS).map((k) => [k, 0]));
   return { ...all(g), ...none, nades, w: mine[0][0], ...Object.fromEntries(mine.map(([w, n]) => [WEAPONS[w].special, n])) };
 }
 /** A killstreak tops up grenades and any big weapon you hold. */
@@ -352,9 +359,9 @@ export function restock(g, e) {
   for (const n in LOADS) if (e[n] > 0) e[n] = Math.max(e[n], LOADS[n]);
 }
 /** Things lying about: which number each one fills, and how full. */
-const PICKS = { rail: ['rails', SPECIALS], rocket: ['rockets', SPECIALS], shell: ['shells', SHELLS], plate: ['plates', PLATES], zap: ['watts', WATTS], mini: ['belt', BELT], smg: ['slugs', SLUGS], snipe: ['rounds', ROUNDS], saw: ['fuel', FUEL], musket: ['flint', 1], garand: ['garand', 72], tommy: ['tommy', 180], karbine: ['karbine', 45], mp: ['mp', 192], gun: ['gun', 1], armor: ['armor', ARMOR], copter: ['copter', 1], salvo: ['salvo', 1] };
+const PICKS = { rail: ['rails', SPECIALS], rocket: ['rockets', SPECIALS], shell: ['shells', SHELLS], plate: ['plates', PLATES], zap: ['watts', WATTS], mini: ['belt', BELT], smg: ['slugs', SLUGS], snipe: ['rounds', ROUNDS], saw: ['fuel', FUEL], musket: ['flint', 1], garand: ['garand', 72], tommy: ['tommy', 180], karbine: ['karbine', 45], mp: ['mp', 192], ammo: ['pouch', 1], gun: ['gun', 1], armor: ['armor', ARMOR], copter: ['copter', 1], salvo: ['salvo', 1] };
 export const isPick = (kind) => Object.hasOwn(PICKS, kind);
-const wants = (e, kind, g) => (['copter', 'salvo'].includes(kind) ? !e[kind] : e[PICKS[kind][0]] < loadOf(kind, g));
+const wants = (e, kind, g) => (kind === 'ammo' ? short(g, e) : ['copter', 'salvo'].includes(kind) ? !e[kind] : e[PICKS[kind][0]] < loadOf(kind, g));
 const SCARCE = { rail: 2, rocket: 1.5, snipe: 1.5, plate: 1.5 }; // how much longer the strongest take to come back
 const RARE = { copter: [50, 110], salvo: [130, 200] }; // seconds until one first lies about, and until the next after somebody takes it
 /** Where: in the middle, or as near as there is room. It depends on the arena alone, so guests know too. */
@@ -376,7 +383,17 @@ function aside(map) {
   return clearings(map).filter(([x, z]) => !taken.some(([a, b]) => Math.hypot(a - x, b - z) < 3)).sort((p, q) => cost(p) - cost(q) || p[0] - q[0] || p[1] - q[1])[0];
 }
 const loadOf = (kind, g) => (kind === 'plate' && g?.rules.few ? 2 : PICKS[kind][1]);
-export const give = (e, kind, g, n = loadOf(kind, g)) => { if (kind === 'musket' && !e.flint) e.ram = 0; e[PICKS[kind][0]] = Math.max(+e[PICKS[kind][0]] || 0, n); };
+/** Somebody with a class: what they had to begin with, of each gun. */
+const issued = (g, e) => { const c = CLASSES[classOf(e)]; return { nades: c.nades, guns: armsOf(g, e) ? c.other : c.guns }; };
+const short = (g, e) => { if (!g?.rules.kits) return false; const { nades, guns } = issued(g, e); return e.nades < nades || guns.some(([w, n]) => e[WEAPONS[w].special] <= n * 0.8); };
+/** A pouch: two fifths of what they had of each, in whole clips, so that what is in the gun stays as it was, and a grenade. */
+function refit(g, e) {
+  if (!g?.rules.kits) return;
+  const { nades, guns } = issued(g, e);
+  e.nades = Math.min(nades, e.nades + 1);
+  for (const [w, n] of guns) { const k = WEAPONS[w].special, clip = WAR[w]?.clip ?? 1; let more = Math.ceil((n * 0.4) / clip) * clip; while (more > 0 && e[k] + more > n) more -= clip; e[k] += more; }
+}
+export const give = (e, kind, g, n = loadOf(kind, g)) => { if (kind === 'ammo') return refit(g, e); if (kind === 'musket' && !e.flint) e.ram = 0; e[PICKS[kind][0]] = Math.max(+e[PICKS[kind][0]] || 0, n); };
 
 // ---------- two guns ----------
 export const HANDS = 2;
@@ -519,9 +536,24 @@ export function spawn(g, e) {
   Object.assign(e, { ...kit(g, e), boat: 0, x: best[0], y, z: best[1], px: best[0], py: y, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
   if (e.dummy) Object.assign(e, { yaw: Math.PI, shield: 0, armor: e.dummy.armor ?? 0, y: e.dummy.at[2] ?? y });
   e.off = false;
+  e.came = g.t;
   if (sea) { e.boat = seatFor(g, e, () => random(g)); ferry(g, e); Object.assign(e, { px: e.x, py: e.y, pz: e.z, yaw: Math.PI }); } else if (front(g)) e.yaw = e.team ? 0 : Math.PI;
   e.life++;
   g.events.push({ type: 'spawn', id: e.id, x: e.x, z: e.z, ...(up === undefined ? {} : { y }), ...(e.boat ? { boat: e.boat } : {}), yaw: e.yaw, life: e.life });
+}
+/** C-Day: somebody would rather be on the other side. While they are out, before it begins or in their first moments. A bot changes places with
+ *  them, so that there are as many of each as before. Returns who has moved, or null. */
+export function crossOver(g, e, team) {
+  if (!front(g) || g.winner || ![0, 1].includes(team) || team === e.team || e.off) return null;
+  if (!e.dead && !touring(g) && !e.boat && g.t - (e.came ?? -99) > 6) return null;
+  const them = g.ents.filter((o) => !o.off && o.team === team), bots = them.filter((o) => o.bot), o = bots.find((b) => b.dead) ?? bots.find((b) => !b.tank && !b.ride) ?? bots[0];
+  if (!o && them.length > g.ents.filter((p) => !p.off && p.team === e.team).length) return null; // only people there, and more of them already
+  for (const [who, to] of [[e, team], ...(o ? [[o, e.team]] : [])]) {
+    if (who.tank || who.ride) leave(g, who);
+    Object.assign(who, { team: to, aim: null, goal: null, plan: null });
+    if (!who.dead) spawn(g, who);
+  }
+  return [e.id, ...(o ? [o.id] : [])];
 }
 /** Clear places in a part of the arena: [x0, z0, x1, z1]. */
 function within(g, [a, b, c, d]) {
@@ -591,7 +623,7 @@ function launch(g, e, dir, ago, speed, more) {
   const s = { id: ++g.shotId, ago, by: e.id, x: mx, y: my, z: mz, vx: (d[0] / len) * speed, vy: (d[1] / len) * speed, vz: (d[2] / len) * speed, life: SHOT_LIFE, spin: random(g) * 6, ...more };
   g.shots.push(s);
   g.events.push({ type: 'shot', id: e.id, shot: { ...s } });
-  if (g.rules.hard) pinDown(g, e, s, more.rocket ? 0.5 : 0.22);
+  if (g.rules.hard) pinDown(g, e, s, more.rocket ? 0.6 : more.mg || more.mini ? 0.45 : 0.32);
 }
 /** In Hard Cod, bots who are shot at keep their heads down: they aim worse for a while. People see and feel it instead (main.js). */
 function pinDown(g, e, s, much) {
@@ -600,7 +632,7 @@ function pinDown(g, e, s, much) {
 /** Does a shot, from x, y, z on its way vx, vy, vz, go by near enough to make you duck? */
 export function nearMiss(o, s) {
   const v = Math.hypot(s.vx, s.vy, s.vz) || 1, d = [s.vx / v, s.vy / v, s.vz / v], q = [o.x - s.x, o.y + middle(o) - s.y, o.z - s.z], along = q[0] * d[0] + q[1] * d[1] + q[2] * d[2];
-  return along > 0 && along < 70 && Math.hypot(...q.map((n, i) => n - d[i] * along)) < 1.9;
+  return along > 0 && along < (s.mg ? 110 : 70) && Math.hypot(...q.map((n, i) => n - d[i] * along)) < (s.mg ? 3 : 2.1); // a machine gun is felt from further off
 }
 /** Where shots hurt their own side, is one of ours in the way, up to `far` metres off? Bots hold their fire then. */
 function mateAhead(g, e, far) {
@@ -637,7 +669,7 @@ export function fire(g, e, dir, ago = 0) {
       return 'fire';
     }
     if (!endless(g)) e.rockets--;
-    e.cool = 0.95;
+    e.cool = g.rules.kits ? TUBE : 0.95;
     const lock = lockOn(g, e, dir);
     launch(g, e, g.rules.hard && !e.bot ? stray(e, dir, true) : dir, ago, ROCKET_SPEED, { rocket: true, life: 3, ...(lock ? { seek: lock.by, ...(slips(e) ? { slip: true } : {}) } : {}) });
     return 'fire';
@@ -718,6 +750,7 @@ export function fire(g, e, dir, ago = 0) {
   launch(g, e, dir, ago, SPEEDS.shot, { tight: !!e.deep && !g.rules.hard });
   return 'fire';
 }
+export const TUBE = 5; // seconds to load a rocket in 1944, by yourself
 const LOCK = 0.17, VEER = 2.6; // radians from the middle of the view that will do, and how fast a rocket can turn after it
 /** The cod copter that a rocket fired this way would follow, if any: an enemy's, near enough the middle, with nothing between. */
 export function lockOn(g, e, dir) {
@@ -1041,6 +1074,10 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   e.armor = 0;
   g.events.push({ type: 'cod', id: e.id, by, how, ...ward, ...more });
   if (e.zombie && e.score === PUFFER && !(e.fuse > 9)) (g.pops ??= []).push({ x: e.x, y: e.y + 0.8, z: e.z, by });
+  if (g.rules.kits && !e.boat) { // what they had on them
+    g.drops.push({ id: ++g.shotId, kind: 'ammo', n: 1, x: r2(e.x), y: r2(e.y), z: r2(e.z), t: g.t });
+    if (g.drops.length > 36) g.drops.shift();
+  }
   giveBack(g, e);
   dropFlag(g, e);
   if (g.sectors.length) lose(g, e);
@@ -1774,7 +1811,8 @@ function runBot(g, e, dt) {
   }
   const facing = e.aim && g.ents[e.aim.id], slaps = slapping(g, e) || (e.w === 10 && e.ram > 0 && !!facing && Math.hypot(facing.x - e.x, facing.z - e.z) < 8); // near enough for the codonet: straight in. Otherwise keep off, and load
   // Getting nowhere for two seconds: forget that goal, and wander until we are free.
-  if (!e.rest || e.aim || g.bomb || Math.hypot(e.x - e.rest[0], e.z - e.rest[1]) > 0.6) e.rest = [e.x, e.z, g.t];
+  const posted = front(g) && e.team && e.goal && Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 3; // standing where they should be isn't being stuck
+  if (!e.rest || e.aim || g.bomb || posted || Math.hypot(e.x - e.rest[0], e.z - e.rest[1]) > 0.6) e.rest = [e.x, e.z, g.t];
   else if (g.t - e.rest[2] > 2) { e.rest[2] = g.t; e.roam = g.t + 5; e.goal = null; e.think = 0; }
   const roaming = e.roam > g.t;
   e.think -= dt;
@@ -1910,7 +1948,7 @@ function runBot(g, e, dt) {
     if (e.aim.wait <= 0 && !(e.charge > 0) && Math.abs(off) < 0.12 && !slaps && !party(g) && !mateAhead(g, e, d) && sees(g.map, e, foe)) {
       if (e.nades && d > 6 && d < 15 && random(g) < L.toss * dt * (foe.tank ? 5 : 1)) toss(g, e, heading(want, 0.1), d * 0.95);
       const across = wits ? Math.min(1, Math.abs((foe.vx - e.vx) * -(foe.z - e.z) + (foe.vz - e.vz) * (foe.x - e.x)) / d / 9) : 0; // harder to hit when they cut across
-      const wobble = () => (random(g) + random(g) - 1) * (L.error + ([0, 6, 7].includes(e.w) ? HASTY : WAR[e.w] ? HASTY * 0.6 : 0)) * (1 + across * 0.8) * (1 + 1.6 * (e.pinned || 0)) * (e.w === 8 ? 0.6 : 1) * (post ? 0.6 : 1); // a scope makes a small mistake smaller
+      const wobble = () => (random(g) + random(g) - 1) * (L.error + ([0, 6, 7].includes(e.w) ? HASTY : WAR[e.w] ? HASTY * 0.6 : 0)) * (1 + across * 0.8) * (1 + 3.5 * (e.pinned || 0)) * (e.w === 8 ? 0.6 : 1) * (post ? 0.6 : 1); // a scope makes a small mistake smaller
       if (e.w === 3 && !g.rules.hard) e.deep = d < 4;
       if (e.w === 4 && e.cool <= 0) e.deep = random(g) < 0.4;
       if (e.w === 2 && e.cool <= 0) { // the big one, now and then, with room to get clear
@@ -1938,7 +1976,7 @@ export function tick(e, dt) {
   e.low += ((e.slide > 0 ? 1 : 0) - e.low) * Math.min(1, dt * 14);
   e.shield = Math.max(0, e.shield - dt);
   e.hurt = Math.max(0, e.hurt - dt);
-  if (e.pinned > 0) e.pinned = Math.max(0, e.pinned - dt * 0.55);
+  if (e.pinned > 0) e.pinned = Math.max(0, e.pinned - dt * 0.32);
   e.bloom = Math.max(0, e.bloom - dt * (e.cool > 0 ? 2.5 : 14));
   if (e.warm > 0) e.warm -= dt; else e.heat = Math.max(0, e.heat - dt * 0.5); // cools once out of the beam
   if (e.w === 10 && e.ram > 0) e.ram = Math.max(0, e.ram - dt);
@@ -2379,6 +2417,13 @@ function hold(g, e) {
 
 /** C-Day's shells, one after another. */
 function runShells(g) {
+  for (const b of inbound(g, g.pounded ?? 0)) if (b.left <= 0) { // from the ships: it only chips what it hits
+    g.pounded = b.t;
+    if (!b.hard || !g.rules.dig) continue;
+    const at = [r2(b.x), r2(b.y), r2(b.z)];
+    g.events.push({ type: 'chip', id: 0, x: at[0], y: at[1], z: at[2], k: 0.5 });
+    blow(g, ...at, false, 0.5);
+  }
   for (let s = strayShell(g, g.shells); s.t <= g.t; s = strayShell(g, ++g.shells)) explode(g, { id: ++g.shotId, by: g.ents.find((e) => e.team === 1 && !e.off)?.id ?? 0, x: s.x, y: topAt(g.map, s.x, s.z) + 0.2, z: s.z, huge: true, wild: true });
 }
 /** When the match ends by the clock, or 0. A party ends with the song. */

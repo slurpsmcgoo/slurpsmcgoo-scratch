@@ -1,6 +1,6 @@
 // What C-Day looks like: its guns, vehicles, emplacements and landing craft, all of cod. Drawing only.
 import { put } from './gl.js';
-import { HALF } from './landing.js';
+import { HALF, SHIPS, fired } from './landing.js';
 
 const { PI } = Math, UP = PI / 2, TAU = PI * 2;
 const WOOD = [0.42, 0.27, 0.15], STEEL = [0.24, 0.25, 0.28], PALE = [0.42, 0.44, 0.48], BRASS = [0.9, 0.68, 0.26], OLIVE = [0.36, 0.4, 0.24];
@@ -69,20 +69,39 @@ export function vehicle(list, t, at, flat, { aim, hot, gone, own, glow, crew, mi
     if (crew) put(list, at(-0.75, 1.0, -1.1), [flat[0] - 0.2, 0.1, 0], [0.5, 0.65, 1.4], own, { wiggle: 0.4, speed: 8, flash: glow }); // whoever serves it
     return;
   }
-  const track = t.kind === 'track', long = track ? 2.5 : 2.1;
-  for (const q of [-0.5, 0, 0.5]) piece(q, track ? 0.95 : 1.02, track ? -0.5 : 0, [0.9, 0.8, track ? 3.2 : 3.9], dull(q ? 0.92 : 1));
+  const board = (r, u, a, size, c, turn = 0, tip = 0, roll2 = 0) => put(list, at(r, u, a), [flat[0] + turn, flat[1] + tip, flat[2] + roll2], size, c, more);
+  if (t.kind === 'track') { // a bonnet and two wheels in front, a cab, and an open box behind with somebody in it, on tracks
+    for (const e of [0, 1]) board((e - 0.5) * 0.5, 1.02, 1.72, [0.95, 0.85, 1.9], dull(e ? 1 : 1.06), e * PI); // the bonnet: heads and tails, so that it is a block
+    for (let i = -2; i <= 2; i++) board(i * 0.19, 1, 2.58, [0.13, 0.12, 0.72], dark, 0, UP); // slats across its nose
+    board(0, 0.62, 2.6, [0.24, 0.26, 2.1], dark, UP); // a bar to push things with
+    for (const s of [-1, 1]) {
+      wheelAt(s * 1.0, 1.75, 0.46, s);
+      board(s * 0.98, 1.12, 1.72, [0.42, 0.14, 1.5], dull(0.8), 0, -0.04); // mudguards
+      board(s * 0.5, 1.4, 2.35, [0.2, 0.22, 0.26], [0.96, 0.93, 0.74]); // lamps
+      board(s * 0.62, 1.72, 0.72, [0.52, 0.12, 0.74], dull(0.95), 0, UP * 0.86); // two shutters for a windscreen
+      board(s * 1.08, 1.12, 0.35, [0.14, 0.8, 1.1], dull(0.9)); // the doors
+      for (const [u, v] of [[1.02, 0.82], [1.52, 0.98]]) for (const e of [0, 1]) board(s * 1.14, u, -1.2 + (e - 0.5) * 0.9, [0.16, 0.72, 1.75], dull(v), e * PI); // high sides
+      board(s * 0.9, 0.46, -1.15, [0.42, 0.78, 2.5], [0.15, 0.16, 0.17]); // solid behind the tracks
+      for (let i = 0; i < 5; i++) board(s * 1.07, i === 0 || i === 4 ? 0.52 : 0.34, -2.12 + i * 0.49, [0.44, 0.46, 0.36], dull(0.62), s * UP, 0, gone / 0.23); // what they run on
+      for (let i = 0; i < 16; i++) { // round and round: along the ground, up, and back
+        const all = 6.2, q = (((i / 16) * all + gone) % all + all) % all, half = 2.35, [a, u, tip] = q < half ? [half / 2 - q, 0.09, 0] : q < half + 0.75 ? [-half / 2 - 0.16, 0.09 + (q - half), UP] : q < half * 2 + 0.75 ? [q - half - 0.75 - half / 2, 0.84, 0] : [half / 2 + 0.16, 0.84 - (q - half * 2 - 0.75), UP];
+        board(s * 1.06, u, a - 1.15, [0.46, 0.2, 0.5], i % 2 ? [0.3, 0.33, 0.36] : [0.41, 0.44, 0.47], 0, tip);
+      }
+    }
+    board(0, 0.98, -1.15, [2.1, 0.24, 2.7], dull(0.7)); // the floor of the box, and its back
+    for (const e of [-0.5, 0.5]) board(e, 1.3, -2.45, [0.16, 0.95, 1.4], dull(0.88), UP);
+    if (crew) for (const s of [-1, 1]) for (const a of [-0.75, -1.65]) put(list, at(s * 0.62, 1.55 + Math.sin(time * 3 + a * 4 + s) * 0.03, a), [flat[0] - s * UP * 0.85, 0.15, 0], [0.42, 0.55, 1.05], own, { wiggle: 0.25, speed: 6, phase: a + s, flash: glow }); // along for the ride, looking out over the sides
+    if (!mine) gunner(list, (r, u, a) => at(r, 2.3 + u, a + 0.35), aim[0], aim[1], hot);
+    return;
+  }
+  const long = 2.1;
+  for (const q of [-0.5, 0, 0.5]) piece(q, 1.02, 0, [0.9, 0.8, 3.9], dull(q ? 0.92 : 1));
   piece(0, 1.02, long - 0.75, [1.25, 0.72, 1.9], dull(1.08)); // the nose
   for (const s of [-1, 1]) {
-    wheelAt(s * (track ? 1.02 : 0.98), long - 0.7, 0.42, s);
-    if (track) for (let i = 0; i < 9; i++) { const n = ((i / 9 + gone / 4.2) % 1) * 2, low = n < 1, a = (low ? 0.5 - n : n - 1.5) * 2.1 - 1; piece(s * 1.02, low ? 0.12 : 0.72, a, [0.5, 0.14, 0.5], i % 2 ? [0.3, 0.33, 0.36] : [0.4, 0.43, 0.46]); } else { wheelAt(s * 0.98, 0.1 - long / 2, 0.42, s + 1); }
-    piece(s * 0.98, track ? 1.5 : 1.35, track ? -1.05 : -0.1, [0.2, track ? 0.9 : 0.6, track ? 2.7 : 3.2], dull(0.8)); // its sides
+    for (const a of [long - 0.7, 0.1 - long / 2]) wheelAt(s * 0.98, a, 0.42, s + a);
+    piece(s * 0.98, 1.35, -0.1, [0.2, 0.6, 3.2], dull(0.8)); // its sides
+    piece(s * 0.8, 0.6, 0.2, [0.4, 0.6, 1.3], dark); // and between the wheels
     for (let i = 0; i < 2; i++) piece(s * 0.42, 1.05, long + 0.02, [0.24, 0.26, 0.2], [0.96, 0.92, 0.7]);
-  }
-  if (track) {
-    piece(0, 1.6, 0.72, [1.7, 0.6, 0.24], dull(0.9), 0, 0.2);
-    for (let i = 0; i < 3; i++) if (crew) piece(i % 2 ? 0.45 : -0.45, 1.55, -0.6 - i * 0.65, [0.42, 0.55, 1.1], own, 0.2 * (i - 1), 0.4, { wiggle: 0.3, speed: 6, phase: i }); // along for the ride
-    if (!mine) gunner(list, (r, u, a) => at(r, 2.25 + u, a + 0.35), aim[0], aim[1], hot);
-    return;
   }
   const [y, p] = aim, f = [-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)], root = at(0, 1.72, -0.1), on = (d) => root.map((v, i) => v + f[i] * (d - hot * 0.25));
   put(list, root, [y, 0, 0], [1.6, 0.8, 1.6], dull(1.12), more);
@@ -106,4 +125,26 @@ export function drawShell(list, s, left, low, time) {
   const at = (q) => [s.x + q * 9, low + q * 62, s.z + q * 26], here = at(left), turn = [Math.atan2(9, 26), Math.asin(-62 / Math.hypot(9, 62, 26)), time * 6]; // from inland, high up. Nose first
   put(list, here, [turn[0], turn[1], turn[2]], [0.7, 0.8, 2.2], [0.24, 0.25, 0.23], { plain: 1 });
   for (let j = 1; j < 3; j++) put(list, at(left + j * 0.04), turn, [0.45 - j * 0.12, 0.5 - j * 0.12, 1.6], [1, 0.72, 0.3], { plain: 1, flash: 0.4 });
+}
+/** The ships, far off and grey: a long fat cod for each hull, smaller ones on top of it, and a flash when it fires. */
+export function drawShips(list, g, time, calm) {
+  SHIPS.forEach(([x, z, long], s) => {
+    const k = long / 40, face = s % 2 ? UP : -UP, d = s % 2 ? -1 : 1, roll = calm ? 0 : Math.sin(time * 0.5 + s) * 0.012, c = [0.36, 0.4, 0.43], at = (a, u) => [x + d * a * k, u * k, z], put2 = (a, u, size, v = 1, turn = 0, tip = 0) => put(list, at(a, u), [face + turn, tip, roll], size.map((q) => q * k), c.map((q) => q * v), { plain: -1 });
+    put2(0, 1.6, [6.5, 5.5, 44]); put2(0, 3.4, [5.4, 2.2, 38], 1.12); // the hull, and its deck
+    put2(1, 6.2, [4, 4.4, 12], 0.95); put2(2.5, 9, [2.8, 3.2, 6], 1.08); put2(-6, 7.4, [2.6, 6, 3], 0.7); put2(-1.5, 8.2, [2.4, 6.5, 2.8], 0.72); // the bridge, and two funnels
+    put2(2.4, 13, [0.5, 0.5, 9], 0.8, 0, UP);
+    const since = fired(g, s), hot = Math.max(0, 1 - since / 0.28), back = Math.max(0, 1 - since / 0.8) * 0.8;
+    for (const [a, u] of [[13, 5.4], [9, 6.8], [-13, 5.4]]) { // its guns, all turned to the shore
+      put2(a, u, [3.2, 2, 3.6], 1.05);
+      for (const q of [-0.7, 0.7]) put(list, [x + d * (a + q) * k, (u + 1.1) * k, z + (2.6 - back) * k], [PI, 0.28, 0], [0.45 * k, 0.5 * k, 5.2 * k], c.map((n) => n * 0.75), { plain: -1 });
+      if (hot > 0) for (let i = 0; i < 4; i++) put(list, [x + d * a * k, (u + 2.2 + i * 0.3) * k, z + (6 + i * 0.9) * k], [PI, 0.3, i * 1.6], [2.2 * hot * k, 2.4 * hot * k, 5 * hot * k], i % 2 ? [1, 0.82, 0.45] : [1, 0.6, 0.25], { flash: 0.5, plain: -1 });
+    }
+    if (since < 5) for (let i = 0; i < 4; i++) put(list, [x + d * (13 - i * 8) * k + since * 1.4, (7 + since * 1.3 + i % 2) * k, z + 7 * k], [i, 0.3, 0], [2.6, 2.4, 5].map((q) => q * k * (0.5 + since * 0.3) * (1 - since / 5)), [0.62, 0.61, 0.58], { plain: -1 }); // and the smoke drifting off
+  });
+}
+/** A shell from one of them, over everybody's heads. b: from inbound() in landing.js. */
+export function drawSalvo(list, b, time) {
+  const [sx, sz] = SHIPS[b.s], k = 1 - Math.max(0, b.left) / b.whole, at = (q) => [sx + (b.x - sx) * q, 9 + (b.y - 9) * q + Math.sin(q * PI) * 46, sz + (b.z - sz) * q], here = at(k), next = at(Math.min(1, k + 0.02)), d = next.map((v, i) => v - here[i]), len = Math.hypot(...d) || 1, turn = [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), time * 5];
+  put(list, here, turn, [0.9, 1, 2.8], [0.2, 0.2, 0.2], { plain: -1 });
+  for (let j = 1; j < 4; j++) put(list, at(Math.max(0, k - j * 0.012)), turn, [0.7 - j * 0.14, 0.8 - j * 0.15, 2.4], [1, 0.7 - j * 0.1, 0.3], { plain: -1, flash: 0.4 });
 }

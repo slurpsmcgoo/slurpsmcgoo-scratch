@@ -183,6 +183,8 @@ export const war = gunfire((how, near) => {
   if (how === 'mp') { clip('gun3', 0.55 * near, 1.12 + Math.random() * 0.08); wet(1100, 0.04, 0.25 * near); }
   if (how === 'nest') { clip('gun2', 0.5 * near, 1.5 + Math.random() * 0.1); wet(1900, 0.03, 0.4 * near); } // so fast that it tears
 });
+/** A ship's guns, a long way off: hardly a crack, and then a roll. */
+export const naval = gunfire((near) => { wet(120, 0.9, 1.5 * near); wet(260, 0.35, 0.7 * near); tone(62, 30, 0.7, 0.5 * near); setTimeout(() => wet(170, 1.1, 0.7 * near), 260); });
 export const ping = gunfire((near) => { for (const [f, v, len] of [[2950, 0.22, 0.55], [4430, 0.12, 0.4], [6210, 0.06, 0.25]]) tone(f, f * 0.995, len, v * near, 'sine'); });
 /** The Long cod: a crack, the boom behind it, and the hills giving it back. */
 export const snipe = gunfire((near) => { clip('gun1', 0.75 * near, 0.55); clip('boom', 0.3 * near, 1.9); wet(4200, 0.05, 0.9 * near); tone(160, 38, 0.32, 0.35 * near, 'triangle'); for (const [t, v] of [[260, 0.3], [470, 0.16], [720, 0.08]]) setTimeout(() => { wet(500, 0.22, v * near); wet(1300, 0.09, v * 0.6 * near); }, t); });
@@ -507,14 +509,8 @@ export function dance(t, w, song) {
 const LINE = [[67, 0.25], [67, 0.75], [67, 0.25], [72, 1], [72, 1], [74, 1], [74, 1], [79, 1.5], [76, 0.5], [null, 1], [72, 0.75], [76, 0.25], [72, 1], [69, 1], [77, 2], [74, 0.75], [71, 0.25], [72, 2.6]];
 const BEAT = 0.5;
 let corps = null;
-/** on: they should be playing now. Said over and over; they start once, and stop when it isn't so any more. */
-export function fifes(on) {
-  if (!on || (corps && corps.ctx !== ctx)) { if (corps) { try { corps.all.gain.setTargetAtTime(0.0001, corps.ctx.currentTime, 0.08); } catch { /* it has closed */ } corps = null; } if (!on) return; }
-  if (corps || !ctx || ctx.state !== 'running') return;
-  const all = ctx.createGain(), t0 = ctx.currentTime + 0.15;
-  all.gain.value = 0.9;
-  all.connect(out);
-  corps = { all, ctx };
+/** A drum and a fife that play into `all`. Notes are numbered as on a keyboard, and times are the sound clock's. */
+function players(all) {
   const drum = (t, v, len = 0.09) => { // a snare: skin, and the wires under it
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), o = ctx.createOscillator(), h = ctx.createGain();
     s.buffer = hiss; f.type = 'highpass'; f.frequency.value = 1500;
@@ -533,6 +529,43 @@ export function fifes(on) {
     s.buffer = hiss; s.loop = true; b.type = 'bandpass'; b.frequency.value = f * 1.5; b.Q.value = 2; a.gain.value = 0.16; s.connect(b).connect(a).connect(g); s.start(t); s.stop(t + len);
     g.connect(all);
   };
+  return { drum, fife };
+}
+// Calls of our own for a charge, one after another so that it isn't the same every time. [note, beats]
+const CALLS = [
+  [[67, 0.5], [67, 0.5], [72, 1], [67, 0.5], [72, 0.5], [76, 1], [72, 0.5], [76, 0.5], [79, 1], [76, 0.5], [79, 0.5], [84, 3]],
+  [[79, 0.5], [76, 0.5], [72, 0.5], [76, 0.5], [79, 1], [79, 1], [81, 0.5], [79, 0.5], [77, 0.5], [76, 0.5], [74, 1], [79, 1], [84, 2.5]],
+  [[72, 0.5], [74, 0.5], [76, 1], [76, 0.5], [77, 0.5], [79, 1], [79, 0.5], [81, 0.5], [83, 1], [79, 0.5], [83, 0.5], [84, 3]],
+];
+let called = null;
+/** A rank stepping off: a short roll, then fifes over a quick march. About four seconds, and under the shooting. */
+export function advance(n) {
+  halt();
+  if (!ctx || ctx.state !== 'running') return;
+  const all = ctx.createGain(), beat = 0.36, t0 = ctx.currentTime + 0.05, call = CALLS[n % CALLS.length], { drum, fife } = players(all);
+  all.gain.value = 0.6;
+  all.connect(out);
+  called = { all, ctx };
+  for (let i = 0; i < 10; i++) drum(t0 + (i / 10) * beat, 0.05 + 0.014 * i, 0.05);
+  let at = 1;
+  for (const [note, beats] of call) { for (const [off, v] of [[1, 0.13], [1.006, 0.08]]) fife(note, t0 + at * beat, beats * beat * 0.92, off, v); at += beats; }
+  for (let b = 1; b < at - 0.5; b += 0.5) drum(t0 + b * beat, b % 1 ? 0.1 : 0.22);
+  drum(t0 + at * beat, 0.32, 0.16);
+}
+/** No more of it: the match is over, or we have left. */
+export function halt() {
+  if (called) try { called.all.gain.setTargetAtTime(0.0001, called.ctx.currentTime, 0.08); } catch { /* it has closed */ }
+  called = null;
+}
+/** on: they should be playing now. Said over and over; they start once, and stop when it isn't so any more. */
+export function fifes(on) {
+  if (!on || (corps && corps.ctx !== ctx)) { if (corps) { try { corps.all.gain.setTargetAtTime(0.0001, corps.ctx.currentTime, 0.08); } catch { /* it has closed */ } corps = null; } if (!on) return; }
+  if (corps || !ctx || ctx.state !== 'running') return;
+  const all = ctx.createGain(), t0 = ctx.currentTime + 0.15;
+  all.gain.value = 0.9;
+  all.connect(out);
+  corps = { all, ctx };
+  const { drum, fife } = players(all);
   let at = 2.75; // a roll first
   for (let i = 0; i < 34; i++) drum(t0 + (i / 34) * 2.6 * BEAT, 0.05 + 0.12 * (i / 34), 0.05);
   for (const [note, beats] of LINE) { if (note !== null) for (const [off, v] of [[1, 0.13], [1.006, 0.08]]) fife(note, t0 + at * BEAT, beats * BEAT * 0.94, off, v); at += beats; }

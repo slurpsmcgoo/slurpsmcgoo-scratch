@@ -154,11 +154,14 @@ const SHAKO = sized([...sides(0.31, 0.37, -0.04, 0.5, PITCH), ...flat(0.03, 0.37
   hat([0, 0.22, 0.375], [0, 0, 1], [0, 1, 0], [0.42, 0.2, 0.26], GOLD, { glow: 0.2 }), ...[-2, -1, 0, 1, 2].map((i) => hat([i * 0.11, 0.33 - 0.07 * (1 - (i * i) / 4), 0.385 - Math.abs(i) * 0.035], [0, 0, 1], [1, i * 0.32, 0], [0.12, 0.12, 0.17], WHITE)),
   ...[0.56, 0.68, 0.8].map((u, i) => hat([0, u, 0.33], [0, 0, 1], [0, -1, 0], [0.42 - i * 0.08, 0.4 - i * 0.08, 0.24], i === 2 ? WHITE : RED, { team: i < 2, wiggle: 0.2 + i * 0.15 }))]);
 // ---------- helmets for C-Day ----------
-const DRAB = [0.34, 0.37, 0.22], NET = [0.24, 0.28, 0.17], GREY = [0.33, 0.36, 0.37], RUST = [0.27, 0.3, 0.31];
+const DRAB = [0.34, 0.37, 0.22], NET = [0.24, 0.28, 0.17], GREY = [0.36, 0.41, 0.4], RUST = [0.29, 0.34, 0.33];
 /** A round pot with a net over it, and a strap. */
 const POT = sized([...dome(0.42, 0.42, DRAB), ...flat(0.38, 0.45, -0.05, DRAB.map((v) => v * 0.85)), ...hoop(0.43, 0.03, 0.05, NET, { thick: 0.4 }), ...[0, 1, 2, 3, 4, 5].map((i) => { const a = (i / 6) * TAU; return hat([Math.sin(a) * 0.3, 0.27, Math.cos(a) * 0.3], [Math.sin(a), 1, Math.cos(a)], [Math.cos(a), 0, -Math.sin(a)], [0.1, 0.14, 0.24], NET, { wiggle: 0.1 }); }), badge(1, 0.16, 0.42, 0.45, RED, { team: true })]);
-/** Lower and squarer, down over the sides and the back. */
-const SCUTTLE = sized([...dome(0.41, 0.38, GREY), ...sides(0.4, 0.44, -0.12, 0.04, RUST), ...flat(0.42, 0.52, (a) => -0.13 + 0.05 * Math.cos(a), GREY.map((v) => v * 0.85)), badge(1, 0.14, 0.42, 0.45, RED, { team: true })]);
+/** The other side's: a low crown, a short visor, and a deep skirt that steps out over the sides and comes down over the back of the neck. */
+const lowAt = (a) => 0.5 - 0.5 * Math.cos(a); // 0 at the front, 1 at the back
+const SCUTTLE = sized([...dome(0.42, 0.36, GREY), ...hoop(0.425, 0.0, 0.1, GREY, { thick: 0.36 }),
+  ...hoop(0.47, (a) => -0.1 - 0.05 * lowAt(a), 0.17, RUST, { thick: 0.4 }), ...hoop(0.54, (a) => -0.2 - 0.09 * lowAt(a), 0.16, RUST, { lie: 0.75, thick: 0.34, from: 0.75, to: TAU - 0.75 }), ...hoop(0.6, (a) => -0.25 - 0.1 * lowAt(a), 0.09, GREY.map((v) => v * 1.12), { lie: 0.5, thick: 0.3, from: 0.85, to: TAU - 0.85 }), // the skirt, and its rolled edge
+  ...peak(1, RUST, 0.42, 0.16), ...[-1, 1].map((s) => hat([s * 0.43, 0.06, 0.05], [s, 0, 0], [0, 0, 1], [0.12, 0.12, 0.12], GREY.map((v) => v * 0.6))), badge(1, 0.13, 0.43, 0.4, RED, { team: true })]);
 export const POTS = [26, 27]; // for whoever attacks, and whoever defends
 /** Their places in the list. Nobody wins them: Codterloo puts them on everyone. */
 export const CHIEF = 24, RANKS = 25;
