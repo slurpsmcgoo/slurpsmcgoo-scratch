@@ -80,6 +80,7 @@ jobs:
         run: |
           npm test
           cp index.html usage.html *.js icon.png menu.mp3 dive.mp3 ../site/
+          for page in codlife codlifetrivia; do mkdir -p "../site/$page" && cp "$page.html" "../site/$page/index.html"; done
           # The game shows that number in the corner of the screen as its version.
           sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=${RELEASE}\1#g" ../site/index.html ../site/usage.html ../site/*.js
       - name: Add an alpha of Cod for each open pull request
@@ -99,6 +100,7 @@ jobs:
             find "$from" -type l -delete
             mkdir -p "alpha/$pr"
             cp "$from"/cod_game/{index.html,*.js,icon.png,menu.mp3,dive.mp3} "alpha/$pr/" || { rm -rf "alpha/$pr"; continue; }
+            for page in codlife codlifetrivia; do if [ -f "$from/cod_game/$page.html" ]; then mkdir -p "alpha/$pr/$page" && cp "$from/cod_game/$page.html" "alpha/$pr/$page/index.html"; fi; done
             sed -i -E "s#(['\"])\./([a-z]+\.js)['\"]#\1./\2?v=$pr-$sha\1#g" "alpha/$pr"/index.html "alpha/$pr"/*.js
             list="$list<li><a href=\"$pr/\">Pull request $pr</a> <small>$sha</small></li>"
             [ "$pr" -gt "${newest:-0}" ] && newest=$pr

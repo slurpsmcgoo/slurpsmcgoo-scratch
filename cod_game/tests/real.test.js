@@ -66,3 +66,26 @@ test('one that has eaten lets you be, until you swim right up to it', () => {
   for (let i = 0; i < 30 * 12 && !r.over; i++) live(r, { ...on, yaw: Math.atan2(-(f.x - r.x), -(f.z - r.z)) }, DT);
   assert.equal(r.over?.how, 'cod');
 });
+test('Cod Life Trivia: a bottle ahead, four shrimp, and what you eat is your answer', () => {
+  const to = (r, p) => { for (let i = 0; i < 30 * 60 && !r.over; i++) { const said = live(r, { ...on, yaw: Math.atan2(-(p.x - r.x), -(p.z - r.z)), pitch: Math.atan2(p.y - r.y, Math.hypot(p.x - r.x, p.z - r.z)) }, DT).filter((e) => ['ask', 'answer', 'left'].includes(e.type)); if (said.length) return said[0]; } return null; };
+  for (const right of [true, false]) {
+    let n = 40;
+    const r = createReal(12, () => n++);
+    r.next = 1e9; r.y += 1; // over whatever there is to eat on the way
+    for (let i = 0; i < 30 * 40 && !r.quiz; i++) live(r, { ...on, z: 0 }, DT);
+    assert.ok(r.quiz && !r.quiz.open && Math.hypot(r.quiz.x - r.x, r.quiz.z - r.z) > 8);
+    const asked = to(r, r.quiz);
+    assert.deepEqual([asked.type, asked.q, asked.order.toSorted()], ['ask', 40, [0, 1, 2, 3]]);
+    const { at, order } = r.quiz, side = at.map((p) => { const a = Math.atan2(-(p.x - r.x), -(p.z - r.z)) - r.yaw; return -Math.atan2(Math.sin(a), Math.cos(a)); });
+    assert.ok(side.every((v, i) => !i || v > side[i - 1]), 'A on the left, D on the right');
+    const was = r.len, answer = to(r, at[right ? order.indexOf(0) : order.indexOf(2)]);
+    assert.deepEqual([answer.type, answer.right, answer.was], ['answer', right, order.indexOf(0)]);
+    assert.ok(right ? r.len > was + 0.7 && !r.fish.length : r.len < was + 0.5 && r.fish.some((f) => f.hungry && swallows(f.len, r.len)));
+    assert.match(epitaph(r).at(-1), right ? /one question, and knew your cod/ : /one question, all of them wrong/);
+  }
+  const r = createReal(12, () => 7);
+  for (let i = 0; i < 30 * 40 && !r.quiz; i++) live(r, { ...on, z: 0 }, DT);
+  Object.assign(r, { x: r.x + 40 }); live(r, { ...on, z: 0 }, DT); live(r, { ...on, z: 0 }, DT);
+  assert.ok(r.quiz.q === 7 && Math.hypot(r.quiz.x - r.x, r.quiz.z - r.z) < 14, 'the same question is ahead again');
+  assert.equal(createReal(1).ask, null);
+});

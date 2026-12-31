@@ -27,6 +27,7 @@ import { ALPHA, SERVER, ask, askPatiently, dial, serverVersion } from './live.js
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { openReal } from './realview.js';
+import { ACTIONS, bind, cleanPad, nameOf as buttonName, nextBox, readPad, wants } from './pad.js';
 import { LISTS, fullest, upNext } from './lists.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
@@ -150,7 +151,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'more', 'levels', 'spy', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'leave', 'back'];
+const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'more', 'levels', 'spy', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'pads', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   unpeek();
@@ -214,15 +215,25 @@ let quickly = null; // what we are playing that way, on this device: { list, las
 const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
 const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
 $('lists').innerHTML = ['big', 'quick', 'squads', 'zombies'].map(listCard).join('');
-$('lists-too').innerHTML = ['hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button>`;
+$('lists-too').innerHTML = ['hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
-$('realistic').addEventListener('click', () => {
-  ocean ??= openReal({ gfx, sound, touch, calm, turning: () => feel.look / 100, home: () => goHome() });
+/** trivia: with bottles on the bottom, and questions in them. */
+function codLife(trivia = false) {
+  ocean ??= openReal({ next: another, gfx, sound, touch, calm, turning: () => feel.look / 100, home: () => { if (asksLife()) history.replaceState(null, '', location.pathname); goHome(); } });
   mode = 'real';
   $('menu').hidden = $('hud').hidden = $('touch').hidden = true;
   document.body.classList.remove('front');
-  ocean.start();
-});
+  ocean.start(trivia);
+}
+let dealt = []; // questions for Cod Life Trivia. What has been asked counts for Cod School too, and the other way round
+function another() {
+  if (!dealt.length) { const asked = (saved('cod-asked') ?? []).filter?.((i) => QUESTIONS[i]) ?? []; dealt = deal(asked); store('cod-asked', JSON.stringify(asked)); }
+  return dealt.pop();
+}
+const LIVES = { '#codlife': false, '#codlifetrivia': true }, asksLife = () => Object.hasOwn(LIVES, location.hash);
+$('realistic').addEventListener('click', () => codLife());
+$('curious').addEventListener('click', () => codLife(true));
+addEventListener('hashchange', () => { if (asksLife() && demo() && !net) codLife(LIVES[location.hash]); });
 for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) quickPlay(b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
 $('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
@@ -259,7 +270,7 @@ $('back').addEventListener('click', () => backTo());
 function openOptions() {
   const over = mode === 'over';
   backTo = net ? () => lobby(over) : () => goHome();
-  showMenu('Settings', `${HELP}${SERVER ? ' Cod counts visits and matches, but never who made them.' : ''}`, 'row', 'feel', 'sizes', 'back', ...(SERVER && !net ? ['account-too'] : []));
+  showMenu('Settings', `${HELP}${SERVER ? ' Cod counts visits and matches, but never who made them.' : ''}`, 'row', 'feel', 'sizes', 'pads', 'back', ...(SERVER && !net ? ['account-too'] : []));
   sizes();
   $('menu').scrollTop = 0;
 }
@@ -677,6 +688,124 @@ const myName = () => { const n = cleanName($('name').value); store('cod-name', n
 const WHY = { idle: 'You sat still for a whole match, so your place went to somebody else.', offline: 'Couldn’t reach the matchmaking service. Check your connection and try again.', nobody: 'No answer from that match. Check the code, and ask the host to have Cod open on screen, then try again.', blocked: 'The host answered, but your two networks wouldn’t connect. Try switching one phone between Wi-Fi and mobile data, or turning off any VPN.', full: 'That match is full.', version: 'You and the host have different versions. Compare the numbers in the corner of the screen: whoever has the lower one needs to refresh.', busy: 'The server is full of matches just now. Try again in a few minutes.', spent: 'The server has reached this month’s limit.', closed: 'The host ended the match.', lost: 'Lost the connection to the host.' };
 // ---------- rankings ----------
 const saved = (k) => { try { return JSON.parse(store(k)); } catch { return null; } };
+
+// ---------- controllers (pad.js) ----------
+let onPad = false; // was a controller the last thing used?
+let padding = cleanPad(saved('cod-pad')), learning = null; // which action is waiting for a button
+let steer = null, wasDown = {}, wasButtons = [], padId = '', stepped = 0, seenPad = false, pushed = false, paged = '', pagedAt = 0; // pushed: the stick was. paged: which part of the menu we are in, and since when
+const keepPad = (some) => { padding = cleanPad(some); store('cod-pad', JSON.stringify(padding)); showPads(); };
+const usePad = (on) => { if (onPad === on) return; onPad = on; document.body.classList.toggle('padded', on); };
+for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, (e) => { if (e.isTrusted) usePad(false); }, { capture: true, passive: true });
+/** The one in use: whichever was touched last, or the first there is. */
+function findPad() {
+  let all;
+  try { all = [...(navigator.getGamepads?.() ?? [])].filter((p) => p?.connected && p.buttons.length > 5); } catch { return null; } // not allowed, in some frames
+  return all.find((p) => p.buttons.some((b) => b.pressed)) ?? all.find((p) => p.id === padId) ?? all[0] ?? null;
+}
+function rumble(strong, weak, ms) {
+  if (!onPad || !padding.rumble) return;
+  try { findPad()?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => {}); } catch { /* it can't */ }
+}
+/** Every frame: what the controller is up to, here or in the menu. */
+function controller(dt) {
+  const pad = findPad();
+  if (!!pad !== seenPad || (pad && pad.id !== padId)) {
+    const lost = !pad && onPad;
+    seenPad = !!pad; padId = pad?.id ?? '';
+    if (lost) { usePad(false); letGo(); if (mode === 'play') pause(); if (mode === 'real') ocean.rest(); } // it has gone to sleep, or its battery has
+    showPads();
+  }
+  if (!pad) { steer = null; return; }
+  const read = readPad(pad), now = wants(read, padding), fresh = read.buttons.map((b, i) => b && !wasButtons[i]), pressed = Object.fromEntries(Object.entries(now.down).map(([k, v]) => [k, v && !wasDown[k]]));
+  wasButtons = read.buttons;
+  if (learning) { // the next button is the one
+    const n = fresh.indexOf(true);
+    wasDown = now.down;
+    if (n >= 0) { const id = learning; learning = null; sound.pick(); keepPad(bind(padding, id, n)); wasDown = Object.fromEntries(ACTIONS.map(([k]) => [k, true])); }
+    return;
+  }
+  if (fresh.some(Boolean) || Math.hypot(...now.move, ...now.look) > 0.3) usePad(true);
+  const was = wasDown;
+  wasDown = now.down;
+  if (!onPad) { if (steer) letGo(); steer = null; return; }
+  if (mode === 'real') { if (ocean.waiting) return browse($('real'), now, fresh, dt); return ocean.steer({ x: now.move[0], z: now.move[1], look: now.look, dart: now.down.fire || now.down.jump || now.down.slide, rest: pressed.pause }, dt, padding.speed / 100); }
+  if (mode !== 'play') { steer = null; if (mode === 'paused' && pressed.pause) return play(); return browse($('menu'), now, fresh, dt); }
+  if (pressed.pause) { letGo(); return pause(); }
+  if (trip) { if (fresh.some(Boolean)) skipTour(); return; }
+  if (study && !study.done && !$('quiz').hidden) { steer = null; return browse($('quiz'), now, fresh, dt); }
+  steer = { ...now, pressed, let: Object.fromEntries(Object.keys(was).map((k) => [k, was[k] && !now.down[k]])) };
+}
+/** Nothing is held any more. */
+function letGo() { Object.assign(input, { fire: false, deep: false, jump: false, slide: false, x: 0, z: 0 }); if (hard()) scoped = false; }
+/** What the controller holds and presses, in a match. */
+function hold(dt) {
+  const { move, look: [lx, ly], down, pressed, let: up } = steer, me = self();
+  if (pointing) { // the artillery's cross goes about the map with either stick
+    lay([mark2[0] + (move[0] + lx) * dt * 0.55, mark2[1] - (move[1] + ly) * dt * 0.55]);
+    if (pressed.fire || pressed.jump) fireThere(); else if (pressed.sights || pressed.slide || pressed.strike) point();
+    return;
+  }
+  if (Math.hypot(...move) > 0 || pushed) [input.x, input.z] = move;
+  pushed = Math.hypot(...move) > 0;
+  look(lx * 3.5 * dt * (padding.speed / 100), -ly * 2.4 * dt * (padding.speed / 100), 1);
+  if (fly) { input.jump = down.jump; input.slide = down.slide; if (pressed.next || pressed.fire) follow(1); if (pressed.prev) follow(-1); if (pressed.use || pressed.sights) swap(); return; }
+  if (me.dead && g.sectors.length && (pressed.next || pressed.prev)) { const all = [-1, ...g.sectors.map((s, i) => (s.own === me.team ? i : -2)).filter((i) => i >= 0)], n = all.indexOf(me.want ?? -1); return choose(all[(n + (pressed.next ? 1 : all.length - 1)) % all.length]); }
+  const eye = (me.w === 8 || (hard() && !slapping(g, me))) && !me.tank && !me.ride && !gunning(g, me);
+  if (eye) { const want = down.sights && !me.dead; if (want !== scoped) { scoped = want; sound.change(); } input.deep = scoped; if (pressed.fire) input.fire = true; if (up.fire) input.fire = false; }
+  else {
+    if (pressed.sights && me.tank && !me.dead) input.load = true; else if (pressed.sights && other(g, me.w)) Object.assign(input, { fire: true, deep: true });
+    if (pressed.fire) Object.assign(input, { fire: true, deep: false });
+    if ((up.fire && !down.sights) || (up.sights && !down.fire)) Object.assign(input, { fire: false, deep: false });
+  }
+  input.jump ||= down.jump; input.slide ||= down.slide;
+  if (up.jump) input.jump = false;
+  if (up.slide) input.slide = false;
+  if (pressed.toss) input.toss = true;
+  if (pressed.slap) input.slap = true;
+  if (pressed.call) input.call = true;
+  if (pressed.strike) point();
+  if (pressed.use) { if (me.tank || me.ride || boardable(g, me) || offered(g, me)) input.grab = true; else input.refill = true; }
+  if (pressed.next || pressed.prev) { const n = WEAPONS.length; for (let i = 1; i < n; i++) { const w = (input.w + (pressed.next ? i : n - i)) % n; if (usable(g, me, w)) { take(w); break; } } }
+}
+const REACHED = 'button:not([disabled]),a[href],select,input:not([type=hidden])';
+/** Going about a menu: the D-pad or left stick to move, the bottom button to press, the right one to go back. Left and right change what is a slider or a list. */
+function browse(box, now, fresh, dt) {
+  const way = fresh[15] ? [1, 0] : fresh[14] ? [-1, 0] : fresh[13] ? [0, 1] : fresh[12] ? [0, -1] : null, [x, z] = now.move, far = Math.hypot(x, z) > 0.6;
+  if (box === $('menu')) box.scrollTop -= now.look[1] * 900 * dt;
+  let go = way;
+  if (!far) stepped = 0; else if ((stepped -= dt) <= 0) { stepped = stepped < -0.5 || !stepped ? 0.35 : 0.16; go ??= Math.abs(x) > Math.abs(z) ? [Math.sign(x), 0] : [0, -Math.sign(z)]; }
+  const all = [...box.querySelectorAll(REACHED)].filter((e) => e.checkVisibility?.() ?? e.offsetParent), at = document.activeElement, i = all.indexOf(at), here = `${box.id} ${mode} ${$('head').textContent}`;
+  if (paged !== here) [paged, pagedAt] = [here, clock];
+  if (i < 0 && !go && all.length) { (all.find((e) => e.matches('#resume,#play,#onward,#real-on,#back')) ?? all[0]).focus({ preventScroll: true }); return; }
+  if (clock - pagedAt < 0.4) return; // whatever was being pressed when it came up isn't for it
+  if (go) {
+    if (go[0] && i >= 0 && at.matches('select')) { const n = at.selectedIndex + go[0]; if (at.options[n]) { at.selectedIndex = n; at.dispatchEvent(new Event('change', { bubbles: true })); } return; }
+    if (go[0] && i >= 0 && at.matches('input[type=range]')) { at[go[0] > 0 ? 'stepUp' : 'stepDown'](); for (const t of ['input', 'change']) at.dispatchEvent(new Event(t, { bubbles: true })); return; }
+    const boxes = all.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }), first = all.findIndex((e) => e.matches('#resume,#play,#onward,#real-on')), n = i < 0 ? Math.max(0, first) : nextBox(boxes, i, go);
+    all[n]?.focus({ preventScroll: true }); all[n]?.scrollIntoView({ block: 'nearest' });
+    if (n !== i) sound.change();
+  }
+  if (fresh[0]) { sound.wake(); if (i >= 0 && !at.matches('select,input:not([type=checkbox],[type=radio])')) at.click(); }
+  if (fresh[1]) { if (mode === 'paused') return play(); (['back', 'leave'].map($).find((e) => !e.hidden && e.offsetParent && !(mode === 'over' || net)))?.click(); }
+}
+function showPads() {
+  const box = $('pads');
+  if (!box.childElementCount) box.innerHTML = '<h2>Controller</h2><p></p><div id="pad-list"></div>';
+  box.querySelector('p').textContent = !('getGamepads' in navigator) ? 'This browser can’t use controllers.' : seenPad ? 'Press a button here, then the one you want on the controller.' : 'Connect one by Bluetooth or cable, then press any button on it. Xbox, PlayStation and most others work.';
+  $('pad-list').innerHTML = `${ACTIONS.map(([id, name]) => `<div><span>${name}</span><button type="button" data-bind="${id}">${learning === id ? 'Press a button…' : buttonName(padding.on[id], padId)}</button></div>`).join('')}
+    ${[['speed', 'Look speed', 20, 300, 5], ['dead', 'Dead zone in the sticks', 4, 40, 1]].map(([k, name, lo, hi, by]) => `<label><span>${name}</span><output>${padding[k]}%</output><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${by}" value="${padding[k]}"></label>`).join('')}
+    ${[['flip', 'Up and down swapped'], ['swap', 'Left and right sticks swapped'], ['rumble', 'Rumble']].map(([k, name]) => `<button type="button" role="switch" aria-checked="${padding[k]}" data-flip="${k}">${name}: ${padding[k] ? 'on' : 'off'}</button>`).join('')}
+    <button type="button" data-reset>Put it all back</button>`;
+}
+$('pads').addEventListener('click', (e) => {
+  const { bind: id, flip: k, reset } = e.target.dataset;
+  if (id) { learning = learning === id || !seenPad ? null : id; const from = id; showPads(); $('pads').querySelector(`[data-bind=${from}]`)?.focus(); }
+  if (k) { keepPad({ ...padding, [k]: !padding[k] }); $('pads').querySelector(`[data-flip=${k}]`)?.focus(); }
+  if (reset !== undefined) { learning = null; keepPad(null); $('pads').querySelector('[data-reset]')?.focus(); }
+});
+$('pads').addEventListener('input', (e) => { const { k } = e.target.dataset; if (!k) return; padding = cleanPad({ ...padding, [k]: Number(e.target.value) }); store('cod-pad', JSON.stringify(padding)); e.target.previousElementSibling.textContent = `${padding[k]}%`; });
+addEventListener('keydown', (e) => { if (learning && e.code === 'Escape') { learning = null; showPads(); } });
+showPads();
 
 // ---------- how fast you look about, and how loud it is ----------
 // Percent of what is normal, on this device. [name, least, most, step]
@@ -2505,6 +2634,7 @@ function splashScreen(n) {
 
 /** The gun going off in our hands: how far it jumps back, how far it knocks our aim up, its flash, and a shake of the screen. */
 function recoil(back, up, flash, shake) {
+  rumble(Math.min(1, back / 5), Math.min(1, back / 3), 60 + back * 25);
   kick = back;
   flare = flash;
   if (!calm) {
@@ -2835,7 +2965,7 @@ function react(events, playing) {
       if (e.pop) pops(e, e.id === seat && playing ? 1 : near(e.x, e.z), !!who);
       if (!e.pop) sound.splat(near(e.x, e.z) * 0.7);
       if (playing && e.by === seat && (who || g.tanks.some((t) => runs(t) && t.by !== seat && Math.hypot(t.x - e.x, t.z - e.z) < LONG + 0.6))) { if (!e.pop) sound.land(); $('cross').classList.add('bump'); setTimeout(() => $('cross').classList.remove('bump'), 90); }
-      if (playing && e.id === seat && e.hurt) { if (!e.pop) sound.hurt(); if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
+      if (playing && e.id === seat && e.hurt) { if (!e.pop) { sound.hurt(); rumble(0.7, 0.5, 130); } if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
     } else if (e.type === 'cod') {
       const feedCod = () => { if (playing) { if (!who.zombie || e.by === seat) feed(by, who, e.how); if (e.by === seat) { sound.codded(); if (e.head && e.id !== seat) { sound.head(); tell('Right in the eye!'); } if (e.id !== seat && !allies(g, who, me)) confirmed(); } } };
       if (e.how === 'deep') e.how = 'rail'; // spiked to the wall like any other
@@ -2905,6 +3035,7 @@ let beeped = 0;
 let slid = false;
 function update(dt) {
   clock += dt;
+  controller(dt);
   if (mode === 'edit') { sound.music(tuneful); return editor.tick(dt); }
   if (mode === 'real') { sound.music(null); return ocean.tick(dt); }
   for (const b of bits) {
@@ -2984,16 +3115,18 @@ function update(dt) {
       input.slide = !!k('ShiftLeft', 'ShiftRight', 'KeyC');
       if (k('KeyX')) { input.x *= 0.45; input.z *= 0.45; } // slowly, and so quietly
     }
+    if (steer) hold(dt);
     if (fly) soar(dt);
     const t = me.dead || fly || gunning(g, me) ? null : me.tank ? sighted(g, Object.assign(me, { yaw: input.yaw, pitch: input.pitch }), 0.1) : target(g, me, 0.16);
     const on = !!t && t.off < t.size * 1.15;
     $('cross').classList.toggle('hot', on);
-    if (t && touch && !hard()) { // a gentle current towards whatever you are nearly aiming at
+    if (t && (touch || (onPad && !contest)) && !hard()) { // a gentle current towards whatever you are nearly aiming at
       const pull = Math.min(1, dt * 3.2);
       input.yaw += t.yaw * pull;
       input.pitch += t.pitch * pull;
     }
-    asked = hard() ? { ...input } : { ...input, fire: input.fire || (auto && on && me.tank && t.dist > 12) || (auto && on && !!me.ride) || (auto && on && !me.tank && !me.ride && !(input.w === 8 && !scoped && t.dist > 8) && !(input.w === 9 && t.dist > 2.6) && !(input.w === 10 && t.dist > (me.ram > 0 ? 2.6 : 40)) && !(input.w === 2 && t.dist < 4.5) && !(input.w === 3 && t.dist > 9) && !(input.w === 5 && t.dist > OVEN - 0.5) && !(slapping(g, me) && t.dist > 2.2)) }; // no rockets at your own feet
+    const helped = auto && !onPad; // a trigger is there to be pulled
+    asked = hard() ? { ...input } : { ...input, fire: input.fire || (helped && on && me.tank && t.dist > 12) || (helped && on && !!me.ride) || (helped && on && !me.tank && !me.ride && !(input.w === 8 && !scoped && t.dist > 8) && !(input.w === 9 && t.dist > 2.6) && !(input.w === 10 && t.dist > (me.ram > 0 ? 2.6 : 40)) && !(input.w === 2 && t.dist < 4.5) && !(input.w === 3 && t.dist > 9) && !(input.w === 5 && t.dist > OVEN - 0.5) && !(slapping(g, me) && t.dist > 2.2)) }; // no rockets at your own feet
     if (me.slide > 0 && !slid) sound.slide();
     slid = me.slide > 0;
     if (!slid) bob += Math.hypot(me.vx, me.vz) * dt;
@@ -3663,9 +3796,10 @@ if (gfx) {
   document.body.classList.toggle('touch', touch);
   showAccount();
   goHome();
-  const shown = /^#arena=([\w-]{6,20})$/.exec(location.hash)?.[1], invited = shown ? '' : tidyCode(location.hash.slice(1));
+  const life = asksLife(), shown = /^#arena=([\w-]{6,20})$/.exec(location.hash)?.[1], invited = shown || life ? '' : tidyCode(location.hash.slice(1));
   if (shown) visitMade(shown);
   if (invited.length === 5) meet(invited);
+  if (life) codLife(LIVES[location.hash]); // from /codlife or /codlifetrivia
   arrive();
   if (tuneful && !sound.isMuted()) sound.unlock(); // most browsers wait for a tap, but not all, and it can be fetched meanwhile
   requestAnimationFrame(frame);

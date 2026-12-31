@@ -2,26 +2,29 @@
 // tastes, what the line along its sides feels, and otherwise nothing: no score, no map, no health. The sea itself is in real.js.
 import { SIGHT, createReal, epitaph, feel, floorOf, foodNear, hash, live, taste } from './real.js';
 import { lookFrom, put } from './gl.js';
+import { QUESTIONS } from './trivia.js';
 
 const TAU = Math.PI * 2, HALF_PI = Math.PI / 2;
 const SAND = [0.50, 0.45, 0.36], COD = [0.43, 0.37, 0.22], SILVER = [0.55, 0.62, 0.58], ROCK = [0.24, 0.25, 0.24];
 const $ = (id) => document.getElementById(id);
 
-/** gfx, sound: ours. touch: is it a phone? feel(): how far the view turns, 1 is normal. home(): back to the menu. */
-export function openReal({ gfx, sound, touch, turning, home, calm = false }) {
+/** next: the number of a question that hasn't been asked for a while, for Cod Life Trivia. gfx, sound: ours. touch: is it a phone? feel(): how far the view turns, 1 is normal. home(): back to the menu. */
+export function openReal({ gfx, sound, touch, turning, home, next, calm = false }) {
   const bed = gfx.bed(), things = gfx.rough(true, true), alive = gfx.fine(true), box = $('real'), veil = box.querySelector('canvas'), pen = veil.getContext('2d');
   const input = { x: 0, z: 0, yaw: 0, pitch: 0, burst: false }, keys = new Set(), hands = new Map(), rings = [], beaten = new Map();
   const snow = Array.from({ length: touch ? 90 : 140 }, () => [Math.random() * 9, Math.random() * 6, Math.random() * 9, Math.random() * TAU]);
+  let trivia = false, asking = null, told = 0, look0 = null;
   let r, open = false, still = false, clock = 0, laid = '', from = [0, 0, 0], bolt = 0, ended = 0, whisker = { side: 0, power: 0 }, gone = 0;
 
   const say = (lines) => { const p = box.querySelector('p'); p.innerHTML = ''; for (const l of lines) p.append(Object.assign(document.createElement('span'), { textContent: l })); };
   function begin() {
-    r = createReal((Math.random() * 1e9) | 0);
+    r = createReal((Math.random() * 1e9) | 0, trivia ? next : null);
+    asking = null; told = 0; $('real-ask').innerHTML = '';
     Object.assign(input, { x: 0, z: 0, yaw: Math.random() * TAU, pitch: -0.1, burst: false });
     clock = bolt = ended = gone = 0; laid = ''; still = false;
     rings.length = 0; beaten.clear(); hands.clear(); keys.clear();
     box.className = 'intro';
-    say(['An Atlantic cod. 30 cm long, 94 metres down.', touch ? 'Left thumb swims, right thumb looks. Tap on the right to dart.' : 'W swims, the mouse looks, Shift darts, Escape stops.', 'Eat what is on the bottom. Keep away from anything three times your size.']);
+    say(['An Atlantic cod. 30 cm long, 94 metres down.', touch ? 'Left thumb swims, right thumb looks. Tap on the right to dart.' : 'W swims, the mouse looks, Shift darts, Escape stops.', trivia ? 'There are bottles on the bottom, with questions in them. Keep away from anything three times your size.' : 'Eat what is on the bottom. Keep away from anything three times your size.']);
     if (!touch) box.requestPointerLock?.()?.catch?.(() => {});
   }
   /** Waiting: nothing is lost, since nothing is going on. */
@@ -66,6 +69,33 @@ export function openReal({ gfx, sound, touch, turning, home, calm = false }) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) rest(); });
   addEventListener('blur', () => { if (open && !touch) rest(); });
 
+  /** What the message in a bottle says, and afterwards, what we make of it. */
+  function quiz(e) {
+    const box = $('real-ask'), line = (tag, text, name = '') => box.append(Object.assign(document.createElement(tag), { textContent: text, className: name }));
+    box.innerHTML = '';
+    if (e.type === 'left') { asking = null; return; }
+    const [, , ask, picks, fact] = QUESTIONS[e.q];
+    if (e.type === 'ask') {
+      asking = e;
+      line('b', ask);
+      e.order.forEach((n, i) => line('span', `${'ABCD'[i]}. ${picks[n]}`));
+      sound.pick();
+      if (r.asked === 0) line('i', 'Eat the shrimp with the right letter.');
+      return;
+    }
+    asking = null;
+    told = 11;
+    sound.munch();
+    line('b', e.right ? 'That was a good one.' : `That one was off. It was ${'ABCD'[e.was]}: ${picks[0]}.`);
+    line('i', e.right ? fact : `${fact} And somebody big has heard you.`);
+  }
+  let padded = null;
+  /** From a controller: { x, z, look: [right, up], dart, rest }. */
+  function steer(p, dt, speed) {
+    if (p.rest) return rest();
+    look(p.look[0] * 2.6 * dt * speed, -p.look[1] * 1.8 * dt * speed, 1);
+    padded = p;
+  }
   /** One step. Everything a cod finds out, it finds out here. */
   function tick(dt) {
     clock += dt;
@@ -73,15 +103,20 @@ export function openReal({ gfx, sound, touch, turning, home, calm = false }) {
     if (!ended) {
       const k = (...c) => +c.some((x) => keys.has(x));
       if (!touch || keys.size) { input.x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'); input.z = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'); }
+      if (padded && (padded.x || padded.z || padded.was)) { input.x = padded.x; input.z = padded.z; }
       bolt = Math.max(0, bolt - dt);
-      const dart = !!k('ShiftLeft', 'ShiftRight', 'Space') || bolt > 0;
-      for (const e of live(r, { ...input, z: bolt > 0 && !input.x && !input.z ? 1 : input.z, burst: dart }, dt)) {
+      const dart = !!k('ShiftLeft', 'ShiftRight', 'Space') || bolt > 0 || !!padded?.dart;
+      const swims = padded && !!(padded.x || padded.z);
+      for (const e of live(r, { ...input, z: dart && !input.x && !input.z && !keys.size ? 1 : input.z, burst: dart }, dt)) {
         if (e.type === 'eat') sound.munch();
+        if (['ask', 'left', 'answer'].includes(e.type)) quiz(e);
         if (e.type === 'gone') { sound.munch(); if (e.how === 'cod') sound.tail(1, 185); gone = 0.001; navigator.vibrate?.(200); }
       }
+      padded = swims ? { x: 0, z: 0, was: true } : null; // let go, unless it says otherwise by the next step
       if (box.className === 'intro' && r.t > 9) box.className = '';
     }
     if (gone && !ended) { gone += dt; if (r.over.how === 'hook') r.y += dt * 3.2 * Math.min(1, gone); if (gone > (r.over.how === 'hook' ? 2.6 : 0.7)) stop(); }
+    if (told > 0 && (told -= dt) <= 0 && !asking) $('real-ask').innerHTML = '';
     sound.deep(!ended);
     const t = taste(r), ease = Math.min(1, dt * 5);
     whisker.power += (t.power - whisker.power) * ease;
@@ -139,6 +174,14 @@ export function openReal({ gfx, sound, touch, turning, home, calm = false }) {
     const eye = [r.x - from[0], r.y, r.z - from[2]], sea = { look: lookFrom(eye, yaw, pitch, roll), light, sight: SIGHT, half, aspect, at: [from[0] % 1000, from[2] % 1000] };
     const bits = [], fish = [];
     for (const f of foodNear(r, SIGHT)) morsel(bits, f);
+    if (r.quiz) { // green glass, a neck, a cork, and a letter inside
+      const { x, y, z, turn, open: out } = r.quiz, a = turn, on = (d, up = 0) => [x - from[0] - Math.sin(a) * d, y + up + 0.02, z - from[2] - Math.cos(a) * d], glint = 0.10 + 0.10 * Math.sin(clock * 1.7);
+      put(bits, on(0), [a, 0.12, 0], [0.15, 0.16, 0.36], [0.24, 0.52, 0.34], { plain: 1, flash: glint });
+      put(bits, on(0.21, 0.025), [a, 0.12, 0], [0.055, 0.055, 0.16], [0.24, 0.52, 0.34], { plain: 1, flash: glint });
+      if (!out) put(bits, on(0.29, 0.035), [a, 0.12, 0], [0.05, 0.05, 0.05], [0.72, 0.52, 0.30], { plain: 1 });
+      put(bits, out ? on(0.12, 0.2 + Math.sin(clock) * 0.02) : on(0, 0.045), [a + (out ? clock * 0.2 : 0), 0.1, HALF_PI], out ? [0.02, 0.15, 0.20] : [0.03, 0.06, 0.24], [0.93, 0.88, 0.72], { plain: 1, flash: out ? 0.15 : 0 });
+      if (out) for (const p of r.quiz.at) for (let i = 0; i < 4; i++) { const t = clock * 2 + p.x; put(bits, [p.x - from[0], p.y + Math.sin(t) * 0.02 - i * i * 0.02, p.z - from[2]].map((v, k) => v + (k ? 0 : i * 0.085 - 0.12)), [HALF_PI, 0.6 - i * 0.45, 0], [0.09 - i * 0.013, 0.13 - i * 0.02, 0.2], [0.92, 0.50, 0.38], { wiggle: 0.3, phase: t * 3, speed: 0, flash: 0.08 }); }
+    }
     for (const s of snow) { const wrap = (v, c, n) => ((((v - c) % n) + n) % n) - n / 2; put(bits, [eye[0] + wrap(s[0] + clock * 0.03, r.x, 9), eye[1] + wrap(s[1] - clock * 0.05, r.y, 6), eye[2] + wrap(s[2], r.z, 9)], [s[3], s[3], 0], [0.006, 0.006, 0.014], [0.75, 0.80, 0.76], { plain: 1 }); }
     // the whisker on our chin, leaning towards whatever it tastes, and trembling
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), near = (x, y, z) => [eye[0] + x * cy + (y * sp + z * cp) * sy, eye[1] + y * cp - z * sp, eye[2] - x * sy + (y * sp + z * cp) * cy];
@@ -154,7 +197,20 @@ export function openReal({ gfx, sound, touch, turning, home, calm = false }) {
     gfx.gritty = false;
     gfx.begin(w, h, pitch, 1, null, [light, half, aspect, Math.max(0, Math.min(1, 1.6 - (r.y - floorOf(r.x, r.z)) / 2.5))]);
     gfx.draw(sea.look, eye, clock, { plain: [bed, things, alive], sea });
+    look0 = { m: sea.look, half, aspect };
     feelings(half);
+    if (r.quiz?.open && !ended) letters();
+  }
+  /** Which shrimp is which. One that is out of view has its letter at the edge it is nearest to. */
+  function letters() {
+    const { m, half, aspect } = look0, w = veil.width, h = veil.height, big = Math.max(10, Math.min(17, Math.min(w, h) * 0.062));
+    pen.font = `700 ${big}px system-ui, sans-serif`; pen.textAlign = 'center'; pen.textBaseline = 'middle';
+    r.quiz.at.forEach((p, i) => {
+      const [x, y, z] = [p.x - from[0], p.y + 0.38, p.z - from[2]], [a, b, c] = [0, 1, 2].map((k) => m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]), side = Math.atan2(a, -c) / half, far = Math.max(0.1, Math.hypot(a, c));
+      const u = Math.max(big, Math.min(w - big, (side / 2 + 0.5) * w)), v = Math.max(big, Math.min(h - big, (0.5 - (b / far) * (aspect / half) * 0.5) * h));
+      pen.fillStyle = 'rgba(4,18,22,0.62)'; pen.beginPath(); pen.arc(u, v, big * 0.8, 0, TAU); pen.fill();
+      pen.fillStyle = Math.abs(side) < 1 ? '#f3ead0' : '#f3ead088'; pen.fillText('ABCD'[i], u, v + 1);
+    });
   }
   /** What the line along our sides feels, as rings in the water at the edge of notice. Those behind us come in from both sides. */
   function feelings(half) {
@@ -176,8 +232,9 @@ export function openReal({ gfx, sound, touch, turning, home, calm = false }) {
     }
   }
   return {
-    start() { open = true; box.hidden = false; sound.unlock(); begin(); },
-    tick, draw,
+    start(quizzes = false) { trivia = quizzes; open = true; box.hidden = false; sound.unlock(); begin(); },
+    tick, draw, steer, rest,
+    get waiting() { return still || !!ended; },
     get r() { return r; }, input, // for automated checks
   };
 }
