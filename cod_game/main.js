@@ -18,8 +18,9 @@ import { SIGHTED, drawChute, drawCraft, drawLights, drawPlanes, drawSalvo, drawS
 import { FEATS, featFor, wonBy } from './feats.js';
 import { around, floorAt, ownMap } from './dig.js';
 import { AMMO, createGore } from './gore.js';
-import { ARMS, CREW, KINDS_OF, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, opticsFor, parts, stock } from './arsenal.js';
-import { drawOwnWard, drawPad, drawWard, longCod, modernGun, SHAPES, rifle, flyingRocket, launcher } from './props.js';
+import { ARMS, KINDS_OF, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, opticsFor, parts, stock } from './arsenal.js';
+import { WEED, tuft } from './ghillie.js';
+import { drawOwnWard, drawPad, drawWard, longCod, drawMine, modernGun, sightLine, rifle, flyingRocket, launcher } from './props.js';
 import { fought } from './fights.js';
 import { PALE, drawPlan, offPlan, onPlan, tapped } from './plan.js';
 import { tourAt, tourOf } from './tour.js';
@@ -40,7 +41,7 @@ import { OPTIONS, PRESETS, cleanRules, tackled, played as playedRules, RANKED, d
 import { STAY, sway } from './copter.js';
 import { sight as gunSight, HIGH, LONG, loadOf, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
-import { beltLeft, TUBE, crossOver, pickClass, LEVELS as SKILL, RAM, SWAP, WAR, carries, clipOf, equip, inClip, lit, warOf, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
+import { beltLeft, beltOf, TUBE, crossOver, pickClass, LEVELS as SKILL, RAM, SWAP, WAR, carries, clipOf, equip, inClip, lit, warOf, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -74,7 +75,7 @@ const calledOf = (t) => (t.kind === 'nest' && g.map.front?.swap ? 'Cod .30' : mo
 const codterloo = () => g?.rules.hard === 2;
 const skies = () => warring && !codterloo() && !six(g); // nobody had aeroplanes in 1815
 const chief = (id) => { const e = g.ents[id]; return !g.ents.some((o) => !o.off && o !== e && (!g.teams || o.team === e.team) && (o.score > e.score || (o.score === e.score && o.id < id))); };
-const outfit = (list, id, at, turn, size, more) => { const { skin: s, zombie } = g.ents[id], gear = (codterloo() || (six(g) && g.ents[id].team)) && !zombie ? (chief(id) ? CHIEF : RANKS) : special(id) ? SPECIAL.gear : g?.rules.kits === 1 && !zombie ? POTS[armsOf(g, g.ents[id])] : s?.gear; if (gear || s?.face) dress(list, gear, at, turn, size, { face: special(id) ? SPECIAL.face : s?.face, team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
+const outfit = (list, id, at, turn, size, more) => { if (g.map.ghillie && !g.ents[id].zombie) return; const { skin: s, zombie } = g.ents[id], gear = (codterloo() || (six(g) && g.ents[id].team)) && !zombie ? (chief(id) ? CHIEF : RANKS) : special(id) ? SPECIAL.gear : g?.rules.kits === 1 && !zombie ? POTS[armsOf(g, g.ents[id])] : s?.gear; if (gear || s?.face) dress(list, gear, at, turn, size, { face: special(id) ? SPECIAL.face : s?.face, team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
 /** Its size: some are chonkier than others. */
 const shape = (id, k = 1) => { const [, w, h, l] = BUILDS[g.ents[id].skin?.build ?? 0]; k *= g.ents[id].big ?? 1; return [0.72 * w * k, 0.95 * h * k, 2.1 * l * k]; };
 /** The finish on somebody's cod gun: [colour, glow], or null for a plain one. Rainbow goes round slowly. */
@@ -332,7 +333,7 @@ $('makers').firstElementChild.innerHTML = codIcon('#8a6238');
 $('play').firstElementChild.innerHTML = $('onward').firstElementChild.innerHTML = codIcon('#ffd76a');
 // ---------- one tap to play (lists.js) ----------
 let quickly = null; // what we are playing that way, on this device: { list, last }
-const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], drop: ['#7f8fc9', '#39457d', codIcon('#c9c6a4')], bulge: ['#c9dbe6', '#6d8796', tankIcon], six: ['#8fa3a0', '#3a4c4e', codIcon('#2f3b3f')], tackle: ['#e2b06a', '#8d5f24', codIcon('#3a3d44')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
+const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], drop: ['#7f8fc9', '#39457d', codIcon('#c9c6a4')], bulge: ['#c9dbe6', '#6d8796', tankIcon], six: ['#8fa3a0', '#3a4c4e', codIcon('#2f3b3f')], gilled: ['#8fa45a', '#46562a', codIcon('#5c6b34')], tackle: ['#e2b06a', '#8d5f24', codIcon('#3a3d44')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
 const PLACES = { six: 'Fort Codworth, after dark.', landing: 'Codmandy Beach, June 1944.', drop: 'Sainte-Morue, the night before C-Day.', bulge: 'The Codennes, December 1944.' };
 const FIELDS = Object.keys(LISTS).filter(isAssault);
 $('cday-field').innerHTML = FIELDS.map((k) => `<button type="button" role="radio" data-v="${k}" style="--c:${LOOKS[k][0]}"><b>${LISTS[k].name}</b><small>${LISTS[k].says.replace(/\.? ?(64 cod, )?1944$/, '')}</small></button>`).join('');
@@ -340,7 +341,7 @@ $('cday-field').addEventListener('click', (e) => { const v = e.target.closest('[
 /** Every battle in one: which of them, and on which side, is asked on its page. */
 const assaultCard = `<button type="button" data-q="assault" style="--c:#c9b98a;--d:#7d6d42">${tankIcon}<span>Assault<small>Three battles of 1944</small></span></button>`;
 const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
-$('lists').innerHTML = assaultCard + ['six', 'tackle', 'big', 'quick', 'squads', 'zombies'].map(listCard).join('');
+$('lists').innerHTML = assaultCard + ['six', 'tackle', 'gilled', 'big', 'quick', 'squads', 'zombies'].map(listCard).join('');
 $('lists-too').innerHTML = ['hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
 /** trivia: with bottles on the bottom, and questions in them. */
@@ -522,6 +523,9 @@ $('watch').addEventListener('click', () => {
   markLevel();
 });
 // ---------- what the Six carry (arsenal.js) ----------
+/** How many we have codded with gun i, and what we last put on each. */
+const withGun = (i) => Number(tried()[`arm.${i}`]) || 0, chosenWraps = () => { const v = saved('cod-wraps'); return v && typeof v === 'object' ? v : {}; };
+const wornBy = (i) => { const w = chosenWraps()[i]; return Number.isInteger(w) && (wrapped(w, withGun(i)) || (owner() && master)) ? w : 0; };
 let lo = cleanLoadout(null), tray = 0, deploy = null; // which part is open: 0 primary, 1 sidearm, 2 grenades
 /** The page of guns, before a match. go: what starts it. */
 function openArms(go, midway = false) {
@@ -553,9 +557,9 @@ function showArms() {
     const rack = (tray ? SIDEARM : PRIMARY).map((n) => { const a = ARMS[n], head = a.kind === kind || tray ? '' : `<i>${KINDS_OF[a.kind]}</i>`; kind = a.kind; return `${head}<button type="button" role="radio" data-gun="${n}" aria-checked="${n === i}"><b>${a.name}</b><small>${a.clip} in the clip</small></button>`; }).join('');
     const list = (all, n = all.length) => all.slice(0, n).map((q, v) => [v, q.name, q.what]), says = [MUZZLES[muzzle], OPTICS[optic], RAILS[rail]].filter((q, k) => [muzzle, optic, rail][k]);
     body = `<p class="says"><b>${gun.name}.</b> ${gun.says}</p><div class="bars">${bars(gun).map(([s, v]) => `<span>${s}</span><u><i style="width:${v}%"></i><s style="left:${bare[s]}%"></s></u>`).join('')}</div>
-      <div class="racks" role="radiogroup" aria-label="Gun">${rack}</div>${choice(['muzzle', 'Muzzle'], muzzle, list(MUZZLES))}${choice(['optic', 'Optic'], optic, list(OPTICS, opticsFor(i)))}${choice(['rail', 'Rail'], rail, list(RAILS))}${says.map((q) => `<p><b>${q.name}:</b> ${q.says}.</p>`).join('')}`;
+      <div class="racks" role="radiogroup" aria-label="Gun">${rack}</div>${choice(['muzzle', 'Muzzle'], muzzle, list(MUZZLES))}${choice(['optic', 'Optic'], optic, list(OPTICS, opticsFor(i)))}${choice(['rail', 'Rail'], rail, list(RAILS))}${says.map((q) => `<p><b>${q.name}:</b> ${q.says}.</p>`).join('')}<h2>Skins <small>${withGun(i)} codded with it</small></h2><div class="skins" role="radiogroup" aria-label="Skin">${WRAPS.map((_, w) => { const q = wrapOf(i, w), open = wrapped(w, withGun(i)) || (owner() && master); return `<button type="button" role="radio" data-wrap="${w}" aria-checked="${lo[6 + tray] === w}" ${open ? '' : 'disabled '}style="--c:${q?.skin.body ?? '#3a3f46'};--d:${q?.skin.marks ?? '#23262b'}"><u></u>${q?.name ?? WRAPS[0].name}${open ? '' : `<small>${withGun(i)} of ${WRAPS[w].at}</small>`}</button>`; }).join('')}</div>`;
   }
-  $('arms').innerHTML = `${tabs}${body}<button type="button" class="go" id="deploy">${codIcon('#2f3b3f')}<span>${playing2 ? 'Back to it' : 'Deploy'}<small>${ARMS[lo[0]].name}, ${ARMS[lo[2]].name}, ${NADES[lo[4]].what.toLowerCase()} and ${NADES[lo[5]].what.toLowerCase()}</small></span></button>`;
+  $('arms').innerHTML = `${tabs}${body}<button type="button" class="go" id="deploy">${codIcon('#2f3b3f')}<span>${playing2 ? 'Back to it' : 'Deploy'}<small>${ARMS[lo[0]].name}, ${ARMS[lo[2]].name}, ${pouchName(NADES[lo[4]]).toLowerCase()} and ${pouchName(NADES[lo[5]]).toLowerCase()}</small></span></button>`;
 }
 $('arms').addEventListener('click', (e) => {
   const b = e.target.closest('button'), d = b?.dataset;
@@ -564,6 +568,8 @@ $('arms').addEventListener('click', (e) => {
   const at = tray * 2, was = parts(lo[at + 1] ?? 0), next = [...lo];
   if (d.tray !== undefined) tray = +d.tray;
   if (d.gun !== undefined) { next[at] = +d.gun; next[at + 1] = fitOut(was[0], was[1] < opticsFor(+d.gun) ? was[1] : 1, was[2]); }
+  if (d.gun !== undefined) next[6 + tray] = wornBy(+d.gun);
+  if (d.wrap !== undefined) { next[6 + tray] = +d.wrap; store('cod-wraps', JSON.stringify({ ...chosenWraps(), [lo[at]]: +d.wrap })); }
   for (const [k, n] of [['muzzle', 0], ['optic', 1], ['rail', 2]]) if (d[k] !== undefined) { was[n] = +d[k]; next[at + 1] = fitOut(...was); }
   if (d.nade !== undefined) { const [k, n] = d.nade.split(':').map(Number); if (next[9 - k] === n) next[9 - k] = next[k]; next[k] = n; } // never two of the same
   lo = cleanLoadout(next);
@@ -577,7 +583,7 @@ $('arms').addEventListener('click', (e) => {
 let playing2 = false; // is it open in the middle of a match?
 let armed = null; // the match we have been given them in
 /** Is the next match one to pick guns for? list: which kind, if it is one of those with one tap. */
-const choosesGuns = (list) => (list ? list === 'tackle' || (list === 'six' && (store('cod-six-side') ?? '0') === '0') : rules.mode === 'six' ? (store('cod-six-side') ?? '0') === '0' : tackled(rules));
+const choosesGuns = (list) => (list ? LISTS[list]?.of[0][0].kits === 2 || (list === 'six' && (store('cod-six-side') ?? '0') === '0') : rules.mode === 'six' ? (store('cod-six-side') ?? '0') === '0' : tackled(rules));
 const markLevel = () => { for (const b of $('levels').children) b.setAttribute('aria-current', b.dataset.l === level); };
 /** A match between bots, with us as the camera. */
 function startWatching(l) {
@@ -694,6 +700,10 @@ const feats = () => { const all = wonBy(tried()); for (const w of prized) all.ad
 const prizes = () => (owner() && master ? new Set(FEATS.map((f) => f.prize.join(':'))) : feats());
 const may = (part, level = rank()) => mayUse(waves(), part, level, prizes());
 /** Anything won since we last looked? Says so, and remembers it. */
+function lookWraps(was) {
+  const now = tried(), got = ARMS.flatMap((a, i) => WRAPS.map((q, w) => w && q.at > (Number(was[`arm.${i}`]) || 0) && q.at <= (Number(now[`arm.${i}`]) || 0) ? `${wrapOf(i, w).name} for the ${a.name}` : '')).filter(Boolean);
+  if (got.length) { levelNews = [levelNews, `New skin${got.length > 1 ? 's' : ''}: ${got.slice(0, 3).join(', ')}. Put it on in Loadout.`].filter(Boolean).join(' '); sound.trophy(); }
+}
 function lookFeats() {
   const fresh = [...wonBy(tried())].filter((w) => !prized.has(w));
   lookLaude();
@@ -742,8 +752,11 @@ function bank(ended) {
   run = null;
   if (!mine) return;
   if (trying && done.facts['on.made']) done.facts['made.own'] = 1; // an arena of our own, from the editor
+  const had = tried();
   add(done);
   levelled(done.points, was);
+  lookWraps(had);
+  if (mode === 'over' && !$('menu').hidden && levelNews) $('note').textContent = [rankNews, levelNews].filter(Boolean).join(' ');
 }
 /** A phone may close the page without another word, so note how it stands. It is added next time. */
 const jot = () => { if (run && !run.served && run.game.t - run.from >= 5) store('cod-pending', JSON.stringify(worth(false))); };
@@ -1771,10 +1784,10 @@ const saveSkin = () => { if (account && !ALPHA) ask('skin', { skin }, account.to
 /** Is this what we have on, whatever the gun looks like? */
 const wearing = (t) => !!skin && JSON.stringify({ ...cleanSkin(t), gear: t.gear || skin.gear, ...extras(skin) }) === JSON.stringify(skin);
 // One of each at a time: picking another takes the place of the one before.
-const SLOTS = [['gear', 'Wearing', GEAR], ['face', 'Glasses', FACES], ['gun', 'Cod gun', FINISHES], ['burst', 'Kill effect', BURSTS], ['pattern', 'Pattern', PATTERNS]];
+const SLOTS = [['gear', 'Wearing', GEAR], ['face', 'Face', FACES], ['gun', 'Cod gun', FINISHES], ['burst', 'Kill effect', BURSTS], ['pattern', 'Pattern', PATTERNS]];
 let slot = 'gear'; // the one that is open
 const nameOf = (v) => (Array.isArray(v) ? v[0] : v);
-const swatch = (part, i) => ({ gun: FINISHES[i]?.[1] ?? '#f4c761', burst: BURSTS[i]?.[1]?.[0] ?? '#8fa1b3', gear: i ? '#ffd76a' : '#8fa1b3', face: ['#8fa1b3', '#ff8c1f', '#2a2a33'][i], pattern: '#7ad0ff' })[part];
+const swatch = (part, i) => ({ gun: FINISHES[i]?.[1] ?? '#f4c761', burst: BURSTS[i]?.[1]?.[0] ?? '#8fa1b3', gear: i ? '#ffd76a' : '#8fa1b3', face: ['#8fa1b3', '#ff8c1f', '#2a2a33', '#e0b04a'][i], pattern: '#7ad0ff' })[part];
 /** What there is for the open slot: [which, what it still takes, if anything], those you have first. */
 function choices(level) {
   const need = (i) => {
@@ -2286,7 +2299,8 @@ function showPlan() {
   else if (big && pitched(g)) $('back-at').textContent = `You march again in ${Math.ceil(me.dead)}, with the others`;
   else if (big) $('back-at').textContent = `Back at ${want < 0 ? 'home' : letter(want)} in ${Math.ceil(me.dead)}. ${touch ? 'Tap a sector you hold' : `Press 1 to ${g.sectors.length} for a sector, 0 for home`}`;
 }
-const POUCH = ['#8fae5a', '#d8b24a', '#ffffff', '#aab4bb']; // frag, high explosive, phosphorus, smoke
+const hops = new Map(); // when each bouncing mine jumped, as we saw it
+const POUCH = ['#8fae5a', '#d8b24a', '#ffffff', '#aab4bb', '#66794a', '#8a7350']; // frag, high explosive, phosphorus, smoke
 /** The other kind of grenade. */
 function otherPouch() { const me = self(); if (!carries(g, me) || me.dead) return; me.second = me.second ? 0 : 1; sound.change(); }
 $('pouch').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') otherPouch(); });
@@ -2573,7 +2587,7 @@ function hud(me) {
   [...$('armor').children].forEach((c, i) => { c.hidden = i >= Math.ceil(me.armor); });
   const mineNow = me.lo && carries(g, me) ? NADES[me.lo[4 + (me.second ? 1 : 0)]] : null, have = mineNow && me.second ? me.nades2 : me.nades;
   $('pouch').hidden = !mineNow || me.dead > 0;
-  if (mineNow) $('pouch').innerHTML = `${touch ? '' : '<kbd>T</kbd> '}${mineNow.what} <b>${have}</b>`;
+  if (mineNow) $('pouch').innerHTML = `${touch ? '' : '<kbd>T</kbd> '}${pouchName(mineNow)} <b>${have}</b>`;
   $('toss').style.color = mineNow ? POUCH[me.lo[4 + (me.second ? 1 : 0)]] : '';
   const bag = mineNow ? mineNow.many : Math.max(g.rules.nades, me.nades); // Cod School starts you with none, and gives some for a right answer
   if ($('bag').children.length !== bag) $('bag').innerHTML = `<i>${FAT}</i>`.repeat(bag);
@@ -3164,6 +3178,11 @@ function flash(s) {
   }
   pellets.push({ by: s.by, from, to: from.map((n, i) => n + d[i] * far), t: clock, v, long: [size[0], size[1], s.smg ? 0.9 : 1.5] });
 }
+/** Where a dart goes in and out of things, worked out now and shown as it gets there. */
+function through2(s) {
+  const v = Math.hypot(s.vx, s.vy, s.vz), d = [s.vx / v, s.vy / v, s.vz / v], from = [s.x, s.y, s.z], far = rayGround(g.map, ...from, d, v * s.life);
+  [...pierces(g.map, from, d, far).slice(0, 24), far].forEach((k, n) => punches.push({ t: clock + k / v, at: from.map((q, i) => q + d[i] * (k + (n % 2 && k !== far ? 0.35 : -0.35))), d, end: k === far }));
+}
 function cannonShot(e, playing, near) {
   const s = e.shot, v = Math.hypot(s.vx, s.vy, s.vz), d = [s.vx / v, s.vy / v, s.vz / v], t = tankOf(g, g.ents[e.id]), r = t && rolled.get(t.i), mine = e.id === seat && playing;
   if (r) r.fired = clock;
@@ -3213,8 +3232,11 @@ let rammed = -1; // how far through loading a Codsket we were heard to be
 let turned = 0, whirred = 0; // the minigun's barrels, and when they last made a noise
 let dented = ''; // on the test range: what the last hit did
 /** How one of the modern guns jumps in the hand. */
-const jump = (gun) => [0.9 + gun.kick * 1.1, (0.004 + gun.kick * 0.011) * (scoped ? 0.7 : 1), gun.quiet ? 0 : 0.6 + gun.kick * 0.12, gun.kick > 2 ? 'jolt' : ''];
+const jump = (gun) => [0.9 + gun.kick * 1.1, (0.004 + gun.kick * 0.011) * (scoped ? 0.7 : 1), gun.quiet ? 0 : 0.6 + gun.kick * 0.12, gun.kick > 5 ? 'shake' : gun.kick > 2 ? 'jolt' : ''];
 /** Was that fired through a silencer? */
+/** How far through changing its belt a mounted gun is: 1 when it isn't. */
+const changing = (t) => (t && g.t < (t.fed ?? 0) ? Math.max(0, 1 - (t.fed - g.t) / beltOf(t)[1]) : 1);
+const pouchName = (q) => (q.mine ? q.name : q.what);
 const hushedGun = (e) => { const arm = e.shot?.arm ?? e.arm; return !!e.shot?.smg || (arm !== undefined && byCode(arm).quiet); };
 const r1 = (v) => Math.round(v * 10) / 10;
 function react(events, playing) {
@@ -3228,7 +3250,8 @@ function react(events, playing) {
     if (['shot', 'scatter', 'rail', 'snipe', 'zap', 'saw'].includes(e.type) && who && !hushedGun(e)) { const [fx, , fz] = heading(who.yaw); const f = firing.get(who.id); if (f) f.t = clock; else firing.set(who.id, { t: clock, k: 0 }); heatUp(who.x + fx * 1.2, who.y + 0.8, who.z + fz * 1.2, e.type === 'shot' && e.shot?.smg ? 0.5 : e.type === 'scatter' || e.type === 'snipe' ? 1.9 : 1.2, 0.16); } // a muzzle
     if (e.type === 'splat' && e.id === -1 && g.copters.length && !e.pop) heatUp(e.x, e.y, e.z, 0.9, 3);
     if (e.type === 'shot') {
-      if (e.shot.tank || e.shot.dart) { cannonShot(e, playing, near); continue; }
+      if (e.shot.tank || (e.shot.dart && e.shot.arm === undefined)) { cannonShot(e, playing, near); continue; }
+      if (e.shot.dart) through2(e.shot);
       if (quick(e.shot)) flash(e.shot);
       if (!e.shot.plate) duck(e.id, e.shot, e.shot.mg || e.shot.mini ? 0.34 : e.shot.smg || e.shot.tommy || e.shot.mp ? 0.24 : e.shot.rocket ? 0.6 : 0.4);
       if (six(g) && e.shot.big && who.team) { for (const t of g.tanks) if (Math.hypot(t.x - e.shot.x, t.z - e.shot.z) < 3) { const r = rolled.get(t.i); if (r) r.fired = clock; } if (playing) sound.farGun(); continue; }
@@ -3237,7 +3260,7 @@ function react(events, playing) {
       if (e.id === seat) recoil(...(e.shot.arm !== undefined ? jump(byCode(e.shot.arm)) : e.shot.big ? [4.8, 0.17, 1, 'shake'] : rocket ? [3.2, 0.1, 0.8, 'jolt'] : plate ? [2.4, 0.03, 0, ''] : e.shot.mini || e.shot.mg ? [0.9, 0.0045, 0.6, ''] : e.shot.smg ? [0.7, 0.004, 0, ''] : e.shot.tommy || e.shot.mp ? [1, 0.007, 0.6, ''] : e.shot.karbine ? [3.4, 0.06, 1, 'jolt'] : e.shot.garand ? [2.6, 0.03, 0.9, ''] : [1.5, e.shot.tight ? 0.008 : 0.014, 0.7, '']));
       const war = Object.values(WAR).find((q) => e.shot[q.how])?.how ?? (e.shot.mg && rideOf(g, who)?.kind === 'nest' ? 'nest' : null), on = e.shot.mg && rideOf(g, who);
       if (on && rolled.has(on.i)) rolled.get(on.i).fired = clock;
-      if (war) sound.war(war, loud * 0.9); else if (e.shot.arm !== undefined) { const q = byCode(e.shot.arm); sound.modern(q.kind, q.quiet && e.id !== seat ? loud ** 2 * 0.7 : loud, q.quiet); } else (rocket ? sound.rocket : plate ? sound.plate : e.shot.mini || e.shot.mg ? sound.mini : e.shot.smg ? sound.smg : sound.shot)(rocket || plate ? loud : e.shot.smg && e.id !== seat ? loud ** 4 * 0.6 : loud * 0.85);
+      if (war) sound.war(war, loud * 0.9); else if (e.shot.arm !== undefined) { const q = byCode(e.shot.arm); if (q.bolt) setTimeout(() => { if (!who.dead) sound.bolt(e.id === seat ? +playing : near(who.x, who.z) * 0.6); }, 330); sound.modern(q.pierce && !q.quiet ? 'fifty' : q.kind, q.quiet && e.id !== seat ? loud ** 1.3 * 0.75 : loud, q.quiet); } else (rocket ? sound.rocket : plate ? sound.plate : e.shot.mini || e.shot.mg ? sound.mini : e.shot.smg ? sound.smg : sound.shot)(rocket || plate ? loud : e.shot.smg && e.id !== seat ? loud ** 4 * 0.6 : loud * 0.85);
       const [fx, , fz] = heading(who.yaw);
       if (rocket) for (let i = 0; i < 9; i++) bits.push({ x: who.x - fx * 0.8, y: who.y + 1, z: who.z - fz * 0.8, vx: -fx * (2 + Math.random() * 5) + Math.random() - 0.5, vy: 0.6 + Math.random(), vz: -fz * (2 + Math.random() * 5) + Math.random() - 0.5, spin: Math.random() * TAU, life: 0.7, tint: i % 3 ? [0.85, 0.85, 0.82] : [1, 0.6, 0.2], size: 0.4 }); // out of the back
       else if (!plate) bits.push({ x: who.x + fx * 0.6 - fz * 0.35, y: who.y + 0.75, z: who.z + fz * 0.6 + fx * 0.35, vx: -fx * 0.4 - fz * (2 + Math.random()), vy: 2.4 + Math.random(), vz: -fz * 0.4 + fx * (2 + Math.random()), spin: Math.random() * TAU, life: 0.8, tint: [1, 0.85, 0.3], size: 0.12, shape: [0.4, 0.46] }); // a spent one
@@ -3255,7 +3278,7 @@ function react(events, playing) {
       for (let i = 0; i < (e.both ? 12 : 7); i++) { const u = 1 + Math.random() * 5; bits.push({ x: at[0], y: at[1], z: at[2], vx: fx * u + Math.random() - 0.5, vy: fy * u + 1 + Math.random(), vz: fz * u + Math.random() - 0.5, spin: Math.random() * TAU, life: 0.5 + Math.random() * 0.5, tint: [0.8, 0.8, 0.78], size: 0.34 }); } // smoke
       // And whatever is behind them feels it: dust off the walls.
       for (let i = 0; i < e.to.length; i += 6) burst(...e.to.slice(i, i + 3), 2, 3, FLAKE);
-      if (e.arm !== undefined) sound.modern('shotgun', e.id === seat ? +playing : near(who.x, who.z) ** (hushedGun(e) ? 2 : 1), hushedGun(e)); else sound.scatter(e.id === seat ? +playing : near(who.x, who.z), e.both);
+      if (e.arm !== undefined) sound.modern('shotgun', e.id === seat ? +playing : near(who.x, who.z) ** (hushedGun(e) ? 1.3 : 1) * (hushedGun(e) ? 0.75 : 1), hushedGun(e)); else sound.scatter(e.id === seat ? +playing : near(who.x, who.z), e.both);
     } else if (e.type === 'break') { // two spent ones over the shoulder
       if (e.id === seat && playing) sound.reopen();
       const [fx, , fz] = heading(who.yaw);
@@ -3330,7 +3353,7 @@ function react(events, playing) {
       burst(e.x, e.y, e.z, 8, 4, FLAKE);
       gore.clean(e.x, e.z, 1.5);
       sound.splat(near(e.x, e.z));
-    } else if (e.type === 'salvo') { if (playing) salvoNews(e, who); } else if (e.type === 'copter') { if (playing) copterNews(e, who); } else if (e.type === 'tank') { if (playing) tankNews(e, who); } else if (e.type === 'toss') { if (playing && e.id === seat) sound.throwing(); } else if (e.type === 'cloud' && e.kind === DUST) { /* the blast has said it all */ } else if (e.type === 'cloud') { sound.fizz(playing ? Math.max(0, 1 - Math.hypot(e.x - me.x, e.z - me.z) / 45) : 0, e.kind === PHOSPHOR); if (e.kind === PHOSPHOR) { heatUp(e.x, e.y + 1, e.z, 4.5, 8); for (let i = 0; i < 40; i++) { const a = i * 2.4, u = 2 + Math.random() * 5; bits.push({ x: e.x, y: e.y + 0.3, z: e.z, vx: Math.cos(a) * u, vy: 4 + Math.random() * 6, vz: Math.sin(a) * u, spin: a, life: 1 + Math.random(), tint: [1, 1, 0.92], size: 0.3, flash: 0.4 }); } } } else if (e.type === 'boom') {
+    } else if (e.type === 'salvo') { if (playing) salvoNews(e, who); } else if (e.type === 'copter') { if (playing) copterNews(e, who); } else if (e.type === 'tank') { if (playing) tankNews(e, who); } else if (e.type === 'toss') { if (playing && e.id === seat) sound.throwing(); } else if (e.type === 'mine') { if (playing && e.id === seat) { sound.fuss('click'); setTimeout(() => sound.fuss('clunk'), 160); } } else if (e.type === 'hop') { if (playing) sound.spring(Math.max(0, 1 - Math.hypot(e.x - me.x, e.z - me.z) / 30)); } else if (e.type === 'cloud' && e.kind === DUST) { /* the blast has said it all */ } else if (e.type === 'cloud') { sound.fizz(playing ? Math.max(0, 1 - Math.hypot(e.x - me.x, e.z - me.z) / 45) : 0, e.kind === PHOSPHOR); if (e.kind === PHOSPHOR) { heatUp(e.x, e.y + 1, e.z, 4.5, 8); for (let i = 0; i < 40; i++) { const a = i * 2.4, u = 2 + Math.random() * 5; bits.push({ x: e.x, y: e.y + 0.3, z: e.z, vx: Math.cos(a) * u, vy: 4 + Math.random() * 6, vz: Math.sin(a) * u, spin: a, life: 1 + Math.random(), tint: [1, 1, 0.92], size: 0.3, flash: 0.4 }); } } } else if (e.type === 'boom') {
       explosion(e);
       if (sunk(e.x, e.y, e.z)) sound.splash(Math.max(0.12, near(e.x, e.z)));
       else if (g.rules.dig) { // cooked flakes, and any blood there has gone
@@ -3401,7 +3424,7 @@ function react(events, playing) {
     }
     else if (e.type === 'gold' && e.id === seat && playing) sound.gold();
     else if (e.type === 'reload' && e.w === 11 && e.dry && playing) { sound.ping(e.id === seat ? 1 : near(who.x, who.z) * 0.7); if (e.id === seat) setTimeout(() => sound.reload(), 500); } // the clip flies out
-    else if (e.type === 'reload' && e.id === seat && playing) sound.reload();
+    else if (e.type === 'reload' && e.id === seat && playing) { sound.reload(); const q = gunOf(who, e.w); if (q?.belt) for (const [k, s] of [[0.1, 'clunk'], [0.3, 'whip'], [0.55, 'clunk'], [0.7, 'slurp'], [0.88, 'clunk'], [0.95, 'click']]) setTimeout(() => sound.fuss(s), q.load * k * 1000); }
     else if (e.type === 'line') { if (playing) lineNews(e); }
     else if (e.type === 'win' && playing) {
       const late = g.map.front?.words.late; // the guns could not be stopped
@@ -3768,11 +3791,15 @@ function draw() {
     if (hot > 0.05) { for (let i = 0; i < 3; i++) c[i] += ([0.95, 0.5, 0.15][i] - c[i]) * hot * 0.6; if (Math.random() < hot * 0.4) bits.push({ x: x + Math.random() - 0.5, y: y + 0.4, z: z + Math.random() - 0.5, vx: 0, vy: 2.5, vz: 0, spin: Math.random() * TAU, life: 0.5, tint: [0.95, 0.95, 0.93], size: 0.3 }); }
     const pose = [[x + (Math.random() - 0.5) * hot * 0.12, y, z + (Math.random() - 0.5) * hot * 0.12], [e.yaw, e.pitch * 0.5 + e.low * 0.3, e.shield > 0 ? Math.sin(clock * 9) * 0.25 : e.low * 0.5], shape(e.id, pop * (1 + hot * 0.15)).map((v, i) => v * (i < 2 ? 1 + hot * 0.55 : 1))];
     outfit(worn, e.id, ...pose, { bend: [0.35, 9, e.id * 2, clock], flash: e.hurt > 0 ? 0.5 : 0 });
-    put(list, ...pose, c, { blind: gory ? gore.blind(e.id) : 0, skin: paint(e.id), wiggle: 0.35, phase: e.id * 2, speed: 9 + (hot > 0.05 ? 20 : 0), flash: aloftNow ? 1 : e.hurt > 0 ? 0.5 : hot > 0.05 ? hot * 0.3 * (1 + Math.sin(clock * 30)) : 0, wounds: gory && !aloftNow ? (MAX_HP - e.hp) / MAX_HP : 0 });
+    if (g.map.ghillie && !e.zombie) { // a tuft like any other, and what is under it is the colour of earth, with its eyes shut
+      const low = Math.max(e.low, e.grounded ? 0 : 0.2), foot = mix(e.py, e.y), flat = Math.abs(foot - groundAt(g.map, x, z)) < 0.5;
+      put(list, [x, y - 0.12, z], pose[1], shape(e.id, 0.86), [0.3, 0.33, 0.17], { plain: 0.94, wiggle: 0.35, phase: e.id * 2, speed: 9, flash: aloftNow ? 1 : e.hurt > 0 ? 0.35 : 0 });
+      tuft(list, x, z, (a, b) => groundAt(g.map, a, b), e.id + 1, { turn: e.yaw, low, over: flat ? null : foot });
+    } else put(list, ...pose, c, { blind: gory ? gore.blind(e.id) : 0, skin: paint(e.id), wiggle: 0.35, phase: e.id * 2, speed: 9 + (hot > 0.05 ? 20 : 0), flash: aloftNow ? 1 : e.hurt > 0 ? 0.5 : hot > 0.05 ? hot * 0.3 * (1 + Math.sin(clock * 30)) : 0, wounds: gory && !aloftNow ? (MAX_HP - e.hp) / MAX_HP : 0 });
     const [fx, , fz] = heading(e.yaw);
     const cutting = clock - (saws.get(e.id) ?? -9) < 0.2;
     if (e.w === 8 && e.deep) put(list, [x + fx * 1.2 - fz * 0.42, y + 0.12, z + fz * 1.2 + fx * 0.42], [clock * 2, 0, 0], [0.16, 0.16, 0.2], [1, 1, 1], { flash: 1, plain: 1 }); // the scope catches the light
-    if (gunOf(e)) { const q = gunOf(e), left = [x + fx * 0.72 - fz * 0.44, y - 0.08, z + fz * 0.72 + fx * 0.44]; modernGun(list, q.i, left, e.yaw, e.pitch, 0.95, parts(q.m), { load: e.reload > 0 ? 1 - e.reload / 1.1 : 1, lit: lit(e) }); } else if (e.w === 9) chainsaw(list, [x + fx * 0.8 - fz * 0.42, y - 0.12, z + fz * 0.8 + fx * 0.42], e.yaw, e.pitch, 1, clock * (cutting ? 3 : 0.4), { flash: 0 });
+    if (gunOf(e)) { const q = gunOf(e), left = [x + fx * 0.72 - fz * 0.44, y - 0.08, z + fz * 0.72 + fx * 0.44]; modernGun(list, q.i, left, e.yaw, e.pitch, 0.95, parts(q.m), { load: e.reload > 0 ? 1 - e.reload / 1.1 : 1, lit: lit(e), wrap: g.map.ghillie ? null : wrapOf(q.i, e.lo[6 + e.w - PRIME]), weed: g.map.ghillie && !e.zombie ? WEED[e.id % WEED.length] : null }); } else if (e.w === 9) chainsaw(list, [x + fx * 0.8 - fz * 0.42, y - 0.12, z + fz * 0.8 + fx * 0.42], e.yaw, e.pitch, 1, clock * (cutting ? 3 : 0.4), { flash: 0 });
     else if (!e.w && !slapping(g, e)) rifle(list, [x + fx * 0.72 - fz * 0.44, y - 0.1, z + fz * 0.72 + fx * 0.44], e.yaw, e.pitch, 0.9, finish(e)?.[0] ?? HELD[0][1], { flash: finish(e)?.[1] || 0, mag: e.reload > 0 ? Math.sin((1 - e.reload / 1.1) * Math.PI) : 0 });
     else if (e.w === 10) longCod(list, [x - fz * 0.42, y - 0.12, z + fx * 0.42], e.yaw, e.pitch, { load: e.ram > 0 ? 1 - e.ram / RAM : 1, stab: Math.max(0, Math.sin(Math.min(1, (clock - (slaps.get(e.id) ?? -9)) / 0.45) * Math.PI)) });
     else if (e.w === 2 && !slapping(g, e)) launcher(list, [x + fx * 0.45 - fz * 0.44, y + 0.12, z + fz * 0.45 + fx * 0.44], e.yaw, e.pitch, 1, { load: loading(e.id), armed: loading(e.id) >= 1 || e.rockets !== 0, tint: tint(e.id), skin: paint(e.id) });
@@ -3828,10 +3855,10 @@ function draw() {
     if (s.plate) { platter(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], clock * 17, 1, s.edge && Math.atan2(-s.vx, -s.vz)); continue; }
     const flat = Math.hypot(s.vx, s.vz);
     if (s.dart) { // a long thin streak, no longer than the way it has come
-      const long = Math.max(0.6, Math.min(9, (2 - s.life + DT * f) * DART)), v = Math.hypot(flat, s.vy), turn = [Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), 0];
+      const fifty = s.arm !== undefined, long = fifty ? 4 : Math.max(0.6, Math.min(9, (2 - s.life + DT * f) * DART)), v = Math.hypot(flat, s.vy), turn = [Math.atan2(-s.vx, -s.vz), Math.atan2(s.vy, flat), 0];
       const at = (back) => [s.x, s.y, s.z].map((q, i) => q - [s.vx, s.vy, s.vz][i] * (DT * (1 - f) + back / v));
-      put(list, at(long / 2), turn, dark ? [0.15, 0.17, long] : [0.1, 0.11, long], [1, 0.55, 0.06], { plain: -1, flash: dark ? 0.85 : 0.35 }); // white-hot at night
-      put(glassy, at(long / 2), turn, dark ? [0.55, 0.6, long * 1.15] : [0.24, 0.26, long * 1.12], [1, 0.45, 0.02], { plain: -1, flash: aloftNow ? 1 : 0.14 });
+      put(list, at(long / 2), turn, fifty ? [0.05, 0.06, long] : dark ? [0.15, 0.17, long] : [0.1, 0.11, long], [1, 0.55, 0.06], { plain: -1, flash: dark ? 0.85 : 0.35 }); // white-hot at night
+      put(glassy, at(long / 2), turn, fifty ? [0.12, 0.13, long] : dark ? [0.55, 0.6, long * 1.15] : [0.24, 0.26, long * 1.12], [1, 0.45, 0.02], { plain: -1, flash: aloftNow ? 1 : 0.14 });
       continue;
     }
     if (s.tank) { // a fat one, and what it leaves behind
@@ -3919,6 +3946,7 @@ function draw() {
     const left = Math.max(0, n.fuse), blink = Math.sin((FUSE - left) * (9 + (FUSE - left) * 16)) > 0.3;
     put(list, [n.x, n.y, n.z], [n.id + clock * 7, clock * 5, 0], [0.4, 0.44, 0.5], n.kind === undefined ? [0.56, 0.82, 0.42] : rgb(POUCH[n.kind]), { flash: blink ? 0.6 : 0 });
   }
+  for (const n of g.mines) drawMine(list, n, { hop: n.hop ? (hops.get(n.id) ?? (hops.set(n.id, clock), clock), Math.min(1.1, (clock - hops.get(n.id)) * 3)) : 0, ours: n.by === seat || (!!g.ents[n.by] && allies(g, g.ents[n.by], self())), time: clock });
   for (const c of g.clouds) { // a crowd of fat grey ones, turning slowly. In phosphorus they glow, and white sparks jump out
     const r = cloudSize(c, g.t), hot = c.kind === PHOSPHOR, dust = c.kind === DUST, n = hot ? 22 : dust ? 15 : 46, slow = calm ? 0 : clock;
     for (let i = 0; i < n; i++) {
@@ -4070,7 +4098,7 @@ function draw() {
   if (arming && (demo() || mode === 'paused') && !champion) { // the gun, turning a little above the page, or the grenades
     const one = [], beside = aspect > 1, half = Math.tan(0.5), low = $('head').getBoundingClientRect().top + (parseFloat(getComputedStyle($('head')).paddingTop) || 0), room = low - notch, sway = calm ? 0 : Math.sin(clock * 0.6) * 0.35;
     if (tray === 2) for (const n of [0, 1]) put(one, [n * 1.5 - 0.75, 0, 0], [clock * (calm ? 0 : 0.7) + n, 0, 0], [0.95, 1.05, 1.2], rgb(POUCH[lo[4 + n]]), { wiggle: 0.2, speed: 4 });
-    else { const i = lo[tray * 2], small = tray === 1; modernGun(one, i, [small ? 0.2 : 0.1, small ? 0.25 : 0.05, 0], -1.42 + sway, 0.02, small ? 2.6 : 1.55, parts(lo[tray * 2 + 1]), { lit: true }); }
+    else { const i = lo[tray * 2], small = tray === 1; modernGun(one, i, [small ? 0.2 : 0.1, small ? 0.25 : 0.05, 0], -1.42 + sway, 0.02, small ? 2.6 : 1.55, parts(lo[tray * 2 + 1]), { lit: true, wrap: wrapOf(i, lo[6 + tray]) }); }
     title.set(one);
     const far = beside ? Math.max(3.4, 4 / (half * aspect)) : Math.max(1.75 / (half * aspect), room > 50 ? (1.1 * tall) / (2 * half * room) : 2.4), from = beside ? [half * far * aspect * 0.5, 0, far] : [0, -half * far * (room > 50 ? 1 - (low + notch) / tall : 0), far];
     gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.1, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
@@ -4130,9 +4158,9 @@ function draw() {
     if (w === 1 && q < 1) for (let i = 0; i < 3; i++) { const u = part(q, i * 0.18, 0.4 + i * 0.18), z = -1.95 + u * (0.95 - i * 0.3); for (let n = 0; n < 5; n++) { const a = (n / 5) * TAU + (1 - u) * 9 + i; put(gun, [gx - 0.03 + Math.cos(a) * 0.1, gy + 0.02 + Math.sin(a) * 0.12, z], [a, HALF_PI, 0], [0.045, 0.05, 0.13], [0.3, 0.75, 1], { flash: 0.1 + 0.25 * u, plain: 1 }); } } // rings slide on along the barrel, and light up
     const held2 = gunOf(me, w), swapping = held2 && me.cool > held2.every + 0.05 ? 1 - me.cool / held2.load : 1;
     if (held2) {
-      const down = swapping < 1 ? Math.sin(swapping * Math.PI) : 0, small = held2.kind === 'pistol', k = small ? 0.92 : 0.78, up = ((small ? 0.115 : SHAPES[held2.i].squat ? 0.145 : 0.11) + (held2.optic === 1 ? 0.07 : 0.012)) * k - (held2.optic === 1 ? 0.02 : 0), z = small ? -0.62 : -0.7;
+      const down = swapping < 1 ? Math.sin(swapping * Math.PI) : 0, small = held2.kind === 'pistol', k = small ? 0.92 : 0.78, up = (sightLine(held2.i) + (held2.optic === 1 ? 0.07 : 0.012)) * k - (held2.optic === 1 ? 0.02 : 0), z = small ? -0.62 : -0.7;
       EYED[w] = [-0.01, 0, z, 0.1, 0.06, up];
-      modernGun(gun, held2.i, [gx - 0.01, gy - down * 0.06, z + kick * 0.035], 0.1 + down * 0.25, 0.06 + kick * 0.03 + down * 0.3, k, parts(held2.m), { load: swapping, kick: kick / (0.9 + held2.kick * 1.1), wounds: hurt, lit: lit(me) });
+      modernGun(gun, held2.i, [gx - 0.01, gy - down * 0.06, z + kick * 0.035], 0.1 + down * 0.25, 0.06 + kick * 0.03 + down * 0.3, k, parts(held2.m), { load: swapping, wrap: wrapOf(held2.i, me.lo[6 + w - PRIME]), bolt: held2.bolt && swapping === 1 && me.cool > 0 ? (() => { const t = 1 - me.cool / held2.every; return t > 0.25 && t < 0.85 ? Math.sin(((t - 0.25) / 0.6) * Math.PI) : 0; })() : 0, kick: kick / (0.9 + held2.kick * 1.1), wounds: hurt, lit: lit(me) });
     } else if (w === 1) { /* that is all of it */ } else if (w === 2) {
       const armed = me.rockets > 0 || endless(g);
       launcher(gun, [gx + 0.02, gy - 0.02, -0.74], 0.09, 0.05 + kick * 0.14, 0.86, { load: q < 1 ? 0.12 + 0.88 * q : armed ? loading(seat) : 1, armed, kick, wounds: hurt, tint: tint(seat), skin: paint(seat) });
@@ -4145,7 +4173,7 @@ function draw() {
       const back = Math.max(0, kick / 2.4), tilt = input.deep ? 0.06 : false;
       for (let i = 1; i < Math.min(4, me.plates); i++) platter(gun, [gx + 0.07, gy - 0.02 - i * 0.035, -0.84], i, 0.34, false);
       if (me.plates && me.cool < 0.4) platter(gun, [gx - lift * 0.08, gy + 0.05 - me.cool * 0.8 + lift * 0.3, -0.9 + back * 0.3], clock * 0.8 + (1 - q) * 22, 0.38, lift > 0.25 ? lift * 5 : tilt); // tossed up, spun, and caught
-    } else if (nest) mgCod(gun, (r, u, a) => [r * 0.8 + (calm ? 0 : (Math.random() - 0.5) * 0.008 * kick), -0.27 + u * 0.8 + kick * 0.006, -0.62 - a * 0.8 + kick * 0.025], 0, 0.1, flare);
+    } else if (nest) mgCod(gun, (r, u, a) => [r * 0.8 + (calm ? 0 : (Math.random() - 0.5) * 0.008 * kick), -0.27 + u * 0.8 + kick * 0.006, -0.62 - a * 0.8 + kick * 0.025], 0, 0.1, flare, changing(rideOf(g, me)));
     else if (w === 6) { // six thin ones in a ring, going round, out of the mouth of a fat one
       const mounted = aloftNow || up, r = 0.075, tilt = mounted ? 0.16 : 0.03, yaw6 = mounted ? 0 : 0.05, mx6 = mounted ? jolt() : gx, my6 = mounted ? -0.36 + kick * 0.006 : gy; // the copter's is in front of us, and points at the crosshair
       const body = mounted ? [mx6, my6 - 0.1, -0.5 + kick * 0.03] : [gx + 0.03, gy - 0.05 + kick * 0.01, -0.5 + kick * 0.03];

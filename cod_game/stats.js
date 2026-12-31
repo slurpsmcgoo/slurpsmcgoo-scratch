@@ -2,6 +2,8 @@
 // only its points can be trusted to buy things with later. A device counts the rest for itself.
 // Every fact is a number under a name: new ones need no change to the database. Names that
 // start with "best." keep the highest; the rest add up.
+import { ARMS } from './arsenal.js';
+
 export const POINTS = { kill: 10, bot: 2, capture: 25, sector: 10, plant: 15, defuse: 15, finish: 10, win: 25, wave: 8 };
 const BOTS_AT_MOST = 60; // points a match can give for codding bots: enough to be worth it, too few to farm
 const PLAYED = 60; // seconds in a match before finishing or winning it counts
@@ -22,6 +24,7 @@ export function count(tallies, events, ents, teams, fair = true) { // fair: with
       if (!by || e.by === e.id || (teams && ents[e.by].team === ents[e.id].team)) continue;
       add(by, ents[e.id].zombie ? 'kills.zombies' : ents[e.id].bot ? 'kills.bots' : 'kills.people');
       add(by, `with.${e.how}`);
+      if (ARMS[e.arm]) add(by, `arm.${e.arm}`); // for what that gun can wear (arsenal.js)
       best(by, 'best.streak', ++by.life);
     } else if (!mine) continue;
     else if (e.type === 'rush') add(mine, 'coddayums');

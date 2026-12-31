@@ -75,10 +75,10 @@ test('every gun fires its clip and changes it, with anything on it', () => {
     me.came = g.t;
     assert.ok(equip(g, me, first ? [i, m, 9, 0, 0, 3] : [0, 0, i, m, 0, 3]));
     const mine = gunOf(me, w), all = me[special];
-    assert.ok(mine.name === gun.name && mine.optic < 2 + +['smg', 'rifle', 'dmr'].includes(gun.kind) && all === gun.clip * (1 + gun.spare));
+    assert.ok(mine.name === gun.name && mine.optic < 2 + +['smg', 'rifle', 'dmr', 'lmg', 'sniper'].includes(gun.kind) + (gun.kind === 'sniper') && all === gun.clip * (1 + gun.spare));
     Object.assign(me, { w, cool: 0, loud: -9 });
     let n = 0;
-    while (me.cool <= mine.every && n < 99) { me.cool = 0; assert.equal(fire(g, me, [0, 0.5, -0.8]), 'fire'); n++; }
+    while (me.cool <= mine.every && n < 199) { me.cool = 0; assert.equal(fire(g, me, [0, 0.5, -0.8]), 'fire'); n++; }
     assert.deepEqual([n, me[special], inClip(me, w), me.cool], [gun.clip, all - gun.clip, gun.clip, gun.load]);
     assert.equal(me.loud > 0, !(m & 1), 'heard, but for a silencer');
     for (const e of g.events.splice(0)) if (e.type === 'shot') { const sent = packShot(e), back = unpackShot(JSON.parse(JSON.stringify(sent))); assert.ok(back.shot.arm === mine.code && e.shot.arm === mine.code); }
@@ -184,5 +184,5 @@ test('the same guns anywhere else: a loadout for everybody, and only ammunition 
   const had = `${me.lo}`;
   assert.ok(equip(g, me, [6, 1, 12, 0, 2, 3]) && `${me.lo}` === had, 'from the next life');
   spawn(g, me);
-  assert.deepEqual([me.lo, me.prime], [[6, 1, 12, 0, 2, 3], 60]);
+  assert.deepEqual([me.lo, me.prime], [[6, 1, 12, 0, 2, 3, 0, 0], 60]);
 });

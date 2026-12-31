@@ -1,7 +1,7 @@
 // Cod Team Six: six cod with everything there is, against 58 with a Codsket each. The Six have one life. They knock out the guns on an arena of
 // their own (`six` in maps.js), then hold the place where they are picked up until the copter has come for them. The others come back in ranks, to a fife,
 // and sooner the worse it goes for them. Nobody knows the Six are there until they are seen or heard. Pure, and run by the host; `g.ops` is all that others are told.
-import { CREW, SMOKE, USUAL, gunOf, stock } from './arsenal.js';
+import { CREW, USUAL, gunOf, stock } from './arsenal.js';
 import { groundAt } from './maps.js';
 import { clearings, conclude, } from './sim.js';
 import { dent } from './tank.js';
@@ -141,7 +141,8 @@ function watch(g, dt, up, them, left) {
   for (const e of them) { if (e.hp < (e.was ?? 0)) e.reels = g.t + 1.2; e.was = e.hp; } // nobody shouts just after they have been hit
   const eyes = them.filter((e) => !e.dead && !(e.reels > g.t) && e.aim && !g.ents[e.aim.id]?.team).length;
   o.sus = eyes ? o.sus + dt * Math.min(1.5, eyes) : Math.max(0, o.sus - dt * 0.7); // whoever saw them may be dealt with before they can shout
-  const near = (q) => them.some((v) => !v.dead && Math.hypot(v.x - q.x, v.z - q.z) < NEAR), heard = them.some((e) => g.t - (e.loud ?? -9) < 0.2) || g.nades.some((n) => n.kind !== SMOKE && n.fuse < 0.1 && near(n)) || up.some((e) => g.t - (e.loud ?? -9) < 0.2 && them.some((q) => !q.dead && Math.hypot(q.x - e.x, q.z - e.z) < NEAR));
+  const near = (q) => them.some((v) => !v.dead && Math.hypot(v.x - q.x, v.z - q.z) < NEAR), heard = them.some((e) => g.t - (e.loud ?? -9) < 0.2) || (g.t - (g.noise?.t ?? -9) < 0.2 && near(g.noise)) || up.some((e) => g.t - (e.loud ?? -9) < 0.2 && them.some((q) => !q.dead && Math.hypot(q.x - e.x, q.z - e.z) < NEAR));
+  if (up.some((e) => e.soft === g.t && them.some((q) => !q.dead && Math.hypot(q.x - e.x, q.z - e.z) < 6))) o.sus += 0.2; // even a cough, right beside them
   if (o.sus < SEEN && !heard && left.length === g.tanks.length && left.every((t) => t.hp > 13.9) && !g.salvo && !g.copters.length) return;
   o.alarm = 1;
   o.next = g.t + 24;

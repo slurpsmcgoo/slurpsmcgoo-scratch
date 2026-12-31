@@ -199,11 +199,15 @@ export const modern = gunfire((kind, near, hush) => {
   if (hush) {
     if (kind === 'smg') return smg(near * 1.25);
     if (kind === 'rifle') { wet(4300, 0.022, 0.5 * near); wet(720, 0.07, 0.8 * near); tone(170, 62, 0.07, 0.26 * near, 'triangle'); setTimeout(() => wet(2700, 0.015, 0.2 * near), 34); return; } // faster than sound, so there is a crack left
-    return quiet({ pistol: 0, shotgun: 3, dmr: 8 }[kind], near);
+    if (kind === 'lmg') { wet(3600, 0.026, 0.55 * near); wet(560, 0.09, 0.95 * near); tone(140, 50, 0.08, 0.32 * near, 'triangle'); return; }
+    return quiet({ pistol: 0, shotgun: 3, dmr: 8, sniper: 8 }[kind], near);
   }
   const any = 0.96 + Math.random() * 0.08;
   if (kind === 'smg') { clip('gun2', 0.6 * near, 1.18 * any); wet(1700, 0.04, 0.3 * near); }
   if (kind === 'rifle') { clip('gun1', 0.72 * near, 0.86 * any); wet(2700, 0.05, 0.45 * near); tone(150, 46, 0.12, 0.4 * near); }
+  if (kind === 'lmg') { clip('gun1', 0.66 * near, 0.72 * any); clip('gun2', 0.3 * near, 0.8 * any); tone(120, 38, 0.13, 0.45 * near); }
+  if (kind === 'sniper') { clip('gun1', 0.9 * near, 0.5 * any); clip('boom', 0.35 * near, 1.7); wet(4400, 0.05, 0.9 * near); tone(120, 30, 0.35, 0.6 * near); roll(500, 50, 1.3, 0.55 * near, 0.1); }
+  if (kind === 'fifty') { clip('boom', 0.8 * near, 1.05); clip('gun1', 0.9 * near, 0.4); boom(0.7 * near, 0.8); wet(5200, 0.05, 0.9 * near); roll(700, 45, 1.9, 0.7 * near, 0.12); }
   if (kind === 'dmr') { clip('gun1', 0.85 * near, 0.62 * any); wet(3600, 0.05, 0.7 * near); tone(130, 36, 0.24, 0.5 * near); roll(420, 60, 0.7, 0.4 * near, 0.09); }
   if (kind === 'shotgun') { clip('one', 1.1 * near, 0.86 * any); tone(110, 34, 0.26, 0.5 * near); }
   if (kind === 'pistol') { clip('gun3', 0.8 * near, 0.95 * any); tone(200, 66, 0.07, 0.25 * near, 'triangle'); }
