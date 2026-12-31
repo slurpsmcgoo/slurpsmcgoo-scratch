@@ -1,10 +1,13 @@
 // Sector capture, for two to four teams, each with a number of tickets. Every cod codded costs its team one, and so does time spent holding
 // fewer sectors than another team. The match is over when a team runs out, and whoever has most left has won. A sector is taken by being in its ring with more of your side than of any other. You come back at
 // one your team holds, or at home. Pure, like sim.js, which runs it.
+import { advance, front, landingOrders, layLines, open } from './landing.js';
 import { groundAt, slopeAt } from './maps.js';
 import { clearings, conclude, flood, placeAt } from './sim.js';
+import { moveUp } from './tank.js';
 
 export const TAKE = 8; // seconds for one cod to undo what the others have, and as many again to make it their own
+const HOLD = 40; // the same on C-Day, where it is only done once
 const HANDS = 3; // more than this many at once make it no quicker
 const DRAIN = 14; // how much of all the tickets goes in a minute, in hundredths, when the others hold everything
 export const letter = (i) => 'ABCDEFGHI'[i];
@@ -78,6 +81,7 @@ function firstOwners(all, g) {
 }
 /** What a match starts with. own: whose it is. lead: whose flag is on the mast. lean: how far up, from 0 to 1. who: how many of each are in the ring. */
 export function layOut(g) {
+  if (front(g)) { layLines(g); g.squads = [[], []]; return; }
   const n = g.teams.length, all = sectorsOf(g.map, n), owners = firstOwners(all, g), each = (v) => Array.from({ length: n }, () => v);
   g.sectors = all.map(([x, z], i) => ({ x, z, y: groundAt(g.map, x, z), own: owners[i], lead: owners[i], lean: owners[i] < 0 ? 0 : 1, who: each(0) }));
   g.teams = each(g.rules.tickets);
@@ -87,17 +91,18 @@ export function layOut(g) {
 const inRing = (g, s, e) => !e.dead && !e.off && Math.hypot(e.x - s.x, e.z - s.z) < ringOf(g.map) && Math.abs(e.y - s.y) < 4.5;
 const spend = (g, team, n) => { g.owed[team] += n; const whole = Math.floor(g.owed[team]); g.owed[team] -= whole; g.teams[team] = Math.max(0, g.teams[team] - whole); };
 /** Somebody has been codded. */
-export const lose = (g, e) => { if (!g.winner) spend(g, e.team, 1); };
+export const lose = (g, e) => { if (!g.winner && !(front(g) && e.team)) spend(g, e.team, 1); };
 export function runSectors(g, dt) {
   if (g.guest) return;
   const teams = g.teams.map((_, t) => t);
   g.sectors.forEach((s, i) => {
+    if (!open(g, i) || (front(g) && !s.own)) { s.who = teams.map(() => 0); return; }
     const near = g.ents.filter((e) => inRing(g, s, e));
     s.who = teams.map((t) => near.filter((e) => e.team === t).length);
     const [side, next] = [...teams].sort((p, q) => s.who[q] - s.who[p]), more = s.who[side] - s.who[next];
     const crew = near.filter((e) => e.team === side), tell = (what, team) => g.events.push({ type: 'sector', what, team, s: i, id: crew[0]?.id ?? -1, ids: crew.map((e) => e.id) });
     if (more) { // down comes whatever flag is up, and then up goes theirs
-      const by = (Math.min(HANDS, more) * dt) / TAKE;
+      const by = (Math.min(HANDS, more) * dt) / (front(g) ? HOLD : TAKE);
       if (s.lead !== side && s.lean > by) s.lean -= by;
       else if (s.lead !== side) {
         if (s.own >= 0) { tell('lose', s.own); s.own = -1; }
@@ -106,6 +111,13 @@ export function runSectors(g, dt) {
       if (s.own !== side && s.lead === side && s.lean === 1) { s.own = side; for (const e of crew) e.score += 2; tell('take', side); }
     } else if (!near.length) { s.lean = s.own < 0 ? Math.max(0, s.lean - dt / 20) : Math.min(1, s.lean + dt / 20); if (!s.lean) s.lead = -1; } // left alone, it goes back
   });
+  if (front(g)) {
+    const on = advance(g), end = on === 'won' ? 0 : g.teams[0] <= 0 ? 1 : -1;
+    if (on) g.events.push({ type: 'line', what: on, id: 0, line: g.line });
+    if (on === 'on') moveUp(g);
+    if (end >= 0) conclude(g, g.ents.filter((e) => !e.off && e.team === end).sort((p, q) => q.score - p.score)[0] ?? g.ents.find((e) => !e.off));
+    return;
+  }
   // Time costs whoever holds fewer than the team with the most. A team with nobody in it is not in the match, unless there is only one other.
   const here = teams.filter((t) => teams.length < 3 || g.ents.some((e) => !e.off && e.team === t)), held = teams.map((t) => g.sectors.filter((s) => s.own === t).length), most = Math.max(...held);
   for (const t of here) if (held[t] < most) spend(g, t, (g.rules.tickets * (DRAIN / 100) * ((most - held[t]) / g.sectors.length) * dt) / 60);
@@ -120,6 +132,7 @@ export function runSectors(g, dt) {
 const against = (s, team) => Math.max(...s.who.map((n, t) => (t === team ? 0 : n)));
 /** Where somebody comes back: the one they chose if it is still their team's, or the one nearest the fighting. -1: home. */
 export function returnTo(g, e) {
+  if (front(g)) return -1;
   const ours = (i) => g.sectors[i]?.own === e.team && against(g.sectors[i], e.team) <= g.sectors[i].who[e.team];
   if (e.want === -1 || ours(e.want)) return e.want;
   const mine = g.sectors.map((_, i) => i).filter(ours), theirs = g.sectors.filter((s) => s.own !== e.team);
@@ -149,6 +162,7 @@ const turnOf = (g, e) => Math.floor(e.id / g.teams.length); // teams are dealt o
 const squadOf = (g, e) => turnOf(g, e) % 4;
 /** Where a bot should go, or null to do as it likes. */
 export function sectorOrders(g, e) {
+  if (front(g)) return landingOrders(g, e, (s) => inRing(g, s, e));
   const k = squadOf(g, e), mine = g.squads[e.team];
   let q = mine[k];
   const quiet = (s) => s.own === e.team && s.lean === 1 && !against(s, e.team);

@@ -83,11 +83,11 @@ export function buildArena(map) {
     const [sx, sz] = hills ? slopeAt({ height: map.land }, x, z) : [0, 0], steep = Math.hypot(sx, sz);
     const color = shade((map.paint?.(x, z) ?? map.floor).map((v) => v * (0.86 + Math.min(0.42, y * 0.075)) * (hills ? 1 - Math.min(0.3, steep * 0.25) : 1.16)), 0.12); // higher is paler and slopes are darker, so the shape reads
     const flat = hills ? lie(sx, sz, 0) : [0, 0.035 / k, 0];
-    put(floor, [x, y - (hills ? 0.1 : 0.13) + (i % 2) * 0.012, z], flat, [wide * k, 0.3, long * k], color, { plain: 0.85 });
+    put(floor, [x, y - (hills ? 0.1 : 0.13) + (i % 2) * 0.012, z], flat, [wide * k, 0.3, long * k], color, { plain: map.front ? -1 : 0.85 });
     tiles.push({ x, z, color, bits: null, yaw: 0 });
     if (hills && steep > 0.85) for (const [a, b] of [[0, 0], [0.5, 0.5]]) { // more, laid across, so steep banks have no gaps
       const px = x + a * gapX * k, pz = z + b * gapZ * k;
-      put(floor, [px, map.land(px, pz) - 0.16, pz], lie(...slopeAt({ height: map.land }, px, pz), HALF), [wide * k, 0.3, long * k], color, { plain: 0.85 });
+      put(floor, [px, map.land(px, pz) - 0.16, pz], lie(...slopeAt({ height: map.land }, px, pz), HALF), [wide * k, 0.3, long * k], color, { plain: map.front ? -1 : 0.85 });
       tiles.push({ x: px, z: pz, color, bits: null, yaw: HALF });
     }
   }
@@ -98,7 +98,7 @@ export function buildArena(map) {
     for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
       const x = t.x + ((a + 0.5) / nx - 0.5) * gapX * k, z = t.z + ((b + 0.5) / nz - 0.5) * gapZ * k;
       const dent = dentAt(map, x, z), turn = dent > 0.1 ? ((x * 7 + z * 13) % 1.4) - 0.7 : 0;
-      put(t.bits, [x, groundAt(map, x, z) - 0.09 - t.yaw * 0.04, z], lie(...slopeAt(map, x, z), t.yaw + turn), [(wide * k) / nx * 1.12, dent > 0.12 ? 0.42 : 0.3, (long * k) / nz * 1.15], cooked(t.color, dent), { plain: dent > 0.12 ? 0 : 0.85 });
+      put(t.bits, [x, groundAt(map, x, z) - 0.09 - t.yaw * 0.04, z], lie(...slopeAt(map, x, z), t.yaw + turn), [(wide * k) / nx * 1.12, dent > 0.12 ? 0.42 : 0.3, (long * k) / nz * 1.15], cooked(t.color, dent), { plain: map.front ? -1 : dent > 0.12 ? 0 : 0.85 });
     }
   };
   const e = map.size + 0.35;
@@ -125,6 +125,11 @@ export function buildArena(map) {
     if (b.under !== undefined && b.h - low < 0.5) { // one layer of flat cod, seen from above and below
       const [gx, gz] = (b.roof ? [2.4, 3] : [1, 2.05]).map((v) => v * grain), nx = Math.max(1, Math.round((b.w * 2) / gx)), nz = Math.max(1, Math.round((b.d * 2) / gz));
       for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) put(b.roof ? roof : solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, low + 0.19 + (i % 2) * 0.02, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.55, 0.42, (b.d * 2 / nz) * 1.3], shade(color, 0.14), { plain: 0.85 });
+      return;
+    }
+    if (b.slit) { // its edges have no fins, or there would be no seeing past them
+      const n = Math.max(2, Math.round(b.w * 1.4)), mid = (low + b.h) / 2;
+      for (let i = 0; i < n; i++) for (const e of [0, 1]) put(solid, [b.x - b.w + ((i + 0.5) / n) * b.w * 2, mid - 0.02 + e * 0.03, b.z + (e - 0.5) * 0.1], [i % 2 === e ? HALF : -HALF, 0, 0], [b.d * 2.4, (b.h - low) * 0.98, (b.w * 2 / n) * 1.5], shade(color, 0.14), { plain: -1 });
       return;
     }
     if (Math.min(b.w, b.d) < 0.3) { if (b.w > b.d) stack(solid, b.x - b.w, b.z, b.x + b.w, b.z, b.h - low, color, low, grain); else stack(solid, b.x, b.z - b.d, b.x, b.z + b.d, b.h - low, color, low, grain); return; }
