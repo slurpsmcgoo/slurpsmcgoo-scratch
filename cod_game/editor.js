@@ -96,13 +96,13 @@ export function createEditor({ root, canvas, gfx, touch, calm, on }) {
       const height = (x, z) => { const u = Math.max(0, Math.min(n - 1.001, x + doc.size)), v = Math.max(0, Math.min(n - 1.001, z + doc.size)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i; return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b; };
       const bare = { ...view.map, height, land: height, boxes: [], beds: [], ladders: [], whole: { boxes: [] }, cells: null, walls: [], digs: [] };
       bare.paint = ways ? (x, z) => { const up = Math.hypot(...slopeAt(bare, x, z)); return up > STEEP ? HUES.cliff.map((v, i) => near(bare.floor[i], v, 0.75)) : up > SLOW ? HUES.slow.map((v, i) => near(bare.floor[i], v, 0.5)) : bare.floor; } : undefined;
-      meshes.floor.set(buildArena(bare).floor, true);
+      meshes.floor.set(buildArena(bare, 0).floor, true);
       view.map = { ...view.map, height, land: height };
     } else {
       built = buildMade(doc);
       const map = { ...built.map, boxes: cut(built.map) }, own = Object.assign(ownMap(map), { bare: true });
       if (ways) own.paint = hue(built.map, built.there);
-      const a = buildArena(own);
+      const a = buildArena(own, 0);
       meshes.floor.set(a.floor, true);
       meshes.solid.set([...a.solid, ...a.roof], true);
       view.map = own;

@@ -113,3 +113,13 @@ test('Codterloo is a battle for the middle: nobody comes back there, the fallen 
   assert.ok(news.every(([, e]) => Math.hypot(e.x - s.x, e.z - s.z) > 8), 'from home, though they hold the middle');
   assert.ok(g.teams[0] === had[0] && g.teams[1] < had[1], 'it costs the others');
 });
+test('a Codsket is only put in your hands when there is nothing else', () => {
+  const g = createGame({ map: 'flats', bots: 0 }), [me] = g.ents, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
+  Object.assign(me, { gun: false, flint: 1, garand: 8, shells: 1, w: 3, cool: 0, shield: 0 });
+  me.shells = 0; // the last of them
+  step(g, { ...idle, w: 3 }, 1 / 60);
+  assert.equal(me.w, 11);
+  me.garand = 0;
+  step(g, { ...idle, w: 11 }, 1 / 60);
+  assert.equal(me.w, 10);
+});

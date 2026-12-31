@@ -59,3 +59,32 @@ export function longCod(list, [x, y, z], yaw, pitch, { load = 1, stab = 0 } = {}
   if (pour > 0) put(list, on(1.2, 0.05 + 0.1 * pour, 0.28), [yaw + 1.4, -0.7 * pour, 0], [0.17, 0.2, 0.5], [0.86, 0.78, 0.6]); // the horn
   if (load > 0.36 && load < 0.92) put(list, on(1.75 - pump * 0.75, 0.14), [yaw, tip, 0], [0.055, 0.06, 1.5], [0.86, 0.66, 0.42], { plain: 1 }); // the ramrod
 }
+const DRAB = [0.3, 0.34, 0.24], IRON = [0.17, 0.18, 0.19], TIMBER = [0.5, 0.31, 0.17];
+/** A rocket: a fat cod for the warhead, mouth forward, on a thin one with four little ones for fins. on(ahead, up, side) → a place, turn: how it lies. */
+function rocketOn(list, on, turn, k, { tint, skin = null, wiggle = 0.15, speed = 6, flash = 0, spin = 0, open = 0 }) {
+  const part = (d, size, c, more = {}, tip = 0, side = 0) => put(list, on(d), [turn[0] + side, turn[1] + tip, turn[2] + spin], size.map((v) => v * k), c, { plain: -0.96, ...more });
+  put(list, on(0), [turn[0], turn[1], turn[2] + spin], [0.2 * k, 0.23 * k, 0.46 * k], tint, { skin, wiggle, speed, flash });
+  part(-0.24, [0.13, 0.13, 0.16], IRON);
+  part(-0.44, [0.075, 0.075, 0.42], [0.62, 0.62, 0.56]);
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4 + spin, r = 0.05 + open * 0.07; put(list, on(-0.62 - open * 0.02, Math.sin(a) * r * k, Math.cos(a) * r * k), [turn[0] + Math.cos(a) * open * 0.7, turn[1] + Math.sin(a) * open * 0.7, a], [0.02 * k, 0.05 * k, 0.17 * k], IRON, { plain: -0.95 }); }
+}
+/** The rocket launcher: a tube on the shoulder with a bell at its back and the rocket sticking out of its front, which is where the next one goes in.
+ *  load: 0 to 1, how far through that we are. armed: is there one for it? */
+export function launcher(list, [x, y, z], yaw, pitch, k, { load = 1, armed = true, kick = 0, wounds = 0, tint = [1, 0.42, 0.32], skin = null } = {}) {
+  const up = load < 1 ? ease(load, 0.02, 0.2) * (1 - ease(load, 0.82, 1)) : 0, tip = pitch + up * 0.42, face = yaw + up * 0.3; // the front comes up and in, to be reached
+  const f = [-Math.sin(face) * Math.cos(tip), Math.sin(tip), -Math.cos(face) * Math.cos(tip)], r = [Math.cos(face), 0, -Math.sin(face)], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const back = kick * 0.12 + up * 0.3, on = (d, lift = 0, side = 0) => [x, y, z].map((v, i) => v + f[i] * (d * k - back * k) + u[i] * lift + r[i] * side), turn = [face, tip, 0];
+  const part = (d, lift, size, c, tilt = 0, side = 0, more = {}) => put(list, on(d, lift * k, side * k), [face, tip + tilt, 0], size.map((v) => v * k), c, { plain: -0.96, ...more });
+  put(list, on(0.02), turn, [0.17 * k, 0.19 * k, 1.42 * k], DRAB, { wiggle: 0.03, speed: 5, wounds }); // the tube is a long thin one, mouth open to the front
+  part(-0.1, 0, [0.185, 0.2, 0.5], TIMBER); for (const d of [-0.33, 0.13]) part(d, 0, [0.2, 0.21, 0.05], IRON); // wood, so as not to burn anybody
+  part(-0.62, 0, [0.18, 0.18, 0.2], IRON); part(-0.76, 0, [0.26, 0.26, 0.14], DRAB); part(-0.825, 0, [0.2, 0.2, 0.05], [0.05, 0.05, 0.05]); // the bell
+  part(0.58, 0, [0.18, 0.18, 0.07], IRON);
+  part(0.16, -0.19, [0.08, 0.12, 0.27], TIMBER, 1.2); part(-0.2, -0.19, [0.08, 0.11, 0.24], TIMBER, 1.35); part(0.27, -0.15, [0.03, 0.03, 0.16], IRON, 0.1); // two handles and a trigger
+  part(0.3, 0.14, [0.035, 0.1, 0.035], IRON); part(-0.02, 0.17, [0.07, 0.09, 0.26], IRON, 0, -0.1); part(0.12, 0.17, [0.075, 0.095, 0.03], [0.45, 0.75, 0.85], 0, -0.1, { flash: 0.1 }); // sights
+  if (!armed) return;
+  const come = ease(load, 0.16, 0.5), push = ease(load, 0.54, 0.78), off = 1 - come, out = (1 - push) * 0.62; // up from below, in line with it, and in, tail first
+  if (load < 0.16) return;
+  rocketOn(list, (d, lift = 0, side = 0) => on(0.8 + out + d + off * 0.1, lift - off * 1.0 * k, side - off * 0.45 * k), [face - off * 0.9, tip + off * 0.7, 0], k, { tint, skin, wiggle: load < 1 ? 0.25 : 0.04, speed: load < 1 ? 14 : 5, spin: ease(load, 0.78, 0.86) * 0.8 });
+}
+/** One on its way. */
+export const flyingRocket = (list, at, yaw, pitch, spin, how) => { const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, -Math.sin(yaw)]; rocketOn(list, (d, lift = 0, side = 0) => [at[0] + f[0] * d * 1.6 + r[0] * side, at[1] + f[1] * d * 1.6 + lift, at[2] + f[2] * d * 1.6 + r[2] * side], [yaw, pitch, 0], 1.6, { ...how, spin, open: 1, wiggle: 0.6, speed: 40 }); };

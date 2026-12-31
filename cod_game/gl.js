@@ -12,19 +12,31 @@ uniform mat4 vp, look; uniform vec2 wide; uniform float line, aspect; uniform hi
 out vec3 local, n, world; out float vpart, dist; out vec3 colour; out float flash, plain, cut, wounds, blind; out vec3 seed;
 flat out vec3 belly, marks, fins, eyes; flat out float pattern;
 vec3 open(float v) { return vec3(floor(v / 65536.0), floor(mod(v, 65536.0) / 256.0), mod(v, 256.0)) / 255.0; }
+float z_tall(float z) { return max(0.012, z < -0.12 ? mix(0.012, 0.158, smoothstep(-0.52, -0.16, z)) : mix(0.158, 0.036, clamp((z + 0.12) / 0.48, 0.0, 1.0))); }
 void main() {
   mat4 m = mat4(vec4(raw[0].xyz, 0.0), vec4(raw[1].xyz, 0.0), vec4(raw[2].xyz, 0.0), vec4(raw[3].xyz, 1.0));
   pattern = raw[3].w > 1.5 ? mod(raw[3].w - 2.0, 64.0) : -1.0;
   belly = open(raw[0].w); marks = open(raw[1].w); fins = open(raw[2].w);
   float e = floor((raw[3].w - 2.0) / 64.0);
   eyes = vec3(floor(e / 1024.0), floor(mod(e, 1024.0) / 32.0), mod(e, 32.0)) / 31.0;
-  vec3 p = pos;
+  vec3 p = pos, nn = nor;
+  float form = abs(misc.w); bool shut = form > 0.945 && form < 0.975; // 0.95 to 0.97: no eyes. 0.96 a full sack, 0.97 a loaf: squared off, to lay and to saw boards from
+  if (shut && part > 1.5) p = vec3(0.0);
+  if (shut && form > 0.955 && part < 0.5) {
+    float h = z_tall(pos.z), sq = form > 0.965 ? 0.86 : 0.35, ends = form > 0.965 ? 0.05 : 0.2;
+    vec2 u = vec2(pos.x / (h * 0.74), pos.y / h), s = u / max(0.001, max(abs(u.x), abs(u.y)));
+    vec2 q = mix(u, s, sq);
+    float k = sqrt(clamp(min((pos.z + 0.5) / ends, (0.415 - pos.z) / ends), 0.0, 1.0)) * 0.6 + 0.4;
+    p.xy = q * vec2(0.11, 0.15) * k;
+    nn = vec3(u.x * abs(u.x) * abs(u.x) * 9.0, u.y * abs(u.y) * abs(u.y) * 6.6, pos.z < -0.46 ? -9.0 : pos.z > 0.38 ? 9.0 : 0.0);
+  } else if (shut && form > 0.955 && part < 1.5) p.xy *= vec2(0.7, 0.62);
   if (misc.w < -0.5 && part > 0.5 && part < 1.5) p.xy *= 0.45; // clothes: its fins folded in
+  if (form > 0.935 && form < 0.945 && part > 0.5 && part < 1.5) p = vec3(0.0); // the ground: none at all
   float bend = (p.z + 0.45) * (p.z + 0.45) * tint.w;
   p.x += sin(time * mod(misc.z, 1000.0) + misc.x - p.z * 5.0) * bend; // swim
   vec4 w = m * vec4(p, 1.0);
   vec3 s = vec3(dot(m[0].xyz, m[0].xyz), dot(m[1].xyz, m[1].xyz), dot(m[2].xyz, m[2].xyz));
-  n = normalize(mat3(m) * (nor / max(s, vec3(1e-6))));
+  n = normalize(mat3(m) * (nn / max(s, vec3(1e-6))));
   gl_Position = vp * w;
   if (wide.x > 0.0) { // a cod sees nearly all the way round: across the screen is an angle, up to wide.x each way
     vec3 v = (look * w).xyz, c = (look * vec4(raw[3].xyz, 1.0)).xyz;
@@ -270,15 +282,22 @@ void main() {
     else if (vpart > 0.5) c = (pattern < 0.0 ? colour : fins) * (wounds > 0.3 && hash(floor(local.zy * 60.0)) < wounds * 0.4 ? 0.45 : 0.8);
     else {
       if (pattern >= 0.0) c = painted(c);
+      bool shut = plain > 0.935 && plain < 0.975;
+      if (plain > 0.89 && plain < 0.975 && abs(plain - 0.94) > 0.003 && dist < 40.0) { // fast asleep: an eyelid, and a gill
+        float lid = abs(local.y - 0.058 + 0.018 * cos((local.z + 0.385) * 38.0));
+        if (lid < 0.0065 && abs(local.z + 0.385) < 0.036) c *= 0.42;
+        if (abs(local.z + 0.262 + 3.0 * local.y * local.y) < 0.0055 && abs(local.y) < 0.115) c *= 0.66;
+      }
       vec2 g = vec2(local.z * 24.0, local.y * 24.0 + step(0.0, local.x) * 40.0);
       vec2 f = fract(g) - 0.5;
       float r = hash(floor(g));
       if (sand) c *= 0.62 + 0.34 * noise((world.xz + sea.zw) * 2.3) + 0.22 * noise((world.xz + sea.zw) * 11.0) + 0.24 * noise((world.xz + sea.zw) * 63.0); // grains, and ripples
-      else if (pattern < 0.0 && r > 0.55 && local.y > -0.02) c *= mix(0.72, 1.0, smoothstep(0.2, 0.34, length(f))); // speckles
+      else if (abs(plain - 0.94) < 0.003) c *= 0.80 + 0.22 * noise(world.xz * 0.9) + 0.16 * noise(world.xz * 7.0) + 0.08 * noise(world.xz * 31.0); // earth
+      else if (pattern < 0.0 && r > (shut ? 0.72 : 0.55) && local.y > -0.02) c *= shut ? mix(0.84, 1.0, smoothstep(0.16, 0.3, length(f))) : mix(0.72, 1.0, smoothstep(0.2, 0.34, length(f))); // speckles
       c = mix(c, pattern < 0.0 ? vec3(1.0, 0.96, 0.87) : belly, smoothstep(-0.03, -0.075, local.y) * (1.0 - plain)); // pale belly
       float stripe = abs(local.y - 0.035 - 0.03 * smoothstep(0.1, -0.3, local.z));
-      if (!sand && pattern < 1.0 && local.z > -0.3 && stripe < 0.007) c = mix(c, pattern < 0.0 ? vec3(1.0, 0.98, 0.9) : belly, 0.75);
-      if (local.z < -0.43 && abs(local.y + 0.03) < 0.007) c = mix(vec3(0.2, 0.08, 0.08), colour * 0.7, plain); // mouth
+      if (!shut && !sand && pattern < 1.0 && local.z > -0.3 && stripe < 0.007) c = mix(c, pattern < 0.0 ? vec3(1.0, 0.98, 0.9) : belly, 0.75);
+      if (!shut && local.z < -0.43 && abs(local.y + 0.03) < 0.007) c = mix(vec3(0.2, 0.08, 0.08), colour * 0.7, plain); // mouth
       if (wounds > 0.0) { // torn open: ragged edges, meat, and ribs where it is deepest
         vec2 skin = vec2(local.z, local.y) + step(0.0, local.x) * 3.0;
         float deep = max(noise(skin * vec2(9.0, 15.0) + seed.xy * 7.7 + 40.0), noise(skin * vec2(9.0, 15.0) + seed.xy * 3.1 + 11.0)) - (1.04 - wounds * 0.46);
@@ -396,16 +415,29 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.drawArraysInstanced(gl.TRIANGLES, 0, v.count, n);
     };
     return {
-      n: 0, parts: null, runs: null,
-      /** split: scenery, which stays put. It is sorted into patches, so that those out of view can be left out.
+      n: 0, parts: null, runs: null, order: null,
+      /** split: scenery, which stays put (a number is `least` in `patches`). It is sorted into patches, so that those out of view can be left out.
        *  eye: things that move, sorted by how far they are from there. */
       set(list, split, eye) {
         this.n = list.length / FLOATS;
         this.parts = this.runs = null;
         let data;
-        if (split) [data, this.parts] = patches(list); else if (eye && this.n > 24) [data, this.runs] = ranked(list, eye, detail); else data = new Float32Array(list);
+        if (split) [data, this.parts, this.order] = patches(list, split === true ? 0.8 : split); else if (eye && this.n > 24) [data, this.runs] = ranked(list, eye, detail); else data = new Float32Array(list);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+      },
+      /** Some of the scenery has changed, or been rubbed out: send those cod alone. ranges: [from, to] in the list it was set with. */
+      patch(list, ranges) {
+        if (!ranges.length) return;
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        for (const [from, to] of ranges) for (let i = from; i < to;) { // cod that lie next to each other in the buffer too go together
+          const at = this.order[i / FLOATS];
+          let j = i + FLOATS;
+          if (at < 0) { i = j; continue; }
+          while (j < to && this.order[j / FLOATS] === at + (j - i) / FLOATS) j += FLOATS;
+          gl.bufferSubData(gl.ARRAY_BUFFER, at * FLOATS * 4, new Float32Array(list.slice(i, j)));
+          i = j;
+        }
       },
       /** inked: is this the pass that draws the outlines? They can't be seen from far off. */
       draw(vp, eye, inked) {
@@ -418,7 +450,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
           if (!inView(vp, p)) { flush(); continue; }
           const off = eye ? Math.hypot(p.x - eye[0], p.y - eye[1], p.z - eye[2]) - p.r : 0, big = p.big; // the bigger the cod, the further off you see what it's like
           if (inked && off > 42 * detail * big) { flush(); continue; }
-          const like = off > 26 * detail * big ? 2 : 0;
+          const like = off > 26 * detail * big ? 2 : off > 4 ? 1 : 0;
           if (like !== k) { flush(); k = like; }
           if (!n) from = p.from;
           n += p.n;
@@ -432,6 +464,10 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     get detail() { return detail; }, set detail(v) { detail = v; },
     fine: (moving) => batch(meshes[0], meshes[1], meshes[3], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
     rough: (eyes = true, moving = false) => batch(meshes[eyes ? 1 : 2], meshes[eyes ? 1 : 2], meshes[eyes ? 3 : 4], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
+    /** Walls laid from thousands of small ones: only the nearest have eyes. */
+    bricks: () => batch(meshes[1], meshes[2], meshes[4], gl.STATIC_DRAW),
+    /** Window panes: many flat ones, broken one at a time. */
+    panes: () => batch(meshes[4], meshes[4], meshes[4], gl.STATIC_DRAW),
     /** Sand: many flat cod that are never looked at closely. */
     bed: () => batch(meshes[4], meshes[4], meshes[4], gl.DYNAMIC_DRAW),
     /** sea: [light, half the angle across, width over height, how near the sand is], under the real sea. */
@@ -496,8 +532,9 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
 }
 
 const PATCH = 7; // metres
-/** Sort a list of cod into square patches. Returns the numbers, in order, and where each patch is: { from, n, x, y, z, r }. */
-export function patches(list) {
+/** Sort a list of cod into square patches. Returns the numbers, in order, where each patch is: { from, n, x, y, z, r }, and where each cod went. least: small cod are drawn in full
+ *  as far off as cod of 1.8 m times this. */
+export function patches(list, least = 0.8) {
   const by = new Map();
   for (let i = 0; i < list.length; i += FLOATS) {
     const wide = Math.max(Math.hypot(list[i], list[i + 1], list[i + 2]) * 0.2, Math.hypot(list[i + 4], list[i + 5], list[i + 6]) * 0.25, Math.hypot(list[i + 8], list[i + 9], list[i + 10]) * 0.55);
@@ -509,13 +546,13 @@ export function patches(list) {
     [x, y, z].forEach((v, k) => { p.lo[k] = Math.min(p.lo[k], v - wide); p.hi[k] = Math.max(p.hi[k], v + wide); });
   }
   const size = (i) => Math.hypot(list[i + 8], list[i + 9], list[i + 10]);
-  const parts = [], total = [...by.values()].reduce((n, p) => n + p.at.length, 0), data = new Float32Array(total * FLOATS);
+  const parts = [], total = [...by.values()].reduce((n, p) => n + p.at.length, 0), data = new Float32Array(total * FLOATS), order = new Int32Array(list.length / FLOATS).fill(-1);
   let from = 0;
   for (const { at, lo, hi } of by.values()) {
-    parts.push({ from, n: at.length, x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2, big: Math.max(0.8, Math.min(4, at.reduce((v, i) => v + size(i), 0) / at.length / 1.8)) });
-    for (const i of at) { for (let k = 0; k < FLOATS; k++) data[from * FLOATS + k] = list[i + k]; from++; }
+    parts.push({ from, n: at.length, x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2, big: Math.max(least, Math.min(4, at.reduce((v, i) => v + size(i), 0) / at.length / 1.8)) });
+    for (const i of at) { for (let k = 0; k < FLOATS; k++) data[from * FLOATS + k] = list[i + k]; order[i / FLOATS] = from++; }
   }
-  return [data, parts];
+  return [data, parts, order];
 }
 /** Sort a list of cod by how much of each can be made out from eye: in full, roughly, or hardly. The numbers, and [from, n] of each. */
 function ranked(list, eye, detail) {
