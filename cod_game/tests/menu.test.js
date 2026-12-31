@@ -12,3 +12,7 @@ test('the title jumps with the kicks, and goes on doing so once the song has gon
   for (let t = from; t < from + 60; t += 0.37) assert.ok(Math.abs(thumpAt('dive', t) - thumpAt('dive', t + long * 3)) < 0.02 || t - from < 0.4);
   assert.equal(thumpAt('old', 5), 0);
 });
+test('Cod Life takes the touches, and not what is under it', async () => {
+  const { readFile } = await import('node:fs/promises'), page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(page, /[}\n]#real\{position:fixed;inset:0;pointer-events:auto;touch-action:none/); // a rule of its own: it was once stuck to the end of another, and nobody could swim
+});

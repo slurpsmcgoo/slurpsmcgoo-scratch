@@ -685,9 +685,9 @@ export function fire(g, e, dir, ago = 0) {
   return 'fire';
 }
 const LOCK = 0.17, VEER = 2.6; // radians from the middle of the view that will do, and how fast a rocket can turn after it
-/** The cod copter that a rocket fired this way would follow, if any: an enemy's, near enough the middle, with nothing between. Not in Hard Cod. */
+/** The cod copter that a rocket fired this way would follow, if any: an enemy's, near enough the middle, with nothing between. */
 export function lockOn(g, e, dir) {
-  if (g.rules.hard || !g.copters.length) return null;
+  if (!g.copters.length) return null;
   const from = [e.x, e.y + eyes(e), e.z];
   let best = null, least = LOCK;
   for (const c of g.copters) {
@@ -1189,17 +1189,50 @@ function runFlags(g, dt) {
     }
   }
 }
-/** Where a bot should go for its team, or null to do as it likes. Two in three attack. */
+const grounds = new WeakMap();
+/** For capture the cod: three ways across an arena, by a place each goes through, and where to stand guard: { lanes, posts }, for each team. */
+function groundsOf(g, team) {
+  const key = g.map.whole ?? g.map;
+  if (!grounds.has(key)) {
+    const [a, b] = g.flags.map((f) => f.home), long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, on = [(b[0] - a[0]) / long, (b[1] - a[1]) / long], got = reached(g.map, ...a), { h } = levels(g.map), lim = g.map.size - 3;
+    const near = (x, z) => { for (let r = 0; r < 16; r += 1.5) for (let i = 0; i < (r ? 10 : 1); i++) { const u = x + Math.cos(i * 0.628) * r, v = z + Math.sin(i * 0.628) * r, at = Math.max(Math.abs(u), Math.abs(v)) < lim ? placeAt(g.map, u, v) : -1; if (at >= 0 && got[at]) return [u, v, h[at]]; } return null; };
+    const lanes = [0, 1, -1].map((s) => near((a[0] + b[0]) / 2 - on[1] * s * g.map.size * 0.6, (a[1] + b[1]) / 2 + on[0] * s * g.map.size * 0.6)).filter(Boolean);
+    const posts = [a, b].map((p, t) => [0.75, -0.75, 0, 1.5, -1.5].map((turn) => { const d = t ? -1 : 1, c = Math.cos(turn), q = Math.sin(turn), r = Math.min(16, long * 0.22); return near(p[0] + d * r * (on[0] * c - on[1] * q), p[1] + d * r * (on[0] * q + on[1] * c)); }).filter(Boolean));
+    grounds.set(key, { lanes: lanes.length ? lanes : [[0, 0]], posts: posts.map((p, t) => (p.length ? p : [[a, b][t]])) });
+  }
+  const { lanes, posts } = grounds.get(key);
+  return { lanes, posts: posts[team] };
+}
+/** Where a bot should go for its team, or null to do as it likes. */
 function orders(g, e) {
   if (g.bomb) return bombOrders(g, e);
   if (g.sectors.length) return sectorOrders(g, e);
   if (!g.flags.length) return null;
-  const mine = g.flags[e.team], theirs = g.flags[1 - e.team], H = habits(g, e), home = (e.id % 3) * 0.34 + (((e.id / 3) | 0) % 4) * 0.08 < H.guard; // one that stays
+  const mine = g.flags[e.team], theirs = g.flags[1 - e.team], H = habits(g, e);
   if (theirs.by === e.id) return mine.home;
-  if (mine.out && (mine.by < 0 || home || Math.hypot(mine.x - e.x, mine.z - e.z) < H.chase)) return [mine.x, mine.z];
-  if (!home && theirs.by < 0) return [theirs.x, theirs.z];
-  if (!home) return [g.ents[theirs.by].x, g.ents[theirs.by].z]; // guard whoever has it
-  return Math.hypot(mine.x - e.x, mine.z - e.z) > 14 ? mine.home : null;
+  const bots = g.ents.filter((o) => o.bot && !o.off && !o.tank && !o.ride && o.team === e.team), up = bots.filter((o) => !o.dead && theirs.by !== o.id), { lanes, posts } = groundsOf(g, e.team);
+  const k = bots.indexOf(e), stay = bots.length < 3 ? 0 : Math.max(1, Math.round(bots.length * H.guard)), far = (p) => Math.hypot(p.x - e.x, p.z - e.z), before = (list, p) => list.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < far(p)).length; // how many are nearer
+  // Ours is gone: a third of us go after it, whoever is nearest, and one waits where the thief has to take it.
+  if (mine.out) {
+    const n = before(up, mine);
+    if (n < Math.max(1, Math.ceil(up.length * 0.35)) || (mine.by < 0 && far(mine) < H.chase / 2)) return [mine.x, mine.z, mine.y];
+    if (mine.by >= 0 && n === up.length - 1 && k >= stay) return theirs.home;
+  }
+  if (k < stay) { // the ones that stay, each with a side to watch
+    if (!k) return Math.hypot(mine.home[0] - e.x, mine.home[1] - e.z) > 9 ? mine.home : null;
+    const p = posts[(k - 1) % posts.length];
+    return Math.hypot(p[0] - e.x, p[1] - e.z) > 6 ? p : null;
+  }
+  if (theirs.by >= 0) { // one of us has theirs: two go along, and the rest hold up whoever is after them
+    const who = g.ents[theirs.by], n = before(up, who);
+    if (n < 2) return far(who) > 6 ? [who.x, who.z, who.y] : null;
+    const p = lanes[k % lanes.length];
+    return (k + e.life) % 2 && Math.hypot(p[0] - e.x, p[1] - e.z) > 7 ? p : null;
+  }
+  // Everybody else attacks, a few by each way there.
+  const lane = lanes[(k + e.life) % lanes.length], to = theirs.out ? [theirs.x, theirs.z] : theirs.home, left = Math.hypot(to[0] - e.x, to[1] - e.z);
+  if (e.lane !== e.life && (Math.hypot(lane[0] - e.x, lane[1] - e.z) < 8 || left < Math.hypot(to[0] - lane[0], to[1] - lane[1]) * 0.8)) e.lane = e.life; // past the corner
+  return e.lane === e.life ? [theirs.x, theirs.z, theirs.y] : lane;
 }
 
 // ---------- grenades: a very round cod on a short fuse ----------
@@ -1700,7 +1733,7 @@ function runBot(g, e, dt) {
   if (e.ride) return botGun(g, e, dt, () => random(g));
   if (g.tanks.length && e.only === undefined && random(g) < dt * 0.8) { const t = boardable(g, e, 2.4); if (t && t.by >= 0) return board(g, e, t); } // a lift, and a gun
   const L = e.level ?? g.level, H = habits(g, e), N = g.map.size * 2, wits = L.wits ?? 0;
-  if (e.rockets > 0 && g.copters.length && !g.rules.hard && e.cool <= 0 && !(e.shield > 0) && random(g) < dt * L.fancy * 1.5) { // a rocket for the copter overhead
+  if (e.rockets > 0 && g.copters.length && e.cool <= 0 && !(e.shield > 0) && random(g) < dt * L.fancy * 1.5) { // a rocket for the copter overhead
     const up = g.copters.map((c) => { const p = copterNow(g, c), to = [p.x - e.x, p.y - e.y - eyes(e), p.z - e.z], far = Math.hypot(...to); return to.map((v) => v / far); }).find((d) => lockOn(g, e, d));
     if (up) { Object.assign(e, { w: 2, deep: false, yaw: Math.atan2(-up[0], -up[2]), pitch: Math.asin(up[1]) }); fire(g, e, up); }
   }

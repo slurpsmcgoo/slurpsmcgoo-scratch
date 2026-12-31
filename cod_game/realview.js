@@ -1,4 +1,4 @@
-// The page's half of Realistic Cod: what a cod sees (nearly all the way round, not far, and without much red), what its whisker
+// The page's half of Cod Life: what a cod sees (nearly all the way round, not far, and without much red), what its whisker
 // tastes, what the line along its sides feels, and otherwise nothing: no score, no map, no health. The sea itself is in real.js.
 import { SIGHT, createReal, epitaph, feel, floorOf, foodNear, hash, live, taste } from './real.js';
 import { lookFrom, put } from './gl.js';
@@ -46,7 +46,7 @@ export function openReal({ gfx, sound, touch, turning, home, calm = false }) {
     if (!playing() || e.target.closest('button')) return;
     if (e.pointerType === 'mouse') { if (!document.pointerLockElement) box.requestPointerLock?.()?.catch?.(() => {}); return; }
     e.preventDefault();
-    hands.set(e.pointerId, { swims: e.clientX < innerWidth / 2 && ![...hands.values()].some((h) => h.swims), x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now(), far: 0 });
+    hands.set(e.pointerId, { swims: e.clientX < innerWidth / 2 && ![...hands.values()].some((h) => h.swims), x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: e.timeStamp, far: 0 });
   });
   addEventListener('pointermove', (e) => {
     if (!playing()) return;
@@ -57,7 +57,7 @@ export function openReal({ gfx, sound, touch, turning, home, calm = false }) {
     Object.assign(h, { x: e.clientX, y: e.clientY, far: h.far + Math.hypot(dx, dy) });
     if (h.swims) { const x = (h.x - h.x0) / 55, y = (h.y0 - h.y) / 55, n = Math.max(1, Math.hypot(x, y)); input.x = x / n; input.z = y / n; } else look(dx, dy, 0.0062);
   });
-  const lift = (e) => { const h = hands.get(e.pointerId); if (!h) return; hands.delete(e.pointerId); if (h.swims) input.x = input.z = 0; else if (h.far < 12 && performance.now() - h.at < 260) bolt = 1.6; };
+  const lift = (e) => { const h = hands.get(e.pointerId); if (!h) return; hands.delete(e.pointerId); if (h.swims) input.x = input.z = 0; else if (h.far < 12 && e.timeStamp - h.at < 280) bolt = 1.6; };
   addEventListener('pointerup', lift);
   addEventListener('pointercancel', lift);
   addEventListener('keydown', (e) => { if (!open) return; if (e.code === 'Escape') return rest(); if (playing()) { keys.add(e.code); if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); } });

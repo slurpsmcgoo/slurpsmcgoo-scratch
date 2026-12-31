@@ -59,3 +59,10 @@ test('the whisker knows which side dinner is on, and the line along the sides wh
   r.fish[0].z = r.z + FEEL + 1;
   assert.deepEqual(feel(r), []);
 });
+test('one that has eaten lets you be, until you swim right up to it', () => {
+  const r = createReal(4), f = other(r, { len: 110, z: -5, yaw: -Math.PI / 2, v: 0, base: 0, hungry: false });
+  for (let i = 0; i < 30; i++) live(r, on, DT);
+  assert.equal(f.mood, '');
+  for (let i = 0; i < 30 * 12 && !r.over; i++) live(r, { ...on, yaw: Math.atan2(-(f.x - r.x), -(f.z - r.z)) }, DT);
+  assert.equal(r.over?.how, 'cod');
+});

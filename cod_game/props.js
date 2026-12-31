@@ -44,3 +44,18 @@ export function rifle(list, [x, y, z], yaw, pitch, k, tint, { mag = 0, kick = 0,
   piece(-0.2, -0.2, 1.15, [0.1, 0.13, 0.32], tint.map((v) => v * 0.6)); // the handle
   if (mag < 1) piece(0.14 + mag * 0.1, -0.25 - mag * 0.75, 1.3 + mag * 0.5, [0.13, 0.19, 0.44], [1, 0.62, 0.3]); // the magazine
 }
+const ease = (k, a, b) => { const t = Math.max(0, Math.min(1, (k - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Somebody else's Codsket, held at x, y, z. load: 0 to 1 how far through loading it they are, which is done with it stood on its tail:
+ *  powder from a horn, then the ramrod, up and down. stab: 0 to 1 how far out the blade is. */
+export function longCod(list, [x, y, z], yaw, pitch, { load = 1, stab = 0 } = {}) {
+  const up = load < 1 ? ease(load, 0.01, 0.06) * (1 - ease(load, 0.94, 1)) * (1 - Math.min(1, stab * 2)) : 0, tip = pitch * (1 - up) + up * 1.38, out = stab * 0.75;
+  const [fx, fz] = [-Math.sin(yaw), -Math.cos(yaw)], c = Math.cos(tip), s = Math.sin(tip), base = [x + fx * (0.75 + up * 0.35), y - up * 0.25, z + fz * (0.75 + up * 0.35)];
+  const on = (d, lift = 0, side = 0) => [base[0] + fx * (c * (d + out) - s * lift) - fz * side, base[1] + s * (d + out) + c * lift, base[2] + fz * (c * (d + out) - s * lift) + fx * side];
+  put(list, on(0), [yaw, tip, 0], [0.15, 0.21, 1.8], [0.5, 0.31, 0.17]);
+  put(list, on(0.35, 0.1), [yaw, tip, 0], [0.07, 0.07, 1.5], [0.3, 0.31, 0.35], { plain: 1 });
+  put(list, on(1.3, 0.05), [yaw, tip, 0], [0.07, 0.09, 0.95], [0.88, 0.92, 0.96], { plain: 1 });
+  if (up < 0.5) return;
+  const pour = ease(load, 0.08, 0.13) * (1 - ease(load, 0.24, 0.29)), pump = load > 0.4 && load < 0.88 ? Math.abs(Math.sin(((load - 0.4) / 0.48) * Math.PI * 4)) : 0;
+  if (pour > 0) put(list, on(1.2, 0.05 + 0.1 * pour, 0.28), [yaw + 1.4, -0.7 * pour, 0], [0.17, 0.2, 0.5], [0.86, 0.78, 0.6]); // the horn
+  if (load > 0.36 && load < 0.92) put(list, on(1.75 - pump * 0.75, 0.14), [yaw, tip, 0], [0.055, 0.06, 1.5], [0.86, 0.66, 0.42], { plain: 1 }); // the ramrod
+}
