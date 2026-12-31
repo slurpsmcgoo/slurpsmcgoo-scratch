@@ -1,3 +1,4 @@
+import './plain.mjs';
 // The server is open to anyone. Nothing they send may stop it, or take it from everybody else.
 import assert from 'node:assert/strict';
 import { connect } from 'node:net';

@@ -1,3 +1,4 @@
+import './plain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RANKED, cleanRules, played, settled, standard } from '../rules.js';
