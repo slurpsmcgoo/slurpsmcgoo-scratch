@@ -11,7 +11,7 @@ import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, P
 import { PLAIN, styled } from './habits.js';
 import { beside, board, boardable, botDrive, botGun, man, circle, dent, dodge, drive, metTank, park, rayGround, rayTank, rideOf, rock, runTanks, skewer, spare } from './tank.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
-import { CLASSES, classOf, ferry, front, landAt, seatFor, stray as strayShell, SHARE } from './landing.js';
+import { CLASSES, armsOf, classOf, ferry, front, landAt, seatFor, stray as strayShell, SHARE } from './landing.js';
 import { SLUMP, STAY, TOUGH, busy, copterAt, sway, volley } from './copter.js';
 
 export const RADIUS = 0.55;
@@ -341,9 +341,16 @@ const KINDS = { gun: 0, rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6,
 export const endless = (g) => g.rules.ammo === 'endless' || single(g) > 0;
 /** What a cod starts a life with. */
 const all = (g) => ({ mag: MAG, gun: allows(g, 0), nades: g.rules.nades, rails: g.rules.guns === 'all' && allows(g, 1) ? SPECIALS : 0, rockets: g.rules.guns === 'all' && allows(g, 2) ? SPECIALS : 0, shells: g.rules.guns === 'all' && allows(g, 3) ? SHELLS : 0, barrels: 2, plates: g.rules.guns === 'all' && allows(g, 4) ? PLATES : 0, watts: g.rules.guns === 'all' && allows(g, 5) ? WATTS : 0, belt: g.rules.guns === 'all' && allows(g, 6) ? BELT : 0, slugs: g.rules.guns === 'all' && allows(g, 7) ? SLUGS : 0, rounds: g.rules.guns === 'all' && allows(g, 8) ? ROUNDS : 0, fuel: g.rules.guns === 'all' && allows(g, 9) ? FUEL : 0, flint: +(g.rules.guns === 'all' && allows(g, 10)), ram: 0, spin: 0, heat: 0, warm: 0, bloom: 0, burst: 0, fired: 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: g.rules.guns === 'all' && !allows(g, 0) && g.rules.arms ? Math.log2(g.rules.arms & -g.rules.arms) : 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false, ...Object.fromEntries(Object.entries(WAR).map(([w, { how }]) => [how, g.rules.guns === 'all' && allows(g, +w) ? LOADS[how] : 0])) });
+/** Somebody picks a class. It counts from their next life, or at once while everybody waits for the match to begin. */
+export function pickClass(g, e, k) {
+  if (!g.rules.kits || !CLASSES[k]) return false;
+  e.kind = k;
+  if (touring(g) && !e.dead) Object.assign(e, kit(g, e));
+  return true;
+}
 export function kit(g, e) {
-  if (!front(g) || !e) return all(g);
-  const { nades, guns, other } = CLASSES[classOf(e)], mine = e.team ? other : guns, none = Object.fromEntries(Object.keys(LOADS).map((k) => [k, 0]));
+  if (!g.rules.kits || !e) return all(g);
+  const { nades, guns, other } = CLASSES[classOf(e)], mine = armsOf(g, e) ? other : guns, none = Object.fromEntries(Object.keys(LOADS).map((k) => [k, 0]));
   return { ...all(g), ...none, nades, w: mine[0][0], ...Object.fromEntries(mine.map(([w, n]) => [WEAPONS[w].special, n])) };
 }
 /** A killstreak tops up grenades and any big weapon you hold. */

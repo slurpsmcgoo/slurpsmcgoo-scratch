@@ -10,7 +10,7 @@ import { count, newTally, reckon, triedIn, POUNDS, codOf } from './stats.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { CHIEF, POTS, RANKS, dress, tall as towering } from './gear.js';
-import { CLASSES, both, classOf, coming, fleet, front, open as openNow } from './landing.js';
+import { CLASSES, armsOf, both, classOf, coming, fleet, front, open as openNow } from './landing.js';
 import { did } from './verbs.js';
 import { SIGHTED, drawCraft, drawShell, gunner as mgCod, vehicle, warGun } from './warview.js';
 import { FEATS, featFor, wonBy } from './feats.js';
@@ -31,12 +31,12 @@ import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { openReal } from './realview.js';
 import { ACTIONS, bind, cleanPad, nameOf as buttonName, nextBox, readPad, wants } from './pad.js';
-import { LISTS, fullest, upNext } from './lists.js';
+import { LISTS, fullest, isList, upNext } from './lists.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
 import { HIGH, LOAD, SWITCH, LONG, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
-import { LEVELS as SKILL, RAM, WAR, inClip, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
+import { pickClass, LEVELS as SKILL, RAM, WAR, inClip, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -65,7 +65,7 @@ const paint = (id) => packSkin(g.ents[id].skin, g.teams ? tint(id) : undefined);
 const codterloo = () => g?.rules.hard === 2;
 const skies = () => warring && !codterloo(); // nobody had aeroplanes in 1815
 const chief = (id) => { const e = g.ents[id]; return !g.ents.some((o) => !o.off && o !== e && (!g.teams || o.team === e.team) && (o.score > e.score || (o.score === e.score && o.id < id))); };
-const outfit = (list, id, at, turn, size, more) => { const { skin: s, zombie } = g.ents[id], gear = codterloo() && !zombie ? (chief(id) ? CHIEF : RANKS) : g && front(g) ? POTS[g.ents[id].team] : s?.gear; if (gear || s?.face) dress(list, gear, at, turn, size, { face: s?.face, team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
+const outfit = (list, id, at, turn, size, more) => { const { skin: s, zombie } = g.ents[id], gear = codterloo() && !zombie ? (chief(id) ? CHIEF : RANKS) : g?.rules.kits && !zombie ? POTS[armsOf(g, g.ents[id])] : s?.gear; if (gear || s?.face) dress(list, gear, at, turn, size, { face: s?.face, team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
 /** Its size: some are chonkier than others. */
 const shape = (id, k = 1) => { const [, w, h, l] = BUILDS[g.ents[id].skin?.build ?? 0]; k *= g.ents[id].big ?? 1; return [0.72 * w * k, 0.95 * h * k, 2.1 * l * k]; };
 /** The finish on somebody's cod gun: [colour, glow], or null for a plain one. Rainbow goes round slowly. */
@@ -250,13 +250,33 @@ async function quickPlay(list) {
   const here = (why = '') => { if (mine === attempt) alongside(list, last, why); };
   const server = await serverState();
   if (mine !== attempt) return;
-  if (server === 'ahead') { checked = -1e9; checkVersion(); return goHome(OLD_PAGE); }
+  if (server === 'ahead') return (await renewed(list)) || here('Cod is being updated, so this one is against bots');
   if (server !== 'yes') return here(server === 'behind' ? 'The server is updating, so this one is against bots' : ALPHA ? 'Test versions don’t use the server, so this one is against bots' : SERVER ? 'The server didn’t answer, so this one is against bots' : '');
   try {
     const link = await dial('', false, list);
     if (mine !== attempt) return link.close();
     sitDown(link, mine, forServer(), () => here('The server didn’t answer, so this one is against bots'));
   } catch (err) { here(err.message === 'busy' || err.message === 'spent' ? 'The server is full, so this one is against bots' : 'The server didn’t answer, so this one is against bots'); }
+}
+const ONWARD = 'cod-onward'; // the kind of match to go into once the page has been loaded again
+/** This page is older than the server. If there is a newer one, load it and go on into the match. Only once, or it could go round and round. */
+async function renewed(list) {
+  try {
+    if (sessionStorage.getItem(ONWARD)) { sessionStorage.removeItem(ONWARD); return false; }
+    const page = await (await fetch(location.pathname, { cache: 'no-store' })).text(), latest = releaseOf(page.match(/main\.js\?v=[\w-]+/)?.[0] ?? '');
+    if (!latest || !running || +latest <= +running) return false;
+    sessionStorage.setItem(ONWARD, list);
+    location.reload();
+    return true;
+  } catch { return false; }
+}
+/** Were we on our way into a match when the page was loaded again? */
+function resumed() {
+  try {
+    const list = sessionStorage.getItem(ONWARD);
+    if (!list) return;
+    if (list === 'any' || isList(list)) quickPlay(list).then(() => sessionStorage.removeItem(ONWARD)); else sessionStorage.removeItem(ONWARD);
+  } catch { /* no storage, and so nothing to go on with */ }
 }
 /** The same, on this device: only bots to play with. */
 function alongside(list, last, why) {
@@ -753,7 +773,7 @@ function hold(dt) {
   pushed = Math.hypot(...move) > 0;
   look(lx * 3.5 * dt * (padding.speed / 100), -ly * 2.4 * dt * (padding.speed / 100), 1);
   if (fly) { input.jump = down.jump; input.slide = down.slide; if (pressed.next || pressed.fire) follow(1); if (pressed.prev) follow(-1); if (pressed.use || pressed.sights) swap(); return; }
-  if (me.dead && front(g) && (pressed.next || pressed.prev)) return choose((classOf(me) + (pressed.next ? 1 : CLASSES.length - 1)) % CLASSES.length);
+  if (picksKit() && !(me.dead && g.sectors.length && !front(g)) && (pressed.next || pressed.prev)) return suit((classOf(me) + (pressed.next ? 1 : CLASSES.length - 1)) % CLASSES.length);
   if (me.dead && g.sectors.length && (pressed.next || pressed.prev)) { const all = [-1, ...g.sectors.map((s, i) => (s.own === me.team ? i : -2)).filter((i) => i >= 0)], n = all.indexOf(me.want ?? -1); return choose(all[(n + (pressed.next ? 1 : all.length - 1)) % all.length]); }
   const eye = (me.w === 8 || (hard() && !slapping(g, me))) && !me.tank && !me.ride && !gunning(g, me);
   if (eye) { const want = down.sights && !me.dead; if (want !== scoped) { scoped = want; sound.change(); } input.deep = scoped; if (pressed.fire) input.fire = true; if (up.fire) input.fire = false; }
@@ -1928,7 +1948,7 @@ const hard = () => !!g?.rules.hard;
 const FAR = 0.8, NEAR = 0.32; // how much of the view the scope takes away, and the sights
 const closer = () => zoom * (self()?.w === 8 ? FAR : NEAR);
 /** In Hard Cod the mouse is held, not clicked: left fires, right brings the sights up, and both at once work. */
-function squeeze(e) { const fire = !!(e.buttons & 1), up = !!(e.buttons & 2); if (up !== scoped) sound.change(); input.fire = fire; scoped = up; input.deep = up; }
+function squeeze(e) { const fire = !!(e.buttons & 1), up = !!(e.buttons & 2); if (self().tank) { input.fire = fire; return; } if (up !== scoped) sound.change(); input.fire = fire; scoped = up; input.deep = up; }
 const squeezing = (e) => e.pointerType === 'mouse' && mode === 'play' && !trip && !fly && hard() && !pointing && !!document.pointerLockElement && !self().dead;
 const look = (dx, dy, k) => {
   k *= (1 - 0.98 * closer()) * ((feel.look * (1 - zoom) + feel.scope * zoom) / 100) * (touch && before ? 1.9 : 1); // the firing thumb hasn't far to go
@@ -1944,23 +1964,18 @@ addEventListener('keydown', (e) => {
   if (['KeyG', 'KeyQ'].includes(e.code) && !e.repeat) input.toss = true;
   if (['KeyF', 'KeyV'].includes(e.code) && !e.repeat) input.slap = true;
   if (e.code === 'KeyE' && !e.repeat) input.grab = true;
-  if (e.code === 'KeyR' && !e.repeat) input.refill = true;
+  if (e.code === 'KeyR' && !e.repeat) { if (self().tank) input.load = true; else input.refill = true; } // in a tank, the other kind of shell
   if (e.code === 'KeyH' && !e.repeat) input.call = true;
   if (e.code === 'KeyB' && !e.repeat) point();
   if (study && !study.done) { if (/^(Digit|Numpad)[1-4]$/.test(e.code) && !e.repeat) { e.preventDefault(); return reply(+e.code.slice(-1) - 1); } if (['Space', 'Enter'].includes(e.code) && !e.repeat) { e.preventDefault(); return onwards(); } }
+  if (picksKit() && !e.repeat) { const map = !!self().dead && g.sectors.length > 0 && !front(g); if (map && e.code === 'KeyC') return suit((classOf(self()) + 1) % CLASSES.length); if (!map && /^Digit[1-4]$/.test(e.code)) return suit(+e.code[5] - 1); }
   if (/^Digit\d$/.test(e.code) && self().dead && g.sectors.length) return choose(+e.code[5] - 1);
   if (/^Digit\d$/.test(e.code)) take((+e.code[5] + 9) % 10);
   keys.add(e.code);
 });
 /** Where to come back to: a sector, or -1 for home. */
 function choose(s) {
-  if (front(g)) { // there it is what to come back as
-    if (!CLASSES[s]) return;
-    self().want = s;
-    if (net && !(net instanceof Host)) net.link.send({ k: 'want', s });
-    sound.change();
-    return;
-  }
+  if (front(g)) return;
   if (pitched(g)) return; // they all come from home
   if (s !== -1 && g.sectors[s]?.own !== self().team) { tell(g.sectors[s] ? `We don’t hold ${letter(s)}` : 'There is no such sector'); return; }
   self().want = s;
@@ -1996,16 +2011,26 @@ $('plan').addEventListener('pointerdown', (e) => {
   const r = $('plan').getBoundingClientRect(), s = tapped(g, self().team, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
   if (s !== null) choose(s);
 });
-/** C-Day: which kind of cod to come back as, while you wait. */
+/** Can a class be picked now? While you are out, or before it begins. */
+const picksKit = () => mode === 'play' && !!g.rules.kits && !fly && !demo() && !g.winner && (touring(g) || (!!self().dead && clock - diedAt > 0.7));
+/** Pick one. */
+function suit(k) {
+  if (!pickClass(g, self(), k)) return;
+  if (net && !(net instanceof Host)) net.link.send({ k: 'kit', s: k });
+  if (touring(g)) input.w = self().w;
+  sound.change();
+}
+/** The classes, to come back as or to begin as. */
 function showKit() {
-  const me = self(), on = mode === 'play' && front(g) && !fly && !g.winner && !!me.dead && clock - diedAt > 0.7, c = $('kit');
+  const me = self(), on = picksKit(), c = $('kit'), early = touring(g), map = g.sectors.length && !front(g) && !early; // the big map is up as well, and has the numbers
   if (c.hidden === on) c.hidden = !on;
   if (!on) return;
-  const now = classOf(me), html = `<p>Back in ${Math.ceil(me.dead)}, as</p>${CLASSES.map((k, i) => `<button type="button" role="radio" aria-checked="${i === now}" data-k="${i}">${touch ? '' : `<kbd>${i + 1}</kbd> `}${k.name}<small>${(me.team ? k.other : k.guns).map(([w, n]) => `${WEAPONS[w].name} ×${n}`).join(', ')} · ${k.nades} grenade${k.nades > 1 ? 's' : ''}</small></button>`).join('')}`;
+  c.classList.toggle('aside', !!map);
+  const now = classOf(me), html = `<p>${early ? 'Begin as' : map || g.bomb ? 'Next life, as' : `Back in ${Math.ceil(me.dead)}, as`}${map && !touch ? ' (C for the next)' : ''}</p>${CLASSES.map((k, i) => `<button type="button" role="radio" aria-checked="${i === now}" data-k="${i}">${touch || map ? '' : `<kbd>${i + 1}</kbd> `}${k.name}<small>${(armsOf(g, me) ? k.other : k.guns).map(([w, n]) => `${WEAPONS[w].name} ×${n}`).join(', ')} · ${k.nades} grenade${k.nades > 1 ? 's' : ''}</small></button>`).join('')}`;
   if (c.innerHTML !== html && kitted !== html) c.innerHTML = kitted = html;
 }
 let kitted = '', heard = -1; // what is on the buttons, and the last shell we heard coming
-$('kit').addEventListener('pointerdown', (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (k !== undefined) { e.preventDefault(); e.stopPropagation(); choose(+k); } });
+$('kit').addEventListener('pointerdown', (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (k !== undefined) { e.preventDefault(); e.stopPropagation(); suit(+k); } });
 let plannedAt = 0;
 /** The map in the corner, on arenas big enough to get lost in, and with sectors everywhere. While you are out it is where you pick your way back. */
 function showPlan() {
@@ -2090,8 +2115,8 @@ function press(e, role) {
     if (role === 'fire' && touch) tell('Pick a spot on the map'); else fireThere();
     return;
   }
+  if (self().tank && !self().dead && (role === 'deep' || (e.pointerType === 'mouse' && e.button === 2))) { input.load = true; return; } // the other kind of shell: before Hard Cod takes that button for sights
   if (squeezing(e)) return squeeze(e);
-  if (self().tank && !self().dead && (role === 'deep' || (e.pointerType === 'mouse' && e.button === 2))) { input.load = true; return; } // the other kind of shell
   if (fly && e.pointerType === 'mouse' && document.pointerLockElement) return e.button === 2 ? swap() : follow(1);
   if (e.pointerType === 'mouse' && e.button === 2 && !other(g, self().w)) { input.toss = true; return; }
   if ((self().w === 8 || (hard() && !slapping(g, self()))) && !self().dead && (role === 'deep' || (e.pointerType === 'mouse' && e.button === 2)) && !gunning(g, self())) { scoped = !scoped; sound.change(); return; } // up to the eye, or down
@@ -2121,6 +2146,7 @@ $('guns').addEventListener('pointerdown', (e) => { const b = e.target.closest('b
 addEventListener('pointermove', (e) => {
   if (mode !== 'play') return;
   if (pointing && document.pointerLockElement) { const wide = $('plan').clientWidth || 300; return lay([mark2[0] + e.movementX / wide, mark2[1] + e.movementY / wide]); }
+  if (e.pointerType === 'mouse' && e.button === 2 && e.buttons & 2 && self().tank && !self().dead) input.load = true;
   if (squeezing(e) && e.button !== -1) squeeze(e); // a second button, while the first is down, comes as a move
   if (document.pointerLockElement) return look(e.movementX, e.movementY, 0.0023);
   const f = fingers.get(e.pointerId);
@@ -2311,7 +2337,7 @@ function hud(me) {
   $('armour').hidden = !mount;
   if (mount) {
     $('armour').querySelector('b').textContent = `${modelOf(mount).name} ${Math.ceil((mount.hp / modelOf(mount).tough) * 100)}%`;
-    $('armour').querySelector('small').textContent = up ? `You’re on the gun. ${touch ? 'Tap' : 'E'} to ${job(g, me, mount) === 'wheel' ? 'take the wheel' : 'get out'}` : `${!modelOf(mount).shell ? 'Somebody else fires' : mount.ap ? 'Armour-piercing' : 'High explosive'}${me.cool > 0 && modelOf(mount).shell ? ', loading' : ''}. ${touch ? 'Tap' : 'E'} to get out`;
+    $('armour').querySelector('small').textContent = up ? `You’re on the gun. ${touch ? 'Tap' : 'E'} to ${job(g, me, mount) === 'wheel' ? 'take the wheel' : 'get out'}` : `${!modelOf(mount).shell ? 'Somebody else fires' : mount.ap ? 'Armour-piercing' : 'High explosive'}${me.cool > 0 && modelOf(mount).shell ? ', loading' : ''}. ${touch || !modelOf(mount).shell ? '' : `R for ${mount.ap ? 'high explosive' : 'armour-piercing'}. `}${touch ? 'Tap' : 'E'} to get out`;
     $('armour').querySelector('i').style.width = `${(mount.hp / modelOf(mount).tough) * 100}%`;
     $('armour').classList.toggle('low', mount.hp < modelOf(mount).tough * 0.3);
   }
@@ -3857,6 +3883,7 @@ if (gfx) {
   if (invited.length === 5) meet(invited);
   if (life) codLife(LIVES[location.hash]); // from /codlife or /codlifetrivia
   arrive();
+  if (!life && !shown && !invited) resumed();
   if (tuneful && !sound.isMuted()) sound.unlock(); // most browsers wait for a tap, but not all, and it can be fetched meanwhile
   requestAnimationFrame((t) => { frame(t); document.body.classList.remove('loading'); }); // with something behind it
 } else {

@@ -38,6 +38,7 @@ export const OPTIONS = [
   { id: 'tour', name: 'Look round the arena first', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'hard', name: 'Hard Cod', normal: 0, choices: [[0, 'Off'], [1, 'On'], [2, 'Codterloo: codskets only']] }, // see HARD
+  { id: 'kits', name: 'Loadouts', normal: 0, choices: [[0, 'Normal'], [1, '1944: pick a class']] }, // what everybody has on C-Day, in other modes
   { id: 'heavy', name: 'In Hard Cod, let there be', normal: 0, choices: [[0, 'No cod copters or tanks'], [1, 'Cod copters'], [2, 'Tanks'], [3, 'Cod copters and tanks']] },
 ];
 /** Ranked matches: the same for everyone, nothing for whoever is behind, and nothing left to luck but where you start.
@@ -59,6 +60,7 @@ export const PRESETS = [
   ['Slapfest', { arms: 0, nades: 0, speed: 1.3 }],
   ['Big battle', { cods: 64 }],
   ['Big Hard Cod', { cods: 64, hard: 1, friendly: 1 }],
+  ['1944', { kits: 1, hard: 1, friendly: 1 }],
 ];
 const OLD = { gun: 1, rails: 2, rockets: 4, shells: 8, plates: 16, watts: 32, slaps: 0 }; // how these were once saved
 const fits = (o, v) => (o.flags ? Number.isInteger(v) && v >= 0 && v < 1 << o.flags.length : o.choices.some(([c]) => c === v));
@@ -92,18 +94,22 @@ const harsh = (rules) => (rules.hard === 2 ? TERLOO : HARD);
 export const HARDER = 2.5;
 // C-Day: what everybody has goes with their side and their kind of cod (CLASSES in landing.js). It can be Hard Cod, and by its lists it is.
 const LANDING = { arms: 4 | 256 | 2048 | 4096 | 8192 | 16384, guns: 'all', ammo: 'normal', hands: 0, armor: 0, gold: 0, copter: 0, salvo: 0, tanks: 1, pads: 0, kegs: 0, streaks: 0, few: 0, heavy: 0 };
+// The same loadouts elsewhere, on top of the rest. What lies about to be picked up is only what isn't a weapon.
+const KITTED = { arms: LANDING.arms, guns: 'all', ammo: 'normal', hands: 0 }, KITTING = ['solo', 'teams', 'flag', 'sectors', 'bomb'];
+/** Does everybody pick a class? */
+export const kitted = (rules) => rules.mode === 'landing' || (!!rules.kits && KITTING.includes(rules.mode) && rules.hard !== 2);
 const FIXED = ['party', 'dinner', 'school'];
 export const hardly = (rules) => !!rules.hard && !FIXED.includes(rules.mode);
 const UNUSED = ['goal', 'caps', 'rounds', 'tickets', 'back', 'few']; // and these mean nothing there
 const SIDED = ['teams', 'sectors']; // what more than two teams can play
-export const settled = (rules, id) => (rules.mode === 'landing' && (id in LANDING || ['song', 'sides', 'goal', 'caps', 'rounds', 'back', 'nades'].includes(id))) || (hardly(rules) && id in harsh(rules)) || (id === 'heavy' && !(hardly(rules) && rules.hard === 1)) || (id === 'hard' && FIXED.includes(rules.mode)) || (rules.mode === 'party' ? id in PARTY || id === 'sides' || UNUSED.includes(id) : rules.mode === 'school' ? id in SCHOOL || ['song', 'sides', 'caps', 'rounds', 'tickets', 'back', 'few', 'respawn'].includes(id) : rules.mode === 'dinner' ? id in DINNER || ['song', 'sides', 'caps', 'rounds', 'tickets', 'hands', 'back', 'few'].includes(id) : id === 'song' || (id === 'sides' && !SIDED.includes(rules.mode)) || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'tickets', 'time', 'respawn', 'cods', 'few'].includes(id) : false));
+export const settled = (rules, id) => (id === 'kits' ? !KITTING.includes(rules.mode) || rules.hard === 2 : kitted(rules) && (id in KITTED || ['nades', 'few'].includes(id))) || (rules.mode === 'landing' && (id in LANDING || ['song', 'sides', 'goal', 'caps', 'rounds', 'back', 'nades'].includes(id))) || (hardly(rules) && id in harsh(rules)) || (id === 'heavy' && !(hardly(rules) && rules.hard === 1)) || (id === 'hard' && FIXED.includes(rules.mode)) || (rules.mode === 'party' ? id in PARTY || id === 'sides' || UNUSED.includes(id) : rules.mode === 'school' ? id in SCHOOL || ['song', 'sides', 'caps', 'rounds', 'tickets', 'back', 'few', 'respawn'].includes(id) : rules.mode === 'dinner' ? id in DINNER || ['song', 'sides', 'caps', 'rounds', 'tickets', 'hands', 'back', 'few'].includes(id) : id === 'song' || (id === 'sides' && !SIDED.includes(rules.mode)) || (rules.mode === 'zombies' ? ['goal', 'caps', 'rounds', 'tickets', 'time', 'respawn', 'cods', 'few'].includes(id) : false));
 // What is left to the number of cod: how much it takes to win. With seven it is 15, as it always was.
 const GOALS = { solo: (n) => 15 + Math.max(0, n - 7) * 1.05, teams: (n) => 15 * Math.max(1, n / 7) ** 1.48, dinner: (n) => 15 * Math.max(1, n / 7) ** 1.48 }, neat = (n) => (n < 40 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10);
 export const TICKETS = 12; // for each cod in the match
 const LIVES = 4; // attackers' tickets on C-Day, for each cod in the match
 const filled = (rules) => ({ ...rules, goal: rules.goal || neat(((GOALS[rules.mode] ?? GOALS.solo)(rules.cods) * (rules.mode === 'teams' ? 2 : rules.sides)) / rules.sides), tickets: rules.tickets || (rules.mode === 'landing' ? neat(rules.cods * LIVES) : 0) || Math.max(60, neat((rules.cods * TICKETS * 2) / rules.sides)), respawn: ['sectors', 'landing'].includes(rules.mode) && rules.respawn === 2.2 ? 5 : rules.respawn });
 /** The rules as they are played. */
-export const played = (rules) => (rules.mode === 'landing' ? { ...stern(filled(teamed(rules))), ...LANDING, hard: rules.hard ? 1 : 0 } : usually(rules));
+export const played = (rules) => (rules.mode === 'landing' ? { ...stern(filled(teamed(rules))), ...LANDING, kits: 1, hard: rules.hard ? 1 : 0 } : { ...usually(rules), ...(kitted(rules) ? KITTED : {}), kits: +kitted(rules) });
 const usually = (rules) => stern(filled(teamed(rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'school' ? { ...rules, ...SCHOOL } : rules.mode === 'dinner' ? { ...rules, ...DINNER } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules)));
 const stern = (rules) => (hardly(rules) ? { ...rules, ...harsh(rules), ...(rules.hard === 1 ? { copter: rules.heavy & 1, tanks: rules.heavy >> 1 } : {}) } : { ...rules, hard: 0 });
 const teamed = (rules) => ({ ...rules, sides: SIDED.includes(rules.mode) ? Math.max(2, Math.min(rules.sides, rules.cods)) : 2 });

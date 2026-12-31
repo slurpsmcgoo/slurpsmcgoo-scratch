@@ -75,7 +75,9 @@ export function coming(g, ahead) {
 // Four kinds of cod on each side: a rifle, something quick, something for tanks, and something for far away. guns: number of the weapon, and what it comes with.
 export const CLASSES = [{ name: 'Rifle', guns: [[11, 72]], other: [[13, 45]], nades: 2 }, { name: 'Assault', guns: [[12, 180]], other: [[14, 192]], nades: 3 }, { name: 'Anti-tank', guns: [[2, 5], [12, 60]], other: [[2, 5], [14, 64]], nades: 1 }, { name: 'Sniper', guns: [[8, 25]], other: [[8, 25]], nades: 1 }];
 const DEAL = [0, 1, 0, 2, 0, 1, 0, 3, 1, 0]; // what bots take, in turn
-export const classOf = (e) => (e.bot ? DEAL[(e.id >> 1) % DEAL.length] : CLASSES[e.want] ? e.want : 0);
+export const classOf = (e) => (e.bot ? DEAL[(e.id >> 1) % DEAL.length] : CLASSES[e.kind] ? e.kind : 0);
+/** Which side's guns somebody has: 0 for those who land, 1 for the others. With no teams they are dealt out in turn. */
+export const armsOf = (g, e) => (g.teams ? e.team : e.id) % 2;
 
 // ---------- the lines ----------
 export function layLines(g) {

@@ -3,7 +3,7 @@
 // others a moment in the past, so everything stays smooth. No DOM and no networking
 // here: a link is anything with send(message, fast), onMessage, onClose and close().
 // fast messages may be lost or arrive out of order; the others always arrive.
-import { CLASSES, ferry, front, isSeat } from './landing.js';
+import { front, isSeat } from './landing.js';
 import { outFor } from './sectors.js';
 import { isList } from './lists.js';
 import { groundAt, mapById } from './maps.js';
@@ -15,9 +15,9 @@ import { cleanSkin, unlaurelled } from './skin.js';
 import { volley } from './copter.js';
 import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as roost, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
-import { BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 58; // raise when the messages change
+export const VERSION = 59; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -134,7 +134,7 @@ export class Host {
     const e = this.g.ents[seat];
     if (this.sides[seat] === undefined) this.sides[seat] = this.playing && !e.off ? e.team : this.smallest(); // new
     dropFlag(this.g, e);
-    Object.assign(e, { zombie: false, big: 1, bot: false, remote: true, name: p.name, skin: p.skin, copter: false, salvo: 0, slump: 0, tank: 0, score: 0, lost: 0, known: undefined, sums: undefined, team: this.sides[seat] });
+    Object.assign(e, { zombie: false, big: 1, bot: false, remote: true, name: p.name, skin: p.skin, copter: false, salvo: 0, slump: 0, tank: 0, score: 0, lost: 0, known: undefined, sums: undefined, kind: undefined, team: this.sides[seat] });
     spawn(this.g, e);
     sitOut(this.g, e);
   }
@@ -251,7 +251,8 @@ export class Host {
     if (m.k === 'ping') return this.guests.get(seat).link.send({ k: 'pong', at: num(m.at, 0, 1e9) }, true);
     if (m.k === 'wear') return this.wear(seat, m.skin);
     if (m.k === 'swap') return this.swap(seat === this.boss && Number.isInteger(m.seat) ? m.seat : seat);
-    if (m.k === 'want') { if (this.playing && (m.s === -1 || (front(this.g) ? CLASSES : this.g.sectors)[m.s])) e.want = m.s; return; } // where to come back to, or as what
+    if (m.k === 'want') { if (this.playing && (m.s === -1 || this.g.sectors[m.s])) e.want = m.s; return; } // where to come back to
+    if (m.k === 'kit') { if (this.playing) pickClass(this.g, e, m.s); return; } // and as what
     if (m.k === 'quiz') { if (this.playing) handIn(this.g, e, m.a); return; } // three answers about cod
     if (m.k === 'skip') { if (alone(this.g)) cutShort(this.g); return; }
     if (!this.playing || e.dead || m.life !== e.life || touring(this.g)) return;

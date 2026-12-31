@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import { ABOARD, CLASSES, coming, craft, fleet, stray } from '../landing.js';
 import { BEACH, MAPS, groundAt, mapById, placeFor } from '../maps.js';
 import { Guest, Host } from '../online.js';
-import { cleanRules, played } from '../rules.js';
-import { WAR, WEAPONS, act, clearings, createGame, flood, inClip, placeAt, refill, step, wound } from '../sim.js';
+import { cleanRules, kitted, played, settled } from '../rules.js';
+import { pickClass, WAR, WEAPONS, act, clearings, createGame, flood, inClip, placeAt, refill, step, wound } from '../sim.js';
 import { MODELS, boardable, board, leave, modelOf, streets, usable } from '../tank.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 }, rules = (more = {}) => cleanRules({ mode: 'landing', cods: 64, hard: 1, tour: 0, ...more });
@@ -88,7 +88,7 @@ test('shells fall where the fighting is, never three a second, and are nobody’
 test('each side has its own guns, and you choose what to come back as', () => {
   const g = match(), me = g.ents[0];
   for (const team of [0, 1]) CLASSES.forEach((k, i) => {
-    Object.assign(me, { team, want: i, dead: 0.01, boat: 0 }); step(g, idle, DT);
+    Object.assign(me, { team, kind: i, dead: 0.01, boat: 0 }); step(g, idle, DT);
     const has = WEAPONS.map((w, n) => n).filter((n) => n && me[WEAPONS[n].special] > 0);
     assert.deepEqual(has.sort(), (team ? k.other : k.guns).map(([w]) => w).sort());
     assert.ok(me.w === (team ? k.other : k.guns)[0][0] && me.nades === k.nades && me.gun === false);
@@ -155,8 +155,9 @@ test('online, a guest rides ashore on the host’s clock, hears of the lines and
   host.g.sectors[0].own = host.g.sectors[1].own = 0;
   const news = both(1.5);
   assert.ok(news.some((e) => e.type === 'line' && e.what === 'on') && guest.g.line === 1 && guest.g.sectors[0].own === 0);
-  guest.link.send({ k: 'want', s: 2 }); pass(); assert.equal(theirs.want, 2);
-  guest.link.send({ k: 'want', s: 9 }); pass(); assert.equal(theirs.want, 2, 'there is no such kind');
+  guest.link.send({ k: 'kit', s: 2 }); pass(); assert.equal(theirs.kind, 2);
+  for (const s of [9, -1, 'x', null, 1.5]) guest.link.send({ k: 'kit', s });
+  pass(); assert.equal(theirs.kind, 2, 'there is no such class');
   both(4);
   for (const t of host.g.tanks.filter((q) => usable(q) && q.by < 0)) assert.ok(Math.hypot(t.x - guest.g.tanks[t.i].x, t.z - guest.g.tanks[t.i].z) < 1.5, t.kind);
 });
@@ -168,4 +169,30 @@ test('a whole match of bots ends, with some of everything in it', () => {
   assert.ok(g.winner, `line ${g.line}, ${g.teams[0]} left`);
   assert.ok(news.length >= 1);
   for (const k of ['garand', 'tommy', 'karbine', 'mp', 'mg', 'salvo', 'tank']) assert.ok(how.has(k), k);
+});
+
+test('the loadouts of 1944 can be had in other modes, and mean nothing where the weapons are fixed', () => {
+  for (const [mode, on] of [['solo', 1], ['teams', 1], ['flag', 1], ['sectors', 1], ['bomb', 1], ['party', 0], ['dinner', 0], ['school', 0], ['zombies', 0]]) {
+    const r = cleanRules({ mode, kits: 1 });
+    assert.ok(kitted(r) === !!on && played(r).kits === on && settled(r, 'kits') === !on, mode);
+    if (!on) assert.deepEqual(played(r), played(cleanRules({ mode })), mode);
+  }
+  assert.ok(!kitted(cleanRules({ kits: 1, hard: 2 })) && played(cleanRules({ kits: 1, hard: 2 })).arms === 1024, 'nor at Codterloo');
+  for (const mode of ['solo', 'teams', 'flag', 'sectors', 'bomb']) for (const hard of [0, 1]) {
+    const g = createGame({ map: 'harbour', bots: 11, seed: 6, rules: cleanRules({ mode, hard, kits: 1, cods: 12, tour: 0, goal: 15 }) }), how = new Set();
+    g.ents[0].bot = true;
+    const has = (e) => WEAPONS.map((_, n) => n).filter((n) => n && e[WEAPONS[n].special] > 0);
+    assert.ok(g.ents.every((e) => has(e).length && e.gun === false && !has(e).includes(9)), mode);
+    assert.ok(g.ents.some((e) => e.garand || e.tommy) && g.ents.some((e) => e.karbine || e.mp), 'both sides’ guns are there');
+    for (let i = 0; i < 60 * 45 && !g.winner; i++) { step(g, idle, DT); for (const e of g.events.splice(0)) if (e.type === 'cod') how.add(e.how); }
+    assert.ok(how.size >= 2 && [...how].every((h) => ['garand', 'tommy', 'karbine', 'mp', 'rocket', 'lob', 'snipe', 'nade', 'slap', 'keg', 'copter', 'salvo'].includes(h)), `${mode}: ${[...how]}`);
+  }
+});
+test('a class counts from the next life, or at once before the match begins', () => {
+  const g = createGame({ map: 'harbour', bots: 3, tour: true, seed: 6, rules: cleanRules({ mode: 'bomb', kits: 1, cods: 4 }) }), me = g.ents[0];
+  assert.ok(me.garand || me.karbine);
+  assert.ok(pickClass(g, me, 3) && me.rounds > 0 && !me.garand && !me.karbine && me.w === 8);
+  g.t = g.head + 1;
+  assert.ok(pickClass(g, me, 1) && me.rounds > 0 && !me.tommy && !me.mp, 'not in the middle of one');
+  assert.ok(!pickClass(g, me, 4) && !pickClass(createGame({ map: 'flats' }), me, 1));
 });
