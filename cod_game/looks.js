@@ -1,11 +1,15 @@
-// A prototype: the same arena at five levels of detail, from big cod in rows to small ones laid like bricks, boards and leaves.
-// 0: as it has always been. 1: the same with their eyes shut. 2: laid like masonry. 3: fittings: frames, glass, shutters, doors, grass.
-// 4: everything finer still. Drawing only: what is solid is the same at every level.
+// How the arena is drawn, from big cod in rows to small ones laid like bricks, boards and leaves.
+// 0: as it has always been. 1: the same with their eyes shut. 2: laid like masonry. 3: with timbers, shutters, doors, glass and grass.
+// Drawing only: what is solid, and what a blast takes away, is the same at every level.
 import { put } from './gl.js';
+import { brickAt, brickPlace, floorAt, hash } from './dig.js';
 import { groundAt } from './maps.js';
 
 const HALF = Math.PI / 2, PI = Math.PI, SHUT = -0.95; // SHUT: no eyes, no stripe, fins folded in
-export const level = () => globalThis.__look ?? 0;
+let chosen = 0;
+export const STEPS = [['Classic', 'Big cod in rows'], ['Eyes shut', 'The same, but nobody stares at you'], ['Bricks', 'Smaller cod, laid like bricks, boards and sandbags'], ['Full', 'Bricks, with glass, shutters, doors and grass']];
+export const level = () => chosen;
+export const setLevel = (v) => { chosen = Number.isInteger(v) && STEPS[v] ? v : 0; };
 const rnd = (() => { let s = 77; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 const vary = (c, by) => { const k = 1 + (rnd() - 0.5) * by; return c.map((v) => v * k); };
 const dim = (c, k) => c.map((v) => v * k), blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -13,13 +17,13 @@ const dim = (c, k) => c.map((v) => v * k), blend = (a, b, t) => a.map((v, i) => 
 const LOAF = -0.97, SACKED = -0.96;
 const slab = (list, at, turn, [w, h, l], c, more = {}) => put(list, at, turn, [w * 1.07, h * 1.05, l * 1.08], c, { plain: LOAF, ...more });
 /** One in many looks back at you. */
-const seen = (lv) => (lv < 4 && rnd() < (lv === 2 ? 0.03 : 0.008) ? { plain: 0.25 } : {});
+const seen = (lv) => (rnd() < (lv === 2 ? 0.03 : 0.008) ? { plain: 0.25 } : {});
 const WOOD = [0.42, 0.3, 0.2], PALE = [0.86, 0.83, 0.76], SACK = [0.68, 0.6, 0.44], GREEN = [[0.3, 0.44, 0.36], [0.33, 0.42, 0.52], [0.5, 0.26, 0.22], [0.55, 0.5, 0.36]];
 
 /** A course of cod along one face. axis: true along x. */
 function courses(list, lv, { ax, az, along, len, low, tall, deep, color, stuff, snow }) {
   const at = (u, y, v = 0) => (along ? [ax + u, y, az + v] : [ax + v, y, az + u]), yaw = along ? HALF : 0;
-  const [bh, bl] = stuff === 'plaster' ? [0.62, 1.7] : stuff === 'concrete' ? [0.7, 2.2] : [[0, 0], [0, 0], [0.34, 0.95], [0.235, 0.6], [0.165, 0.42]][lv], by = { plaster: 0.05, concrete: 0.08, stone: 0.34, brick: 0.26 }[stuff];
+  const [bh, bl] = stuff === 'plaster' ? [0.62, 1.7] : stuff === 'concrete' ? [0.7, 2.2] : [[0, 0], [0, 0], [0.34, 0.95], [0.235, 0.6]][lv], by = { plaster: 0.05, concrete: 0.08, stone: 0.34, brick: 0.26 }[stuff];
   // the mortar: dark, or smooth
   const nb = Math.max(1, Math.round(len / 1.1)), mb = Math.max(1, Math.round(tall / 0.5)), back = stuff === 'plaster' || stuff === 'concrete' ? dim(color, 0.95) : dim(color, 0.6);
   for (let i = 0; i < nb; i++) for (let j = 0; j < mb; j++) slab(list, at(((i + 0.5) / nb - 0.5) * len, low + ((j + 0.5) / mb) * tall), [yaw + ((i + j) % 2 ? PI : 0), 0, 0], [deep * 0.8, tall / mb, len / nb], back, { plain: LOAF });
@@ -38,7 +42,7 @@ function courses(list, lv, { ax, az, along, len, low, tall, deep, color, stuff, 
 }
 /** Boards side by side, flat: [x0, z0, x1, z1] at height y. */
 function boards(list, lv, x0, z0, x1, z1, y, color, thick = 0.16, lengthways = x1 - x0 > z1 - z0) {
-  const wide = [0, 0, 0.36, 0.24, 0.17][lv], long = [0, 0, 1.9, 1.7, 1.5][lv], [L, W] = lengthways ? [x1 - x0, z1 - z0] : [z1 - z0, x1 - x0], n = Math.max(1, Math.round(W / wide)), m = Math.max(1, Math.round(L / long));
+  const wide = [0, 0, 0.36, 0.24][lv], long = [0, 0, 1.9, 1.7][lv], [L, W] = lengthways ? [x1 - x0, z1 - z0] : [z1 - z0, x1 - x0], n = Math.max(1, Math.round(W / wide)), m = Math.max(1, Math.round(L / long));
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
     const v = ((i + 0.5) / n) * W, u = ((j + 0.5) / m) * L + (m > 1 && j && j < m - 1 ? (i % 2 ? 0.2 : -0.2) : 0);
     slab(list, lengthways ? [x0 + u, y, z0 + v] : [x0 + v, y, z0 + u], [(lengthways ? HALF : 0) + ((i + j) % 2 ? PI : 0), 0, 0], [(W / n) * 0.96, thick, (L / m) * 1.0], vary(color, 0.2));
@@ -47,7 +51,7 @@ function boards(list, lv, x0, z0, x1, z1, y, color, thick = 0.16, lengthways = x
 const beam = (list, a, b, t, c, more) => { const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d); slab(list, a.map((v, i) => (v + b[i]) / 2), [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / l), 0], [t, t, l], c, more); };
 /** Bags of sand, each a fat cod, laid like bricks. */
 function bags(list, lv, b, low) {
-  const along = b.w > b.d, len = Math.max(b.w, b.d) * 2, deep = Math.min(b.w, b.d) * 2, tall = b.h - low, bl = [0, 0, 0.8, 0.62, 0.5][lv], bh = [0, 0, 0.3, 0.23, 0.18][lv], rows = Math.max(1, Math.round(tall / bh)), n = Math.max(1, Math.round(len / bl)), m = Math.max(1, Math.round(deep / (bl * 0.7)));
+  const along = b.w > b.d, len = Math.max(b.w, b.d) * 2, deep = Math.min(b.w, b.d) * 2, tall = b.h - low, bl = [0, 0, 0.8, 0.62][lv], bh = [0, 0, 0.3, 0.23][lv], rows = Math.max(1, Math.round(tall / bh)), n = Math.max(1, Math.round(len / bl)), m = Math.max(1, Math.round(deep / (bl * 0.7)));
   for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
     const u = ((i + 0.5 + (r % 2 ? 0.25 : -0.25)) / n - 0.5) * len, v = ((j + 0.5) / m - 0.5) * deep, h = tall / rows;
     put(list, along ? [b.x + u, low + (r + 0.5) * h, b.z + v] : [b.x + v, low + (r + 0.5) * h, b.z + u], [(along ? HALF : 0) + (rnd() - 0.5) * 0.22 + (rnd() < 0.5 ? PI : 0), (rnd() - 0.5) * 0.08, 0], [(deep / m) * 1.25, h * 1.35, (len / n) * 1.2], vary(SACK, 0.2), { plain: SACKED });
@@ -55,7 +59,7 @@ function bags(list, lv, b, low) {
 }
 /** Leaves, smaller and more of them the higher the level. */
 function leaves(list, lv, b, colours, snow) {
-  const low = b.under ?? b.base ?? 0, half = (b.h - low) / 2, mid = low + half, tint = colours[b.of % colours.length], k = [1, 1, 0.8, 0.56, 0.4][lv];
+  const low = b.under ?? b.base ?? 0, half = (b.h - low) / 2, mid = low + half, tint = colours[b.of % colours.length], k = [1, 1, 0.8, 0.56][lv];
   const leaf = (at, out, tip, c) => put(list, at, [out + (rnd() - 0.5) * 1.2, tip + (rnd() - 0.5) * 0.9, rnd() * 3], [0.42 * k, 0.5 * k, 0.95 * k], vary(c, 0.4), { plain: SHUT, wiggle: 0.05, phase: rnd() * 6, speed: 1.4 });
   if (b.square) {
     const along = b.w > b.d, len = Math.max(b.w, b.d) * 2, thick = Math.min(b.w, b.d), P = (u, y, v) => (along ? [b.x + u, y, b.z + v] : [b.x + v, y, b.z + u]);
@@ -75,12 +79,12 @@ function leaves(list, lv, b, colours, snow) {
 export function dress(list, b, env, lv) {
   const low = b.under ?? b.base ?? 0, color = env.colorOf(b.of), tall = b.h - low, thin = Math.min(b.w, b.d) < 0.31, along = b.w > b.d, snow = env.snow && !env.covered(b.x, b.z, b.h);
   if (b.leaf) return leaves(list, lv, b, env.leaves ?? [color], env.snow);
-  if (b.bark && !b.lying) { const n = [0, 0, 9, 13, 18][lv], parts = Math.max(1, Math.round(tall / 1.6)); for (let p = 0; p < parts; p++) for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2 + p * 0.4, f = p ? 0.8 : 0.95; slab(list, [b.x + Math.cos(a) * b.w * f, low + ((p + 0.5) / parts) * tall, b.z + Math.sin(a) * b.d * f], [-a + HALF, i % 2 ? HALF : -HALF, 0], [(b.w * 8.5) / n, (b.w * 8.5) / n, (tall / parts) * 1.25], vary(color, 0.45), { plain: SACKED }); } return; }
+  if (b.bark && !b.lying) { const n = [0, 0, 9, 13][lv], parts = Math.max(1, Math.round(tall / 1.6)); for (let p = 0; p < parts; p++) for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2 + p * 0.4, f = p ? 0.8 : 0.95; slab(list, [b.x + Math.cos(a) * b.w * f, low + ((p + 0.5) / parts) * tall, b.z + Math.sin(a) * b.d * f], [-a + HALF, i % 2 ? HALF : -HALF, 0], [(b.w * 8.5) / n, (b.w * 8.5) / n, (tall / parts) * 1.25], vary(color, 0.45), { plain: SACKED }); } return; }
   if (b.trap) { for (let i = 0; i < 3; i++) for (const s of [-0.09, 0.09]) for (const e of [0, 1]) put(list, [b.x + Math.cos(i * 2.094 + b.x) * s, low + tall * 0.56, b.z - Math.sin(i * 2.094 + b.x) * s], [i * 2.094 + b.x + e * PI, e ? -0.72 : 0.72, 0], [0.3, lv > 2 ? 1 : 0.8, 2.5], vary([0.33, 0.27, 0.23], 0.25), { plain: SHUT }); return; }
   if (b.under !== undefined && tall < 0.5 && !thin) { // a floor or a roof
     const top = !env.covered(b.x, b.z, b.h);
     boards(b.roof ? env.roof : list, lv, b.x - b.w, b.z - b.d, b.x + b.w, b.z + b.d, b.h - 0.09, snow ? [0.93, 0.95, 0.98] : top ? blend(color, [0.45, 0.4, 0.38], 0.5) : WOOD, 0.24);
-    boards(b.roof ? env.roof : list, Math.min(lv, 3), b.x - b.w, b.z - b.d, b.x + b.w, b.z + b.d, low + 0.08, dim(blend(color, WOOD, 0.5), 0.8), 0.18);
+    boards(b.roof ? env.roof : list, lv, b.x - b.w, b.z - b.d, b.x + b.w, b.z + b.d, low + 0.08, dim(blend(color, WOOD, 0.5), 0.8), 0.18);
     return;
   }
   if (b.look === 9 && tall < 1.3) return bags(list, lv, b, low);
@@ -93,9 +97,9 @@ export function dress(list, b, env, lv) {
       const n = Math.max(1, Math.round(len / 1.5)), T = dim(WOOD, 0.75);
       for (let i = 0; i <= n; i++) beam(list, P(((i / n) - 0.5) * len * 0.97, low, v), P(((i / n) - 0.5) * len * 0.97, b.h, v), 0.15, vary(T, 0.2));
       for (const y of [low + 0.1, low + tall * 0.5, b.h - 0.1]) beam(list, P(-len / 2, y, v), P(len / 2, y, v), 0.15, vary(T, 0.2));
-      if (lv > 3) for (let i = 0; i < n; i++) beam(list, P(((i + (i % 2)) / n - 0.5) * len, low + 0.1, v), P(((i + 1 - (i % 2)) / n - 0.5) * len, low + tall * 0.5, v), 0.12, vary(T, 0.2));
     }
     if (b.pane || b.door) { // what goes in the opening under it
+      env.trim = list.length;
       const half = len / 2, top = b.under, foot = b.pane ? top - 1.6 : top - 2.4, F = b.pane ? PALE : dim(WOOD, 0.9), out = env.covered(...((p) => [p[0], p[2], low])(P(0, 0, 1.4))) ? -1 : 1, paint = GREEN[Math.abs(Math.round(b.x + b.z)) % 4];
       for (const s of [-1, 1]) beam(list, P(s * half, foot, 0), P(s * half, top, 0), 0.16, F, { plain: SHUT });
       for (const s of [-1, 1]) beam(list, P(s * half, foot, out * 0.18), P(s * half, top, out * 0.18), 0.13, F);
@@ -104,21 +108,19 @@ export function dress(list, b, env, lv) {
       if (lv < 3) return;
       const leaf = (s, w, h, y, planks) => { // folded back against the wall
         for (let i = 0; i < planks; i++) slab(list, P(s * (half + 0.08 + (i + 0.5) * (w / planks)), y + h / 2, out * 0.27), [along ? HALF : 0, HALF, 0], [0.07, (w / planks) * 1.15, h * 0.96], vary(paint, 0.16));
-        for (const q of lv > 3 ? [0.14, 0.5, 0.86] : [0.18, 0.82]) beam(list, P(s * (half + 0.08), y + h * q, out * 0.32), P(s * (half + 0.08 + w), y + h * q, out * 0.32), 0.07, dim(paint, 0.7));
+        for (const q of [0.18, 0.82]) beam(list, P(s * (half + 0.08), y + h * q, out * 0.32), P(s * (half + 0.08 + w), y + h * q, out * 0.32), 0.07, dim(paint, 0.7));
       };
       if (b.pane) {
-        const y = foot + 0.8, burst = Math.abs(Math.sin(b.x * 12.9 + b.z * 78.2) * 43758.5) % 1 < 0.3;
+        const y = foot + 0.8;
         beam(list, P(0, foot, 0), P(0, top, 0), 0.06, F); beam(list, P(-half, y + 0.12, 0), P(half, y + 0.12, 0), 0.06, F);
-        if (lv > 3) for (const s of [-0.4, 0.4]) beam(list, P(s, foot, 0), P(s, top, 0), 0.04, F);
-        for (const s of [-1, 1]) for (const [q, h] of [[foot + 0.46, 0.92], [foot + 1.26, 0.68]]) env.panes.push({ at: P(s * 0.39, q, 0), yaw: along ? HALF : 0, w: 0.76, h, broken: burst && rnd() < 0.8, far: P(s * 0.39, foot, out * 0.6) });
-        for (const s of [-1, 1]) leaf(s, 0.62, 1.6, foot, lv > 3 ? 5 : 3);
-        if (lv > 3) { for (const s of [-0.5, 0, 0.5]) for (let i = 0; i < 7; i++) put(list, P(s + (rnd() - 0.5) * 0.5, foot + 0.12 + rnd() * 0.12, out * 0.33), [rnd() * 6, -0.9, 0], [0.12, 0.16, 0.26], rnd() < 0.4 ? [[0.86, 0.25, 0.25], [0.95, 0.75, 0.3], [0.85, 0.5, 0.75]][Math.floor(rnd() * 3)] : [0.28, 0.46, 0.22], { plain: SHUT }); } // a window box
-      } else for (const s of [-1, 1]) leaf(s, 1.2, 2.3, foot, lv > 3 ? 7 : 4);
+        for (const s of [-1, 1]) for (const [q, h] of [[foot + 0.46, 0.92], [foot + 1.26, 0.68]]) env.panes.push({ at: P(s * 0.39, q, 0), yaw: along ? HALF : 0, w: 0.76, h, broken: 0, along, seed: rnd(), far: P(s * 0.39, foot, out * 0.6) });
+        for (const s of [-1, 1]) leaf(s, 0.62, 1.6, foot, 3);
+      } else for (const s of [-1, 1]) leaf(s, 1.2, 2.3, foot, 4);
     }
     return;
   }
   const big = tall > 2.4 || Math.max(b.w, b.d) > 2.6 || b.look === 3 || b.lying, W = b.w * 2, D = b.d * 2;
-  if (b.lying) { const r = tall / 2, n = [0, 0, 10, 14, 20][lv], L = Math.max(W, D); slab(list, [b.x, low + r, b.z], [along ? HALF : 0, 0, 0], [r * 1.5, r * 1.5, L], dim(color, 0.6), { plain: LOAF }); for (let i = 0; i < n; i++) for (const e of [-0.25, 0.25]) { const a = (i / n) * PI * 2 + e, u = Math.cos(a) * r * 0.86, y = low + r + Math.sin(a) * r * 0.86; slab(list, along ? [b.x + e * L, y, b.z + u] : [b.x + u, y, b.z + e * L], [(along ? HALF : 0) + (i % 2 ? PI : 0), 0, a], [0.16, (r * 7) / n, L * 0.62], vary(color, 0.4)); } return; }
+  if (b.lying) { const r = tall / 2, n = [0, 0, 10, 14][lv], L = Math.max(W, D); slab(list, [b.x, low + r, b.z], [along ? HALF : 0, 0, 0], [r * 1.5, r * 1.5, L], dim(color, 0.6), { plain: LOAF }); for (let i = 0; i < n; i++) for (const e of [-0.25, 0.25]) { const a = (i / n) * PI * 2 + e, u = Math.cos(a) * r * 0.86, y = low + r + Math.sin(a) * r * 0.86; slab(list, along ? [b.x + e * L, y, b.z + u] : [b.x + u, y, b.z + e * L], [(along ? HALF : 0) + (i % 2 ? PI : 0), 0, a], [0.16, (r * 7) / n, L * 0.62], vary(color, 0.4)); } return; }
   if (big) {
     const s2 = b.look === 10 ? 'concrete' : stuff === 'plaster' ? 'brick' : stuff, lid = snow ? [0.93, 0.95, 0.98] : dim(color, 1.04);
     for (const s of [-1, 1]) { courses(list, lv, { ax: b.x, az: b.z + s * (b.d - 0.17), along: true, len: W, low, tall: tall - 0.1, deep: 0.36, color, stuff: s2 }); courses(list, lv, { ax: b.x + s * (b.w - 0.17), az: b.z, along: false, len: D - 0.3, low, tall: tall - 0.1, deep: 0.36, color, stuff: s2 }); }
@@ -126,7 +128,7 @@ export function dress(list, b, env, lv) {
     return;
   }
   // a crate: boards, a frame round every side, and a brace across it
-  const E = dim(blend(color, WOOD, 0.45), 0.8), n = Math.max(2, Math.round(tall / [0, 0, 0.42, 0.3, 0.2][lv])), wood = blend(color, WOOD, 0.3);
+  const E = dim(blend(color, WOOD, 0.45), 0.8), n = Math.max(2, Math.round(tall / [0, 0, 0.42, 0.3][lv])), wood = blend(color, WOOD, 0.3);
   slab(list, [b.x, low + tall / 2, b.z], [0, 0, 0], [W * 0.88, tall * 0.92, D * 0.88], dim(E, 0.45), { plain: LOAF });
   for (let i = 0; i < n; i++) { const y = low + ((i + 0.5) / n) * tall, h = tall / n; for (const s of [-1, 1]) { slab(list, [b.x, y, b.z + s * (b.d - 0.06)], [HALF + (i % 2 ? PI : 0), 0, 0], [0.13, h * 0.92, W * 0.98], vary(wood, 0.24), seen(lv)); slab(list, [b.x + s * (b.w - 0.06), y, b.z], [i % 2 ? PI : 0, 0, 0], [0.13, h * 0.92, D * 0.98], vary(wood, 0.24)); } }
   for (const s of [-1, 1]) for (const t of [-1, 1]) {
@@ -142,31 +144,122 @@ export function glaze(glassy, solid, panes, eye, map) {
     const d = Math.hypot(p.at[0] - eye[0], p.at[2] - eye[2]);
     if (d > 55) continue;
     const [x, y, z] = p.at, cx = Math.sin(p.yaw), cz = Math.cos(p.yaw), n = d < 16 ? 1 : 0;
+    if (p.gone) continue;
     if (!p.broken) { put(glassy, [x, y, z], [p.yaw, 0, 0], [0.05, p.h * 1.05, p.w * 1.08], [0.55, 0.74, 0.84], { plain: LOAF, flash: 0.1 }); continue; }
     if (!n) continue;
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2 + p.at[0], u = Math.cos(a), v = Math.sin(a), long = 0.16 + ((i * 7) % 5) * 0.045, ex = Math.max(-1, Math.min(1, u * 1.4)) * p.w * 0.46, ey = Math.max(-1, Math.min(1, v * 1.4)) * p.h * 0.47; put(solid, [x + cx * (ex - u * long * 0.35), y + ey - v * long * 0.35, z + cz * (ex - u * long * 0.35)], [p.yaw + (u > 0 ? 0 : PI), (u > 0 ? 1 : 1) * -Math.asin(v) * 0.9, 0], [0.05, 0.42, long * 1.5], [0.8, 0.92, 0.96], { plain: -1, flash: 0.15 }); }
+    for (let i = 0; i < 6; i++) { const a = ((i + 0.6 * ((i * 3 + Math.floor(p.seed * 9)) % 2)) / 6) * PI * 2 + p.seed * 6, u = Math.cos(a), v = Math.sin(a), long = 0.14 + ((i * 7 + Math.floor(p.seed * 5)) % 5) * 0.05, ex = Math.max(-1, Math.min(1, u * 1.4)) * p.w * 0.46, ey = Math.max(-1, Math.min(1, v * 1.4)) * p.h * 0.47; put(solid, [x + cx * (ex - u * long * 0.12), y + ey - v * long * 0.12, z + cz * (ex - u * long * 0.12)], [p.yaw + (u > 0 ? 0 : PI), (u > 0 ? 1 : 1) * -Math.asin(v) * 0.9, 0], [0.03, 0.15, long * 1.5], [0.72, 0.86, 0.92], { plain: SHUT, flash: 0.08 }); }
     const gy = groundAt(map, p.far[0], p.far[2]);
     if (y - gy < 2.4) for (let i = 0; i < 9; i++) { const a = i * 2.4 + x, r = 0.15 + ((i * 5) % 7) * 0.09; put(solid, [p.far[0] + Math.cos(a) * r, gy + 0.03, p.far[2] + Math.sin(a) * r], [a, 0, 0.5], [0.3, 0.06, 0.12 + (i % 3) * 0.06], [0.82, 0.93, 0.97], { plain: -1, flash: 0.2 }); }
   }
 }
 const pick = (i, j, k) => { const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
 /** Grass where the ground is green, low bushes here and there, and small stones where it is a street: only near enough to be seen. */
-export function growth(list, map, eye, lv, time, taken) {
-  const step = lv > 3 ? 0.17 : 0.27, reach = lv > 3 ? 15 : 13, i0 = Math.round(eye[0] / step), j0 = Math.round(eye[2] / step), n = Math.ceil(reach / step);
+export function growth(list, map, eye, taken) {
+  const step = 0.27, reach = 13, i0 = Math.round(eye[0] / step), j0 = Math.round(eye[2] / step), n = Math.ceil(reach / step);
   for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) {
     const x = (i + pick(i, j, 1)) * step, z = (j + pick(i, j, 2)) * step, d = Math.hypot(x - eye[0], z - eye[2]);
     if (d > reach || pick(i, j, 3) < (d / reach) ** 3) continue;
     const c = map.paint?.(x, z) ?? map.floor, green = c[1] > c[0] * 1.1 && c[1] > c[2] * 1.2, white = c[0] > 0.8 && c[2] > 0.85, dry = c[0] > c[2] * 1.5 && c[1] > c[2] * 1.4 && !green;
-    if (!green && !white && !(dry && pick(i, j, 4) < 0.12) && !(lv > 3 && d < 9)) continue;
+    if (!green && !white && !(dry && pick(i, j, 4) < 0.12)) continue;
     if (taken(x, z)) continue;
     const y = groundAt(map, x, z), a = pick(i, j, 5) * 6.28;
     if (green || dry || (white && pick(i, j, 6) < 0.035)) {
       const tall = (0.26 + pick(i, j, 7) * 0.32) * (pick(i >> 4, j >> 4, 8) > 0.6 ? 1.5 : 1), k = 0.75 + pick(i, j, 9) * 0.6, hue = white ? [0.72, 0.66, 0.5] : pick(i, j, 10) < 0.12 ? [0.62, 0.6, 0.3] : [c[0] * k * 0.85, c[1] * k, c[2] * k * 0.8];
       put(list, [x, y + tall * 0.42, z], [a, -HALF + (pick(i, j, 11) - 0.5) * 0.9, 0], [0.045, 0.075, tall], hue, { plain: SHUT, wiggle: 0.35, phase: x + z, speed: 1.6 });
-      if (green && lv > 3 && pick(i, j, 12) < 0.012) put(list, [x, y + tall * 0.95, z], [a, -0.7, 0], [0.22, 0.26, 0.2], [[0.95, 0.9, 0.85], [0.92, 0.3, 0.25], [0.96, 0.8, 0.3]][Math.floor(pick(i, j, 13) * 3)], { plain: SHUT });
-      if (green && pick(i, j, 14) < (lv > 3 ? 0.0016 : 0.0035)) { const r = 0.4 + pick(i, j, 15) * 0.35, m = lv > 3 ? 90 : 44; for (let q = 0; q < m; q++) { const up = 1 - ((q + 0.5) / m) * 1.3, w = Math.sqrt(Math.max(0, 1 - up * up)), b = q * 2.4; put(list, [x + Math.cos(b) * w * r, y + 0.25 * r + (up + 0.3) * r * 0.75, z + Math.sin(b) * w * r], [Math.atan2(Math.cos(b), Math.sin(b)), -up * 0.8 + 0.3, b], lv > 3 ? [0.14, 0.18, 0.3] : [0.2, 0.26, 0.4], [0.2 + 0.1 * up, 0.38 + 0.12 * up, 0.17].map((v) => v * (0.8 + pick(q, i, 16) * 0.4)), { plain: SHUT }); } }
+      if (green && pick(i, j, 14) < 0.0035) { const r = 0.4 + pick(i, j, 15) * 0.35, m = 44; for (let q = 0; q < m; q++) { const up = 1 - ((q + 0.5) / m) * 1.3, w = Math.sqrt(Math.max(0, 1 - up * up)), b = q * 2.4; put(list, [x + Math.cos(b) * w * r, y + 0.25 * r + (up + 0.3) * r * 0.75, z + Math.sin(b) * w * r], [Math.atan2(Math.cos(b), Math.sin(b)), -up * 0.8 + 0.3, b], [0.2, 0.26, 0.4], [0.2 + 0.1 * up, 0.38 + 0.12 * up, 0.17].map((v) => v * (0.8 + pick(q, i, 16) * 0.4)), { plain: SHUT }); } }
     } else if (!white) { // stones, or cobbles
       if (c[0] < c[2] * 1.25) put(list, [x, y + 0.015, z], [a, 0, 0], [0.85, 0.3, 0.24], c.map((v) => v * (0.75 + pick(i, j, 17) * 0.45)), { plain: SHUT }); else if (pick(i, j, 18) < 0.05) put(list, [x, y + 0.02, z], [a, 0, 0], [0.4, 0.35, 0.14 + pick(i, j, 19) * 0.12], c.map((v) => v * 0.7), { plain: SHUT });
     }
   }
+}
+
+// ---------- damage ----------
+const FLOATS = 24, SOOT = [0.17, 0.14, 0.12];
+const size = (d, i) => Math.hypot(d[i], d[i + 1], d[i + 2]);
+/** What a box is made of, for how it breaks. */
+export function madeOf(b) {
+  const tall = b.h - (b.under ?? b.base ?? 0), thin = Math.min(b.w, b.d) < 0.31;
+  if (b.leaf) return 'leaf';
+  if (b.bark || b.trap) return 'wood';
+  if (b.under !== undefined && tall < 0.5 && !thin) return 'wood';
+  if (b.look === 9 && tall < 1.3) return 'sack';
+  return thin || b.slit || tall > 2.4 || Math.max(b.w, b.d) > 2.6 || b.look === 3 ? 'stone' : 'wood';
+}
+/** What is left of a broken box. was: its cod when it was whole. w: its bricks, as dig.js keeps them. Whatever stood in a brick that has gone goes
+ *  with it, long ones are cut where the hole is, and the edge of the hole gets splinters or chips. Then some of it on the ground. */
+export function remains(was, w, map, color) {
+  const out = [], b = w.box, { nx, ny, nz } = w, stuff = madeOf(b), low = w.low;
+  const clamp = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v)));
+  const cell = (x, y, z) => brickAt(w, clamp((x - b.x + b.w) / w.sx, nx), clamp((y - low) / w.sy, ny), clamp((z - b.z + b.d) / w.sz, nz));
+  for (let c = 0; c < was.length; c += FLOATS) {
+    const [x, y, z] = [was[c + 12], was[c + 13], was[c + 14]], long = size(was, c + 8), m = Math.max(1, Math.round(long / 0.45));
+    if (size(was, c + 4) * 0.316 > 0.9 && size(was, c) * 0.236 > 0.3) { if (w.left < w.up.length) continue; } // the dark inside, which would show through the hole
+    for (let i = 0; i < m;) { // runs of it that are still held
+      const n = cell(...[x, y, z].map((v, k) => v + was[c + 8 + k] * ((i + 0.5) / m - 0.5)));
+      if (!w.up[n]) { i++; continue; }
+      let j = i + 1, scar = w.scar[n];
+      while (j < m) { const q = cell(...[x, y, z].map((v, k) => v + was[c + 8 + k] * ((j + 0.5) / m - 0.5))); if (!w.up[q]) break; scar = Math.max(scar, w.scar[q]); j++; }
+      const from = out.length, mid = (i + j) / 2 / m - 0.5, part = (j - i) / m;
+      for (let v = 0; v < FLOATS; v++) out.push(was[c + v]);
+      for (let k = 0; k < 3; k++) { out[from + 12 + k] += was[c + 8 + k] * mid; out[from + 8 + k] *= part; if (scar) out[from + 16 + k] += (SOOT[k] - out[from + 16 + k]) * (scar === 2 ? 0.62 : 0.28) * (0.6 + 0.8 * hash(c, n)); }
+      i = j;
+    }
+  }
+  if (stuff === 'leaf') return out;
+  const up = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz && w.up[brickAt(w, i, j, k)], inside = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz;
+  const luck = (n, q) => hash(n * 7 + q, b.of), core = dim(color, 0.5);
+  let heap = 0;
+  for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+    const n = brickAt(w, i, j, k), [x, y, z] = brickPlace(w, i, j, k);
+    if (!w.up[n]) { // it came down somewhere under here
+      if (heap > 60 || luck(n, 1) > 0.5) continue;
+      heap++;
+      const px = x + (luck(n, 2) - 0.5) * 2.2, pz = z + (luck(n, 3) - 0.5) * 2.2, py = floorAt(map, px, pz, y), big = 0.6 + luck(n, 4) * 0.7, c = blend(dim(color, 0.75 + luck(n, 5) * 0.4), SOOT, luck(n, 6) * 0.35);
+      if (stuff === 'wood') slab(out, [px, py + 0.05, pz], [luck(n, 7) * 6, (luck(n, 8) - 0.5) * 0.25, 0], [0.16, 0.08, 0.75 * big], c);
+      else if (stuff === 'sack') put(out, [px, py + 0.07, pz], [luck(n, 7) * 6, 0, 0], [0.42 * big, 0.17, 0.6 * big], dim(SACK, 0.9), { plain: SACKED });
+      else for (let q = 0; q < 2; q++) slab(out, [px + q * 0.3 * (luck(n, 9) - 0.3), py + 0.06, pz + q * 0.34 * (luck(n, 10) - 0.5)], [luck(n, 7 + q) * 6, (luck(n, 8) - 0.5) * 0.7, luck(n, 11) - 0.5], [0.26 * big, 0.17, 0.36 * big], dim(c, 1 - q * 0.15));
+      continue;
+    }
+    const torn = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].filter(([p, q, r]) => inside(i + p, j + q, k + r) && !up(i + p, j + q, k + r));
+    if (!torn.length || stuff === 'sack') continue;
+    const [W, H, D] = [Math.min(w.sx, nx > 1 ? 9 : 0.3), w.sy, Math.min(w.sz, nz > 1 ? 9 : 0.3)]; // the middle of it, seen for the first time
+    if (b.w * b.d > 0.2 && !(b.under !== undefined && b.h - low < 0.5)) slab(out, [x, y, z], [0, 0, 0], [W * 0.86, H * 0.96, D * 0.86], blend(core, SOOT, 0.3));
+    for (const [f, [p, q, r]] of torn.entries()) for (let t = 0; t < 2; t++) {
+      const a = luck(n, 20 + f * 5 + t) - 0.5, e = luck(n, 40 + f * 5 + t) - 0.5, out0 = 0.36 + luck(n, 60 + f + t) * 0.24, at = [x + (p ? p * w.sx * out0 : a * W * 0.8), y + (q ? q * H * out0 : (p ? a : e) * H * 0.8), z + (r ? r * w.sz * out0 : e * D * 0.8)];
+      const c = blend(blend(color, [0.9, 0.86, 0.78], stuff === 'stone' ? 0.22 : 0.35), SOOT, luck(n, 70 + f + t) * 0.4);
+      if (stuff === 'wood') slab(out, at, [Math.atan2(p, r) + a * 0.7, q ? -q * 1.1 : e * 0.6, 0], [0.09, 0.07, 0.42 + luck(n, 80 + t) * 0.35], c); // splinters
+      else slab(out, at, [(p ? HALF : 0) + a * 0.9, e * 0.8, a], [0.24, 0.19, 0.3 + luck(n, 80 + t) * 0.16], c);
+    }
+  }
+  return out;
+}
+/** Something that flies off when it breaks: one of its own cod, cut short. { tint, size, shape, plain } or null. */
+export function chip(was) {
+  if (!was?.length) return null;
+  const c = Math.floor(Math.random() * (was.length / FLOATS)) * FLOATS, w = size(was, c) * 0.236, h = size(was, c + 4) * 0.316, long = Math.min(0.55, size(was, c + 8));
+  return { tint: [was[c + 16], was[c + 17], was[c + 18]], size: long, shape: [Math.min(0.24, w) / long, Math.min(0.22, h) / long], plain: was[c + 23] };
+}
+/** The frame, shutters or door in an opening, once a wall round it has been hit. They hang on what is beside them, above them and below them.
+ *  was: their cod. b: the piece of wall over the opening. solid(x, y, z): is anything there? */
+export function fittings(was, b, solid) {
+  const along = b.w > b.d, half = Math.max(b.w, b.d), foot = b.under - (b.pane ? 1.6 : 2.4), mid = (foot + b.under) / 2, at = (u, y) => solid(along ? b.x + u : b.x, y, along ? b.z : b.z + u);
+  const over = at(0, b.under + 0.25), sides = [-1, 1].map((s) => over && at(s * (half + 0.3), mid)), sill = !b.pane || at(0, foot - 0.25), out = [];
+  for (let c = 0; c < was.length; c += FLOATS) {
+    const u = along ? was[c + 12] - b.x : was[c + 14] - b.z, y = was[c + 13], s = +(u > 0), edge = Math.abs(u) > half * 0.7;
+    if (edge ? !sides[s] : !(y > mid + 0.7 ? over && sides[0] && sides[1] : y < foot + 0.2 ? sill : over && sill && sides[0] && sides[1])) continue;
+    for (let v = 0; v < FLOATS; v++) out.push(was[c + v]);
+  }
+  return { cod: out, whole: over && sill && sides[0] && sides[1] };
+}
+/** Break every pane that something crosses on its way from a to b. Returns those it broke. */
+export function crack(panes, a, b) {
+  const hit = [];
+  for (const p of panes) {
+    if (p.broken) continue;
+    const k = p.along ? 2 : 0, u = p.along ? 0 : 2, da = a[k] - p.at[k], db = b[k] - p.at[k];
+    if (da * db > 0 || da === db) continue;
+    const t = da / (da - db);
+    if (Math.abs(a[u] + (b[u] - a[u]) * t - p.at[u]) < p.w / 2 && Math.abs(a[1] + (b[1] - a[1]) * t - p.at[1]) < p.h / 2) { p.broken = 1; hit.push(p); }
+  }
+  return hit;
 }

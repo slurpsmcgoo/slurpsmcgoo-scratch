@@ -31,7 +31,7 @@ import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { openReal } from './realview.js';
 import { ACTIONS, bind, cleanPad, nameOf as buttonName, nextBox, readPad, wants } from './pad.js';
-import { glaze, growth, level as lookOf } from './looks.js';
+import { STEPS, chip, crack, glaze, growth, level as lookOf, setLevel } from './looks.js';
 import { LISTS, fullest, isList, upNext } from './lists.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
@@ -117,21 +117,33 @@ let gory = false; // blood and pieces, or a cod that simply floats away
 const gore = createGore();
 const FLAKE = [0.98, 0.95, 0.87];
 let lines = [];
-let quality = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75, devicePixelRatio || 1);
-if (gfx && matchMedia('(pointer: coarse)').matches) gfx.detail = 0.7; // phones and tablets: small screens, and small chips
+let quality = 1;
+/** How sharp and how detailed to begin with: `frame` turns it down if the device can't keep up. */
+function finest() {
+  const small = matchMedia('(pointer: coarse)').matches; // phones and tablets: small screens, and small chips
+  quality = Math.min(small ? 1.5 : 1.75, devicePixelRatio || 1);
+  if (gfx) gfx.detail = small ? 0.7 : 1;
+}
+finest();
 
-const floor = gfx?.rough(false), solid = gfx?.rough(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), glass = gfx?.fine(true), ownGlass = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), war = gfx?.fine(true), rubble = gfx?.rough(false), outfits = gfx?.rough(true, true), roof = gfx?.rough(false);
+const floor = gfx?.rough(false), big = gfx?.rough(), small = gfx?.bricks(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), glass = gfx?.fine(true), ownGlass = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), turf = gfx?.rough(false, true), war = gfx?.fine(true), rubble = gfx?.rough(false), outfits = gfx?.rough(true, true), roof = gfx?.rough(false);
+let solid = big; // walls, and what has been broken
 const battle = createBattle();
 let arena = null, mended = 0; // its cod, and how many blasts have been drawn
 let built = null; // the arena the graphics chip currently holds
 function build(map) {
   arena = buildArena(map);
   floor.set(arena.floor, true);
-  solid.set(arena.solid, true);
-  roof.set(arena.roof, true);
+  const least = lookOf() > 1 ? 0.42 : 0.8; // so many small ones can't all be drawn in full
+  solid.set([]);
+  solid = least < 0.8 ? small : big;
+  solid.set(arena.solid, least);
+  roof.set(arena.roof, least);
   rubble.set([]);
   map.fallen = []; // dig.js notes every brick that goes, for us to throw about
   mended = 0;
+  grown = '';
+  turf.set([]);
   built = map;
   gore.clear();
 }
@@ -143,18 +155,46 @@ function mend(map) {
   const [x, , z, power] = n === 1 ? map.digs.at(-1) : [0, 0, 0, 50];
   mended = map.digs.length;
   const changed = arena.mend(x, z, 2.5 * power);
-  if (changed.floor) floor.set(arena.floor, true);
-  if (changed.solid) solid.set(arena.solid, true);
-  if (changed.roof) roof.set(arena.roof, true);
-  rubble.set(arena.rubble, true);
+  floor.patch(arena.floor, changed.floor);
+  solid.patch(arena.solid, changed.solid);
+  roof.patch(arena.roof, changed.roof);
+  rubble.set(arena.rubble, lookOf() > 1 ? 0.42 : 0.8);
   debris(map, map.digs.at(-1));
+  if (n === 1) for (const p of changed.glass) smash(p, [p.at[0] - x, 0.4, p.at[2] - z]);
+}
+let tinkled = 0;
+/** A pane goes, away from whatever broke it. */
+function smash(p, [dx, dy, dz]) {
+  const d = Math.hypot(dx, dy, dz) || 1, near = Math.max(0, 1 - Math.hypot(self().x - p.at[0], self().z - p.at[2]) / 34);
+  if (!near) return;
+  for (let i = 0; i < 9; i++) { const u = (Math.random() - 0.5) * p.w, k = 1 + Math.random() * 3; bits.push({ x: p.at[0] + (p.along ? u : 0), y: p.at[1] + (Math.random() - 0.5) * p.h, z: p.at[2] + (p.along ? 0 : u), vx: (dx / d) * k + Math.random() - 0.5, vy: (dy / d) * k + Math.random(), vz: (dz / d) * k + Math.random() - 0.5, spin: Math.random() * TAU, life: 1.2 + Math.random(), tint: [0.8, 0.93, 0.98], size: 0.2 + Math.random() * 0.16, shape: [0.12, 0.7], plain: -1, flash: 0.15 }); }
+  if (clock - tinkled > 0.07) { tinkled = clock; sound.clink(near, true); }
+}
+/** Windows break when something goes through them: shots, and cod. Only to see and hear: nothing is stopped by them, so nobody else needs telling. */
+function windows() {
+  if (lookOf() < 3 || !arena?.panes.length || built !== g.map) return;
+  const through = (a, b) => { for (const p of crack(arena.panes, a, b)) smash(p, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]); };
+  for (const p of pellets) if (!p.cracked) { p.cracked = true; through(p.from, p.to); }
+  for (const s of g.shots) if (!(s.wait > 0)) through([s.x - s.vx * 0.05, s.y - s.vy * 0.05, s.z - s.vz * 0.05], [s.x, s.y, s.z]);
+  for (const e of g.ents) if (!e.dead && !e.off && (e.x !== e.px || e.z !== e.pz)) { const y = e.y + middle(e), k = 0.4 / (Math.hypot(e.x - e.px, e.z - e.pz) || 1); through([e.px, y, e.pz], [e.x + (e.x - e.px) * k, y, e.z + (e.z - e.pz) * k]); }
+}
+let grown = '';
+/** Grass and small bushes round about, laid again whenever you have gone a little way or the ground has changed. */
+function sprout(eye) {
+  if (lookOf() < 3) return;
+  const at = eye.map((v) => Math.round(v / 1.5) * 1.5), key = `${at[0]},${at[2]},${g.map.digs?.length}`;
+  if (key === grown) return;
+  grown = key;
+  const list = [], inside = (b, x, z, r) => Math.abs(b.x - x) < b.w + r && Math.abs(b.z - z) < b.d + r;
+  growth(list, g.map, at, (x, z) => around(g.map, x, z).some((b) => (b.under === undefined ? inside(b, x, z, 0.05) : !b.leaf && inside(b, x, z, 0))));
+  turf.set(list);
 }
 /** Bricks on their way down: blown out from the blast, or simply dropping. */
 function debris(map, [x, y, z]) {
   const gone = map.fallen.splice(0), step = Math.max(1, gone.length / 80), dropped = gone.filter((b) => b[4]).length;
   for (let i = 0; i < gone.length; i += step) {
     const [bx, by, bz, of, fell] = gone[Math.floor(i)], d = Math.hypot(bx - x, by - y, bz - z) || 1, k = fell ? 0 : (3.5 + Math.random() * 6) / Math.max(0.6, d);
-    bits.push({ x: bx, y: by, z: bz, vx: (bx - x) * k + Math.random() - 0.5, vy: fell ? -Math.random() : (by - y) * k + 1 + Math.random() * 3, vz: (bz - z) * k + Math.random() - 0.5, spin: Math.random() * TAU, life: 3 + Math.random() * 3, tint: Math.random() < 0.3 ? FLAKE : arena.colorOf(of), size: 0.75, shape: [0.5, 0.6], lasting: true });
+    bits.push({ x: bx, y: by, z: bz, vx: (bx - x) * k + Math.random() - 0.5, vy: fell ? -Math.random() : (by - y) * k + 1 + Math.random() * 3, vz: (bz - z) * k + Math.random() - 0.5, spin: Math.random() * TAU, life: 3 + Math.random() * 3, ...((lookOf() > 1 && chip(arena.base[of])) || { tint: Math.random() < 0.3 ? FLAKE : arena.colorOf(of), size: 0.75, shape: [0.5, 0.6] }), lasting: true });
   }
   if (dropped > 9) sound.crumble(Math.max(0.15, 1 - Math.hypot(self().x - x, self().z - z) / 34));
 }
@@ -1996,6 +2036,15 @@ function setGore(on) {
   $('gorecam').textContent = '';
   gore.clear();
 }
+/** How the arena is drawn: for this device alone. */
+function setLook(v) {
+  setLevel(v);
+  $('look').textContent = `Buildings: ${STEPS[lookOf()][0]}`;
+  $('look').title = STEPS[lookOf()][1];
+  built = null; // draw it all again
+  finest();
+}
+$('look').addEventListener('click', () => { setLook((lookOf() + 1) % STEPS.length); store('cod-look', String(lookOf())); tell(STEPS[lookOf()][1]); });
 $('gore').addEventListener('click', () => { setGore(!gory); store('cod-gore', gory ? '1' : ''); });
 
 // ---------- controls ----------
@@ -3204,6 +3253,7 @@ function update(dt) {
     if (b.y < bed + 0.1) { b.y = bed + 0.1; b.vy *= b.lasting ? -0.15 : -0.4; b.vx *= 0.7; b.vz *= 0.7; b.still ||= b.lasting; }
   }
   bits = bits.filter((b) => b.life > 0);
+  windows();
   if (gory && (mode !== 'paused' || net)) {
     for (const e of g.ents) if (!e.dead && !e.off && !e.zombie && e.hp <= 3 && Math.random() < dt * [30, 22, 11, 4][Math.floor(e.hp)]) gore.leak(e.x, e.y + 0.6, e.z);
     for (const p of pinned) if (clock - p.t < 7 && (p.wet -= dt) < 0) { p.wet = 0.09; gore.leak(p.at[0], p.at[1] - 0.2, p.at[2]); }
@@ -3624,7 +3674,7 @@ function draw() {
   const wet = [];
   if (gory) gore.draw(list, wet, g.ents.filter((e) => !e.dead && !e.off && (e !== cam || menu)).map((e) => ({ id: e.id, x: mix(e.px, e.x), y: mix(e.py, e.y) + middle(e), z: mix(e.pz, e.z), yaw: e.yaw, pitch: e.pitch * 0.5 + e.low * 0.3, vx: e.vx, vz: e.vz, size: shape(e.id) })), glassy);
   if (g.map.snow) snowfall(wet, eye, clock);
-  if (lookOf() > 2) growth(wet, g.map, eye, lookOf(), clock, (x, z) => around(g.map, x, z).some((b) => b.under === undefined && Math.abs(b.x - x) < b.w + 0.05 && Math.abs(b.z - z) < b.d + 0.05) || around(g.map, x, z).some((b) => b.under !== undefined && !b.leaf && Math.abs(b.x - x) < b.w && Math.abs(b.z - z) < b.d));
+  sprout(eye);
   loose.set(wet, false, eye);
   if (dark && g.map.front?.lights) drawLights(glassy, list, g, clock, calm);
   if (lookOf() > 2 && arena?.panes) glaze(glassy, list, arena.panes, eye, g.map);
@@ -3800,7 +3850,7 @@ function draw() {
   document.body.classList.toggle('hard', hard() && !menu);
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0, club: dark ? MOON : null, hot: dark ? COLD : null });
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12, club: dark ? MOON : null, hot: dark ? COLD : null });
-  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, rubble, pools, loose] : [floor, rubble, pools, loose, roof], inked: [solid, crowd, outfits], glass: [glass], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null });
+  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, rubble, pools, loose, turf] : [floor, rubble, pools, loose, turf, roof], inked: [solid, crowd, outfits], glass: [glass], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null });
 
   if (dressing || champion) { // our own cod, turning round above the editor, or the winner beside the result
     const s = champion ? champion.skin : skin, beside = aspect > 1, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), low = $('head').getBoundingClientRect().top, room = low - notch; // between the clock and the menu
@@ -3969,14 +4019,14 @@ let last = 0;
 let slow = 0;
 let frames = 0, counted = 0;
 const name0 = $('version').textContent;
-/** In a match online, the corner also shows the round trip to whoever runs it, and the frame rate. */
+/** In a match online, the corner also shows the round trip to whoever runs it, and the frame rate. A test build always shows the rate, how buildings are drawn, and how sharp the picture still is. */
 function gauge(now) {
   frames++;
   if (now - counted < 1000) return;
   const rate = Math.round((frames * 1000) / (now - counted));
   frames = 0;
   counted = now;
-  if (!$('version').classList.contains('old')) $('version').textContent = net?.playing && net instanceof Guest && mode === 'play' ? `${name0} · ${Math.round(net.ping * 1000)} ms · ${rate} fps` : name0;
+  if (!$('version').classList.contains('old')) $('version').textContent = mode !== 'play' || !(ALPHA || (net?.playing && net instanceof Guest)) ? name0 : `${name0}${net?.playing && net instanceof Guest ? ` · ${Math.round(net.ping * 1000)} ms` : ''} · ${rate} fps${ALPHA ? ` · ${STEPS[lookOf()][0]} · ${Math.round(quality * 100)}% sharp` : ''}`;
 }
 function frame(now) {
   requestAnimationFrame(frame); // first, so that one bad frame can't stop the game
@@ -4012,6 +4062,7 @@ if (gfx) {
   if (store('cod-mates') === 'off') $('mates').click();
   if (touch && store('cod-finger') === 'on') $('finger').click();
   setGore((store('cod-gore') ?? '1') === '1');
+  setLook(+(store('cod-look') ?? (ALPHA ? (touch ? 2 : 3) : 0))); // a test build shows what is new
   document.body.classList.toggle('touch', touch);
   showAccount();
   goHome();

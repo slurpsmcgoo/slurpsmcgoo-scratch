@@ -1,10 +1,11 @@
 // The arena, built out of cod.
-import { brickAt, brickPlace, dentAt, dug, hash, holds } from './dig.js';
+import { around, brickAt, brickPlace, dentAt, dug, hash, holds } from './dig.js';
 import { groundAt, mapById, slopeAt } from './maps.js';
 import { put as lay0 } from './gl.js';
-import { dress, level } from './looks.js';
+import { dress, fittings, level, remains as leftovers } from './looks.js';
 // step 1 is everything as it was, with their eyes shut
-const put = (list, at, turn, size, c, more = {}) => lay0(list, at, turn, size, c, level() ? { ...more, plain: level() === 1 ? (Math.abs(more.plain ?? 0) < 0.9 ? 0.9 : more.plain) : list.ground ? 0.94 : (more.plain ?? 0) < 0 ? -0.95 : 0.95 } : more);
+let lv = 0; // how what is being built is to look: see looks.js
+const put = (list, at, turn, size, c, more = {}) => lay0(list, at, turn, size, c, lv ? { ...more, plain: lv === 1 ? (Math.abs(more.plain ?? 0) < 0.9 ? 0.9 : more.plain) : list.ground ? 0.94 : (more.plain ?? 0) < 0 ? -0.95 : 0.95 } : more);
 
 const HALF = Math.PI / 2;
 const rand = (() => { let s = 5; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -64,15 +65,16 @@ export const lie = (sx, sz, yaw) => [yaw, Math.atan(-sx * Math.sin(yaw) - sz * M
 
 const SCARS = 40; // how many of the latest holes are drawn with everything round them
 const FLOATS = 24; // numbers per cod in a list, as gl.js has them
-const COOKED = [0.98, 0.95, 0.87], SEARED = [0.78, 0.52, 0.26];
+const COOKED = [0.98, 0.95, 0.87], SEARED = [0.78, 0.52, 0.26], EARTH = [0.36, 0.27, 0.19], DEEP = [0.24, 0.18, 0.13];
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-/** Colour of ground dug `dent` deep: browned at the edge, then white flakes. */
-const cooked = (color, dent) => (dent < 0.02 ? color : dent < 0.14 ? mix(color, SEARED, Math.min(1, dent / 0.07)) : mix(SEARED, COOKED, Math.min(1, (dent - 0.14) / 0.1)));
+/** Colour of ground dug `dent` deep: browned at the edge, then white flakes. In the finer looks it is earth instead. */
+const cooked = (color, dent) => (lv > 1 ? mix(mix(color, EARTH, Math.min(1, dent / 0.12)), DEEP, Math.min(1, dent / 0.6)) : dent < 0.02 ? color : dent < 0.14 ? mix(color, SEARED, Math.min(1, dent / 0.07)) : mix(SEARED, COOKED, Math.min(1, (dent - 0.14) / 0.1)));
 
 /** The arena as lists of cod: floor, solid and roof hardly ever change, and rubble stands in for
  *  whatever has been broken. mend(x, z, reach) brings them up to date after a blast, and
  *  returns which of floor, solid and roof changed. The roof is apart so the menu can look in. */
-export function buildArena(map) {
+export function buildArena(map, look = level()) {
+  lv = look;
   const plants = []; // weed: where each stands in `solid`
   const floor = [], solid = [], roof = [], rubble = [], tiles = [], spans = [], broken = [];
   floor.ground = true;
@@ -114,6 +116,7 @@ export function buildArena(map) {
   const shatter = (t) => {
     const F = t.F ?? 1, [nx, nz] = [Math.max(1, Math.round(NX / F)), Math.max(1, Math.round(NZ / F))];
     t.bits = [];
+    t.bits.ground = true;
     for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
       const x = t.x + ((a + 0.5) / nx - 0.5) * gapX * k / F, z = t.z + ((b + 0.5) / nz - 0.5) * gapZ * k / F;
       const dent = dentAt(map, x, z), turn = dent > 0.1 ? ((x * 7 + z * 13) % 1.4) - 0.7 : 0;
@@ -165,11 +168,11 @@ export function buildArena(map) {
   const originals = (map.whole ?? mapById(map.id)).boxes; // those already broken are drawn too, then hidden by mend
   const colorOf = (of) => map.crates[(originals[of].look ?? of) % map.crates.length];
   const SNOW = [0.93, 0.95, 0.98], bare = (b) => map.snow && !originals.some((o) => o.under !== undefined && o.under > b.h - 0.2 && !o.leaf && Math.abs(o.x - b.x) < o.w && Math.abs(o.z - b.z) < o.d); // open to the sky
-  const panes = [], env = { colorOf, snow: !!map.snow, leaves: map.leaves, roof, panes, covered: (x, z, y) => originals.some((o) => o.under !== undefined && !o.leaf && o.under > y - 0.2 && Math.abs(x - o.x) < o.w && Math.abs(z - o.z) < o.d) };
+  const panes = [], trims = [], base = [], env = { trim: 0, colorOf, snow: !!map.snow, leaves: map.leaves, roof, panes, covered: (x, z, y) => originals.some((o) => o.under !== undefined && !o.leaf && o.under > y - 0.2 && Math.abs(x - o.x) < o.w && Math.abs(z - o.z) < o.d) };
   /** Draw one box, whole: a thin wall, a floor, or four walls and a lid. */
   const whole = (b) => {
     if (b.rock) return;
-    if (level() > 1) return void dress(solid, b, env, level());
+    if (lv > 1) return void dress(solid, b, env, lv);
     if (b.leaf) return void foliage(solid, b, map.leaves ?? [colorOf(b.of)]);
     if (b.bark) return void bark(solid, b, colorOf(b.of));
     const color = colorOf(b.of), grain = (map.grain ?? 1) * (b.coarse ?? 1);
@@ -197,7 +200,9 @@ export function buildArena(map) {
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) // the lid
       put(solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, b.h - 0.14, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.45, 0.3, (b.d * 2 / nz) * 1.2], shade(lid, 0.2));
   };
-  originals.forEach((b, of) => { const list = b.roof ? roof : solid, from = list.length; whole({ ...b, of }); spans[of] = [list, from, list.length]; });
+  originals.forEach((b, of) => { const list = b.roof ? roof : solid, from = list.length; env.trim = 0; whole({ ...b, of }); spans[of] = [list, from, env.trim || list.length];
+    if (env.trim) trims.push({ b: { ...b, of }, was: list.slice(env.trim), from: env.trim, to: list.length, panes: panes.filter((p) => !p.of && (p.of = of + 1)), cod: null });
+  });
   // Ladders: a long cod up each side, and small ones to step on.
   const rungs = [];
   for (const l of map.ladders) {
@@ -220,6 +225,7 @@ export function buildArena(map) {
   }
   /** What is left of a broken wall, one cod to a brick: white where it was torn, brown where it was scorched. */
   const remains = (w) => {
+    if (lv > 1) return leftovers(base[w.box.of], w, map, colorOf(w.box.of));
     const out = [], color = colorOf(w.box.of), alongX = w.sx * w.nx >= w.sz * w.nz;
     const has = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < w.nx && j < w.ny && k < w.nz && !!w.up[brickAt(w, i, j, k)], was = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < w.nx && j < w.ny && k < w.nz;
     const beside = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -235,6 +241,9 @@ export function buildArena(map) {
     }
     return out;
   };
+  let heard = 0; // blasts the windows have felt
+  const holding = (list, x, y, z) => list.some((b) => !b.leaf && Math.abs(x - b.x) <= b.w + 0.12 && Math.abs(z - b.z) <= b.d + 0.12 && y <= b.h + 0.05 && y >= (b.under ?? -9) - 0.05);
+  const held = (x, y, z) => holding(around(map, x, z), x, y, z) || !holding(originals, x, y, z); // or there never was anything
   /** What a big blast leaves round its hole: scorched streaks pointing away from it, black lumps in the middle, and clods thrown out over the rim. */
   const scars = new Map();
   const scarOf = (d, i) => {
@@ -250,15 +259,17 @@ export function buildArena(map) {
     }
     for (let k = 0; k < n * 1.4; k++) { // clods, bigger by the rim
       const a = k * 2.4 + luck(k + 90), far = r * (0.86 + luck(k + 120) ** 2 * 1.3), big = (0.62 - (far / r - 0.86) * 0.28) * Math.sqrt(power) * (0.6 + luck(k + 150) * 0.6);
-      lay(x + Math.sin(a) * far, z + Math.cos(a) * far, luck(k + 180) * 6, big * 0.12, [big * 0.9, big * 0.75, big * 1.2], k % 4 ? mix(soil, [0.2, 0.15, 0.12], 0.35 + luck(k + 200) * 0.4) : mix(COOKED, SEARED, luck(k + 210)), (luck(k + 230) - 0.5) * 1.1, { plain: -1 });
+      lay(x + Math.sin(a) * far, z + Math.cos(a) * far, luck(k + 180) * 6, big * 0.12, [big * 0.9, big * 0.75, big * 1.2], k % 4 ? mix(soil, [0.2, 0.15, 0.12], 0.35 + luck(k + 200) * 0.4) : lv > 1 ? mix(EARTH, DEEP, luck(k + 210)) : mix(COOKED, SEARED, luck(k + 210)), (luck(k + 230) - 0.5) * 1.1, { plain: -1 });
     }
     for (let k = 0; k < 5 + power * 3; k++) { const a = k * 2.4, far = r * 0.42 * Math.sqrt(luck(k + 300)); lay(x + Math.sin(a) * far, z + Math.cos(a) * far, luck(k + 310) * 6, 0.06, [0.5 * power, 0.3, 0.75 * power], [0.15, 0.12, 0.11], (luck(k + 330) - 0.5) * 0.8, { plain: -1 }); }
     return out;
   };
+  lv = 0; // the title and the rest are always the same
   return {
-    floor, solid, roof, rubble, colorOf, panes,
+    floor, solid, roof, rubble, colorOf, panes, base,
     mend(x, z, reach) {
-      const changed = { floor: false, solid: false, roof: false };
+      lv = look;
+      const changed = { floor: [], solid: [], roof: [], glass: [] }; // which cod, as [from, to] in the list
       tiles.forEach((t, i) => {
         if (Math.abs(t.x - x) > reach + gapX * k || Math.abs(t.z - z) > reach + gapZ * k) return;
         if (!t.bits && ![[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].some(([a, b]) => dentAt(map, t.x + a * gapX * k * 0.75, t.z + b * gapZ * k * 0.75) > 0.01)) return;
@@ -267,23 +278,32 @@ export function buildArena(map) {
         if (nx * nz === 1) { // small already: just move it
           for (let v = 0; v < FLOATS; v++) floor[i * FLOATS + v] = t.bits[v];
           t.bits = null;
-          changed.floor = true;
-        } else if (fresh) { floor.fill(0, i * FLOATS, (i + 1) * FLOATS); changed.floor = true; }
+          changed.floor.push([i * FLOATS, (i + 1) * FLOATS]);
+        } else if (fresh) { floor.fill(0, i * FLOATS, (i + 1) * FLOATS); changed.floor.push([i * FLOATS, (i + 1) * FLOATS]); }
       });
-      for (const p of plants) if (p[2] >= 0 && Math.abs(p[0] - x) < reach + 3 && Math.abs(p[1] - z) < reach + 3 && dug(map, p[0], p[1])) { solid.fill(0, p[2], p[2] + FLOATS); p[2] = -1; changed.solid = true; }
-      for (const r of rungs) if (r[2] >= 0 && Math.abs(r[0].x - x) < reach + 3 && Math.abs(r[0].z - z) < reach + 3 && !holds(map, r[0], r[1])) { solid.fill(0, r[2], r[2] + FLOATS); r[2] = -1; changed.solid = true; }
+      for (const p of plants) if (p[2] >= 0 && Math.abs(p[0] - x) < reach + 3 && Math.abs(p[1] - z) < reach + 3 && dug(map, p[0], p[1])) { solid.fill(0, p[2], p[2] + FLOATS); changed.solid.push([p[2], p[2] + FLOATS]); p[2] = -1; }
+      for (const r of rungs) if (r[2] >= 0 && Math.abs(r[0].x - x) < reach + 3 && Math.abs(r[0].z - z) < reach + 3 && !holds(map, r[0], r[1])) { solid.fill(0, r[2], r[2] + FLOATS); changed.solid.push([r[2], r[2] + FLOATS]); r[2] = -1; }
       rubble.length = 0;
       map.walls.forEach((w, of) => {
         if (!w) return;
-        if (spans[of]) { const [list, from, to] = spans[of]; list.fill(0, from, to); spans[of] = null; changed[list === roof ? 'roof' : 'solid'] = true; }
+        if (spans[of]) { const [list, from, to] = spans[of]; if (lv > 1) base[of] = list.slice(from, to); list.fill(0, from, to); spans[of] = null; changed[list === roof ? 'roof' : 'solid'].push([from, to]); }
         if (broken[of]?.seen !== w.seen) broken[of] = { seen: w.seen, cod: remains(w) };
         for (const v of broken[of].cod) rubble.push(v);
       });
+      for (; heard < map.digs.length; heard++) { const [a, y, b, power] = map.digs[heard]; for (const p of panes) if (!p.broken && Math.hypot(p.at[0] - a, p.at[1] - y, p.at[2] - b) < 5.5 * power) { p.broken = 1; changed.glass.push(p); } }
+      for (const t of trims) {
+        if (Math.abs(t.b.x - x) < reach + 3 && Math.abs(t.b.z - z) < reach + 3) {
+          const { cod, whole } = fittings(t.was, t.b, held);
+          if (!whole) { if (!t.cod) { solid.fill(0, t.from, t.to); changed.solid.push([t.from, t.to]); } t.cod = cod; for (const p of t.panes) p.gone = p.broken = 1; }
+        }
+        if (t.cod) for (const v of t.cod) rubble.push(v);
+      }
       for (const t of tiles) if (t.bits) for (const v of t.bits) rubble.push(v);
       const latest = map.digs.slice(-SCARS);
       for (const d of scars.keys()) if (!latest.includes(d)) scars.delete(d);
       for (const [d] of scars) if (Math.hypot(d[0] - x, d[2] - z) < reach + 5) scars.delete(d); // the ground there has changed
       latest.forEach((d, i) => { for (const v of scarOf(d, map.digs.length - latest.length + i)) rubble.push(v); });
+      lv = 0;
       return changed;
     },
   };

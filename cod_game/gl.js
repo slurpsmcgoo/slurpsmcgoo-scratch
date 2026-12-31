@@ -414,16 +414,29 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.drawArraysInstanced(gl.TRIANGLES, 0, v.count, n);
     };
     return {
-      n: 0, parts: null, runs: null,
-      /** split: scenery, which stays put. It is sorted into patches, so that those out of view can be left out.
+      n: 0, parts: null, runs: null, order: null,
+      /** split: scenery, which stays put (a number is `least` in `patches`). It is sorted into patches, so that those out of view can be left out.
        *  eye: things that move, sorted by how far they are from there. */
       set(list, split, eye) {
         this.n = list.length / FLOATS;
         this.parts = this.runs = null;
         let data;
-        if (split) [data, this.parts] = patches(list); else if (eye && this.n > 24) [data, this.runs] = ranked(list, eye, detail); else data = new Float32Array(list);
+        if (split) [data, this.parts, this.order] = patches(list, split === true ? 0.8 : split); else if (eye && this.n > 24) [data, this.runs] = ranked(list, eye, detail); else data = new Float32Array(list);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+      },
+      /** Some of the scenery has changed, or been rubbed out: send those cod alone. ranges: [from, to] in the list it was set with. */
+      patch(list, ranges) {
+        if (!ranges.length) return;
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        for (const [from, to] of ranges) for (let i = from; i < to;) { // cod that lie next to each other in the buffer too go together
+          const at = this.order[i / FLOATS];
+          let j = i + FLOATS;
+          if (at < 0) { i = j; continue; }
+          while (j < to && this.order[j / FLOATS] === at + (j - i) / FLOATS) j += FLOATS;
+          gl.bufferSubData(gl.ARRAY_BUFFER, at * FLOATS * 4, new Float32Array(list.slice(i, j)));
+          i = j;
+        }
       },
       /** inked: is this the pass that draws the outlines? They can't be seen from far off. */
       draw(vp, eye, inked) {
@@ -436,7 +449,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
           if (!inView(vp, p)) { flush(); continue; }
           const off = eye ? Math.hypot(p.x - eye[0], p.y - eye[1], p.z - eye[2]) - p.r : 0, big = p.big; // the bigger the cod, the further off you see what it's like
           if (inked && off > 42 * detail * big) { flush(); continue; }
-          const like = off > 26 * detail * big ? 2 : 0;
+          const like = off > 26 * detail * big ? 2 : off > 4 ? 1 : 0;
           if (like !== k) { flush(); k = like; }
           if (!n) from = p.from;
           n += p.n;
@@ -450,6 +463,8 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     get detail() { return detail; }, set detail(v) { detail = v; },
     fine: (moving) => batch(meshes[0], meshes[1], meshes[3], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
     rough: (eyes = true, moving = false) => batch(meshes[eyes ? 1 : 2], meshes[eyes ? 1 : 2], meshes[eyes ? 3 : 4], moving ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW),
+    /** Walls laid from thousands of small ones: only the nearest have eyes. */
+    bricks: () => batch(meshes[1], meshes[2], meshes[4], gl.STATIC_DRAW),
     /** Sand: many flat cod that are never looked at closely. */
     bed: () => batch(meshes[4], meshes[4], meshes[4], gl.DYNAMIC_DRAW),
     /** sea: [light, half the angle across, width over height, how near the sand is], under the real sea. */
@@ -514,8 +529,9 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
 }
 
 const PATCH = 7; // metres
-/** Sort a list of cod into square patches. Returns the numbers, in order, and where each patch is: { from, n, x, y, z, r }. */
-export function patches(list) {
+/** Sort a list of cod into square patches. Returns the numbers, in order, where each patch is: { from, n, x, y, z, r }, and where each cod went. least: small cod are drawn in full
+ *  as far off as cod of 1.8 m times this. */
+export function patches(list, least = 0.8) {
   const by = new Map();
   for (let i = 0; i < list.length; i += FLOATS) {
     const wide = Math.max(Math.hypot(list[i], list[i + 1], list[i + 2]) * 0.2, Math.hypot(list[i + 4], list[i + 5], list[i + 6]) * 0.25, Math.hypot(list[i + 8], list[i + 9], list[i + 10]) * 0.55);
@@ -527,13 +543,13 @@ export function patches(list) {
     [x, y, z].forEach((v, k) => { p.lo[k] = Math.min(p.lo[k], v - wide); p.hi[k] = Math.max(p.hi[k], v + wide); });
   }
   const size = (i) => Math.hypot(list[i + 8], list[i + 9], list[i + 10]);
-  const parts = [], total = [...by.values()].reduce((n, p) => n + p.at.length, 0), data = new Float32Array(total * FLOATS);
+  const parts = [], total = [...by.values()].reduce((n, p) => n + p.at.length, 0), data = new Float32Array(total * FLOATS), order = new Int32Array(list.length / FLOATS).fill(-1);
   let from = 0;
   for (const { at, lo, hi } of by.values()) {
-    parts.push({ from, n: at.length, x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2, big: Math.max(0.8, Math.min(4, at.reduce((v, i) => v + size(i), 0) / at.length / 1.8)) });
-    for (const i of at) { for (let k = 0; k < FLOATS; k++) data[from * FLOATS + k] = list[i + k]; from++; }
+    parts.push({ from, n: at.length, x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2, big: Math.max(least, Math.min(4, at.reduce((v, i) => v + size(i), 0) / at.length / 1.8)) });
+    for (const i of at) { for (let k = 0; k < FLOATS; k++) data[from * FLOATS + k] = list[i + k]; order[i / FLOATS] = from++; }
   }
-  return [data, parts];
+  return [data, parts, order];
 }
 /** Sort a list of cod by how much of each can be made out from eye: in full, roughly, or hardly. The numbers, and [from, n] of each. */
 function ranked(list, eye, detail) {
