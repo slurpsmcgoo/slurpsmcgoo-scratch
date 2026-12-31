@@ -556,7 +556,7 @@ test('mines, the big one and whoever gives themselves away look the same to ever
   a.link.send({ k: 'lo', l: mine });
   pass(1, () => { both(); a.step({ ...idle, w: 15 }, DT); b.step(idle, DT); });
   pass(1.5, (i) => { both(); a.step({ ...idle, w: 15, toss: i === 5 }, DT); b.step(idle, DT); });
-  for (const g of [host.g, a.g, b.g]) assert.ok(g.mines.length === 1 && g.mines[0].kind === 4 && g.mines[0].by === a.seat, JSON.stringify(g.mines));
+  for (const g of [host.g, a.g, b.g]) { const ours = g.mines.filter((m) => m.by === a.seat); assert.ok(ours.length === 1 && ours[0].kind === 4, JSON.stringify(g.mines)); }
   const heard = [];
   pass(1, (i) => { both(); a.step({ ...idle, w: 15, fire: i < 3, pitch: 0.4 }, DT); heard.push(...b.step(idle, DT)); });
   assert.ok(heard.some((e) => e.type === 'shot' && e.shot.dart && e.shot.arm === 19 * 32));

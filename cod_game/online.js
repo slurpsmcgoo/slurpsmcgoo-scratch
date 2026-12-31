@@ -81,7 +81,7 @@ export function pace(me, o) {
 }
 /** Would somebody at `me`, in seat `seat`, notice this? Everything that changes the match goes to everyone. */
 function notices(me, seat, e) {
-  const loud = { shot: 60, splat: 75, reload: 30, slap: 40, saw: 45, clink: 50, charge: 60, break: 30 }[e.type];
+  const loud = { shot: 115, splat: 75, reload: 30, slap: 42, saw: 45, clink: 50, charge: 60, break: 34 }[e.type];
   if (!loud || e.id === seat || e.by === seat || me.off || me.dead || e.pop) return true;
   const s = e.shot, at = e.x === undefined ? s : e;
   if (!at || at.x === undefined) return true;

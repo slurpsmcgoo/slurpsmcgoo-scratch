@@ -112,7 +112,7 @@ export function gunWith(i, m) {
   if (made.has(code)) return made.get(code);
   const a = ARMS[i], [muzzle, optic, rail] = parts(m), heavy = a.speed < 300; // what is slower than sound already loses little
   const k = muzzle ? (heavy ? 0.95 : 0.8) : 1;
-  const out = { ...a, i, m, code, how: a.kind, quiet: !!muzzle, optic, laser: rail === 1, light: rail === 2,
+  const out = { ...a, i, m, code, how: a.kind, quiet: !!muzzle && !a.pierce, capped: !!muzzle, kick: a.kick * (muzzle && a.pierce ? 0.75 : 1), optic, laser: rail === 1, light: rail === 2,
     hurt: [a.hurt[0] * k, a.hurt[1] * k, a.hurt[2], a.hurt[3] * (muzzle ? (heavy ? 0.97 : 0.88) : 1)], speed: a.speed * (muzzle ? 0.9 : 1),
     hip: a.hip * (rail === 1 ? 0.5 : 1) * (optic === 2 ? 1.25 : 1), aim: a.aim * [1, 0.6, 0.35][optic], climb: a.climb * (muzzle ? 0.88 : 1),
     zoom: [0.3, 0.42, 0.76][optic], raise: [14, 13, 6.5][optic] * (a.kind === 'lmg' ? 0.55 : a.pierce ? 0.6 : 1), weight: a.weight ?? WEIGHT[a.kind] ?? 1, still: STILL[a.kind] ?? 1 }; // how much of the view aiming takes away, and how quickly it comes up
@@ -142,6 +142,7 @@ export const cloudSize = (c, t) => { const age = t - c.t, all = LASTS[c.kind]; r
 /** Is there smoke between two places? */
 export function smoked(clouds, t, a, b) {
   for (const c of clouds) {
+    if (c.kind === PHOSPHOR) continue; // thin enough to see through
     const r = cloudSize(c, t) * 0.85;
     if (!r) continue;
     const d = [b.x - a.x, b.y - a.y, b.z - a.z], l = d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1, k = Math.max(0, Math.min(1, ((c.x - a.x) * d[0] + (c.y - a.y) * d[1] + (c.z - a.z) * d[2]) / l));
