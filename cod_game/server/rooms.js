@@ -27,7 +27,7 @@ export class Room extends Host {
   /** For the list of matches: nothing that isn't on everyone's screen in there. */
   about() {
     const { rules, map } = this.playing && !this.g.winner ? this : { rules: this.next?.rules ?? this.rules, map: this.next?.map ?? this.map };
-    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, ...(isMade(map) ? { made: mapById(map).name } : {}), ...(this.kind ? { ranked: this.kind } : {}), ...(this.list ? { list: this.list } : {}), ...(played(rules).hard ? { hard: rules.hard } : {}), ...(!this.list && !this.kind && !standard(rules) ? { own: true } : {}), people: this.guests.size, most: this.list ? LISTS[this.list].most : SEATS, playing: this.playing && !this.g.winner, ...(this.playing && !this.g.winner && this.setup?.shared && !this.setup.made ? { setup: this.setup.name } : {}) };
+    return { code: this.code, host: this.guests.get(this.boss)?.name ?? '', mode: rules.mode, map, ...(isMade(map) ? { made: mapById(map).name } : {}), ...(this.kind ? { ranked: this.kind } : {}), ...(this.list ? { list: this.list } : {}), ...(this.bots ? { level: this.level } : {}), ...(played(rules).hard ? { hard: rules.hard } : {}), ...(!this.list && !this.kind && !standard(rules) ? { own: true } : {}), people: this.guests.size, most: this.list ? LISTS[this.list].most : SEATS, playing: this.playing && !this.g.winner, ...(this.playing && !this.g.winner && this.setup?.shared && !this.setup.made ? { setup: this.setup.name } : {}) };
   }
   admit(m, link) {
     const me = this.accounts.whose(m.token);
@@ -136,9 +136,9 @@ const AWAKE = 60; // messages sent while swimming, in a whole match, below which
 const LONELY = 10e3; // how long one that runs itself is kept with nobody in it
 /** One of the matches that run by themselves (`lists.js`): anyone may join at any time, nobody is in charge, and one follows another. */
 export class ListRoom extends Room {
-  constructor(code, accounts, records, list) {
+  constructor(code, accounts, records, list, level = 'medium') {
     super(code, accounts, null, records);
-    Object.assign(this, { list, over: 0 });
+    Object.assign(this, { list, level, over: 0 });
     this.next = upNext(list);
   }
   get room() { return LISTS[this.list].most - this.guests.size; }
@@ -168,7 +168,7 @@ export class ListRoom extends Room {
     this.over = 0;
     this.rouse();
     if (!this.guests.size) return true;
-    this.start('medium', true, this.next.map, this.next.rules);
+    this.start(this.level, true, this.next.map, this.next.rules);
     return true;
   }
 }
@@ -284,14 +284,15 @@ export function openRooms(accounts, { most = 30, setups = null, records = null, 
     },
     /** A match that runs by itself: the one of this kind with the most people that has room, or a new one. 'any': of any kind,
      *  or one that somebody hosts and lists, if it is going on with the usual rules; and if there is nobody anywhere, a quick fight.
+     *  level: only with bots that good. Without one, as pages from before that was asked, any will do.
      *  Null if there is none and the server has enough to do. */
-    play(list) {
-      const all = [...rooms.values()].sort((a, b) => b.guests.size - a.guests.size), runs = all.filter((r) => r.list && r.room > 0 && (list === 'any' ? r.guests.size : r.list === list));
-      const hosted = list === 'any' && all.find((r) => !r.list && !r.kind && r.open && r.guests.size && r.guests.size < SEATS && r.playing && !r.g.winner && !r.g.map.doc && standard(r.rules));
+    play(list, level = null) {
+      const all = [...rooms.values()].sort((a, b) => b.guests.size - a.guests.size), runs = all.filter((r) => r.list && r.room > 0 && (!level || r.level === level) && (list === 'any' ? r.guests.size : r.list === list));
+      const hosted = list === 'any' && all.find((r) => !r.list && !r.kind && r.open && r.guests.size && r.guests.size < SEATS && r.playing && (!level || r.level === level) && !r.g.winner && !r.g.map.doc && standard(r.rules));
       if (runs[0] || hosted) return runs[0] ?? hosted;
-      if (list === 'any') return this.play('quick');
+      if (list === 'any') return this.play('quick', level);
       if (rooms.size >= most || load > FULL) return null;
-      const code = newCode(), room = new ListRoom(code, accounts, records, list);
+      const code = newCode(), room = new ListRoom(code, accounts, records, list, level ?? 'medium');
       rooms.set(code, room);
       return room;
     },

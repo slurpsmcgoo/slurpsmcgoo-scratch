@@ -37,7 +37,7 @@ test('every list: real arenas and rules that fit them, never the same arena twic
 });
 
 let app;
-before(async () => { app = await serve({ port: 0, origins: [HOME], most: 4 }); });
+before(async () => { app = await serve({ port: 0, origins: [HOME], most: 6 }); });
 after(() => app.close());
 /** Somebody on a real connection. */
 function join(query, name) {
@@ -100,6 +100,21 @@ test('one match follows another, and whoever comes in between waits for it', asy
   assert.ok(a.no === 'idle' && !b.no);
   a.close(); b.close();
 });
+test('matches with bots of different levels are kept apart, and the level stays from one to the next', () => {
+  const rooms = openRooms({ whose: () => null, taken: () => false, dressed: (s) => s }, { most: 9 }), sit = (r) => r.guests.set(0, { name: 'x', link: { send() {}, close() {} }, swum: 1e9 });
+  try {
+    const easy = rooms.play('zombies', 'easy'), hard = rooms.play('zombies', 'hard');
+    assert.ok(easy !== hard && easy.level === 'easy' && hard.about().level === 'hard');
+    assert.equal(rooms.play('zombies', 'easy'), easy);
+    sit(hard);
+    assert.equal(rooms.play('zombies'), hard, 'a page that doesn\u2019t say goes where the people are');
+    assert.equal(rooms.play('any', 'hard'), hard);
+    const quick = rooms.play('any', 'expert');
+    assert.ok(quick.list === 'quick' && quick.level === 'expert');
+    hard.tend();
+    assert.ok(hard.playing && hard.level === 'hard');
+  } finally { rooms.close(); }
+});
 test('no more than fit, nonsense is refused, and a full server says so', async () => {
   const rooms = openRooms({ whose: () => null, taken: () => false, dressed: (s) => s }, { most: 2 });
   try {
@@ -115,6 +130,10 @@ test('no more than fit, nonsense is refused, and a full server says so', async (
     one.empty = Date.now() - 60e3;
     assert.equal(one.tend(), false, 'and an empty one goes');
   } finally { rooms.close(); }
+  const h = join('list=zombies&level=expert', 'Kim'), odd = join('list=zombies&level=constructor', 'Lou');
+  await until(() => h.code && odd.code, 'both in');
+  assert.ok(h.code !== odd.code && app.rooms.get(h.code).level === 'expert' && app.rooms.get(odd.code).level === 'medium');
+  h.close(); odd.close();
   const x = join('list=constructor', 'Eve');
   await until(() => x.no, 'an answer');
   assert.equal(x.no, 'nobody');

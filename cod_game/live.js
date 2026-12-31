@@ -12,9 +12,9 @@ export const SERVER = globalThis.__codServer ?? 'https://slurps-cod.onrender.com
 export const ALPHA = /\/alpha\/(\d+)\//.exec(globalThis.location?.pathname ?? '')?.[1] ?? null;
 
 /** Join a room by code, or make one with no code, or with line, wait for a ranked match. Rejects with why: offline, nobody, busy, spent. */
-export function dial(code = '', line = false, list = '') { // list: whichever match of that kind there is, or a new one
+export function dial(code = '', line = false, list = '', level = '') { // list: whichever match of that kind there is, or a new one, with bots of that level
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`${SERVER.replace(/^http/, 'ws')}/play${line ? '?line=1' : list ? `?list=${encodeURIComponent(list)}` : code ? `?code=${encodeURIComponent(code)}` : ''}`);
+    const ws = new WebSocket(`${SERVER.replace(/^http/, 'ws')}/play${line ? '?line=1' : list ? `?list=${encodeURIComponent(list)}${level && `&level=${encodeURIComponent(level)}`}` : code ? `?code=${encodeURIComponent(code)}` : ''}`);
     const hears = [], ends = [], early = [];
     let ready = false;
     const slow = setTimeout(() => { reject(new Error('offline')); ws.close(); }, 9000);
