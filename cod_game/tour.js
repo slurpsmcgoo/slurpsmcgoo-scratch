@@ -20,6 +20,7 @@ function view(g, x, z, far, high, from = 0, up = 1.2) {
     if (!best || free / len > best.free / best.len + 0.02) best = { a, free, len, high: high * lift };
     if (free >= len - 0.5 && roomy) { best = { a, free, len, high: high * lift }; break search; }
   }
+  if (!best) return { at: [x, y, z], a: from, far, high }; // out past the edge, as landing craft start: nothing is in the way there
   if (up && best.free < best.len * 0.5) return view(g, x, z, far, high, from, 0); // under a tree or a roof: over the top of it, then
   const k = Math.max(0.15, Math.min(1, best.free / best.len));
   return { at: [x, y, z], a: best.a, far: far * k, high: best.high * k };

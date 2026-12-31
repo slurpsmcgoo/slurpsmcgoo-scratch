@@ -15,6 +15,8 @@ const GRIND = 12; // and at Codterloo, where there is one to hold
 /** Codterloo's battle: one place in the middle, and whoever falls comes back from home, in ranks. */
 export const battle = (g) => g.rules.mode === 'sectors' && g.rules.hard === 2;
 const RANK = 10, REST = 2.5; // seconds between one rank and the next, and the least anybody waits
+/** Which rank came back last in a battle, counted from the start of the match, or -1 where nobody comes back in ranks. */
+export const rankOf = (g) => (battle(g) ? Math.floor(g.t / RANK) : -1);
 /** How long somebody who falls now is out. */
 export const outFor = (g) => { if (!battle(g)) return g.rules.respawn; const left = RANK - (g.t % RANK); return left < REST ? left + RANK : left; };
 /** The sectors of a match: all the arena has, or for a battle only what is in the middle, which is two where something stands between them. */

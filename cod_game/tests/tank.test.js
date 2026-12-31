@@ -5,7 +5,7 @@ import { around } from '../dig.js';
 import { MAPS, groundAt, mapById } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { createGame, createRange, fire, flood, heading, placeAt, step } from '../sim.js';
-import { HIGH, LOAD, LONG, TOUGH, WIDE, board, boardable, job, leave, lookout, mount, offTank, pierces, SWITCH, reload, rayTank, sighted, streets, tankOf, usable } from '../tank.js';
+import { cannon, sight, HIGH, LOAD, LONG, TOUGH, WIDE, board, boardable, job, leave, lookout, mount, offTank, pierces, SWITCH, reload, rayTank, sighted, streets, tankOf, usable } from '../tank.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, w: 0 };
 /** Codopolis with cod that do nothing. The first two are on one team and the next two on the other. */
@@ -443,4 +443,17 @@ test('on the range you can ride the one that goes round, and use its gun', () =>
   assert.ok(me.ride === 3 && news.filter((e) => e.type === 'shot').length > 14 && Math.hypot(me.x - t.x, me.z - t.z) < 0.5);
   run(g, 0.02, { grab: true });
   assert.ok(!me.ride);
+});
+test('in Hard Cod a shell goes where the gunner’s sight points, and elsewhere where the driver looks', () => {
+  for (const deep of [true, false]) {
+    const g = createGame({ map: 'farm', bots: 1, rules: { mode: 'teams', cods: 2, hard: 1, heavy: 2, tour: 0, dig: 0 }, seed: 2 }), me = g.ents[0], t = g.tanks[0];
+    Object.assign(me, { shield: 9 }); board(g, me, t);
+    Object.assign(me, { yaw: t.hull, pitch: -0.03, deep, cool: 0 });
+    const eye = deep ? sight(t, me.yaw, me.pitch) : lookout(g.map, t, me.yaw, me.pitch), d = heading(me.yaw, me.pitch);
+    assert.equal(cannon(g, me, d), 'fire');
+    const s = g.shots.at(-1), v = Math.hypot(s.vx, s.vy, s.vz), w = [s.vx / v, s.vy / v, s.vz / v], off = [eye[0] - s.x, eye[1] - s.y, eye[2] - s.z];
+    const n = [d[1] * w[2] - d[2] * w[1], d[2] * w[0] - d[0] * w[2], d[0] * w[1] - d[1] * w[0]], len = Math.hypot(...n); // how near the two lines pass
+    if (len > 1e-6) assert.ok(Math.abs(off[0] * n[0] + off[1] * n[1] + off[2] * n[2]) / len < 0.35, `${deep}`);
+    assert.ok(eye[1] > t.y + 2 && (!deep || Math.hypot(eye[0] - t.x, eye[2] - t.z) < 2));
+  }
 });

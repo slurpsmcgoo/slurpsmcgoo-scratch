@@ -80,7 +80,7 @@ export function coming(g, ahead) {
 // ---------- the ships ----------
 // Before anybody lands they pound the bluffs. It looks worse than it is: nobody is hurt, and the bunkers lose a few chips. All of it follows from the clock.
 /** Where they lie, off the beach: [x, z, how long]. */
-export const SHIPS = [[-128, -226, 40], [-62, -248, 52], [14, -262, 58], [84, -242, 46], [142, -222, 38]];
+export const SHIPS = [[-118, -196, 40], [-72, -218, 52], [4, -230, 56], [80, -214, 46], [126, -192, 38]];
 const POUND = 26, BEAT = 1.15, FLIGHT = 2.3; // how many shells, seconds between them, and how long each flies
 /** Shell i: which ship fires it, when it lands, and where. hard: it is a bunker it hits. */
 export function broadside(g, i) {

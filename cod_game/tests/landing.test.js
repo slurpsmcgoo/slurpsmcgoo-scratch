@@ -249,3 +249,12 @@ test('the guns on the bluffs can see the beach, tank traps leave the tanks a way
   for (let i = 0; i < 60 * 95 && !g.line; i++) { step(g, idle, DT); g.events.length = 0; if (i % 60 === 0) for (const e of g.ents) if (e.team && !e.dead) { seen++; low += e.z < 0; } }
   assert.ok(low / seen < 0.02, `${low} of ${seen}`);
 });
+test('the look round before C-Day works from either side, with the craft still far out at sea', async () => {
+  const { tourOf } = await import('../tour.js');
+  const g = match({ cods: 32, tour: 1 });
+  for (const team of [0, 1]) {
+    const me = g.ents.find((e) => !e.off && e.team === team), list = tourOf(g, me, 'Codmandy Beach', 'C-Day');
+    assert.ok(list.length > 1);
+    for (const s of list) assert.ok([...s.at, s.a, s.far, s.high].every(Number.isFinite), s.say);
+  }
+});

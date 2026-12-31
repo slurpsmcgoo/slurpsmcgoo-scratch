@@ -288,6 +288,7 @@ export class Host {
         if (e.cool < 0.12) e.cool = 0;
         Object.assign(tankOf(g, e), { x, y, z, hull });
         e.fired = Number.isInteger(m.n) ? m.n - 1 : e.fired;
+        e.deep = !!m.deep; // down the sight, or over the top of it
         cannon(g, e, dir, ago);
         return;
       }

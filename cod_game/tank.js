@@ -222,6 +222,8 @@ export function lookout(map, t, yaw, pitch) {
   const free = Math.max(1.2, rayWorld(map, ...at, ...to.map((v) => v / far), far) - 0.35);
   return at.map((v, i) => v + (to[i] / far) * Math.min(far, free));
 }
+/** Down the gunner's sight in Hard Cod: from just over the barrel, in front of the turret. */
+export const sight = (t, yaw, pitch) => { const { rise = 1.6, long } = modelOf(t), d = heading(yaw, pitch); return [t.x + d[0] * long * 0.55, t.y + rise + 0.55 + d[1] * long * 0.55, t.z + d[2] * long * 0.55]; };
 export const mouth = (t, d) => { const { mouth: m, rise } = modelOf(t); return [t.x + d[0] * m, t.y + rise + d[1] * m, t.z + d[2] * m]; };
 /** Change to the other kind of shell. It can't fire until that is loaded. */
 export function reload(g, e, ap = !tankOf(g, e)?.ap) {
@@ -246,7 +248,7 @@ export function cannon(g, e, dir, ago = 0, at = null) {
   if (!t || e.cool > 0 || !modelOf(t).shell) return null;
   const { mouth: muzzle, rise, load, weak } = modelOf(t);
   if (!at) {
-    const eye = lookout(g.map, t, e.yaw, e.pitch), skip = Math.hypot(eye[0] - t.x, eye[2] - t.z) + 2, from = eye.map((v, i) => v + dir[i] * skip);
+    const down = g.rules.hard && e.deep, eye = down ? sight(t, e.yaw, e.pitch) : lookout(g.map, t, e.yaw, e.pitch), skip = down ? 1.5 : Math.hypot(eye[0] - t.x, eye[2] - t.z) + 2, from = eye.map((v, i) => v + dir[i] * skip);
     let far = (t.ap ? rayGround(g.map, ...from, dir, 160) : rayWorld(g.map, ...from, ...dir, 160));
     [far] = rayTank(g, ...from, dir, far, e.id);
     for (const o of g.ents) {
@@ -280,7 +282,7 @@ export function sighted(g, e, cone) {
 /** What the driver's controls do for one step. */
 export function drive(g, e, input, dt, told) {
   const t = tankOf(g, e), [fx, , fz] = heading(input.yaw);
-  Object.assign(e, { yaw: input.yaw, pitch: input.pitch });
+  Object.assign(e, { yaw: input.yaw, pitch: input.pitch, deep: !!input.deep });
   roll(g, t, fx * input.z - fz * input.x, fz * input.z + fx * input.x, dt);
   carry(t, e);
   if (input.load && reload(g, e)) told('load', { ap: t.ap });

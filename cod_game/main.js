@@ -20,7 +20,7 @@ import { drawOwnWard, drawPad, drawWard, longCod, rifle } from './props.js';
 import { fought } from './fights.js';
 import { PALE, drawPlan, offPlan, onPlan, tapped } from './plan.js';
 import { tourAt, tourOf } from './tour.js';
-import { battle as pitched, letter, returnTo, ringOf } from './sectors.js';
+import { rankOf, battle as pitched, letter, returnTo, ringOf } from './sectors.js';
 import { begin, createEditor } from './editor.js';
 import { cleanMade, openMade } from './made.js';
 import { EACH, QUESTIONS, READ, THINK, deal } from './trivia.js';
@@ -34,7 +34,7 @@ import { ACTIONS, bind, cleanPad, nameOf as buttonName, nextBox, readPad, wants 
 import { LISTS, fullest, isList, upNext } from './lists.js';
 import { OPTIONS, PRESETS, cleanRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
-import { HIGH, LOAD, SWITCH, LONG, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs } from './tank.js';
+import { sight as gunSight, HIGH, LOAD, SWITCH, LONG, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
 import { TUBE, crossOver, pickClass, LEVELS as SKILL, RAM, WAR, inClip, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, cleanSkin, packSkin, randomSkin, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
@@ -62,6 +62,7 @@ const tint = (id) => { const e = g?.ents[id]; return g?.teams ? TEAMS[e.team].ti
 const paint = (id) => packSkin(g.ents[id].skin, g.teams ? tint(id) : undefined);
 /** Put on whatever it wears. */
 /** Is it 1815? Then everybody wears a shako, and whoever leads each side a bicorne. */
+let lastRank = -1; // the rank that last came back, as we heard it (sectors.js)
 const codterloo = () => g?.rules.hard === 2;
 const skies = () => warring && !codterloo(); // nobody had aeroplanes in 1815
 const chief = (id) => { const e = g.ents[id]; return !g.ents.some((o) => !o.off && o !== e && (!g.teams || o.team === e.team) && (o.score > e.score || (o.score === e.score && o.id < id))); };
@@ -154,7 +155,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'more', 'levels', 'spy', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'pads', 'leave', 'back'];
+const PARTS = ['cday', 'setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'more', 'levels', 'spy', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'pads', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   unpeek();
@@ -208,12 +209,21 @@ function openSolo() {
   mode = 'menu';
   showMenu('Your own rules', 'Against bots. Pick a difficulty to start.', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave');
 }
-$('solo').addEventListener('click', openSolo);
-/** C-Day with settings of your own: how many cod and lives, Hard Cod, damage and so on. */
-$('landing-own').addEventListener('click', () => { if (rules.mode !== 'landing') setRules({ ...cleanRules(), mode: 'landing', cods: 64, hard: 1, friendly: 0, ...(saved('cod-landing') ?? {}) }); openSolo(); });
+$('solo').addEventListener('click', () => { if (rules.mode === 'landing' && others) setRules(others); openSolo(); });
+let others = null; // the rules you had for other matches, while C-Day's are in use
+/** C-Day has a page of its own: which side, online or against bots of any level, and its settings. */
+function openLanding() {
+  if (rules.mode !== 'landing') { others = rules; setRules({ ...cleanRules(), ...(saved('cod-landing') ?? { cods: 64, hard: 1, friendly: 0 }), mode: 'landing' }); }
+  mode = 'menu';
+  showMenu('C-Day', 'Codmandy Beach, 1944. Play online, or pick how good the bots are to play alone.', 'cday', 'tune', 'levels', 'leave');
+  const side = store('cod-side') ?? '0';
+  for (const b of $('cday-side').children) b.setAttribute('aria-checked', b.dataset.side === side);
+}
+$('cday-side').addEventListener('click', (e) => { const t = e.target.closest('[data-side]')?.dataset.side; if (t === undefined) return; store('cod-side', t); sound.change(); openLanding(); });
+$('cday-go').addEventListener('click', () => quickPlay('landing'));
 $('online').firstElementChild.innerHTML = codIcon('#3f7fe0');
 $('solo').firstElementChild.innerHTML = codIcon('#ff9d5c');
-$('landing-own').firstElementChild.innerHTML = tankIcon;
+$('cday-go').firstElementChild.innerHTML = codIcon('#ffd76a');
 $('makers').firstElementChild.innerHTML = codIcon('#8a6238');
 $('play').firstElementChild.innerHTML = $('onward').firstElementChild.innerHTML = codIcon('#ffd76a');
 // ---------- one tap to play (lists.js) ----------
@@ -240,7 +250,7 @@ const LIVES = { '#codlife': false, '#codlifetrivia': true }, asksLife = () => Ob
 $('realistic').addEventListener('click', () => codLife());
 $('curious').addEventListener('click', () => codLife(true));
 addEventListener('hashchange', () => { if (asksLife() && demo() && !net) codLife(LIVES[location.hash]); });
-for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) quickPlay(b.dataset.q); });
+for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b?.dataset.q === 'landing') openLanding(); else if (b) quickPlay(b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
 $('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
 /** Into a match of this kind at once: whichever is going on the server, or a new one there, or if that can't be, one on this device. */
@@ -779,7 +789,7 @@ function hold(dt) {
   if (fly) { input.jump = down.jump; input.slide = down.slide; if (pressed.next || pressed.fire) follow(1); if (pressed.prev) follow(-1); if (pressed.use || pressed.sights) swap(); return; }
   if (picksKit() && !(me.dead && g.sectors.length && !front(g)) && (pressed.next || pressed.prev)) return suit((classOf(me) + (pressed.next ? 1 : CLASSES.length - 1)) % CLASSES.length);
   if (me.dead && g.sectors.length && (pressed.next || pressed.prev)) { const all = [-1, ...g.sectors.map((s, i) => (s.own === me.team ? i : -2)).filter((i) => i >= 0)], n = all.indexOf(me.want ?? -1); return choose(all[(n + (pressed.next ? 1 : all.length - 1)) % all.length]); }
-  const eye = (me.w === 8 || (hard() && !slapping(g, me))) && !me.tank && !me.ride && !gunning(g, me);
+  const eye = sighting() || ((me.w === 8 || (hard() && !slapping(g, me))) && !me.tank && !me.ride && !gunning(g, me));
   if (eye) { const want = down.sights && !me.dead; if (want !== scoped) { scoped = want; sound.change(); } input.deep = scoped; if (pressed.fire) input.fire = true; if (up.fire) input.fire = false; }
   else {
     if (pressed.sights && me.tank && !me.dead) input.load = true; else if (pressed.sights && other(g, me.w)) Object.assign(input, { fire: true, deep: true });
@@ -789,7 +799,7 @@ function hold(dt) {
   input.jump ||= down.jump; input.slide ||= down.slide;
   if (up.jump) input.jump = false;
   if (up.slide) input.slide = false;
-  if (pressed.toss) input.toss = true;
+  if (pressed.toss) { if (me.tank) input.load = true; else input.toss = true; }
   if (pressed.slap) input.slap = true;
   if (pressed.call) input.call = true;
   if (pressed.strike) point();
@@ -1460,7 +1470,7 @@ function fit() {
 }
 $('tune').addEventListener('click', () => {
   const [was, over] = [mode, mode === 'over'];
-  backTo = net ? () => lobby(over) : openSolo;
+  backTo = net ? () => lobby(over) : rules.mode === 'landing' && !over ? openLanding : openSolo;
   showMenu('Match rules', net ? 'These apply from the next start.' : '', 'rules');
   mode = net ? was : 'menu';
   if (over && !net) { seat = 0; watch(); }
@@ -1950,10 +1960,11 @@ $('gore').addEventListener('click', () => { setGore(!gory); store('cod-gore', go
 const keys = new Set();
 let scoped = false, zoom = 0; // looking down the Long cod's scope, or in Hard Cod any gun's sights, and how far in we are, 0 to 1
 const hard = () => !!g?.rules.hard;
-const FAR = 0.8, NEAR = 0.32; // how much of the view the scope takes away, and the sights
-const closer = () => zoom * (self()?.w === 8 ? FAR : NEAR);
+const FAR = 0.8, NEAR = 0.32, GUN = 0.68; // how much of the view the scope takes away, and the sights
+const closer = () => zoom * (self()?.tank ? GUN : self()?.w === 8 ? FAR : NEAR);
 /** In Hard Cod the mouse is held, not clicked: left fires, right brings the sights up, and both at once work. */
-function squeeze(e) { const fire = !!(e.buttons & 1), up = !!(e.buttons & 2); if (self().tank) { input.fire = fire; return; } if (up !== scoped) sound.change(); input.fire = fire; scoped = up; input.deep = up; }
+const sighting = () => hard() && !!self().tank && !!modelOf(tankOf(g, self())).shell; // in Hard Cod whoever has a cannon has a sight for it
+function squeeze(e) { const fire = !!(e.buttons & 1), up = !!(e.buttons & 2); if (self().tank && !sighting()) { input.fire = fire; return; } if (up !== scoped) sound.change(); input.fire = fire; scoped = up; input.deep = up; }
 const squeezing = (e) => e.pointerType === 'mouse' && mode === 'play' && !trip && !fly && hard() && !pointing && !!document.pointerLockElement && !self().dead;
 const look = (dx, dy, k) => {
   k *= (1 - 0.98 * closer()) * ((feel.look * (1 - zoom) + feel.scope * zoom) / 100) * (touch && before ? 1.9 : 1); // the firing thumb hasn't far to go
@@ -2132,7 +2143,8 @@ function press(e, role) {
     if (role === 'fire' && touch) tell('Pick a spot on the map'); else fireThere();
     return;
   }
-  if (self().tank && !self().dead && (role === 'deep' || (e.pointerType === 'mouse' && e.button === 2))) { input.load = true; return; } // the other kind of shell: before Hard Cod takes that button for sights
+  if (self().tank && !self().dead && (role === 'toss' || (!sighting() && (role === 'deep' || (e.pointerType === 'mouse' && e.button === 2))))) { input.load = true; return; } // the other kind of shell. In Hard Cod that button is for the sight, so it is on another
+  if (sighting() && !self().dead && role === 'deep') { scoped = !scoped; sound.change(); return; }
   if (squeezing(e)) return squeeze(e);
   if (fly && e.pointerType === 'mouse' && document.pointerLockElement) return e.button === 2 ? swap() : follow(1);
   if (e.pointerType === 'mouse' && e.button === 2 && !other(g, self().w)) { input.toss = true; return; }
@@ -2163,7 +2175,7 @@ $('guns').addEventListener('pointerdown', (e) => { const b = e.target.closest('b
 addEventListener('pointermove', (e) => {
   if (mode !== 'play') return;
   if (pointing && document.pointerLockElement) { const wide = $('plan').clientWidth || 300; return lay([mark2[0] + e.movementX / wide, mark2[1] + e.movementY / wide]); }
-  if (e.pointerType === 'mouse' && e.button === 2 && e.buttons & 2 && self().tank && !self().dead) input.load = true;
+  if (e.pointerType === 'mouse' && e.button === 2 && e.buttons & 2 && self().tank && !self().dead && !sighting()) input.load = true;
   if (squeezing(e) && e.button !== -1) squeeze(e); // a second button, while the first is down, comes as a move
   if (document.pointerLockElement) return look(e.movementX, e.movementY, 0.0023);
   const f = fingers.get(e.pointerId);
@@ -2336,7 +2348,7 @@ function hud(me) {
   [...$('armor').children].forEach((c, i) => { c.hidden = i >= Math.ceil(me.armor); });
   const bag = Math.max(g.rules.nades, me.nades); // Cod School starts you with none, and gives some for a right answer
   if ($('bag').children.length !== bag) $('bag').innerHTML = `<i>${FAT}</i>`.repeat(bag);
-  $('toss').hidden = !bag;
+  $('toss').hidden = !bag && !me.tank;
   const cop = copterOf(g, me), mineUp = !!cop && !me.dead && !fly && !demo();
   document.body.classList.toggle('gunner', mineUp && !!cop.man);
   const key = touch ? 'Tap' : 'Press H'; // the badge that says there is one
@@ -2354,7 +2366,7 @@ function hud(me) {
   $('armour').hidden = !mount;
   if (mount) {
     $('armour').querySelector('b').textContent = `${modelOf(mount).name} ${Math.ceil((mount.hp / modelOf(mount).tough) * 100)}%`;
-    $('armour').querySelector('small').textContent = up ? `You’re on the gun. ${touch ? 'Tap' : 'E'} to ${job(g, me, mount) === 'wheel' ? 'take the wheel' : 'get out'}` : `${!modelOf(mount).shell ? 'Somebody else fires' : mount.ap ? 'Armour-piercing' : 'High explosive'}${me.cool > 0 && modelOf(mount).shell ? ', loading' : ''}. ${touch || !modelOf(mount).shell ? '' : `R for ${mount.ap ? 'high explosive' : 'armour-piercing'}. `}${touch ? 'Tap' : 'E'} to get out`;
+    $('armour').querySelector('small').textContent = up ? `You’re on the gun. ${touch ? 'Tap' : 'E'} to ${job(g, me, mount) === 'wheel' ? 'take the wheel' : 'get out'}` : `${!modelOf(mount).shell ? 'Somebody else fires' : mount.ap ? 'Armour-piercing' : 'High explosive'}${me.cool > 0 && modelOf(mount).shell ? ', loading' : ''}. ${!modelOf(mount).shell || (touch && !hard()) ? '' : `${touch ? 'Grenade button' : 'R'} for ${mount.ap ? 'high explosive' : 'armour-piercing'}. `}${touch ? 'Tap' : 'E'} to get out`;
     $('armour').querySelector('i').style.width = `${(mount.hp / modelOf(mount).tough) * 100}%`;
     $('armour').classList.toggle('low', mount.hp < modelOf(mount).tough * 0.3);
   }
@@ -2690,7 +2702,7 @@ function shout(e, n) {
   const mine = e.id === seat;
   const rush = n === 'dayum';
   banner(rush ? 'Coddayum!' : `${STREAKS[n]}!`, `${label(e)}: ${rush ? 'three in two seconds' : `${n} in a row`}`);
-  if (mine || (clock > hush && !partying())) sound.announce(n); // yours is never talked over
+  if (!g.wave && (mine || (clock > hush && !partying()))) sound.announce(n); // yours is never talked over
   if (mine) hush = clock + 2;
 }
 function banner(big, small) {
@@ -3176,6 +3188,10 @@ function update(dt) {
     sound.gunship(own ? 0.55 : 0.55 * Math.max(0, 1 - far / 190) ** 1.4, !!own, g.copters.some((c) => clock - spatOf(c.by).t < 0.14));
   }
   sound.fifes(!!trip && mode === 'play' && codterloo());
+  const rank = playingNow() && !touring(g) ? rankOf(g) : -1; // a charge, as each rank steps off
+  if (rank > lastRank && lastRank >= 0 && mode === 'play') sound.advance(rank);
+  lastRank = rank;
+  if (rank < 0) sound.halt();
   sound.gunshipOff();
   if (playingNow()) for (const t of g.tanks) if (t.by >= 0) sound.tracks(t.i, [t.by, t.gun].includes(seat) && !fly ? 0.8 : Math.max(0, 1 - Math.hypot(t.x - self().x, t.z - self().z) / 55) ** 1.6 * 0.9, Math.min(1, Math.abs(t.v) / 6.4));
   sound.tracksOff();
@@ -3224,8 +3240,8 @@ function update(dt) {
     slid = me.slide > 0;
     if (!slid) bob += Math.hypot(me.vx, me.vz) * dt;
   }
-  if ((me.w !== 8 && !hard()) || slapping(g, me) || me.dead || me.tank || me.ride || fly || !playing || gunning(g, me)) scoped = false;
-  document.body.classList.toggle('scoped', scoped && me.w === 8); // here, and not with the rest of what is on screen, which isn't drawn when watching
+  if ((me.w !== 8 && !hard()) || (slapping(g, me) && !me.tank) || me.dead || (me.tank && !sighting()) || me.ride || fly || !playing || gunning(g, me)) scoped = false;
+  document.body.classList.toggle('scoped', scoped && (me.tank ? zoom > 0.5 : me.w === 8)); // here, and not with the rest of what is on screen, which isn't drawn when watching
   if (fly || demo()) document.body.classList.remove('gunner', 'tanker');
   if (me.dead || !me.salvo || g.salvo || fly || !playing) pointing = false;
   if (pointing || clock - struck < 0.35) asked.fire = false;
@@ -3411,7 +3427,8 @@ function draw() {
     [eye, yaw, pitch] = [[c.x, c.y - 1.45, c.z], input.yaw + a, input.pitch + b];
   } else if (!menu && tankOf(g, cam)) { // driving: above it and behind, looking where the gun does
     [yaw, pitch] = cam === me ? [input.yaw, Math.min(1.2, input.pitch + punch * 0.4)] : [cam.yaw, cam.pitch];
-    eye = lookout(g.map, { x: mix(cam.px, cam.x), y: mix(cam.py, cam.y), z: mix(cam.pz, cam.z) }, yaw, pitch);
+    const it = { kind: tankOf(g, cam).kind, x: mix(cam.px, cam.x), y: mix(cam.py, cam.y), z: mix(cam.pz, cam.z) };
+    eye = cam === me && scoped && zoom > 0.5 ? gunSight(it, yaw, pitch) : lookout(g.map, it, yaw, pitch);
     height = null;
   } else if (talking) {
     ({ eye, yaw, pitch } = shotOf(g.t, aspect));
@@ -3796,7 +3813,7 @@ function draw() {
       put(gun, body, [yaw6, tilt, 0], [0.3, 0.32, 0.6], [0.5, 0.58, 0.66], { wiggle: 0.04 + me.spin * 0.12, speed: 6 + me.spin * 40, wounds: hurt });
     } else if (w === 7) { // a slim dark one with a long quiet nose, and its cod standing underneath
       put(gun, [gx, gy + kick * 0.008, -0.62 + kick * 0.05], [0.07, 0.03 + kick * 0.05, -0.05], [0.16, 0.21, 0.66], [0.3, 0.33, 0.42], { wiggle: 0.06, speed: 6, wounds: hurt });
-      const come = 1 - part(q, 0, 0.3), off = 1 - part(q, 0.28, 0.92), turn = off * 4 * TAU; // the silencer: brought up to the muzzle, and screwed on
+      const come = 1 - part(q, 0, 0.3), off = 1 - part(q, 0.28, 0.92), turn = -off * 4 * TAU; // the silencer: brought up to the muzzle, and screwed on: clockwise from its own end, so the other way round from behind
       put(gun, [gx - 0.035 - come * 0.42, gy + 0.025 + kick * 0.008 - come * 0.4, -1.12 + kick * 0.05 - off * 0.2 - come * 0.1], [0.07 + come * 0.9, 0.03 + kick * 0.05 + come * 0.5, turn], [0.11, 0.12, 0.62], [0.13, 0.14, 0.19], { plain: 1 });
       if (q < 1) for (const [n, c] of [[0, [1, 0.62, 0.3]], [1, [1, 0.72, 0.4]]]) { const a = turn + n * Math.PI, z = -1.2 - off * 0.2 - come * 0.1, gone = part(q, 0.93, 1); put(gun, [gx - 0.035 - come * 0.42 + Math.cos(a) * 0.075, gy + 0.025 - come * 0.4 + Math.sin(a) * 0.075 - gone * 0.4, z], [a, HALF_PI * 0.9, a], [0.07, 0.08, 0.2], c, { wiggle: 0.8, speed: 24 }); } // two little ones do the turning
       put(gun, [gx - 0.01, gy - 0.17, -0.74 + kick * 0.05], [0.07, 1.35, 0], [0.08, 0.11, 0.34], TINTS[0], { wiggle: 0.2 });
