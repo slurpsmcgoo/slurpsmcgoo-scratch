@@ -4347,7 +4347,7 @@ function blizzard(list, eye, time) {
   for (let i = 0, n = Math.round((touch ? 340 : 850) * gust); i < n; i++) {
     const low = i % 3 === 0, x = wrap(i * 7.31 + time * wx * slow * (0.8 + (i % 7) * 0.07), eye[0], L), z = wrap(i * 4.77 + time * wz * slow * (0.8 + (i % 5) * 0.09), eye[2], L), floor = groundAt(g.map, x, z), y = low ? floor + 0.15 + ((i * 0.37) % 1) * 0.9 : wrap(i * 3.17 - time * (0.9 + (i % 5) * 0.2) * slow, eye[1] + 2, 14);
     if (Math.hypot(x - eye[0], y - eye[1], z - eye[2]) < 2 || y < floor || (around(g.map, x, z).some((b) => b.h > y && (b.under ?? -9) < y + 6 && Math.abs(b.x - x) < b.w && Math.abs(b.z - z) < b.d))) continue;
-    put(list, [x, y + Math.sin(time * 2 * slow + i) * 0.12, z], [way, -0.12 + 0.1 * Math.sin(i), 0], [0.035, 0.035, 0.1 + v * 0.05], [1, 1, 1], { plain: 1, flash: low ? 0.6 : 0.85 });
+    put(list, [x, y + Math.sin(time * 2 * slow + i) * 0.12, z], [way, -0.12 + 0.1 * Math.sin(i), 0], [0.035, 0.035, 0.1 + v * 0.05], [1.5, 1.6, 1.75], { plain: 1 });
   }
 }
 function snowfall(list, eye, time) {
