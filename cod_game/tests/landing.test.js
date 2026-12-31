@@ -174,7 +174,7 @@ test('a whole match of bots ends, with some of everything in it', () => {
 test('the loadouts of 1944 can be had in other modes, and mean nothing where the weapons are fixed', () => {
   for (const [mode, on] of [['solo', 1], ['teams', 1], ['flag', 1], ['sectors', 1], ['bomb', 1], ['party', 0], ['dinner', 0], ['school', 0], ['zombies', 0]]) {
     const r = cleanRules({ mode, kits: 1 });
-    assert.ok(kitted(r) === !!on && played(r).kits === on && settled(r, 'kits') === !on, mode);
+    assert.ok(kitted(r) === !!on && played(r).kits === on && settled(r, 'kits') === (!on && mode !== 'zombies'), mode); // where there may be the other kind (six.test.js)
     if (!on) assert.deepEqual(played(r), played(cleanRules({ mode })), mode);
   }
   assert.ok(!kitted(cleanRules({ kits: 1, hard: 2 })) && played(cleanRules({ kits: 1, hard: 2 })).arms === 1024, 'nor at Codterloo');

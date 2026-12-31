@@ -331,13 +331,13 @@ void main() {
   if (club.x > 0.5 && line == 0.0) c = mix(lit(c), c * 1.15, hotter);
   if (line == 0.0) c = mix(c, shine, glow);
   c = mix(c, vec3(1.0, 0.95, 0.85), flash);
-  if (grit > 0.5 && line == 0.0) { // no colour to speak of, brown over grey, and dirt on everything
+  if (grit > 0.5 && line == 0.0) { // a third of the colour gone, a little brown over it, and dirt on everything
     float grey = dot(c, vec3(0.3, 0.59, 0.11)), dirt = noise(world.xz * 1.7 + world.y * 1.3) * 0.6 + noise(world.zy * 6.1 + world.x * 5.3) * 0.4;
-    vec3 worn = mix(vec3(grey), c, 0.36) * (grit > 1.5 ? vec3(0.95, 0.99, 1.05) : vec3(1.02, 0.94, 0.80)); // and cold in the snow
+    vec3 worn = mix(vec3(grey), c, 0.68) * (grit > 1.5 ? vec3(0.95, 0.99, 1.05) : vec3(1.04, 0.98, 0.88)); // and cold in the snow
     worn = pow(worn, vec3(1.22)) * (0.72 + 0.42 * dirt);
     c = mix(worn, mix(vec3(grey), c, 0.75), min(1.0, flash * 1.4)); // fire keeps its colour
   }
-  c = mix(c, haze, fog * smoothstep(grit > 0.5 ? 14.0 : 26.0, grit > 0.5 ? 78.0 : 90.0, dist) * (1.0 - 0.8 * hotter) * (grit > 0.5 ? 0.85 : 1.0));
+  c = mix(c, haze, fog * smoothstep(grit > 0.5 ? 22.0 : 26.0, 90.0, dist) * (1.0 - 0.8 * hotter) * (grit > 0.5 ? 0.72 : 1.0));
   o = vec4(c * mix(solid, 1.0, hotter), solid > 0.99 ? 1.0 : solid * (1.0 - hotter)); // what isn't glass is never see-through, or the page behind shows
 }`;
 const SKY = `#version 300 es
@@ -358,7 +358,7 @@ void main() {
   if (night.x > 0.5) c = mix(vec3(0.20, 0.10, 0.34) * (1.0 + 0.35 * night.y), vec3(0.03, 0.02, 0.10), smoothstep(0.0, 0.7, abs(a)));
   if (night.x > 1.5) c = vec3(0.05);
   if (night.x > 2.5) c = mix(vec3(0.10, 0.17, 0.33), vec3(0.015, 0.03, 0.09), smoothstep(0.0, 0.7, abs(a)));
-  if (grit > 0.5) { float grey = dot(c, vec3(0.3, 0.59, 0.11)); c = night.x > 0.5 ? mix(vec3(grey), c, 0.45) * 0.8 : grit > 1.5 ? mix(vec3(0.76, 0.78, 0.81), vec3(0.50, 0.53, 0.57), smoothstep(-0.05, 0.9, a)) : mix(vec3(0.60, 0.575, 0.52), vec3(0.34, 0.345, 0.34), smoothstep(-0.05, 0.9, a)) * (0.94 + 0.1 * sin(gl_FragCoord.x * 0.004 + a * 5.0)); } // overcast
+  if (grit > 0.5) { float grey = dot(c, vec3(0.3, 0.59, 0.11)); c = night.x > 0.5 ? mix(vec3(grey), c, 0.45) * 0.8 : grit > 1.5 ? mix(vec3(0.76, 0.78, 0.81), vec3(0.50, 0.53, 0.57), smoothstep(-0.05, 0.9, a)) : mix(vec3(0.62, 0.65, 0.66), vec3(0.27, 0.38, 0.50), smoothstep(-0.05, 0.9, a)) * (0.94 + 0.1 * sin(gl_FragCoord.x * 0.004 + a * 5.0)); } // overcast
   o = vec4(c, 1.0);
 }`;
 
@@ -496,7 +496,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.useProgram(cod.p);
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
       gl.uniform3fv(cod.u.eye, eye);
-      gl.uniform3f(cod.u.haze, ...(club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : grit ? (snow ? [0.74, 0.76, 0.79] : [0.55, 0.53, 0.48]) : snow ? [0.86, 0.91, 0.95] : [0.62, 0.86, 0.92]));
+      gl.uniform3f(cod.u.haze, ...(club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : grit ? (snow ? [0.74, 0.76, 0.79] : [0.56, 0.59, 0.60]) : snow ? [0.86, 0.91, 0.95] : [0.62, 0.86, 0.92]));
       gl.uniform1f(cod.u.grit, grit && snow ? 2 : grit);
       gl.uniform4f(cod.u.sea, sea?.light ?? 0, sea?.sight ?? 1, ...(sea?.at ?? [0, 0]));
       gl.uniform2f(cod.u.wide, sea?.half ?? 0, sea?.aspect ?? 0);

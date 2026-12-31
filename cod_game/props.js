@@ -35,14 +35,82 @@ export function drawPad(list, p, y, time, since) {
 }
 /** The cod gun: four cod. A stout one for the body, a thin one for the barrel, one standing under it for a magazine, and a little
  *  one for a handle. at: the middle of its body. k: how big. mag: how far out the magazine is, 0 to 1. kick: how hard it has just fired. */
-const MUTE = [0.1, 0.105, 0.12];
-export function rifle(list, [x, y, z], yaw, pitch, k, tint, { mag = 0, kick = 0, flash = 0, wounds = 0, wiggle = 0, quiet = false } = {}) {
+// ---------- modern guns (arsenal.js) ----------
+const COAL = [0.12, 0.125, 0.14], SLATE = [0.2, 0.21, 0.235], SAND = [0.56, 0.47, 0.33], WALNUT = [0.45, 0.24, 0.12], CHROME = [0.62, 0.65, 0.7], OLIVE = [0.27, 0.3, 0.2], SHELL = [0.78, 0.16, 0.13], UPRIGHT = Math.PI / 2;
+/** How each is put together, in the order of ARMS. long: half its body, barrel: how far that sticks out, fat: how thick it is; stock: 0 none, 1 a plain one, 2 a skeleton, 3 wood;
+ *  mag: [how far ahead, how long, how it leans, how wide], or null for a tube. guard: what is round the barrel. high: from its middle to where one looks along it. */
+export const SHAPES = [
+  { long: 0.36, barrel: 0.3, fat: 0.055, stock: 2, mag: [0.14, 0.44, 0.22, 0.065], own: COAL, guard: [0.42, 0.34, 0.11, COAL], high: 0.15 }, // MP Cod5
+  { long: 0.34, barrel: 0.14, fat: 0.07, stock: 2, mag: [0.06, 0.42, 0.05, 0.075], own: SLATE, guard: [0.3, 0.26, 0.17, COAL], high: 0.17, squat: true }, // Codtor
+  { long: 0.4, barrel: 0.46, fat: 0.045, stock: 1, mag: [0.16, 0.38, 0.12, 0.075], own: COAL, guard: [0.52, 0.46, 0.115, SLATE], high: 0.18, handle: true }, // M4
+  { long: 0.42, barrel: 0.44, fat: 0.05, stock: 3, mag: [0.18, 0.5, 0.42, 0.085], own: SLATE, guard: [0.5, 0.4, 0.12, WALNUT], high: 0.16, tube: true }, // AK
+  { long: 0.44, barrel: 0.4, fat: 0.055, stock: 1, mag: [0.18, 0.34, 0.06, 0.1], own: SAND, guard: [0.5, 0.42, 0.135, SAND], high: 0.18 }, // SCAR
+  { long: 0.5, barrel: 0.62, fat: 0.048, stock: 3, mag: [0.16, 0.28, 0.05, 0.1], own: OLIVE, guard: [0.56, 0.5, 0.11, OLIVE], high: 0.17 }, // Mk 14
+  { long: 0.46, barrel: 0.72, fat: 0.055, stock: 1, mag: [0.16, 0.26, 0.05, 0.1], own: SAND, guard: [0.6, 0.62, 0.12, COAL], high: 0.18 }, // SR-2Cod5
+  { long: 0.4, barrel: 0.66, fat: 0.062, stock: 3, mag: null, own: COAL, guard: [0.5, 0.34, 0.13, WALNUT], high: 0.14, pump: true }, // Codington
+  { long: 0.42, barrel: 0.6, fat: 0.064, stock: 2, mag: null, own: SLATE, guard: [0.48, 0.4, 0.125, COAL], high: 0.15 }, // Codnelli
+  { long: 0.27, barrel: 0.06, fat: 0.05, stock: 0, mag: null, own: COAL, high: 0.12, slide: SLATE }, // Codlock
+  { long: 0.29, barrel: 0.05, fat: 0.05, stock: 0, mag: null, own: CHROME, high: 0.12, slide: CHROME, grip: WALNUT }, // Codt
+  { long: 0.28, barrel: 0.12, fat: 0.045, stock: 0, mag: null, own: SLATE, high: 0.12, slide: COAL, tail: true }, // Codetta
+  { long: 0.35, barrel: 0.08, fat: 0.07, stock: 0, mag: null, own: [0.72, 0.58, 0.28], high: 0.14, slide: [0.8, 0.66, 0.34] }, // Desert Codgle
+];
+/** One of them at x, y, z, every piece a cod. on: [muzzle, optic, rail]. load: 0 to 1 how far through changing the clip, kick: 0 to 1 how lately it fired. */
+export function modernGun(list, n, [x, y, z], yaw, pitch, k, on = [0, 0, 0], { load = 1, kick = 0, wounds = 0, lit = false, flash = 0 } = {}) {
+  const S = SHAPES[n], f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, -Math.sin(yaw)], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const piece = (ahead, up, tilt, size, c, more = {}, side = 0, turn = 0) => put(list, [0, 1, 2].map((i) => [x, y, z][i] + (f[i] * ahead + u[i] * up + r[i] * side) * k), [yaw + turn, pitch + tilt, 0], size.map((v) => v * k), c, { plain: 0.4, flash, ...more });
+  const pistol = !S.stock, mouth = S.long + S.barrel, dark = S.own.map((v) => v * 0.62), out = load < 1 ? ease(load, 0.06, 0.28) * (1 - ease(load, 0.55, 0.82)) : 0, back = Math.min(1, kick) * 0.06, eyes = { wounds, wiggle: 0.04, speed: 6 };
+  if (pistol) {
+    piece(0, 0, 0, [0.13, 0.15, S.long * 1.9], S.own, eyes); // the frame, which has the face
+    piece(-0.01 - back * 1.6 - (load > 0.8 && load < 0.93 ? 0.08 : 0), 0.075, 0, [0.12, 0.1, S.long * 2], S.slide, { plain: 1 });
+    piece(S.long + S.barrel * 0.4, 0.07, 0, [S.fat * 1.1, S.fat * 1.1, S.barrel + 0.08], dark, { plain: 1 });
+    piece(-S.long * 0.55, -0.19, 1.28, [0.11, 0.15, 0.34], S.grip ?? dark); // the grip, and in it the clip
+    if (out > 0) piece(-S.long * 0.55 - out * 0.04, -0.27 - out * 0.45, 1.28, [0.07, 0.1, 0.3], CHROME, { wiggle: out, speed: 22 });
+    if (S.tail) piece(S.long * 0.7, -0.13, 1.1, [0.05, 0.06, 0.2], dark);
+    piece(0.02, -0.1, 0.5, [0.035, 0.05, 0.13], dark);
+  } else {
+    piece(0, 0, 0, [S.squat ? 0.17 : 0.145, S.squat ? 0.26 : 0.2, S.long * 2], S.own, eyes);
+    piece(S.long + S.barrel / 2, 0.035, 0, [S.fat, S.fat, S.barrel + 0.14], dark, { plain: 1 });
+    piece(S.guard[0] + (S.pump ? -Math.max(0, Math.sin(Math.min(1, kick) * Math.PI)) * 0.16 : 0), S.pump ? -0.035 : 0.02, 0, [S.guard[2], S.guard[2] * 1.12, S.guard[1]], S.guard[3]);
+    if (S.tube) piece(S.guard[0], 0.1, 0, [0.05, 0.05, 0.4], dark, { plain: 1 });
+    if (!S.mag) piece(S.long + S.barrel * 0.38, -0.045, 0, [S.fat * 0.95, S.fat * 0.95, S.barrel * 0.95], S.own, { plain: 1 }); // the tube under the barrel
+    piece(-0.2, -0.2, 1.18, [0.09, 0.12, 0.3], S.stock === 3 ? WALNUT : dark);
+    piece(-0.05, -0.13, 0.4, [0.035, 0.05, 0.15], dark);
+    if (S.stock === 1) { piece(-S.long - 0.13, 0.0, 0, [0.07, 0.08, 0.3], dark, { plain: 1 }); piece(-S.long - 0.27, -0.04, 0.06, [0.1, 0.22, 0.32], S.own); }
+    if (S.stock === 2) { for (const q of [-0.045, 0.045]) piece(-S.long - 0.14, 0.02, 0.03, [0.03, 0.045, 0.42], dark, { plain: 1 }, q); piece(-S.long - 0.33, -0.03, UPRIGHT, [0.1, 0.05, 0.26], dark, { plain: 1 }); }
+    if (S.stock === 3) piece(-S.long - 0.2, -0.07, 0.14, [0.11, 0.2, 0.58], n === 5 ? OLIVE : WALNUT);
+    if (S.mag) { const [a, l, lean, w] = S.mag; piece(a + out * 0.05 + lean * 0.12, -0.12 - l * 0.4 - out * 0.7, UPRIGHT - lean + out * 0.4, [w, w * 1.7, l], n === 3 ? WALNUT.map((v) => v * 0.8) : [0.16, 0.165, 0.18], { wiggle: 0.05 + out, speed: 20 }); }
+    else if (out > 0) for (let i = 0; i < 2; i++) piece(0.12 + i * 0.1, -0.16 - out * 0.22, 0.5, [0.05, 0.055, 0.15], SHELL, { wiggle: 0.6, speed: 24, phase: i }); // fresh ones, up into the belly
+    if (S.handle && !on[1]) { piece(-0.08, 0.165, 0, [0.04, 0.05, 0.34], dark, { plain: 1 }); }
+    for (let i = 0; i < 5; i++) piece(-0.22 + i * 0.11, S.squat ? 0.122 : 0.09, 0, [0.06, 0.03, 0.08], dark, { plain: 1 }); // a rail to put things on
+  }
+  const top = pistol ? 0.115 : S.squat ? 0.145 : 0.11;
+  if (!on[1]) { piece(pistol ? S.long * 0.85 : S.long + S.barrel * 0.75, top - 0.005, UPRIGHT, [0.02, 0.03, 0.07], dark, { plain: 1 }); for (const q of [-0.028, 0.028]) piece(pistol ? -S.long * 0.8 : -S.long * 0.6, top + 0.01, UPRIGHT, [0.018, 0.026, 0.06], dark, { plain: 1 }, q); }
+  if (on[1] === 1) { // a round-eyed one that looks through itself: a hoop, and in it a red spark
+    const a = pistol ? -S.long * 0.5 : -0.02, h = top + 0.07;
+    piece(a, top + 0.005, 0, [0.075, 0.04, 0.17], COAL, { plain: 1 });
+    for (let i = 0; i < 8; i++) { const t = (i / 8) * Math.PI * 2; piece(a, h + Math.sin(t) * 0.06, 0, [0.028, 0.028, 0.12], COAL, { plain: 1 }, Math.cos(t) * 0.06); }
+    piece(a + 0.02, h, 0, [0.02, 0.02, 0.03], [1, 0.12, 0.08], { plain: 1, flash: 0.35 });
+  }
+  if (on[1] === 2) { // a long one, wide at both ends, with a blue eye
+    const h = top + 0.09;
+    for (const a of [-0.12, 0.12]) piece(a, top + 0.02, UPRIGHT, [0.05, 0.05, 0.12], dark, { plain: 1 });
+    piece(0, h, 0, [0.085, 0.09, 0.56], COAL, { plain: 0.8 }); piece(0.27, h, 0, [0.12, 0.125, 0.18], COAL, { plain: 1 }); piece(-0.26, h, 0, [0.105, 0.11, 0.12], COAL, { plain: 1 }); piece(0.36, h, 0, [0.09, 0.095, 0.03], [0.35, 0.6, 0.95], { plain: 1, flash: 0.35 });
+    piece(0, h + 0.06, UPRIGHT, [0.05, 0.05, 0.06], COAL, { plain: 1 });
+  }
+  const under = pistol ? [S.long * 0.55, -0.1, 0] : [S.guard[0] + 0.12, 0.02, S.guard[2] * 0.62 + 0.03];
+  if (on[2]) {
+    const [a, h, q] = under, lamp = on[2] === 2, c = lamp ? [1, 0.95, 0.72] : [1, 0.14, 0.1];
+    piece(a, h, 0, lamp ? [0.085, 0.09, 0.24] : [0.065, 0.07, 0.2], COAL, { plain: 0.7 }, q);
+    piece(a + 0.13, h, 0, lamp ? [0.1, 0.105, 0.05] : [0.03, 0.03, 0.04], lamp && !lit ? c.map((v) => v * 0.55) : c, { plain: 1, flash: lamp ? (lit ? 0.6 : 0.05) : 0.3 }, q);
+  }
+  if (on[0]) { const h = pistol ? 0.07 : 0.035, l = pistol ? 0.34 : n === 7 || n === 8 ? 0.5 : 0.46, w = S.fat > 0.06 ? 0.13 : 0.11; piece(mouth + l / 2 - 0.05, h, 0, [w, w * 1.05, l], COAL, { plain: 0.75 }); piece(mouth - 0.02, h, 0, [w * 1.12, w * 1.16, 0.06], SLATE, { plain: 1 }); }
+}
+export function rifle(list, [x, y, z], yaw, pitch, k, tint, { mag = 0, kick = 0, flash = 0, wounds = 0, wiggle = 0 } = {}) {
   const [f, r] = [[-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], [Math.cos(yaw), 0, -Math.sin(yaw)]];
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const piece = (ahead, up, tilt, size, c, more = {}) => put(list, [0, 1, 2].map((i) => [x, y, z][i] + (f[i] * ahead + u[i] * up) * k), [yaw, pitch + tilt, 0], size.map((v) => v * k), c, { flash, ...more });
   piece(0, 0, 0, [0.24, 0.32, 0.95], tint, { wounds, wiggle: 0.04 + wiggle, speed: 9 }); // the body, mouth to the front
   piece(0.68 - kick * 0.05, 0.03, 0, [0.1, 0.12, 0.66], tint); // the barrel, out of its mouth
-  if (quiet) { piece(1.2, 0.03, 0, [0.17, 0.19, 0.62], MUTE, { flash: 0 }); piece(0.95, 0.03, 0, [0.19, 0.21, 0.1], MUTE.map((v) => v * 1.9), { flash: 0 }); } // a silencer
   piece(-0.2, -0.2, 1.15, [0.1, 0.13, 0.32], tint.map((v) => v * 0.6)); // the handle
   if (mag < 1) piece(0.14 + mag * 0.1, -0.25 - mag * 0.75, 1.3 + mag * 0.5, [0.13, 0.19, 0.44], [1, 0.62, 0.3]); // the magazine
 }

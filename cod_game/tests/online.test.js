@@ -1,7 +1,8 @@
 import './plain.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BOUNCES, createGame, SPEEDS } from '../sim.js';
+import { cleanRules } from '../rules.js';
+import { BOUNCES, createGame, empty, equip, SPEEDS } from '../sim.js';
 import { groundAt } from '../maps.js';
 import { Guest, Host, VERSION, cleanName, SEATS, pace, packAll, packCod, packShot, unpackAll, unpackShot } from '../online.js';
 import { target } from '../sim.js';
@@ -522,4 +523,26 @@ test('others can be seen to load: a Codsket after its ball, and a cod gun after 
   const shoot = (s, input) => pass(s, () => { host.step({ ...idle, ...input }, DT); a.step(idle, DT); });
   shoot(1.6, {}); shoot(0.3, { fire: true }); shoot(0.05, { refill: true }); shoot(0.3, {});
   assert.ok(a.g.ents[0].reload > 0.3, `${a.g.ents[0].reload}`);
+});
+test('what a guest picks to carry reaches everybody, with its shots, its clips and its smoke', () => {
+  const { host, all: [a, b], pass } = room({ guests: 2 }), both = () => { host.step(idle, DT); };
+  host.start('easy', true, 'harbour', cleanRules({ mode: 'teams', kits: 2, tour: 0 }));
+  calm(host);
+  for (const e of host.g.ents) if (e.bot) empty(e);
+  pass(0.6, () => { both(); a.step(idle, DT); b.step(idle, DT); });
+  const mine = [6, 5, 12, 0, 3, 1], me = a.g.ents[a.seat];
+  assert.ok(equip(a.g, me, mine));
+  a.link.send({ k: 'lo', l: mine });
+  a.link.send({ k: 'lo', l: 'nonsense' });
+  pass(1, () => { both(); a.step({ ...idle, w: 15 }, DT); b.step(idle, DT); });
+  const there = host.g.ents[a.seat], seen = b.g.ents[a.seat];
+  assert.deepEqual([there.lo, me.lo, seen.lo, there.prime], [mine, mine, mine, 60]);
+  const heard = [];
+  pass(9, () => { both(); a.step({ ...idle, w: 15, fire: true, pitch: 0.4 }, DT); heard.push(...b.step(idle, DT)); });
+  assert.ok(heard.filter((e) => e.type === 'shot' && e.shot.arm === 6 * 32 + 5).length > 8);
+  assert.ok(there.prime < 52 && Math.abs(there.prime - me.prime) <= 2, `${there.prime} ${me.prime}`);
+  pass(3, (i) => { both(); a.step({ ...idle, w: 16, toss: i === 5 }, DT); b.step(idle, DT); });
+  assert.equal(there.w, 16);
+  assert.equal(seen.w, 16, 'the sidearm');
+  for (const g of [host.g, a.g, b.g]) assert.ok(g.clouds.length === 1 && g.clouds[0].kind === 3);
 });

@@ -194,6 +194,22 @@ export const quiet = gunfire((kind, near) => {
   if (kind === 3) { roll(900, 90, 0.26, 1.3 * near); wet(430, 0.13, 1.1 * near); tone(120, 46, 0.15, 0.5 * near); wet(1900, 0.03, 0.3 * near); }
   if (kind === 8) { wet(5600, 0.03, 0.85 * near); roll(1300, 120, 0.22, 0.9 * near); tone(98, 44, 0.16, 0.42 * near); setTimeout(() => wet(1500, 0.16, 0.12 * near), 150); }
 });
+/** The modern guns, by family. hush: with a silencer. */
+export const modern = gunfire((kind, near, hush) => {
+  if (hush) {
+    if (kind === 'smg') return smg(near * 1.25);
+    if (kind === 'rifle') { wet(4300, 0.022, 0.5 * near); wet(720, 0.07, 0.8 * near); tone(170, 62, 0.07, 0.26 * near, 'triangle'); setTimeout(() => wet(2700, 0.015, 0.2 * near), 34); return; } // faster than sound, so there is a crack left
+    return quiet({ pistol: 0, shotgun: 3, dmr: 8 }[kind], near);
+  }
+  const any = 0.96 + Math.random() * 0.08;
+  if (kind === 'smg') { clip('gun2', 0.6 * near, 1.18 * any); wet(1700, 0.04, 0.3 * near); }
+  if (kind === 'rifle') { clip('gun1', 0.72 * near, 0.86 * any); wet(2700, 0.05, 0.45 * near); tone(150, 46, 0.12, 0.4 * near); }
+  if (kind === 'dmr') { clip('gun1', 0.85 * near, 0.62 * any); wet(3600, 0.05, 0.7 * near); tone(130, 36, 0.24, 0.5 * near); roll(420, 60, 0.7, 0.4 * near, 0.09); }
+  if (kind === 'shotgun') { clip('one', 1.1 * near, 0.86 * any); tone(110, 34, 0.26, 0.5 * near); }
+  if (kind === 'pistol') { clip('gun3', 0.8 * near, 0.95 * any); tone(200, 66, 0.07, 0.25 * near, 'triangle'); }
+});
+/** Smoke pouring out, or something that burns by itself. */
+export const fizz = gunfire((near, burns) => { for (const [t, v] of [[0, 1], [350, 0.7], [800, 0.5], [1400, 0.3]]) setTimeout(() => { wet(burns ? 5200 : 2600, 0.7, 0.6 * v * near); if (burns) wet(1500, 0.4, 0.35 * v * near); }, t); });
 /** The guns of 1944: a rifle that rings when it is empty, two that chatter, and one with a bolt. */
 export const war = gunfire((how, near) => {
   if (how === 'garand') { clip('gun1', 0.85 * near, 0.72); wet(1500, 0.09, 0.5 * near); }
@@ -431,7 +447,7 @@ export const codded = () => { for (const [i, f] of [523, 659, 784].entries()) to
 export const spring = (near) => { if (near > 0.02) { tone(150, 640, 0.34, 0.3 * near, 'triangle'); tone(300, 1100, 0.22, 0.12 * near, 'sine', 0.05); wet(900, 0.2, 0.2 * near); } };
 export const gold = () => { for (const [i, f] of [659, 880, 1319].entries()) tone(f, f, 0.18, 0.18, 'sine', i * 0.07); };
 /** A grenade going off. */
-export const blast = gunfire((near, big) => { clip('boom', 1.05 * near, big ? 0.5 : 0.74 + Math.random() * 0.1); boom(near, big ? 1.35 : 1); }); // slower is deeper, and longer
+export const blast = gunfire((near, big) => { clip('boom', 1.05 * near, big ? 0.5 : 0.74 + Math.random() * 0.1); boom(near, big === 2 ? 1.9 : big ? 1.35 : 1); }); // slower is deeper, and longer
 /** The big guns, beyond the horizon: a thud you feel, and it rolling about the hills. */
 export const farGun = gunfire(() => { boom(0.62, 1.5); roll(170, 40, 2.2, 0.5, 0.35); roll(110, 38, 1.8, 0.28, 0.95); }); // and the hills giving it back, twice
 /** A shell on its way: seconds until it lands. */
