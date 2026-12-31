@@ -524,7 +524,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.depthFunc(gl.LEQUAL);
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-      for (const b of glass) b.draw(vp);
+      for (const b of glass) { gl.uniform1f(cod.u.solid, b.solid ?? 0.5); b.draw(vp); } // solid: how much of it there is to see
       gl.disable(gl.BLEND);
       gl.depthFunc(gl.LESS);
     },

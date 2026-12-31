@@ -495,6 +495,22 @@ export const rocket = gunfire((near) => clip('launch', 1.25 * near, 0.95 + Math.
 export const crumble = gunfire((near) => { for (let i = 0; i < 9; i++) setTimeout(() => wet(120 + Math.random() * 700, 0.1 + Math.random() * 0.22, 1.5 * near * (1 - i * 0.07)), i * 60 + Math.random() * 50); tone(70, 28, 0.7, 0.6 * near); });
 /** A plate: thrown, bouncing, broken, and through somebody. */
 export const plate = gunfire((near) => clip('throw', 1.1 * near, 0.95 + Math.random() * 0.1));
+/** A window: a hard crack, the pane giving way, and bits raining down. All of it noise, each bit its own, so that no note can be heard in it. */
+export const pane = gunfire((near) => {
+  const bit = (freq, sharp, len, vol, wait) => {
+    if (!ctx || ctx.state !== 'running' || vol < 0.004) return;
+    const t = ctx.currentTime + wait, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    Object.assign(s, { buffer: hiss, loop: true });
+    f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = sharp;
+    g.gain.setValueAtTime(0.0008, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.0015); g.gain.exponentialRampToValueAtTime(0.0008, t + len);
+    s.connect(f).connect(g).connect(out);
+    s.start(t, Math.random() * 0.4); s.stop(t + len);
+  };
+  bit(2600, 0.5, 0.05, 0.9 * near, 0); // the crack
+  bit(700, 0.6, 0.07, 0.4 * near, 0); // the frame
+  bit(6200, 0.4, 0.22, 0.34 * near, 0.012); // it goes
+  for (let i = 0; i < 20; i++) { const w = 0.03 + Math.random() ** 1.6 * 0.6; bit(3200 + Math.random() * 6500, 1 + Math.random() * 1.5, 0.012 + Math.random() * 0.03, near * 0.6 * (1 - w * 1.1), w); } // and lands
+});
 export const clink = gunfire((near, last) => clip(last ? 'smash' : 'ting', (last ? 1 : 0.75) * near, 0.9 + Math.random() * 0.2));
 export const slice = gunfire((near) => clip('slice', 1.05 * near));
 /** A microwave running, a tenth of a second at a time, and done. */

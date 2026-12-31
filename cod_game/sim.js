@@ -387,11 +387,13 @@ export function kit(g, e) {
   const { nades, guns, other } = CLASSES[classOf(e)], mine = armsOf(g, e) ? other : guns, none = Object.fromEntries(Object.keys(LOADS).map((k) => [k, 0]));
   return { ...all(g), ...none, nades, w: mine[0][0], ...Object.fromEntries(mine.map(([w, n]) => [WEAPONS[w].special, n])) };
 }
+/** Has it only just come, and used nothing yet? Then it may still change what it carries. */
+const fresh = (g, e) => { const { came = -99 } = e, full = stock(e.lo); return g.t - came < 6 || (g.t - came < 20 && (e.loud ?? -99) < came && (e.soft ?? -99) < came && e.nades >= full.nades && e.nades2 >= full.nades2); };
 /** Somebody picks what to carry. It counts from their next life, or at once before it begins, on the way in, or just after they have come. */
 export function equip(g, e, lo) {
   if (!carries(g, e)) return false;
   e.next = cleanLoadout(lo);
-  if (!e.dead && (touring(g) || e.boat || g.t - (e.came ?? -99) < 6)) { const { armor, shield } = e; Object.assign(e, kit(g, e), { cool: 0, fired: 0, armor, shield }); }
+  if (!e.dead && (g.range || touring(g) || e.boat || fresh(g, e))) { const { armor, shield } = e; Object.assign(e, kit(g, e), { cool: 0, fired: 0, armor, shield }); }
   return true;
 }
 /** A killstreak tops up grenades and any big weapon you hold. */
@@ -2558,15 +2560,23 @@ function chip(g, { x, y, z, vx, vy, vz, by }) {
 /** Advance the match. Remote cod are moved by online.js instead. input: { x: right, z: forward, yaw, pitch, w: weapon, deep: railcod through walls, fire, toss, slap, slide, jump } */
 // ---------- the test range ----------
 /** A match with nobody in it but you, and cod that stay where they are put. */
-export function createRange(seed = 1) {
-  const g = createGame({ map: YARD.id, seed, bots: YARD.targets.length, rules: { guns: 'all', ammo: 'endless', armor: false, gold: false, respawn: 2, cods: 2 } });
+/** lo: a loadout to try there, instead of every weapon. Its clips run out, to see how it loads, but there is always another. */
+export function createRange(seed = 1, lo = null) {
+  const g = createGame({ map: YARD.id, seed, bots: YARD.targets.length, rules: { guns: 'all', ammo: lo ? 'normal' : 'endless', ...(lo ? { mode: 'solo', kits: 2 } : {}), armor: false, gold: false, respawn: 2, cods: 2 } });
   g.rules.goal = Infinity;
   g.range = true;
   g.ents[0].copter = true;
   g.ents[0].salvo = 1; // as many as you like here
   g.ents.forEach((e, i) => { if (i) { Object.assign(e, { bot: false, dummy: YARD.targets[i - 1] }); spawn(g, e); hold(g, e); } });
+  if (lo) equip(g, g.ents[0], lo);
   g.events.length = 0;
   return g;
+}
+/** Never short of anything there. */
+function supply(g, e) {
+  const full = stock(e.lo);
+  for (const [k, w] of [['prime', PRIME], ['sidearm', SIDE]]) { const { clip } = gunOf(e, w); if (e[k] <= clip) e[k] += full[k] - clip; }
+  for (const k of ['nades', 'nades2']) if (e[k] < full[k] && !(e.tossed > 0)) e[k]++;
 }
 /** Keep a target in its place, or going to and fro. */
 function hold(g, e) {
@@ -2610,6 +2620,7 @@ export function step(g, input, dt) {
     }
     if (g.winner) continue;
     if (e.dummy) { hold(g, e); continue; }
+    if (g.range && carries(g, e)) supply(g, e);
     if (e.chute && e.remote && e.y < topAt(g.map, e.x, e.z) + 0.6) e.chute = 0;
     if (e.boat && (e.bot || e.remote) && ferried(g, e)) { if (e.bot) e.yaw = (six(g) ? facing(heli(g), e.boat) : Math.PI) + Math.sin(g.t * 0.7 + e.id) * 0.3; continue; }
     if (e.zombie) { runZombie(g, e, dt); continue; }

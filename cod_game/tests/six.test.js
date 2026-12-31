@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { RAIDS, groundAt, mapById, placeFor } from '../maps.js';
 import { cleanRules, played, tackled } from '../rules.js';
 import { clearings, createGame, crossOver, equip, fire, flood, inClip, placeAt, spawn, step, toss, wound } from '../sim.js';
-import { ARMS, BLAST, NADES, PHOSPHOR, PRIMARY, SIDEARM, SMOKE, bars, cleanLoadout, fitted, gunOf, gunWith, hurtAt, isGun, smoked } from '../arsenal.js';
+import { ARMS, BLAST, NADES, PHOSPHOR, PRIMARY, SIDEARM, SMOKE, bars, cleanFavourites, cleanLoadout, fitted, gunOf, gunWith, hurtAt, isGun, smoked } from '../arsenal.js';
 import { packShot, unpackShot } from '../online.js';
 import { CHARGE, LIFT, TEAM, aboard, guns, heli, pack, places, silenced, softened, standing, unpack } from '../six.js';
 
@@ -84,6 +84,12 @@ test('every gun fires its clip and changes it, with anything on it', () => {
     for (const e of g.events.splice(0)) if (e.type === 'shot') { const sent = packShot(e), back = unpackShot(JSON.parse(JSON.stringify(sent))); assert.ok(back.shot.arm === mine.code && e.shot.arm === mine.code); }
     g.shots.length = 0;
   }
+});
+test('five favourites, whatever has been written where they are kept', () => {
+  const one = [19, fitted(1, 2, 0), 12, 0, 4, 5, 3, 0];
+  assert.deepEqual(cleanFavourites([one, null, 'x', [99]]), [one, null, null, cleanLoadout([99]), null]);
+  for (const bad of [null, 'x', 7, {}]) assert.deepEqual(cleanFavourites(bad), [null, null, null, null, null]);
+  assert.equal(cleanFavourites(Array(50).fill(one)).length, 5);
 });
 test('what goes on a gun does what it says', () => {
   for (const [i, a] of ARMS.entries()) {

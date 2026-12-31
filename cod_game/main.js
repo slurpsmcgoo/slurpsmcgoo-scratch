@@ -18,7 +18,7 @@ import { SIGHTED, drawChute, drawCraft, drawLights, drawPlanes, drawSalvo, drawS
 import { FEATS, featFor, wonBy } from './feats.js';
 import { around, floorAt, ownMap } from './dig.js';
 import { AMMO, createGore } from './gore.js';
-import { ARMS, KINDS_OF, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, opticsFor, parts, stock } from './arsenal.js';
+import { ARMS, KINDS_OF, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, opticsFor, parts, stock } from './arsenal.js';
 import { WEED, tuft } from './ghillie.js';
 import { drawOwnWard, drawPad, drawWard, longCod, drawMine, modernGun, sightLine, rifle, flyingRocket, launcher } from './props.js';
 import { fought } from './fights.js';
@@ -92,7 +92,8 @@ let field = 'landing'; // which of the assaults, by its name in lists.js
 const arenaId = () => placeFor(rules.mode, rules.mode === 'landing' ? LISTS[field].of[0][1][0] : mapId);
 const isAssault = (list) => LISTS[list]?.of[0][0].mode === 'landing';
 /** Is it asked which side you want, before a match of this kind? Each of them keeps rules of its own. */
-const picksSide = (list) => isAssault(list) || list === 'six', ownRules = () => ['landing', 'six'].includes(rules.mode) || (own === 'tackle' && rules.kits === 2);
+const isBox = (list) => list === 'tackle' || list === 'hardbox'; // Tackle Box, with Hard Cod's rules or without
+const picksSide = (list) => isAssault(list) || list === 'six', ownRules = () => ['landing', 'six'].includes(rules.mode) || (isBox(own) && rules.kits === 2);
 /** Is this a party, and not just the menu's view of the club? */
 const partying = () => !!g.song;
 let rules = cleanRules(); // the match settings picked in the menu
@@ -136,7 +137,7 @@ function finest() {
 }
 finest();
 
-const floor = gfx?.rough(false), big = gfx?.rough(), small = gfx?.bricks(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), glass = gfx?.fine(true), ownGlass = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), turf = gfx?.rough(false, true), windowed = gfx?.panes(), war = gfx?.fine(true), outfits = gfx?.rough(true, true), roof = gfx?.rough(false);
+const floor = gfx?.rough(false), big = gfx?.rough(), small = gfx?.bricks(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), glass = gfx?.fine(true), faint = gfx && Object.assign(gfx.fine(true), { solid: 0.24 }), ownGlass = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), turf = gfx?.rough(false, true), windowed = gfx?.panes(), war = gfx?.fine(true), outfits = gfx?.rough(true, true), roof = gfx?.rough(false);
 let solid = big; // walls
 const rubble = new Map(); // and what has been broken, a square at a time
 const battle = createBattle();
@@ -188,7 +189,7 @@ function smash(p, [dx, dy, dz]) {
   const d = Math.hypot(dx, dy, dz) || 1, near = Math.max(0, 1 - Math.hypot(self().x - p.at[0], self().z - p.at[2]) / 34);
   if (!near) return;
   for (let i = 0; i < 9; i++) { const u = (Math.random() - 0.5) * p.w, k = 1 + Math.random() * 3; bits.push({ x: p.at[0] + (p.along ? u : 0), y: p.at[1] + (Math.random() - 0.5) * p.h, z: p.at[2] + (p.along ? 0 : u), vx: (dx / d) * k + Math.random() - 0.5, vy: (dy / d) * k + Math.random(), vz: (dz / d) * k + Math.random() - 0.5, spin: Math.random() * TAU, life: 1.2 + Math.random(), tint: [0.8, 0.93, 0.98], size: 0.2 + Math.random() * 0.16, shape: [0.12, 0.7], plain: -1, flash: 0.15 }); }
-  if (clock - tinkled > 0.07) { tinkled = clock; sound.clink(near, true); }
+  if (playingNow() && clock - tinkled > 0.07) { tinkled = clock; sound.pane(near * 1.2); }
 }
 /** Windows break when something goes through them: shots, and cod. Only to see and hear: nothing is stopped by them, so nobody else needs telling. */
 function windows() {
@@ -220,7 +221,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['arms', 'cday', 'going', 'setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'more', 'levels', 'spy', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'pads', 'leave', 'back'];
+const PARTS = ['arms', 'cday', 'going', 'setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'more', 'levels', 'spy', 'try', 'every', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'pads', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   unpeek();
@@ -287,20 +288,22 @@ let asking = null; // which kind of match to go into, once we know how good its 
 /** Before any match with bots: how good should they be? Online too, where matches of different levels are kept apart. */
 function askLevel(list) {
   mode = 'menu';
-  const landing = isAssault(list), sides = picksSide(list), side = store(sideKey(list)) ?? '0', watching = sides && side === '2', alone = (sides || list === 'tackle') && (watching || store('cod-alone') === '1');
+  const landing = isAssault(list), sides = picksSide(list), side = store(sideKey(list)) ?? '0', watching = sides && side === '2', alone = (sides || isBox(list)) && (watching || store('cod-alone') === '1');
   if (landing) store('cod-field', field = list);
-  const tackle = list === 'tackle';
+  const tackle = isBox(list);
+  if (tackle) store('cod-box', list);
   if ((sides || tackle) && (!ownRules() || own !== list)) { // each battle keeps settings of its own
     if (!ownRules()) others = rules;
     own = list;
     const rule = LISTS[list].of[0][0];
-    setRules({ ...cleanRules(), ...rule, dark: +(LISTS[list].dark === 1), ...saved(ownKey()), ...(tackle ? { kits: 2 } : { mode: rule.mode }) });
+    setRules({ ...cleanRules(), ...rule, dark: +(LISTS[list].dark === 1), ...saved(ownKey()), ...(tackle ? { kits: 2, ...(rule.hard ? { hard: 1 } : {}) } : { mode: rule.mode }) });
   }
-  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : tackle ? 'Two guns, two kinds of grenade, and only ammunition to find. ' : list === 'any' ? 'Online, with whoever is there. ' : ''}How good should the bots be?`, ...(sides || tackle ? ['cday'] : []), ...(alone && tackle ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
+  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : tackle ? `Two guns, two kinds of grenade, and only ammunition to find.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Online, with whoever is there. ' : ''}${tackle ? '' : 'How good should the bots be?'}`, ...(sides || tackle ? ['cday'] : []), ...(alone && tackle ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
   viewing = watching; // nobody to wait for, and nobody to be
   $('cday-alone').hidden = watching;
   $('cday-field').hidden = !landing;
   $('cday-side').hidden = !sides;
+  $('cday-box').hidden = !tackle;
   ['Attack', 'Defend'].forEach((s, i) => { $('cday-side').children[i].textContent = landing ? s : ['The Six', `The ${playedRules(rules).cods - rules.squad}`][i]; });
   $('cday-squad').hidden = list !== 'six' || !alone;
   $('cday-foes').hidden = $('cday-squad').hidden;
@@ -308,12 +311,13 @@ function askLevel(list) {
   $('cday-foes').children[1].textContent = `Fair: ${16 + 7 * rules.squad}`;
   $('cday-foes').lastElementChild.textContent = 64 - rules.squad;
   asking = alone ? null : list;
-  const on = { 'cday-field': list, 'cday-side': side, 'cday-alone': alone ? '1' : '0' };
+  const on = { 'cday-box': list, 'cday-field': list, 'cday-side': side, 'cday-alone': alone ? '1' : '0' };
   for (const [id, v] of Object.entries(on)) for (const b of $(id).children) b.setAttribute('aria-checked', b.dataset.v === v);
   $('levels').querySelector(`[data-l=${level}]`)?.setAttribute('aria-current', 'true'); // what it was last time
   $('going').hidden = true;
   if (!alone) findGoing(list);
 }
+$('cday-box').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v && v !== own) { sound.change(); askLevel(v); } });
 for (const id of ['cday-side', 'cday-alone']) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; store(id === 'cday-side' ? sideKey(own) : 'cod-alone', v); sound.change(); askLevel(own); });
 for (const [id, k] of [['cday-squad', 'squad'], ['cday-foes', 'foes']]) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; setRules({ ...rules, [k]: +v }); store(ownKey(), JSON.stringify(rules)); sound.change(); askLevel(own); });
 const sideKey = (list) => (list === 'six' ? 'cod-six-side' : 'cod-side');
@@ -333,7 +337,7 @@ $('makers').firstElementChild.innerHTML = codIcon('#8a6238');
 $('play').firstElementChild.innerHTML = $('onward').firstElementChild.innerHTML = codIcon('#ffd76a');
 // ---------- one tap to play (lists.js) ----------
 let quickly = null; // what we are playing that way, on this device: { list, last }
-const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], drop: ['#7f8fc9', '#39457d', codIcon('#c9c6a4')], bulge: ['#c9dbe6', '#6d8796', tankIcon], six: ['#8fa3a0', '#3a4c4e', codIcon('#2f3b3f')], gilled: ['#8fa45a', '#46562a', codIcon('#5c6b34')], tackle: ['#e2b06a', '#8d5f24', codIcon('#3a3d44')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
+const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], drop: ['#7f8fc9', '#39457d', codIcon('#c9c6a4')], bulge: ['#c9dbe6', '#6d8796', tankIcon], six: ['#8fa3a0', '#3a4c4e', codIcon('#2f3b3f')], gilled: ['#8fa45a', '#46562a', codIcon('#5c6b34')], hardbox: ['#b59a6c', '#5f4a28', codIcon('#3a3d44')], tackle: ['#e2b06a', '#8d5f24', codIcon('#3a3d44')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
 const PLACES = { six: 'Fort Codworth, after dark.', landing: 'Codmandy Beach, June 1944.', drop: 'Sainte-Morue, the night before C-Day.', bulge: 'The Codennes, December 1944.' };
 const FIELDS = Object.keys(LISTS).filter(isAssault);
 $('cday-field').innerHTML = FIELDS.map((k) => `<button type="button" role="radio" data-v="${k}" style="--c:${LOOKS[k][0]}"><b>${LISTS[k].name}</b><small>${LISTS[k].says.replace(/\.? ?(64 cod, )?1944$/, '')}</small></button>`).join('');
@@ -342,7 +346,7 @@ $('cday-field').addEventListener('click', (e) => { const v = e.target.closest('[
 const assaultCard = `<button type="button" data-q="assault" style="--c:#c9b98a;--d:#7d6d42">${tankIcon}<span>Assault<small>Three battles of 1944</small></span></button>`;
 const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
 $('lists').innerHTML = assaultCard + ['six', 'tackle', 'gilled', 'big', 'quick', 'squads', 'zombies'].map(listCard).join('');
-$('lists-too').innerHTML = ['hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
+$('lists-too').innerHTML = ['hard', 'hardbox', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
 /** trivia: with bottles on the bottom, and questions in them. */
 function codLife(trivia = false) {
@@ -361,7 +365,7 @@ const LIVES = { '#codlife': false, '#codlifetrivia': true }, asksLife = () => Ob
 $('realistic').addEventListener('click', () => codLife());
 $('curious').addEventListener('click', () => codLife(true));
 addEventListener('hashchange', () => { if (location.hash === '#assault' && demo() && !net) askLevel(field); if (asksLife() && demo() && !net) codLife(LIVES[location.hash]); });
-for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) askLevel(b.dataset.q === 'assault' ? field : b.dataset.q); });
+for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) askLevel(b.dataset.q === 'assault' ? field : b.dataset.q === 'tackle' && store('cod-box') === 'hardbox' ? 'hardbox' : b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
 $('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
 /** Into a match of this kind at once: whichever is going on the server, or a new one there, or if that can't be, one on this device. */
@@ -526,6 +530,17 @@ $('watch').addEventListener('click', () => {
 /** How many we have codded with gun i, and what we last put on each. */
 const withGun = (i) => Number(tried()[`arm.${i}`]) || 0, chosenWraps = () => { const v = saved('cod-wraps'); return v && typeof v === 'object' ? v : {}; };
 const wornBy = (i) => { const w = chosenWraps()[i]; return Number.isInteger(w) && (wrapped(w, withGun(i)) || (owner() && master)) ? w : 0; };
+/** Loadouts we have kept, on this device. place: the one we took last, which is the one to change. */
+const favourites = () => cleanFavourites(saved('cod-favourites')), same = (a, b) => !!a && !!b && `${a}` === `${b}`, short = (l) => ARMS[l[0]].name;
+const keepIn = (n, l) => { const all = favourites(); all[n] = l; store('cod-favourites', JSON.stringify(all)); };
+let place = -1;
+/** Carry this: from the next life, or at once if that hasn't begun. */
+function carry(l) {
+  lo = l;
+  store('cod-loadout', JSON.stringify(lo));
+  if (equip(g, self(), lo)) input.w = self().w;
+  if (net && !(net instanceof Host)) net.link.send({ k: 'lo', l: lo });
+}
 let lo = cleanLoadout(null), tray = 0, deploy = null; // which part is open: 0 primary, 1 sidearm, 2 grenades
 /** The page of guns, before a match. go: what starts it. */
 function openArms(go, midway = false) {
@@ -537,18 +552,22 @@ function openArms(go, midway = false) {
   if (!midway) mode = 'menu';
   backTo = midway ? go : () => (from && (page || ownRules()) ? askLevel(from) : openSolo());
   playing2 = midway;
+  place = favourites().findIndex((l) => same(l, lo));
   showArms();
 }
 /** The same page in the middle of a match. What is picked counts from the next life. */
 function armsNow() {
-  if (mode !== 'play') return;
+  if (mode !== 'play' && mode !== 'paused') return;
   pause();
-  const go = () => { lo = cleanLoadout(saved('cod-loadout')); if (equip(g, self(), lo)) input.w = self().w; if (net && !(net instanceof Host)) net.link.send({ k: 'lo', l: lo }); $('resume').click(); };
+  const go = () => { if (g.range && !carries(g, self())) return toRange(true); carry(cleanLoadout(saved('cod-loadout'))); $('resume').click(); };
   openArms(go, true);
+  if (g.range) backTo = () => $('resume').click(); // as you were
 }
 const choice = (group, now, list) => `<div class="pick parts" role="radiogroup" aria-label="${group[1]}"><b>${group[1]}</b>${list.map(([v, a, b]) => `<button type="button" role="radio" data-${group[0]}="${v}" aria-checked="${v === now}">${a}<small>${b}</small></button>`).join('')}</div>`;
 function showArms() {
   const tabs = `<div class="pick" role="tablist" aria-label="Part">${['Primary', 'Sidearm', 'Grenades'].map((s, i) => `<button type="button" role="tab" data-tray="${i}" aria-checked="${tray === i}" aria-selected="${tray === i}">${s}</button>`).join('')}</div>`;
+  const kept = favourites(), on = kept.findIndex((l) => same(l, lo)), mine = on < 0 && kept[place] ? place : on;
+  const favs = `<h2>Favourites</h2><div class="favs">${kept.map((l, n) => `<button type="button" data-fav="${n}" aria-pressed="${n === on}" aria-label="${l ? `Favourite ${n + 1}: ${short(l)}, ${ARMS[l[2]].name}` : `Save this as favourite ${n + 1}`}"${l ? '' : ' class="none"'}><b>${n + 1}</b><small>${l ? short(l) : 'Save'}</small></button>`).join('')}</div>${mine < 0 ? kept.every(Boolean) ? '<p>All five are in use. Take one, change it, and save over it.</p>' : '' : `<div class="pick">${on < 0 ? `<button type="button" data-over="${mine}">Save over ${mine + 1}</button>` : ''}<button type="button" data-clear="${mine}">Clear ${mine + 1}</button></div>`}`;
   let body;
   if (tray === 2) body = [4, 5].map((k, n) => `<h2>${n ? 'And' : 'First'}</h2><div class="racks" role="radiogroup" aria-label="Grenade ${n + 1}">${NADES.map((q, i) => `<button type="button" role="radio" data-nade="${k}:${i}" aria-checked="${lo[k] === i}"><b>${q.name}</b><small>${q.what}, ${q.many}</small></button>`).join('')}</div><p>${NADES[lo[k]].says}</p>`).join('');
   else {
@@ -559,12 +578,19 @@ function showArms() {
     body = `<p class="says"><b>${gun.name}.</b> ${gun.says}</p><div class="bars">${bars(gun).map(([s, v]) => `<span>${s}</span><u><i style="width:${v}%"></i><s style="left:${bare[s]}%"></s></u>`).join('')}</div>
       <div class="racks" role="radiogroup" aria-label="Gun">${rack}</div>${choice(['muzzle', 'Muzzle'], muzzle, list(MUZZLES))}${choice(['optic', 'Optic'], optic, list(OPTICS, opticsFor(i)))}${choice(['rail', 'Rail'], rail, list(RAILS))}${says.map((q) => `<p><b>${q.name}:</b> ${q.says}.</p>`).join('')}<h2>Skins <small>${withGun(i)} codded with it</small></h2><div class="skins" role="radiogroup" aria-label="Skin">${WRAPS.map((_, w) => { const q = wrapOf(i, w), open = wrapped(w, withGun(i)) || (owner() && master); return `<button type="button" role="radio" data-wrap="${w}" aria-checked="${lo[6 + tray] === w}" ${open ? '' : 'disabled '}style="--c:${q?.skin.body ?? '#3a3f46'};--d:${q?.skin.marks ?? '#23262b'}"><u></u>${q?.name ?? WRAPS[0].name}${open ? '' : `<small>${withGun(i)} of ${WRAPS[w].at}</small>`}</button>`; }).join('')}</div>`;
   }
-  $('arms').innerHTML = `${tabs}${body}<button type="button" class="go" id="deploy">${codIcon('#2f3b3f')}<span>${playing2 ? 'Back to it' : 'Deploy'}<small>${ARMS[lo[0]].name}, ${ARMS[lo[2]].name}, ${pouchName(NADES[lo[4]]).toLowerCase()} and ${pouchName(NADES[lo[5]]).toLowerCase()}</small></span></button>`;
+  $('arms').innerHTML = `${favs}${tabs}${body}<button type="button" class="go" id="deploy">${codIcon('#2f3b3f')}<span>${playing2 ? 'Back to it' : 'Deploy'}<small>${ARMS[lo[0]].name}, ${ARMS[lo[2]].name}, ${pouchName(NADES[lo[4]]).toLowerCase()} and ${pouchName(NADES[lo[5]]).toLowerCase()}</small></span></button>`;
 }
 $('arms').addEventListener('click', (e) => {
   const b = e.target.closest('button'), d = b?.dataset;
   if (!b) return;
   if (b.id === 'deploy') return deploy?.();
+  if (d.fav !== undefined) { // take what is there, or keep what we have
+    const n = +d.fav, had = favourites()[n];
+    if (had) { lo = had; store('cod-loadout', JSON.stringify(lo)); } else keepIn(n, lo);
+    place = n;
+  }
+  if (d.over !== undefined) keepIn(+d.over, lo);
+  if (d.clear !== undefined) { keepIn(+d.clear, null); place = -1; }
   const at = tray * 2, was = parts(lo[at + 1] ?? 0), next = [...lo];
   if (d.tray !== undefined) tray = +d.tray;
   if (d.gun !== undefined) { next[at] = +d.gun; next[at + 1] = fitOut(was[0], was[1] < opticsFor(+d.gun) ? was[1] : 1, was[2]); }
@@ -602,9 +628,12 @@ function regrade(l) {
   play();
   tell(LEVELS.find(([id]) => id === l)[2]);
 }
-const toRange = () => { const game = createRange((Date.now() % 1e9) | 0); game.ents[0].skin = skin; enter(game, 0); tell('Shoot anything. Pause to put it all back'); };
-$('range').addEventListener('click', toRange);
-$('reset').addEventListener('click', toRange);
+/** mine: with our own loadout, and not with every weapon there is. */
+const toRange = (mine) => { const game = createRange((Date.now() % 1e9) | 0, mine ? cleanLoadout(saved('cod-loadout')) : null); game.ents[0].skin = skin; enter(game, 0); tell(mine ? `Shoot anything. ${touch ? 'Pause' : 'L'} to change your loadout` : `Shoot anything. ${touch ? 'Pause' : 'Press L, or pause,'} to try your own loadout`); };
+$('range').addEventListener('click', () => toRange(false));
+$('reset').addEventListener('click', () => toRange(carries(g, self())));
+$('try').addEventListener('click', () => armsNow());
+$('every').addEventListener('click', () => toRange(false));
 /** Follow the next cod still in the game, or the one before. */
 function follow(way) {
   const on = [...folk(g).filter((e) => !e.dead || !oneLife(e)).sort((p, q) => (six(g) ? p.team - q.team : 0)), ...g.copters.map((c) => ({ id: COPTER + c.by }))], i = on.findIndex((e) => e.id === fly.on);
@@ -786,14 +815,14 @@ function levelCard() {
 const verdict = () => (six(g) && g.winner ? (g.won ? 'Cod Team Six is no more' : 'Cod Team Six got away') : g.wave ? `${fresh ? 'New record! ' : ''}You got to wave ${g.wave.n}` : g.won !== null ? `${TEAMS[g.won].name} win${!fly && self().team === g.won ? '. That’s you!' : ''}` : g.winner.id === seat ? 'You are the top cod!' : `${g.winner.name} is the top cod`);
 const triumph = () => !!fly || (g.wave ? !!fresh : g.won !== null ? self().team === g.won : g.winner.id === seat);
 const FLYING = touch ? 'Left thumb flies where you look, right thumb looks. The arrows follow a cod, and its name switches between behind it and its eyes.' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click or E for the next cod, Q for the last, right-click or R for its eyes.';
-const HELP = touch ? 'Left thumb swims, right thumb aims. Push the left one only halfway and nobody hears you.' : 'WASD to swim, X to go slowly and make no noise, mouse to aim and fire, 1 to 0 or wheel to switch guns, R to reload, F to slap, G to throw, E to swap the gun you hold for one on the ground, E also to get in and out of a tank, H to call the cod copter when you have one, and again to aim its gun, B for a map to aim the big guns on. Right-click changes shells in a tank, and otherwise fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
+const HELP = touch ? 'Left thumb swims, right thumb aims. Push the left one only halfway and nobody hears you.' : 'WASD to swim, X to go slowly and make no noise, mouse to aim and fire, 1 to 0 or wheel to switch guns, R to reload, F to slap, G to throw, T for your other kind of grenade, E to swap the gun you hold for one on the ground, E also to get in and out of a tank, H to call the cod copter when you have one, and again to aim its gun, B for a map to aim the big guns on. Right-click changes shells in a tank, and otherwise fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1, 3, 2][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (!b) return; const l = b.dataset.l, q = asking; if (mode !== 'paused' && !viewing && choosesGuns(q)) openArms(() => (q ? quickPlay(q, l) : against(l))); else if (mode === 'paused' && fly) regrade(l); else if (viewing) startWatching(l); else if (asking) quickPlay(asking, l); else against(l); });
 $('resume').addEventListener('click', play);
 function pause() {
   if (mode !== 'play') return;
   mode = 'paused';
-  showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice waits while you’re here, but we’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(line && !line.found ? ['elsewhere'] : []), ...(g.range ? ['reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row', 'feel', 'sizes');
+  showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice waits while you’re here, but we’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(line && !line.found ? ['elsewhere'] : []), ...(g.range ? ['try', ...(carries(g, self()) ? ['every'] : []), 'reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row', 'feel', 'sizes');
   sizes();
   if (line) sayElsewhere(g.map.id);
   if (fly) markLevel();
@@ -2189,7 +2218,7 @@ addEventListener('keydown', (e) => {
   if (picksKit() && !e.repeat && (front(g) || six(g)) && /^Digit[56]$/.test(e.code)) { const t = +e.code[5] - 5; if (t !== self().team) pickSide(t); return; }
   if (picksKit() && !e.repeat && !six(g)) { const map = !!self().dead && g.sectors.length > 0 && !front(g); if (map && e.code === 'KeyC') return suit((classOf(self()) + 1) % CLASSES.length); if (!map && /^Digit[1-4]$/.test(e.code)) return suit(+e.code[5] - 1); }
   if (/^Digit\d$/.test(e.code) && self().dead && g.sectors.length) return choose(+e.code[5] - 1);
-  if (e.code === 'KeyL' && !e.repeat && carries(g, self()) && !six(g)) return armsNow();
+  if (e.code === 'KeyL' && !e.repeat && (g.range || (carries(g, self()) && !six(g)))) return armsNow();
   if (e.code === 'KeyT' && !e.repeat && carries(g, self())) return otherPouch();
   if (/^Digit[12]$/.test(e.code) && carries(g, self())) return take(PRIME + +e.code[5] - 1);
   if (/^Digit\d$/.test(e.code)) take((+e.code[5] + 9) % 10);
@@ -2253,14 +2282,15 @@ let sided2 = null; // the match we have asked in
 /** The classes, to come back as or to begin as. */
 function showKit() {
   if (mode === 'play' && six(g) && !fly && sided2 !== g) { sided2 = g; const t = store('cod-six-side'); if (['0', '1'].includes(t) && touring(g) && +t !== self().team) pickSide(+t); }
-  if (mode === 'play' && !fly && !demo() && carries(g, self()) && !self().dead && armed !== g) { armed = g; lo = cleanLoadout(saved('cod-loadout')); if (equip(g, self(), lo)) input.w = self().w; if (net && !(net instanceof Host)) net.link.send({ k: 'lo', l: lo }); }
+  if (mode === 'play' && !fly && !demo() && carries(g, self()) && !self().dead && armed !== g) { armed = g; carry(cleanLoadout(saved('cod-loadout'))); }
   if (mode === 'play' && front(g) && !fly && sided2 !== g) { sided2 = g; const t = store('cod-side'); if (['0', '1'].includes(t) && +t !== self().team) pickSide(+t); }
   const me = self(), on = picksKit(), c = $('kit'), early = touring(g), map = g.sectors.length && !front(g) && !early; // the big map is up as well, and has the numbers
   if (c.hidden === on) c.hidden = !on;
   if (!on) return;
   c.classList.toggle('aside', !!map);
+  c.classList.toggle('own', carries(g, me) && !early); // above the thumbs' buttons, on a phone held upright
   if (carries(g, me) && !six(g)) {
-    const now = cleanLoadout(me.next ?? me.lo), html = `<button type="button" data-arms>${touch ? '' : '<kbd>L</kbd> '}Loadout<small>${ARMS[now[0]].name}, ${ARMS[now[2]].name}</small></button>`;
+    const now = cleanLoadout(me.next ?? me.lo), html = `<button type="button" data-arms>${touch ? '' : '<kbd>L</kbd> '}Loadout<small>${ARMS[now[0]].name}, ${ARMS[now[2]].name}</small></button>${((all) => (all.some(Boolean) ? `<div class="favs">${all.map((l, n) => (l ? `<button type="button" data-fav="${n}" aria-pressed="${same(l, now)}" aria-label="Favourite ${n + 1}: ${short(l)}, ${ARMS[l[2]].name}"><b>${n + 1}</b><small>${short(l)}</small></button>` : '')).join('')}</div>` : ''))(favourites())}`;
     if (kitted !== html) c.innerHTML = kitted = html;
     return;
   }
@@ -2275,7 +2305,7 @@ function showKit() {
 let pounded = 0; // when the last shell from the ships landed
 const boomed = []; // how lately each of them fired
 let kitted = '', heard = -1; // what is on the buttons, and the last shell we heard coming
-$('kit').addEventListener('pointerdown', (e) => { if (e.target.closest('[data-arms]')) { e.preventDefault(); e.stopPropagation(); return armsNow(); } const k = e.target.closest('[data-k]')?.dataset.k, t = e.target.closest('[data-side]')?.dataset.side; if (t !== undefined) { e.preventDefault(); e.stopPropagation(); if (+t !== self().team) pickSide(+t); } if (k !== undefined) { e.preventDefault(); e.stopPropagation(); suit(+k); } });
+$('kit').addEventListener('pointerdown', (e) => { if (e.target.closest('[data-arms]')) { e.preventDefault(); e.stopPropagation(); return armsNow(); } const f = e.target.closest('[data-fav]')?.dataset.fav; if (f !== undefined) { e.preventDefault(); e.stopPropagation(); const l = favourites()[+f]; if (l) { carry(l); sound.change(); } return; } const k = e.target.closest('[data-k]')?.dataset.k, t = e.target.closest('[data-side]')?.dataset.side; if (t !== undefined) { e.preventDefault(); e.stopPropagation(); if (+t !== self().team) pickSide(+t); } if (k !== undefined) { e.preventDefault(); e.stopPropagation(); suit(+k); } });
 let plannedAt = 0;
 /** The map in the corner, on arenas big enough to get lost in, and with sectors everywhere. While you are out it is where you pick your way back. */
 function showPlan() {
@@ -2587,7 +2617,10 @@ function hud(me) {
   [...$('armor').children].forEach((c, i) => { c.hidden = i >= Math.ceil(me.armor); });
   const mineNow = me.lo && carries(g, me) ? NADES[me.lo[4 + (me.second ? 1 : 0)]] : null, have = mineNow && me.second ? me.nades2 : me.nades;
   $('pouch').hidden = !mineNow || me.dead > 0;
-  if (mineNow) $('pouch').innerHTML = `${touch ? '' : '<kbd>T</kbd> '}${pouchName(mineNow)} <b>${have}</b>`;
+  if (mineNow) { // on a keyboard: what G throws, and what T changes to
+    const other = NADES[me.lo[4 + (me.second ? 0 : 1)]];
+    $('pouch').innerHTML = touch ? `${pouchName(mineNow)} <b>${have}</b>` : `<kbd>G</kbd> ${pouchName(mineNow)} <b>${have}</b> <small><kbd>T</kbd> ${pouchName(other)} ${me.second ? me.nades : me.nades2}</small>`;
+  }
   $('toss').style.color = mineNow ? POUCH[me.lo[4 + (me.second ? 1 : 0)]] : '';
   const bag = mineNow ? mineNow.many : Math.max(g.rules.nades, me.nades); // Cod School starts you with none, and gives some for a right answer
   if ($('bag').children.length !== bag) $('bag').innerHTML = `<i>${FAT}</i>`.repeat(bag);
@@ -2831,6 +2864,8 @@ const BULLET = 700; // metres a second
 const beams = []; // railcod shots, fading
 const pinned = []; // cod spiked to walls
 const guarded = new Map(); // whose shield was hit → when
+/** Does it have a shield to be seen? The Six wear theirs, as a vest (gear.js). */
+const warded = (e) => e.armor > 0 && !six(g);
 const sprung = new Map(); // which jump pad → when it last threw somebody
 const slaps = new Map(); // who is slapping → when they started
 /** Whoever a railcod catches flies to the wall and stays there. */
@@ -3386,7 +3421,7 @@ function react(events, playing) {
       if (e.how === 'zap') { sound.ding(e.id === seat || e.by === seat ? +playing : near(who.x, who.z)); sticks(who); }
       if (e.how === 'rail') { pin(who, e); sound.spike(e.id === seat ? +playing : near(...[e.at[0], e.at[2]])); }
       if (gory) {
-        if (e.ward !== undefined && e.how !== 'zap') gore.ward(who, e.ward);
+        if (e.ward !== undefined && e.how !== 'zap' && !six(g)) gore.ward(who, e.ward);
         const b = blasts.at(-1), from = ['rocket', 'lob', 'nade', 'keg', 'salvo', 'tank'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : d;
         if (['plate', 'saw', 'dart'].includes(e.how)) gore.kill(who, 'plate', Number(e.dx) || dx / d, Number(e.dz) || dz / d, tint(e.id), e.edge || (e.how === 'saw' && who.id % 2) ? 1 : 0, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
         else gore.kill(who, ['keg', 'lob', 'salvo', 'tank', 'squash'].includes(e.how) ? 'rocket' : ['mini', 'smg', 'mg', 'copter', 'bite', 'spit', 'snipe', 'musket', 'codonet', 'slam', 'sting', 'garand', 'tommy', 'karbine', 'mp'].includes(e.how) ? 'shot' : e.how === 'pop' ? 'rocket' : e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
@@ -3463,7 +3498,7 @@ function update(dt) {
   if (gory && (mode !== 'paused' || net)) {
     for (const e of g.ents) if (!e.dead && !e.off && !e.zombie && e.hp <= 3 && Math.random() < dt * [30, 22, 11, 4][Math.floor(e.hp)]) gore.leak(e.x, e.y + 0.6, e.z);
     for (const p of pinned) if (clock - p.t < 7 && (p.wet -= dt) < 0) { p.wet = 0.09; gore.leak(p.at[0], p.at[1] - 0.2, p.at[2]); }
-    gore.step(Math.min(dt, 0.04), g.map, g.ents.filter((e) => e.armor > 0 && !e.dead && !e.off).map((e) => ({ x: e.x, y: e.y + middle(e), z: e.z, yaw: e.yaw })));
+    gore.step(Math.min(dt, 0.04), g.map, g.ents.filter((e) => warded(e) && !e.dead && !e.off).map((e) => ({ x: e.x, y: e.y + middle(e), z: e.z, yaw: e.yaw })));
   }
   for (const s of g.shots) if (s.rocket && mode !== 'paused') bits.push({ x: s.x, y: s.y, z: s.z, vx: 0, vy: 2, vz: 0, spin: Math.random() * TAU, life: 0.5, tint: Math.random() < 0.4 ? [1, 0.6, 0.2] : [0.94, 0.94, 0.9], size: 0.26 });
   while (pinned.length && clock - pinned[0].t > 12) pinned.shift();
@@ -3810,7 +3845,7 @@ function draw() {
     if (s < 1 && e.w !== 10) { const a = e.yaw + 1.1 - s * 2.2, [ax, , az] = heading(a); put(list, [x + ax * 1.35, y + 0.15, z + az * 1.35], [a, 0.2, 1.2], [0.26, 0.4, 1.3], SLAPPER, { wiggle: 1, speed: 30 }); }
   }
   for (const e of g.ents) { // a shield is a row of cod on their tails, round the front and sides
-    if (!(e.armor > 0) || e.dead || e.off || (e.id === seat && !menu)) continue;
+    if (!warded(e) || e.dead || e.off || (e.id === seat && !menu)) continue;
     drawWard(glassy, [mix(e.px, e.x), mix(e.py, e.y) + middle(e), mix(e.pz, e.z)], e.yaw, { left: e.armor, flash: Math.max(0, 0.5 - (clock - (guarded.get(e.id) ?? -9)) * 3) });
   }
   for (const s of g.drops) put(list, [s.x, s.y + 0.05, s.z], lie(...slopeAt(g.map, s.x, s.z), 0.8), [0.8, 0.08, 1.3], PICKED[s.kind].map((v) => v * 0.6), { plain: 1 });
@@ -3955,13 +3990,15 @@ function draw() {
     }
     if (hot && !calm && Math.random() < 0.6) { const a = Math.random() * TAU, u = Math.random() * r; bits.push({ x: c.x + Math.cos(a) * u, y: c.y + 0.4, z: c.z + Math.sin(a) * u, vx: Math.cos(a) * 2, vy: 3 + Math.random() * 4, vz: Math.sin(a) * 2, spin: a, life: 0.8, tint: [1, 0.97, 0.8], size: 0.22, flash: 0.4 }); }
   }
+  const lines2 = []; // seen through nearly altogether
   if (!menu && (six(g) || g.rules.kits === 2)) for (const e of g.ents) if (carries(g, e) && !e.dead && !e.off && !e.boat && gunOf(e)?.laser) { // a thin red one from under the barrel to wherever it points, and a spark there
     const at = e === self() && !fly ? [e.x, e.y, e.z, input.yaw, input.pitch] : [mix(e.px, e.x), mix(e.py, e.y), mix(e.pz, e.z), e.yaw, e.pitch], d = heading(at[3], at[4]), from = [at[0] + d[0] * 0.9 - d[2] * 0.3, at[1] + 0.85, at[2] + d[2] * 0.9 + d[0] * 0.3], top = at[1] + 1.15, far = rayWorld(g.map, at[0], top, at[2], ...d, 60), to = [at[0] + d[0] * far, top + d[1] * far, at[2] + d[2] * far];
     let end = to; for (const o of g.ents) if (o !== e && !o.dead && !o.off && allies(g, o, e) === false) { const k = (o.x - at[0]) * d[0] + (o.y + 0.9 - top) * d[1] + (o.z - at[2]) * d[2]; if (k > 0 && k < far && Math.hypot(at[0] + d[0] * k - o.x, top + d[1] * k - o.y - 0.9, at[2] + d[2] * k - o.z) < 0.55) end = [at[0] + d[0] * (k - 0.4), top + d[1] * (k - 0.4), at[2] + d[2] * (k - 0.4)]; }
     const v = end.map((q, i) => q - from[i]), l = Math.hypot(...v);
-    if (l > 0.5) put(list, from.map((q, i) => q + v[i] / 2), [Math.atan2(-v[0], -v[2]), Math.asin(v[1] / l), 0], [0.012, 0.014, l], [1, 0.1, 0.08], { plain: 1, flash: 0.22 });
+    if (l > 0.5) put(lines2, from.map((q, i) => q + v[i] / 2), [Math.atan2(-v[0], -v[2]), Math.asin(v[1] / l), 0], [0.012, 0.014, l], dark ? [0.3, 0.03, 0.024] : [1, 0.1, 0.08], { plain: 1, flash: 0.22 });
     put(list, end, [clock * 3, 0, 0], [0.09, 0.1, 0.1], [1, 0.12, 0.08], { plain: 1, flash: 0.6 });
   }
+  faint.set(lines2);
   const spot = g.salvo ?? (pointing && !menu ? offPlan(g, side(), ...mark2) : null);
   if (spot && !menu) { // a ring of red cod round where they will land, and a tall one in the middle
     const slow = calm ? 0 : clock * 0.5, beat = calm ? 0.25 : 0.25 + 0.15 * Math.sin(clock * 4);
@@ -4093,7 +4130,7 @@ function draw() {
   document.body.classList.toggle('hard', hard() && !menu);
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0, club: dark ? MOON : null, hot: dark ? COLD : null });
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12, club: dark ? MOON : null, hot: dark ? COLD : null });
-  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, ...rubble.values(), pools, loose, turf] : [floor, ...rubble.values(), pools, loose, turf, roof], inked: [solid, crowd, outfits], glass: [windowed, glass], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null });
+  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > (g.map.boxes.find((b) => b.roof)?.h ?? 99) - 0.3) ? [floor, ...rubble.values(), pools, loose, turf] : [floor, ...rubble.values(), pools, loose, turf, roof], inked: [solid, crowd, outfits], glass: [windowed, glass, faint], fog: vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null });
 
   if (arming && (demo() || mode === 'paused') && !champion) { // the gun, turning a little above the page, or the grenades
     const one = [], beside = aspect > 1, half = Math.tan(0.5), low = $('head').getBoundingClientRect().top + (parseFloat(getComputedStyle($('head')).paddingTop) || 0), room = low - notch, sway = calm ? 0 : Math.sin(clock * 0.6) * 0.35;
@@ -4247,7 +4284,7 @@ function draw() {
     if (blazing && along && zoom > 0.5) star(true);
     hand.set(gun);
     const front = []; // your own shield, along the bottom
-    if (me.armor > 0) drawOwnWard(front, me.armor, Math.max(0, 0.5 - (clock - (guarded.get(me.id) ?? -9)) * 3));
+    if (warded(me)) drawOwnWard(front, me.armor, Math.max(0, 0.5 - (clock - (guarded.get(me.id) ?? -9)) * 3));
     ownGlass.set(front);
     const o = [0, 0, 0];
     gfx.draw(viewProjection(o, 0, 0, 0, touch ? 1.22 : 1, aspect, 0.05, 10), o, clock, { inked: [hand], glass: [ownGlass], onTop: true, fog: 0, ink: 0.006, club: aloftNow ? INFRARED : dark ? MOON : club && [2, club[1], 0, 0], hot: aloftNow ? COLD : dark ? LAMP : null });
