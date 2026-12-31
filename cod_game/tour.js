@@ -1,7 +1,7 @@
 // The look round before a match: a handful of views, one after another, for TOUR seconds, while everybody waits at their start.
 // Worked out on each device from the match as it stands. Pure.
 import { groundAt } from './maps.js';
-import { homeward, letter } from './sectors.js';
+import { battle, homeward, letter } from './sectors.js';
 import { TOUR, allies, rayWorld, sitesOf, topAt } from './sim.js';
 import { usable } from './tank.js';
 
@@ -43,7 +43,7 @@ export function tourOf(g, me, title, kind) {
   const tag = (s, text, up = 2.2) => [s.x, s.y + up, s.z, text], named = (e) => [e.x, e.y + 1.7, e.z, e === me ? 'You' : e.name, `name team${g.teams ? e.team : ''}`], home = g.teams ? homeward(g, me.team) : [0, 1], back = Math.atan2(home[0], home[1]);
   const wide = Math.min(70, size * 1.15);
   out.push({ ...view(g, 0, 0, wide, wide * 0.62, back, 0), say: title, small: kind });
-  if (g.sectors.length) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Sectors', small: 'Hold more of them than the others', tags: g.sectors.map((s, i) => [s.x, s.y + 4, s.z, letter(i)]) });
+  if (g.sectors.length) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: battle(g) ? 'The middle' : 'Sectors', small: battle(g) ? 'Take it, and hold it' : 'Hold more of them than the others', tags: g.sectors.map((s, i) => [s.x, s.y + 4, s.z, letter(i)]) });
   if (g.flags.length) { const f = g.flags.find((q) => q.team !== me.team); out.push({ ...view(g, f.x, f.z, 9, 5, back + Math.PI), say: 'Their cod', small: 'Bring it home', tags: [tag(f, 'Their cod', 2.6)] }); }
   if (g.bomb) { const s = sitesOf(g.map, 1 - g.bomb.attack), [a, b] = s; out.push({ ...view(g, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.max(16, Math.hypot(a[0] - b[0], a[1] - b[1])), 16, back, 0), say: 'Sites A and B', small: me.team === g.bomb.attack ? 'Plant the bomb at one of them' : 'Keep the bomb away from them', tags: s.map(([x, z], i) => [x, groundAt(g.map, x, z) + 2, z, 'AB'[i]]) }); }
   const tanks = g.tanks.filter(usable);

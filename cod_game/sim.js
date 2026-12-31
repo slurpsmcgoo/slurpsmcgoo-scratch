@@ -2,7 +2,7 @@
 // Metres and seconds. Yaw 0 looks along -z, and yaw grows to the left.
 
 import { dug, holds, DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
-import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders, settleIn } from './sectors.js';
+import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders, settleIn, outFor } from './sectors.js';
 import { EACH, LESSON, QUESTIONS, mark } from './trivia.js';
 import { RANGE as YARD, groundAt, mapById, placeFor, slopeAt } from './maps.js';
 import { HARDER, cleanRules, played } from './rules.js';
@@ -1031,7 +1031,7 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   e.hitFrom = from; // yaw that faces the shooter
   if (e.bot && !e.aim && by !== e.id && !['smg', 'copter'].includes(how)) e.aim = { id: by, wait: g.level.reaction }; // they don't hear where a silenced one is
   if (e.hp > 0) return;
-  e.dead = g.rules.respawn;
+  e.dead = e.out = outFor(g);
   e.grade = null;
   e.sat = 0;
   e.lost++;

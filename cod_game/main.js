@@ -20,7 +20,7 @@ import { drawOwnWard, drawPad, drawWard, longCod, rifle } from './props.js';
 import { fought } from './fights.js';
 import { PALE, drawPlan, offPlan, onPlan, tapped } from './plan.js';
 import { tourAt, tourOf } from './tour.js';
-import { letter, returnTo, ringOf } from './sectors.js';
+import { battle as pitched, letter, returnTo, ringOf } from './sectors.js';
 import { begin, createEditor } from './editor.js';
 import { cleanMade, openMade } from './made.js';
 import { EACH, QUESTIONS, READ, THINK, deal } from './trivia.js';
@@ -350,7 +350,7 @@ function enter(game, mine, watching = false) {
   document.body.classList.remove('talk');
   $('party').hidden = true;
   if (front(g) && !fly) banner('C-Day', self().team ? 'Hold both places as long as you can. Get on a machine gun' : 'When the ramp drops, get off the sand. Take A and B');
-  else if (hard() && !fly && !g.range) banner(codterloo() ? 'Codterloo' : 'Hard Cod', codterloo() ? 'One ball, then fifteen seconds to load it again. Until then, there is the codonet' : touch ? 'No aim help and no auto-fire. Hold the red button to fire, tap the purple one for your sights' : 'No crosshair. Hold the right button to look down your sights');
+  else if (hard() && !fly && !g.range) banner(codterloo() ? 'Codterloo' : 'Hard Cod', codterloo() ? pitched(g) ? 'Take the middle and hold it. One ball, then fifteen seconds to load, or the codonet' : g.flags.length ? 'Bring their cod home. One ball, then fifteen seconds to load, or the codonet' : 'One ball, then fifteen seconds to load it again. Until then, there is the codonet' : touch ? 'No aim help and no auto-fire. Hold the red button to fire, tap the purple one for your sights' : 'No crosshair. Hold the right button to look down your sights');
   const listed = net?.list || quickly?.list, odd = g.range || line || contest ? [] : listed ? [`${LISTS[listed].name}: ${OPTIONS[0].choices.find(([v]) => v === g.rules.mode)[1].toLowerCase()}`] : describeRules(g.rules, !partying() && !g.wave);
   if (odd.length) { for (const t of odd.length > 4 ? [...odd.slice(0, 3), `and ${odd.length - 3} more changes`] : odd) tell(t); for (const l of lines) l.until = clock + 7; }
 }
@@ -1961,6 +1961,7 @@ function choose(s) {
     sound.change();
     return;
   }
+  if (pitched(g)) return; // they all come from home
   if (s !== -1 && g.sectors[s]?.own !== self().team) { tell(g.sectors[s] ? `We don’t hold ${letter(s)}` : 'There is no such sector'); return; }
   self().want = s;
   if (net && !(net instanceof Host)) net.link.send({ k: 'want', s });
@@ -2025,6 +2026,7 @@ function showPlan() {
   const foes = pointing ? g.ents.filter((e) => !e.off && !e.dead && e !== me && !allies(g, e, me) && (e.zombie || clock - (noises.get(e.id) ?? -9) < 4)).map((e) => [e.x, e.z]) : [];
   drawPlan(c, g, me, { big, want, team, watching: !!fly, strike: pointing ? { ...offPlan(g, team, ...mark2), r: WIDE } : null, foes });
   if (pointing) $('back-at').textContent = touch ? 'Slide to a spot and let go to fire' : 'Move the mouse, click to fire. Right-click to put it off';
+  else if (big && pitched(g)) $('back-at').textContent = `You march again in ${Math.ceil(me.dead)}, with the others`;
   else if (big) $('back-at').textContent = `Back at ${want < 0 ? 'home' : letter(want)} in ${Math.ceil(me.dead)}. ${touch ? 'Tap a sector you hold' : `Press 1 to ${g.sectors.length} for a sector, 0 for home`}`;
 }
 /** Hold another weapon, if there is anything left in it. */
@@ -2221,7 +2223,7 @@ const sectorRow = () => `<span class="sectors">${g.sectors.map((s, i) => openNow
 function sectorSays(me) {
   const s = me.dead ? null : g.sectors.find((q) => Math.hypot(q.x - me.x, q.z - me.z) < ringOf(g.map) && Math.abs(q.y - me.y) < 4.5);
   if (front(g) && (!s || !openNow(g, g.sectors.indexOf(s)) || !s.own)) { const left = both(g).filter((i) => g.sectors[i].own).map(letter); return me.dead ? '' : `${me.team ? 'Hold' : 'Take'} ${left.join(' and ')}`; }
-  if (!s) return '';
+  if (!s) return pitched(g) && !me.dead ? (g.sectors.every((q) => q.own === me.team) ? 'Hold the middle' : 'Take the middle') : '';
   const name = letter(g.sectors.indexOf(s)), us = s.who[me.team], them = Math.max(...s.who.map((n, t) => (t === me.team ? 0 : n))), done = s.own === me.team && s.lean === 1;
   return us === them && them ? `${name} is contested` : us < them ? `We’re losing ${name}` : done ? '' : `${s.own === me.team ? 'Holding' : 'Taking'} ${name}: ${Math.round(((s.lead === me.team ? s.lean : -s.lean) + 1) * 50)}%`;
 }
@@ -3015,7 +3017,7 @@ function react(events, playing) {
       if (who.zombie) sound.croak(near(who.x, who.z), VOICE[who.score] ?? 0);
       who.edge = !!e.edge;
       if (e.by !== e.id) flourish(by, who.x, who.y + 0.9, who.z);
-      if (['plate', 'saw', 'dart', 'codonet'].includes(e.how)) sound.slice(e.id === seat || e.by === seat ? +playing : near(who.x, who.z));
+      if (e.how === 'codonet') sound.flesh(e.id === seat || e.by === seat ? +playing : near(who.x, who.z)); else if (['plate', 'saw', 'dart'].includes(e.how)) sound.slice(e.id === seat || e.by === seat ? +playing : near(who.x, who.z));
       if (e.how === 'zap') { sound.ding(e.id === seat || e.by === seat ? +playing : near(who.x, who.z)); sticks(who); }
       if (e.how === 'rail') { pin(who, e); sound.spike(e.id === seat ? +playing : near(...[e.at[0], e.at[2]])); }
       if (gory) {
@@ -3025,7 +3027,7 @@ function react(events, playing) {
         else gore.kill(who, ['keg', 'lob', 'salvo', 'tank', 'squash'].includes(e.how) ? 'rocket' : ['mini', 'smg', 'mg', 'copter', 'bite', 'spit', 'snipe', 'musket', 'codonet', 'slam', 'sting', 'garand', 'tommy', 'karbine', 'mp'].includes(e.how) ? 'shot' : e.how === 'pop' ? 'rocket' : e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
         if (e.how === 'rail') gore.smear(g.map, e.at, e.dir);
         if (e.how === 'zap') { feedCod(); continue; } // cooked: nothing wet about it
-        sound.gore(e.id === seat ? +playing : near(who.x, who.z));
+        if (e.how !== 'codonet') sound.gore(e.id === seat ? +playing : near(who.x, who.z)); // that has a sound of its own
         if (playing && e.id === seat) splashScreen(20);
         else if (playing && Math.hypot(who.x - me.x, who.z - me.z) < 6) splashScreen(9);
       } else if (!['plate', 'zap'].includes(e.how)) burst(who.x, who.y + 0.8, who.z, 16, 4.6, tint(e.id));
@@ -3390,7 +3392,7 @@ function draw() {
     const x = mix(e.px, e.x), z = mix(e.pz, e.z), y = mix(e.py, e.y) + middle(e) + Math.sin(clock * 3 + e.id) * 0.05;
     if (e.dead) { // belly up, and away
       if (gory || ['rail', 'zap'].includes(e.how)) continue; // gore.js, pin() or sticks() has dealt with it
-      const t = Math.min(1, (g.rules.respawn - e.dead) / Math.min(1.1, g.rules.respawn));
+      const t = Math.min(1, ((e.out ?? g.rules.respawn) - e.dead) / Math.min(1.1, g.rules.respawn));
       if (t < 1 && e.how === 'plate') { // in two, neatly
         const size = shape(e.id, 1 - t * t), [fx, , fz] = heading(e.yaw), gap = t * 1.1;
         for (const s of [1, -1]) put(list, e.edge ? [x + fx * s * gap, y - 0.2 + t * 1.6, z + fz * s * gap] : [x - fz * s * t * 0.5, y + s * gap * 0.5 + t * 0.8, z + fx * s * t * 0.5], [e.yaw + (e.edge ? s * t : 0), 0, e.edge ? 0 : s * t * 1.4], size, c, { cut: e.edge ? (s > 0 ? 19 : 20) : s > 0 ? 21 : 22, phase: e.id, skin: paint(e.id) });

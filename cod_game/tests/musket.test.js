@@ -2,10 +2,12 @@ import './plain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TOUGH } from '../copter.js';
+import { LISTS } from '../lists.js';
 import { MAPS } from '../maps.js';
 import { packShot, unpackShot } from '../online.js';
 import { cleanRules, played, settled } from '../rules.js';
-import { MAX_HP, RAM, call, copterNow, copterOf, createGame, fire, heading, lockOn, slap, step } from '../sim.js';
+import { battle, outFor } from '../sectors.js';
+import { MAX_HP, RAM, call, copterNow, copterOf, createGame, fire, heading, lockOn, slap, step, wound } from '../sim.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 function pair(far = 10, rules = {}) {
@@ -90,4 +92,24 @@ test('rockets lock on to an enemy’s cod copter, and it takes three on average 
   assert.ok(rockets / downs > 2.6 && rockets / downs < 3.4, `${rockets / downs} rockets each, of ${TOUGH}`);
   assert.equal(lockOn({ ...g, rules: { ...g.rules, hard: 1 } }, me, way()), g.copters[0] ?? null);
   for (const more of [{}, { seek: 5 }, { seek: 63, slip: true }]) { const s = { id: 3, by: 1, x: 1, y: 2, z: 3, vx: 4, vy: 5, vz: 6, life: 3, spin: 0, rocket: true, ...more }; assert.deepEqual(unpackShot(packShot({ id: 1, shot: s })).shot, s); }
+});
+test('Codterloo is a battle for the middle: nobody comes back there, the fallen return in ranks, and holding it wears them down', () => {
+  for (const [rules, maps] of LISTS.terloo.of) for (const map of maps) {
+    const g = createGame({ map, bots: 23, seed: 4, rules: cleanRules({ ...rules, tour: 0 }) }), all = g.sectors;
+    assert.ok(battle(g) && all.length >= 1 && all.length <= 2 && all.every((s) => s.own === -1 && Math.hypot(s.x, s.z) < 12), `${map}: ${all.length}`);
+    assert.ok(all.length === 1 || Math.hypot(all[0].x + all[1].x, all[0].z + all[1].z) < 0.1, `${map}: both sides are as near`);
+  }
+  assert.ok(!battle(createGame({ map: 'dunes', bots: 7, rules: cleanRules({ mode: 'sectors', hard: 1 }) })));
+  const g = createGame({ map: 'seamount', bots: 23, seed: 4, rules: cleanRules({ ...LISTS.terloo.of[0][0], tour: 0 }) }), [s] = g.sectors;
+  g.ents.forEach((e) => { e.bot = false; e.remote = true; });
+  for (const t of [0.5, 3, 7, 7.6, 9.9]) { g.t = t; const back = t + outFor(g); assert.ok(Math.abs(back / 10 - Math.round(back / 10)) < 1e-9 && outFor(g) >= 2.5 && outFor(g) <= 12.5, `${t} ${back}`); }
+  g.t = 3;
+  const gone = g.ents.filter((e) => e.team === 0).slice(0, 5);
+  for (const e of gone) { e.shield = 0; wound(g, e, g.ents.find((o) => o.team).id, 9, 0, 'codonet'); for (let i = 0; i < 24; i++) step(g, idle, DT); }
+  s.own = s.lead = 0; s.lean = 1;
+  const had = [...g.teams], news = [];
+  while (g.t < 10.2) { step(g, idle, DT); for (const e of g.events.splice(0)) if (e.type === 'spawn') news.push([g.t, e]); }
+  assert.ok(news.length === 5 && news.every(([t]) => Math.abs(t - 10) < 0.1), `${news.map(([t]) => t.toFixed(1))}`);
+  assert.ok(news.every(([, e]) => Math.hypot(e.x - s.x, e.z - s.z) > 8), 'from home, though they hold the middle');
+  assert.ok(g.teams[0] === had[0] && g.teams[1] < had[1], 'it costs the others');
 });
