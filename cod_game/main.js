@@ -219,22 +219,20 @@ $('solo').addEventListener('click', () => { if (rules.mode === 'landing' && othe
 let own = ''; // the battle whose settings are in use
 const ownKey = () => (own === 'landing' ? 'cod-landing' : `cod-landing-${own}`);
 let others = null; // the rules you had for other matches, while C-Day's are in use
-const PLACES = { landing: 'Codmandy Beach, June 1944.', drop: 'Sainte-Morue, the night before C-Day.', bulge: 'The Codennes, December 1944.' };
-const FIELDS = Object.keys(LISTS).filter(isAssault);
-$('cday-field').innerHTML = FIELDS.map((k) => `<button type="button" role="radio" data-v="${k}">${LISTS[k].name.replace(/^Battle of the |^The /, '')}</button>`).join('');
-$('cday-field').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v && v !== field) { sound.change(); askLevel(v); } });
 let asking = null; // which kind of match to go into, once we know how good its bots should be
 /** Before any match with bots: how good should they be? Online too, where matches of different levels are kept apart. */
 function askLevel(list) {
   mode = 'menu';
-  const landing = isAssault(list), alone = landing && store('cod-alone') === '1';
+  const landing = isAssault(list), watching = landing && store('cod-side') === '2', alone = landing && (watching || store('cod-alone') === '1');
   if (landing) store('cod-field', field = list);
   if (landing && (rules.mode !== 'landing' || own !== list)) { // each battle keeps settings of its own
     if (rules.mode !== 'landing') others = rules;
     own = list;
     setRules({ ...cleanRules(), ...LISTS[list].of[0][0], dark: +(LISTS[list].dark === 1), ...saved(ownKey()), mode: 'landing' });
   }
-  showMenu(list === 'any' ? 'Play' : LISTS[list].name, `${landing ? `${PLACES[list]} ` : list === 'any' ? 'Online, with whoever is there. ' : ''}How good should the bots be?`, ...(landing ? ['cday'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
+  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${landing ? `${PLACES[list]} ` : list === 'any' ? 'Online, with whoever is there. ' : ''}How good should the bots be?`, ...(landing ? ['cday'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
+  viewing = watching; // nobody to wait for, and nobody to be
+  $('cday-alone').hidden = watching;
   asking = alone ? null : list;
   const on = { 'cday-field': list, 'cday-side': store('cod-side') ?? '0', 'cday-alone': alone ? '1' : '0' };
   for (const [id, v] of Object.entries(on)) for (const b of $(id).children) b.setAttribute('aria-checked', b.dataset.v === v);
@@ -260,9 +258,15 @@ $('play').firstElementChild.innerHTML = $('onward').firstElementChild.innerHTML 
 // ---------- one tap to play (lists.js) ----------
 let quickly = null; // what we are playing that way, on this device: { list, last }
 const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], drop: ['#7f8fc9', '#39457d', codIcon('#c9c6a4')], bulge: ['#c9dbe6', '#6d8796', tankIcon], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
+const PLACES = { landing: 'Codmandy Beach, June 1944.', drop: 'Sainte-Morue, the night before C-Day.', bulge: 'The Codennes, December 1944.' };
+const FIELDS = Object.keys(LISTS).filter(isAssault);
+$('cday-field').innerHTML = FIELDS.map((k) => `<button type="button" role="radio" data-v="${k}" style="--c:${LOOKS[k][0]}"><b>${LISTS[k].name}</b><small>${LISTS[k].says.replace(/\.? ?(64 cod, )?1944$/, '')}</small></button>`).join('');
+$('cday-field').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v && v !== field) { sound.change(); askLevel(v); } });
+/** Every battle in one: which of them, and on which side, is asked on its page. */
+const assaultCard = `<button type="button" data-q="assault" style="--c:#c9b98a;--d:#7d6d42">${tankIcon}<span>Assault<small>Three battles of 1944</small></span></button>`;
 const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
-$('lists').innerHTML = ['big', 'quick', 'squads', 'zombies'].map(listCard).join('');
-$('lists-too').innerHTML = ['landing', 'bulge', 'drop', 'hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
+$('lists').innerHTML = assaultCard + ['big', 'quick', 'squads', 'zombies'].map(listCard).join('');
+$('lists-too').innerHTML = ['hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
 /** trivia: with bottles on the bottom, and questions in them. */
 function codLife(trivia = false) {
@@ -281,7 +285,7 @@ const LIVES = { '#codlife': false, '#codlifetrivia': true }, asksLife = () => Ob
 $('realistic').addEventListener('click', () => codLife());
 $('curious').addEventListener('click', () => codLife(true));
 addEventListener('hashchange', () => { if (location.hash === '#assault' && demo() && !net) askLevel(field); if (asksLife() && demo() && !net) codLife(LIVES[location.hash]); });
-for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) askLevel(b.dataset.q); });
+for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) askLevel(b.dataset.q === 'assault' ? field : b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
 $('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
 /** Into a match of this kind at once: whichever is going on the server, or a new one there, or if that can't be, one on this device. */
