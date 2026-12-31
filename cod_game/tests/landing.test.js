@@ -163,7 +163,7 @@ test('online, a guest rides ashore on the host’s clock, hears of the lines and
 });
 
 test('a whole match of bots ends, with some of everything in it', () => {
-  const g = match({}, { bots: 64 }); g.ents[0].bot = true;
+  const g = match({}, { bots: 64, seed: 2 }); g.ents[0].bot = true;
   const how = new Set(), news = [];
   for (let i = 0; i < 60 * 60 * 14 && !g.winner; i++) { step(g, idle, DT); for (const e of g.events.splice(0)) { if (e.type === 'cod') how.add(e.how); if (e.type === 'sector' && e.what === 'take') news.push(e.s); } }
   assert.ok(g.winner, `line ${g.line}, ${g.teams[0]} left`);

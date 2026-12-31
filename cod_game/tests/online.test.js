@@ -530,7 +530,7 @@ test('what a guest picks to carry reaches everybody, with its shots, its clips a
   calm(host);
   for (const e of host.g.ents) if (e.bot) empty(e);
   pass(0.6, () => { both(); a.step(idle, DT); b.step(idle, DT); });
-  const mine = [6, 5, 12, 0, 3, 1], me = a.g.ents[a.seat];
+  const mine = [6, 5, 12, 0, 3, 1, 5, 2], me = a.g.ents[a.seat];
   assert.ok(equip(a.g, me, mine));
   a.link.send({ k: 'lo', l: mine });
   a.link.send({ k: 'lo', l: 'nonsense' });
@@ -545,4 +545,21 @@ test('what a guest picks to carry reaches everybody, with its shots, its clips a
   assert.equal(there.w, 16);
   assert.equal(seen.w, 16, 'the sidearm');
   for (const g of [host.g, a.g, b.g]) assert.ok(g.clouds.length === 1 && g.clouds[0].kind === 3);
+});
+test('mines, the big one and whoever gives themselves away look the same to everybody', () => {
+  const { host, all: [a, b], pass } = room({ guests: 2 }), both = () => { host.step(idle, DT); };
+  host.start('easy', true, 'gilled', cleanRules({ mode: 'solo', kits: 2, cods: 3 }));
+  calm(host);
+  pass(0.6, () => { both(); a.step(idle, DT); b.step(idle, DT); });
+  const mine = [19, 0, 9, 0, 4, 5, 10, 0];
+  equip(a.g, a.g.ents[a.seat], mine);
+  a.link.send({ k: 'lo', l: mine });
+  pass(1, () => { both(); a.step({ ...idle, w: 15 }, DT); b.step(idle, DT); });
+  pass(1.5, (i) => { both(); a.step({ ...idle, w: 15, toss: i === 5 }, DT); b.step(idle, DT); });
+  for (const g of [host.g, a.g, b.g]) assert.ok(g.mines.length === 1 && g.mines[0].kind === 4 && g.mines[0].by === a.seat, JSON.stringify(g.mines));
+  const heard = [];
+  pass(1, (i) => { both(); a.step({ ...idle, w: 15, fire: i < 3, pitch: 0.4 }, DT); heard.push(...b.step(idle, DT)); });
+  assert.ok(heard.some((e) => e.type === 'shot' && e.shot.dart && e.shot.arm === 19 * 32));
+  for (const g of [host.g, b.g]) assert.ok(g.t - g.ents[a.seat].loud < 1.5, 'heard');
+  assert.deepEqual(b.g.ents[a.seat].lo, mine);
 });

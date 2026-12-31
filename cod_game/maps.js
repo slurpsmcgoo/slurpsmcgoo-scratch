@@ -1330,6 +1330,41 @@ export const STAR = northward({
   floor: [0.33, 0.45, 0.26], wall: [0.34, 0.36, 0.34], leaves: [[0.24, 0.38, 0.2], [0.3, 0.42, 0.2], [0.4, 0.36, 0.2]],
   crates: [[0.72, 0.68, 0.6], [0.6, 0.36, 0.28], [0.66, 0.62, 0.5], [0.5, 0.5, 0.48], [0.46, 0.36, 0.24], [0.42, 0.34, 0.24], [0.5, 0.62, 0.68], [0.24, 0.38, 0.2], [0.34, 0.26, 0.2], [0.6, 0.52, 0.36], [0.4, 0.4, 0.4], [0.5, 0.44, 0.36]],
 }, NORTH);
+// ---------- All Gilled Up ----------
+// Overgrown farmland for hiding in, all hills, with a trench across each half. Everybody wears a ghillie suit there (`ghillie`: ghillie.js draws it, and
+// `spots` in sim.js says what still gives somebody away). Half of it, and the other half is the same turned round.
+const DITCH = [[-74, -14, -52, -20], [-52, -20, -33, -13], [-33, -13, -14, -21], [-14, -21, 0, -12], [-33, -13, -36, 6], [-52, -20, -58, -36], [22, -34, 40, -27], [40, -27, 62, -34], [40, -27, 43, -10]];
+const ditch = (x, z) => Math.min(...DITCH.map((l) => Math.min(fromLine(x, z, ...l), fromLine(-x, -z, ...l))));
+const PLOTS = [[-64, -66, -28, -42, 3.6], [44, -74, 72, -48, 3.2], [2, -58, 20, -42, 4]]; // flat ground for each farm, and how high
+const WOLDS = flattened((x, z) => 2.1 * (1 + Math.cos(x * 0.071 + z * 0.034)) + 1.7 * (1 + Math.cos(x * 0.036 - z * 0.083)) + twinHills(x, z, -12, -40, 3.4, 11) + twinHills(x, z, 30, -14, 3.8, 12) + twinHills(x, z, -82, -40, 3, 13) + 0.35 * (1 + Math.cos(x * 0.21 + z * 0.17)), PLOTS, 9);
+const path = (x, z) => Math.min(Math.abs(x - 7 * Math.sin(z * 0.06)), Math.abs(z - 34 - 6 * Math.sin(x * 0.05)), Math.abs(z + 34 - 6 * Math.sin(x * 0.05)));
+const clearOf = (x, z, r) => PLOTS.every(([a, b, c, d]) => [1, -1].every((s) => x * s < a - r || x * s > c + r || z * s < b - r || z * s > d + r)) && ditch(x, z) > 2.4 + r && Math.abs(x) + Math.abs(z) < 138 && Math.max(Math.abs(x), Math.abs(z)) < 92;
+/** n places all over one half, the same every time. */
+const strewn = (n, salt, r) => Array.from({ length: n * 3 }, (_, i) => [-92 + chance(salt + i) * 184, -92 + chance(salt + i + 0.5) * 91]).filter(([x, z]) => clearOf(x, z, r) && path(x, z) > r + 0.6).slice(0, n);
+const WOOD = strewn(34, 900, 1), GRASS = strewn(74, 1300, 1.5).map(([x, z], i) => [x, z, 2 + chance(i + 71) * 2]), SCRUB = strewn(16, 1700, 1.6);
+export const GILLED = {
+  id: 'gilled', name: 'All Gilled Up', levels: true, posts: [[30.5, -55.5], [-54.5, -35.5], [-0.5, -7.5], [0.5, 7.5], [54.5, 35.5], [-30.5, 55.5]], size: 100, rim: 2.4, tile: 2, grain: 1.7, ghillie: true, roads: 30,
+  ...outline(100, (x, z) => Math.abs(x) + Math.abs(z) < 146 && Math.max(Math.abs(x), Math.abs(z)) < 96),
+  height: (x, z) => { const d = ditch(x, z), bank = 0.45 * Math.exp(-(((d - 3.1) / 0.8) ** 2)); return Math.max(0, WOLDS(x, z) + bank - 1.75 * ease((2.5 - d) / 1.4)); },
+  paint: (x, z) => { const d = ditch(x, z), way = path(x, z), rough = Math.sin(x * 0.31 + 1) * Math.cos(z * 0.27) + Math.sin(x * 0.11 - z * 0.13); return d < 1.7 ? [0.33, 0.29, 0.2] : way < 1.1 ? [0.44, 0.41, 0.25] : rough > 0.7 ? [0.43, 0.46, 0.23] : rough < -0.8 ? [0.3, 0.39, 0.18] : [0.36, 0.45, 0.2]; },
+  boxes: both([
+    ...barn(-52, -54, true), ...house(-35, -53, 6, 5.4, 2, 1), ...silo(-61, -45), ...bale(-41, -45), ...bale(-43.4, -45, true), ...tractor(-59, -63, true), crate(-39, -62, 0.8, 1.6, 1.3),
+    ...house(56, -66, 6, 5.4, 1, 2), ...hall(60, -54, 6, 4.6, 3), ...bale(48, -52), ...bale(48, -54.3, true), ...car(68, -66, false, 5), ...house(11, -50, 6, 5, 1, 1),
+    ...fence(-68, -40, -30, -40, [10, 26]), ...fence(-68, -70, -68, -40, [16]), ...fence(42, -46, 76, -46, [12, 24]), ...fence(-8, -66, 24, -66, [14], 3, 1.2, 0.35), ...fence(74, -76, 74, -46, [18]),
+    ...WOOD.flatMap(([x, z], i) => tree(x, z, 3 + (i % 3) * 0.5, 1.9 + (i % 4) * 0.3, 2.8, 0.42)),
+    ...SCRUB.map(([x, z], i) => hedge(x - (i % 2 ? 1.6 : 0), z - (i % 2 ? 0 : 1.6), x + (i % 2 ? 1.6 : 0), z + (i % 2 ? 0 : 1.6), 1.3 + (i % 3) * 0.2, 0.7)),
+    log(-22, -36, true), log(-70, -26, false), log(16, -24, true), log(70, -20, true), log(-44, -84, true), log(34, -84, false), boulder(-24, -4, 1.6, 1.2, 1.5), boulder(24, -6, 1.4, 1.7, 1.6), boulder(-80, -58, 1.5, 1.4, 1.5), boulder(82, -44, 1.6, 1.3, 1.6), boulder(-4, -76, 1.5, 1.3, 1.5), boulder(52, -8, 1.5, 1.8, 1.7),
+  ]),
+  ladders: siloLadder(-61, -45, 10), beds: beds(GRASS),
+  tufts: [...strewn(210, 2100, 0.8), ...strewn(60, 2900, 0.3)].flatMap(([x, z]) => [[x, z], [-x, -z]]),
+  spawns: [[-20, -86], [20, 86], [20, -86], [-20, 86], [-46, -80], [46, 80], [44, -84], [-44, 84]], bases: [[0, -84], [0, 84]],
+  golds: [[-24.5, -28.5], [64.5, -24.5], [-76.5, -30.5], [28.5, -58.5], [-10.5, -60.5]].flatMap(([x, z]) => [[x, z], [-x, -z]]),
+  kegs: [[-45.5, -44.5], [62.5, -47.5], [16.5, -42.5], [-64.5, -50.5], [34.5, -44.5]].flatMap(([x, z]) => [[x, z], [-x, -z]]),
+  picks: [...twins('snipe', -24.5, -74.5), ...twins('snipe', 50.5, -40.5), ...twins('rail', 6.5, -30.5), ...twins('rocket', -70.5, -8.5), ...twins('shell', -47.5, -36.5), ...twins('smg', 28.5, -72.5), ...twins('smg', -19.5, -58.5), ...twins('mini', 80.5, -30.5), ...twins('plate', -60.5, -76.5), ...twins('zap', 40.5, -56.5), ...twins('saw', -84.5, -20.5)],
+  floor: [0.36, 0.45, 0.2], wall: [0.38, 0.4, 0.3], leaves: [[0.27, 0.39, 0.17], [0.34, 0.44, 0.19], [0.4, 0.42, 0.2]], crates: HUGE.find((q) => q.id === 'farm').crates,
+};
+GILLED.boxes.push(...GILLED.rock);
+MAPS.push(GILLED);
 STAR.boxes.push(...STAR.rock);
 export const RAIDS = [STAR];
 export const ASSAULTS = [BEACH, BULGE, DROP];

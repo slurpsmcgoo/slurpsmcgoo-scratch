@@ -1,6 +1,7 @@
 // Things made of cod that belong to neither the arena nor a player's body: the cod shield, and jump pads.
 import { put } from './gl.js';
 import { COVER } from './sim.js';
+import { packSkin, rgb } from './skin.js';
 
 const HALF = Math.PI / 2, TAU = Math.PI * 2;
 const SILVER = [[0.6, 0.93, 1], [0.36, 0.74, 0.95]], WORN = [0.95, 0.5, 0.42];
@@ -53,12 +54,22 @@ export const SHAPES = [
   { long: 0.29, barrel: 0.05, fat: 0.05, stock: 0, mag: null, own: CHROME, high: 0.12, slide: CHROME, grip: WALNUT }, // Codt
   { long: 0.28, barrel: 0.12, fat: 0.045, stock: 0, mag: null, own: SLATE, high: 0.12, slide: COAL, tail: true }, // Codetta
   { long: 0.35, barrel: 0.08, fat: 0.07, stock: 0, mag: null, own: [0.72, 0.58, 0.28], high: 0.14, slide: [0.8, 0.66, 0.34] }, // Desert Codgle
+  { long: 0.4, barrel: 0.18, fat: 0.055, stock: 1, mag: null, top: true, own: SLATE, guard: [0.36, 0.24, 0.15, COAL], high: 0.2, squat: true }, // Cod90: its clip lies along the top
+  { long: 0.46, barrel: 0.56, fat: 0.055, stock: 1, mag: null, belt: true, own: [0.17, 0.19, 0.17], guard: [0.56, 0.36, 0.13, COAL], high: 0.18, legs: true }, // M2Cod9
+  { long: 0.5, barrel: 0.6, fat: 0.06, stock: 3, mag: null, belt: true, own: SLATE, guard: [0.58, 0.3, 0.13, SLATE], high: 0.18, legs: true }, // PKCod
+  { long: 0.44, barrel: 0.6, fat: 0.055, stock: 3, mag: [0.18, 0.56, 0.4, 0.09], own: SLATE, guard: [0.52, 0.4, 0.12, WALNUT], high: 0.16, tube: true, legs: true }, // RPCod
+  { long: 0.44, barrel: 0.7, fat: 0.05, stock: 3, mag: [0.12, 0.16, 0.02, 0.07], own: WALNUT, guard: [0.5, 0.46, 0.115, WALNUT], high: 0.16, bolt: true }, // Codington 700
+  { long: 0.5, barrel: 0.76, fat: 0.058, stock: 1, mag: [0.12, 0.2, 0.02, 0.09], own: OLIVE, guard: [0.56, 0.44, 0.14, OLIVE], high: 0.18, bolt: true, legs: true }, // AWCod
+  { long: 0.62, barrel: 0.92, fat: 0.075, stock: 1, mag: [0.16, 0.34, 0.03, 0.13], own: SAND.map((v) => v * 0.8), guard: [0.72, 0.5, 0.16, SLATE], high: 0.2, legs: true, brake: true }, // Codrett
 ];
+const BELTED = [0.86, 0.66, 0.26];
 /** One of them at x, y, z, every piece a cod. on: [muzzle, optic, rail]. load: 0 to 1 how far through changing the clip, kick: 0 to 1 how lately it fired. */
-export function modernGun(list, n, [x, y, z], yaw, pitch, k, on = [0, 0, 0], { load = 1, kick = 0, wounds = 0, lit = false, flash = 0 } = {}) {
-  const S = SHAPES[n], f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, -Math.sin(yaw)], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
-  const piece = (ahead, up, tilt, size, c, more = {}, side = 0, turn = 0) => put(list, [0, 1, 2].map((i) => [x, y, z][i] + (f[i] * ahead + u[i] * up + r[i] * side) * k), [yaw + turn, pitch + tilt, 0], size.map((v) => v * k), c, { plain: 0.4, flash, ...more });
-  const pistol = !S.stock, mouth = S.long + S.barrel, dark = S.own.map((v) => v * 0.62), out = load < 1 ? ease(load, 0.06, 0.28) * (1 - ease(load, 0.55, 0.82)) : 0, back = Math.min(1, kick) * 0.06, eyes = { wounds, wiggle: 0.04, speed: 6 };
+/** How high from the middle one looks along it, with nothing on it. */
+export const sightLine = (n) => (!SHAPES[n].stock ? 0.115 : SHAPES[n].top ? 0.2 : SHAPES[n].squat ? 0.145 : SHAPES[n].belt ? 0.155 : 0.11);
+export function modernGun(list, n, [x, y, z], yaw, pitch, k, on = [0, 0, 0], { load = 1, kick = 0, wounds = 0, lit = false, flash = 0, wrap = null, bolt = 0, weed = null } = {}) { // weed: one colour for all of it, in the hands of somebody hiding
+  const shape = SHAPES[n], coat = wrap && { skin: packSkin(wrap.skin), plain: 0, flash: wrap.glow || flash }, hue = wrap && rgb(wrap.skin.body), S = wrap ? { ...shape, own: hue, slide: shape.slide && hue, grip: hue, guard: shape.guard && [...shape.guard.slice(0, 3), hue] } : shape, f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, -Math.sin(yaw)], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const piece = (ahead, up, tilt, size, c, more = {}, side = 0, turn = 0) => put(list, [0, 1, 2].map((i) => [x, y, z][i] + (f[i] * ahead + u[i] * up + r[i] * side) * k), [yaw + turn, pitch + tilt, 0], size.map((v) => v * k), weed ?? c, { plain: 0.4, flash, ...more, ...(coat && c === hue && !weed ? coat : {}), ...(weed ? { plain: 0.94 } : {}) });
+  const pistol = !S.stock, mouth = S.long + S.barrel, dark = shape.own.map((v) => v * 0.62), out = load < 1 ? ease(load, 0.06, 0.28) * (1 - ease(load, 0.55, 0.82)) : 0, back = Math.min(1, kick) * 0.06, eyes = { wounds, wiggle: 0.04, speed: 6 };
   if (pistol) {
     piece(0, 0, 0, [0.13, 0.15, S.long * 1.9], S.own, eyes); // the frame, which has the face
     piece(-0.01 - back * 1.6 - (load > 0.8 && load < 0.93 ? 0.08 : 0), 0.075, 0, [0.12, 0.1, S.long * 2], S.slide, { plain: 1 });
@@ -72,18 +83,30 @@ export function modernGun(list, n, [x, y, z], yaw, pitch, k, on = [0, 0, 0], { l
     piece(S.long + S.barrel / 2, 0.035, 0, [S.fat, S.fat, S.barrel + 0.14], dark, { plain: 1 });
     piece(S.guard[0] + (S.pump ? -Math.max(0, Math.sin(Math.min(1, kick) * Math.PI)) * 0.16 : 0), S.pump ? -0.035 : 0.02, 0, [S.guard[2], S.guard[2] * 1.12, S.guard[1]], S.guard[3]);
     if (S.tube) piece(S.guard[0], 0.1, 0, [0.05, 0.05, 0.4], dark, { plain: 1 });
-    if (!S.mag) piece(S.long + S.barrel * 0.38, -0.045, 0, [S.fat * 0.95, S.fat * 0.95, S.barrel * 0.95], S.own, { plain: 1 }); // the tube under the barrel
-    piece(-0.2, -0.2, 1.18, [0.09, 0.12, 0.3], S.stock === 3 ? WALNUT : dark);
+    if (S.top) piece(0.02, 0.15 + out * 0.5, out * 0.4, [0.13, 0.08, 0.78], [0.5, 0.42, 0.24], { wiggle: 0.04 + out, speed: 20 });
+    if (S.legs) for (const q of [-1, 1]) piece(S.long + S.barrel * 0.52, -0.1, 0.12 + 0.02 * q, [0.035, 0.04, 0.36], dark, { plain: 1 }, q * 0.05); // two legs, folded
+    if (S.brake) { piece(mouth + 0.02, 0.035, 0, [0.15, 0.13, 0.14], dark, { plain: 1 }); piece(mouth + 0.12, 0.035, 0, [0.12, 0.1, 0.1], dark, { plain: 1 }); }
+    if (S.bolt) piece(-0.14 - bolt * 0.2, 0.09 + 0.06 * Math.min(1, bolt * 3), 0, [0.045, 0.05, 0.17], CHROME, { plain: 1 }, 0.1);
+    if (S.belt) { // open the lid, the empty box drops, a full one goes up, its belt is laid across, the lid shuts, and back with the handle
+      const lid = load < 1 ? ease(load, 0.03, 0.14) * (1 - ease(load, 0.8, 0.9)) : 0, gone = load < 1 ? ease(load, 0.16, 0.32) * (1 - ease(load, 0.4, 0.58)) : 0, laid = load < 1 ? (load < 0.16 ? 0 : ease(load, 0.58, 0.78)) : 1, pull = load < 1 ? Math.sin(Math.max(0, Math.min(1, (load - 0.9) / 0.1)) * Math.PI) : 0;
+      piece(0.04 - lid * 0.12, 0.12 + lid * 0.17, lid * 1.25, [0.13, 0.06, 0.36], S.own); // the lid, hinged at the front
+      piece(0.04 + gone * 0.05, -0.27 - gone * 0.8, 0, [0.2, 0.26, 0.3], [0.24, 0.27, 0.18], { plain: 1, wiggle: gone * 0.5, speed: 20 }, -0.1); // the box
+      const feed = kick > 0 ? kick * 0.05 : 0;
+      for (let i = 0; i < 9; i++) { const u = i / 8; if (u > laid + 0.01 || (gone > 0.05 && load < 0.4)) continue; const bend = Math.sin(u * Math.PI); piece(0.06, 0.09 - u * 0.24 - gone * 0.8 * u + lid * 0.03 * (1 - u), 0, [0.032, 0.036, 0.17], BELTED, { wiggle: 0.5 + kick, speed: 16, phase: i, plain: 0.5 }, -0.02 - bend * 0.15 - u * 0.06 + feed * (1 - u)); } // from the box round to the side it goes in by
+      piece(-0.02 - pull * 0.16, 0.03, 0, [0.04, 0.045, 0.13], CHROME, { plain: 1 }, 0.11);
+    }
+    if (!S.mag && !S.top && !S.belt) piece(S.long + S.barrel * 0.38, -0.045, 0, [S.fat * 0.95, S.fat * 0.95, S.barrel * 0.95], S.own, { plain: 1 }); // the tube under the barrel
+    piece(-0.2, -0.2, 1.18, [0.09, 0.12, 0.3], S.stock === 3 && !wrap ? WALNUT : wrap ? hue : dark);
     piece(-0.05, -0.13, 0.4, [0.035, 0.05, 0.15], dark);
     if (S.stock === 1) { piece(-S.long - 0.13, 0.0, 0, [0.07, 0.08, 0.3], dark, { plain: 1 }); piece(-S.long - 0.27, -0.04, 0.06, [0.1, 0.22, 0.32], S.own); }
     if (S.stock === 2) { for (const q of [-0.045, 0.045]) piece(-S.long - 0.14, 0.02, 0.03, [0.03, 0.045, 0.42], dark, { plain: 1 }, q); piece(-S.long - 0.33, -0.03, UPRIGHT, [0.1, 0.05, 0.26], dark, { plain: 1 }); }
-    if (S.stock === 3) piece(-S.long - 0.2, -0.07, 0.14, [0.11, 0.2, 0.58], n === 5 ? OLIVE : WALNUT);
-    if (S.mag) { const [a, l, lean, w] = S.mag; piece(a + out * 0.05 + lean * 0.12, -0.12 - l * 0.4 - out * 0.7, UPRIGHT - lean + out * 0.4, [w, w * 1.7, l], n === 3 ? WALNUT.map((v) => v * 0.8) : [0.16, 0.165, 0.18], { wiggle: 0.05 + out, speed: 20 }); }
-    else if (out > 0) for (let i = 0; i < 2; i++) piece(0.12 + i * 0.1, -0.16 - out * 0.22, 0.5, [0.05, 0.055, 0.15], SHELL, { wiggle: 0.6, speed: 24, phase: i }); // fresh ones, up into the belly
+    if (S.stock === 3) piece(-S.long - 0.2, -0.07, 0.14, [0.11, 0.2, 0.58], wrap ? hue : n === 5 ? OLIVE : WALNUT);
+    if (S.mag) { const [a, l, lean, w] = S.mag; piece(a + out * 0.05 + lean * 0.12, -0.12 - l * 0.4 - out * 0.7, UPRIGHT - lean + out * 0.4, [w, w * 1.7, l], n === 3 || n === 16 ? WALNUT.map((v) => v * 0.8) : [0.16, 0.165, 0.18], { wiggle: 0.05 + out, speed: 20 }); }
+    else if (out > 0 && !S.top && !S.belt) for (let i = 0; i < 2; i++) piece(0.12 + i * 0.1, -0.16 - out * 0.22, 0.5, [0.05, 0.055, 0.15], SHELL, { wiggle: 0.6, speed: 24, phase: i }); // fresh ones, up into the belly
     if (S.handle && !on[1]) { piece(-0.08, 0.165, 0, [0.04, 0.05, 0.34], dark, { plain: 1 }); }
     for (let i = 0; i < 5; i++) piece(-0.22 + i * 0.11, S.squat ? 0.122 : 0.09, 0, [0.06, 0.03, 0.08], dark, { plain: 1 }); // a rail to put things on
   }
-  const top = pistol ? 0.115 : S.squat ? 0.145 : 0.11;
+  const top = pistol ? 0.115 : S.top ? 0.2 : S.squat ? 0.145 : S.belt ? 0.155 : 0.11;
   if (!on[1]) { piece(pistol ? S.long * 0.85 : S.long + S.barrel * 0.75, top - 0.005, UPRIGHT, [0.02, 0.03, 0.07], dark, { plain: 1 }); for (const q of [-0.028, 0.028]) piece(pistol ? -S.long * 0.8 : -S.long * 0.6, top + 0.01, UPRIGHT, [0.018, 0.026, 0.06], dark, { plain: 1 }, q); }
   if (on[1] === 1) { // a round-eyed one that looks through itself: a hoop, and in it a red spark
     const a = pistol ? -S.long * 0.5 : -0.02, h = top + 0.07;
@@ -158,3 +181,17 @@ export function launcher(list, [x, y, z], yaw, pitch, k, { load = 1, armed = tru
 }
 /** One on its way. */
 export const flyingRocket = (list, at, yaw, pitch, spin, how) => { const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, -Math.sin(yaw)]; rocketOn(list, (d, lift = 0, side = 0) => [at[0] + f[0] * d * 1.6 + r[0] * side, at[1] + f[1] * d * 1.6 + lift, at[2] + f[2] * d * 1.6 + r[2] * side], [yaw, pitch, 0], 1.6, { ...how, spin, open: 1, wiggle: 0.6, speed: 40 }); };
+
+/** A mine where it lies: a Codmore on two little legs, or a bouncing one with only its prongs out of the ground. hop: how high it has jumped. ours: ours to know about. */
+export function drawMine(list, { kind, x, y, z, yaw }, { hop = 0, ours = false, time = 0 } = {}) {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)], at = (r, u, a) => [x + r * c - a * s, y + u, z - r * s - a * c], green = [0.32, 0.38, 0.22];
+  if (kind === 4) {
+    for (const q of [-1, 0, 1]) put(list, at(q * 0.13, 0.27, 0.03 - Math.abs(q) * 0.05), [yaw - q * 0.35 + HALF, 0, 0], [0.09, 0.3, 0.24], green, { plain: 0.6 });
+    for (const q of [-0.14, 0.14]) for (const d of [-1, 1]) put(list, at(q, 0.09, d * 0.05), [yaw, d * 0.9 + HALF, 0], [0.025, 0.03, 0.22], [0.16, 0.17, 0.14], { plain: 1 });
+    if (ours) for (const q of [-0.55, 0.55]) put(list, at(q * 0.6, 0.3, 0.75), [yaw - q, 0, 0], [0.012, 0.012, 1.2], [1, 0.16, 0.1], { plain: 1, flash: 0.2 });
+  } else {
+    put(list, [x, y + 0.05 + hop, z], [time * hop * 12, HALF, 0], [0.24, 0.24, 0.26], [0.3, 0.3, 0.24], { plain: 0.6 });
+    for (let i = 0; i < 3; i++) put(list, [x + Math.cos(i * 2.1) * 0.05, y + 0.22 + hop, z + Math.sin(i * 2.1) * 0.05], [i * 2.1, HALF - 0.4, 0], [0.018, 0.02, 0.14], [0.5, 0.5, 0.44], { plain: 1 });
+    if (ours) put(list, [x, y + 0.3 + hop, z], [time, 0, 0], [0.05, 0.05, 0.05], [1, 0.16, 0.1], { plain: 1, flash: 0.4 });
+  }
+}

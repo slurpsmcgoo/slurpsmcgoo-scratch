@@ -11,8 +11,8 @@ export const BUILDS = [['Regular', 1, 1, 1], ['Slim', 0.78, 0.88, 1.08], ['Chonk
 /** What it wears, drawn by gear.js. */
 export const GEAR = ['Nothing', 'Santa suit', 'Ice spikes', 'Flames', 'Horns and wings', 'Crown', 'Party hat', 'Top hat', 'Scarf', 'Halo', 'Knight’s helmet',
   'Cod cap', 'Backwards cap', 'Fedora', 'Beret', 'Hard hat', 'Captain’s hat', 'Cowboy hat', 'Chef’s hat', 'Propeller beanie', 'Headphones', 'Wizard hat', 'Scholar’s cap', 'Summa cod laude gown']; // these are won: feats.js, and see LAUDE
-/** What it has over its eyes, whatever else it wears. */
-export const FACES = ['Nothing', 'Ski goggles', 'Sunglasses'];
+/** What it has over its eyes or in its mouth, whatever else it wears. */
+export const FACES = ['Nothing', 'Ski goggles', 'Sunglasses', 'Corn cod pipe'];
 /** Finishes for the cod gun, and what it fires: name, colour, and how much it glows. The last one changes colour. */
 export const FINISHES = [['Cod', null], ['Copper', '#d9743a'], ['Mint', '#7fe0b4'], ['Midnight', '#34407f'], ['Bubblegum', '#ff86c4'], ['Ice', '#a8ecff', 0.25], ['Toxic', '#7dff3a', 0.35], ['Magma', '#ff5a1f', 0.4], ['Chrome', '#e4ebf2', 0.12], ['Gold', '#ffc72e', 0.25], ['Rainbow', '#ff5fae', 0.3]];
 /** What comes out of whoever you cod, as well as the usual: name, colours, and how it flies. */

@@ -21,6 +21,7 @@ export const FEATS = [
   { prize: ['gear', 20], how: 'Play three cod parties', at: count('in.party', 3) },
   { prize: ['gear', 21], how: 'Cod somebody with everything there is', at: (s) => [GUNS.filter(([, ...ways]) => ways.some((w) => n(s, `with.${w}`))).length, GUNS.length], left: (s) => GUNS.filter(([, ...ways]) => !ways.some((w) => n(s, `with.${w}`))).map(([name]) => name) },
   { prize: ['gear', 22], how: 'Win a ranked Cod School match with every answer right, at least six', at: count('best.perfect', 1) },
+  { prize: ['face', 3], how: 'Cod 10 with the guns of 1944', at: (s) => [Math.min(10, ['garand', 'tommy', 'karbine', 'mp', 'mg'].reduce((k, w) => k + n(s, `with.${w}`), 0)), 10] },
   { prize: ['face', 2], how: 'Cod 10 in one life', at: count('best.streak', 10) },
 ];
 /** What somebody with these stats has won: 'gear:11' and so on. */

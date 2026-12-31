@@ -177,7 +177,7 @@ export const POTS = [26, 27]; // for whoever attacks, and whoever defends
 /** Their places in the list. Nobody wins them: Codterloo puts them on everyone. */
 export const CHIEF = 24, RANKS = 25;
 const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET, cap(1), cap(-1), FEDORA, BERET, HARDHAT, CAPTAIN, COWBOY, CHEF, BEANIE, PHONES, WIZARD, SCHOLAR, GOWN, BICORNE, SHAKO, POT, SCUTTLE, CARRIER];
-export const SPECIAL = { gear: 28, face: 3 };
+export const SPECIAL = { gear: 28, face: 'tubes' };
 /** Those that stand up well above the head: the camera steps back for them. */
 export const tall = (skin) => [6, 7, 9, 10, 13, 15, 16, 17, 18, 19, 21, 22, 23].includes(skin?.gear);
 
@@ -205,11 +205,18 @@ const TUBES = sized([
   ...both((s) => [{ at: [s * 0.075, 0.075, -0.45], out: [s * 0.3, 0, -1], back: [0, 0, 1], size: [0.24, 0.24, 0.3], tint: BLACK, plain: -1 }, { at: [s * 0.08, 0.075, -0.478], out: [0, 0, -1], back: [0, 1, 0], size: [0.15, 0.1, 0.14], tint: [0.25, 1, 0.45], glow: 0.6, plain: -1 }]),
   ...Array.from({ length: 11 }, (_, i) => { const a = (i / 10 - 0.5) * 4.6, z = -0.26; return { at: skinAt(z, a, 0.012), out: [Math.sin(a), Math.cos(a), 0], back: [Math.cos(a), -Math.sin(a), 0], size: [0.55, 0.16, 0.27], tint: BLACK, plain: -1 }; }),
 ]);
-const OVER = [null, SKI, SHADES, TUBES];
+/** A corn cod pipe: a bowl cut from a cob, small gold cod in rows, a thin dark stem in the corner of the mouth, and it is lit. */
+const COB = [0.93, 0.76, 0.3], PIPE = fit([
+  ...[0, 1, 2, 3].map((i) => ({ at: [0.03 + i * 0.02, -0.036 - i * 0.009, -0.418 - i * 0.013], out: [0, 1, 0], back: [-0.5, 0.12, 0.6], size: [0.05, 0.045, 0.085], tint: [0.2, 0.13, 0.08], plain: -1 })), // the stem
+  ...[0, 1, 2, 3].flatMap((row) => Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * TAU + row * 0.4; return { at: [0.118 + Math.cos(a) * 0.034, -0.082 + row * 0.019, -0.474 + Math.sin(a) * 0.0135], out: [Math.cos(a), 0, Math.sin(a) * 0.6], back: [0, 1, 0], size: [0.055, 0.05, 0.075], tint: row % 2 ? COB : COB.map((v) => v * 0.86), plain: -1 }; })),
+  { at: [0.118, -0.012, -0.474], out: [0, 1, 0], back: [0, 0, 1], size: [0.09, 0.04, 0.1], tint: [1, 0.4, 0.12], glow: 0.35, plain: -1 }, // the ember
+  ...[0, 1, 2].map((i) => ({ at: [0.118 + Math.sin(i * 2) * 0.012, 0.03 + i * 0.045, -0.47 + i * 0.006], out: [0, 0, 1], back: [0.3, 1, 0], size: [0.05 + i * 0.03, 0.05 + i * 0.03, 0.12 + i * 0.03], tint: [0.8, 0.8, 0.78], wiggle: 0.5, plain: -1 })), // and its smoke
+]);
+const OVER = { 1: SKI, 2: SHADES, 3: PIPE, tubes: TUBES };
 
 /** Dress a cod in outfit number `gear`. at, turn, size: as given to put for the cod itself.
  *  team: a colour for the coat. bare: it has lost its hat. bend: how it is swimming, so the clothes
- *  move with it: [wiggle, speed, phase, time], as gl.js does for the body. face: what is over its eyes. */
+ *  move with it: [wiggle, speed, phase, time], as gl.js does for the body. face: what is over its eyes, or in its mouth. */
 export function dress(list, gear, at, [yaw, pitch, roll], [w, h, l], { team, bare, bend, flash = 0, phase = 0, face = 0 } = {}) {
   const outfit = [...(OUTFITS[gear] ?? []), ...(OVER[face] ?? [])];
   if (!outfit.length) return;

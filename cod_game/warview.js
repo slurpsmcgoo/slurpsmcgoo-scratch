@@ -40,13 +40,16 @@ export function warGun(list, w, [x, y, z], yaw, pitch, k, { kick = 0, load = 1, 
 export const SIGHTED = { 11: 0.135, 12: 0.125, 13: 0.135, 14: 0.125 };
 
 /** A machine gun on three legs, or up on a vehicle. at(right, up, ahead) → a place. */
-export function gunner(list, at, yaw, pitch, hot) {
+export function gunner(list, at, yaw, pitch, hot, change = 1) { // change: 0 to 1, how far through changing the belt
   const c = Math.cos(pitch), s = Math.sin(pitch), root = at(0, 0, 0), f = [-Math.sin(yaw) * c, s, -Math.cos(yaw) * c], on = (d, up = 0, side = 0) => [root[0] + f[0] * d + Math.cos(yaw) * side, root[1] + f[1] * d + up, root[2] + f[2] * d - Math.sin(yaw) * side];
   put(list, on(0), [yaw, pitch, 0], [0.17, 0.22, 0.75], STEEL, { plain: 0.6, wiggle: 0.03 });
   put(list, on(0.72, 0.03), [yaw, pitch, 0], [0.13, 0.14, 1], PALE, { plain: 0.6, flash: hot * 0.3 });
   put(list, on(1.2, 0.03), [yaw, pitch, 0], [0.17, 0.18, 0.2], STEEL, { plain: 1 });
   put(list, on(-0.48, -0.05), [yaw, pitch, 0], [0.13, 0.22, 0.45], [0.3, 0.2, 0.13], { plain: 0.6 });
-  for (let i = 0; i < 5; i++) put(list, on(0.02, -0.02 - i * 0.075, -0.13 - i * 0.035), [yaw + UP, 0, 0], [0.05, 0.06, 0.24], BRASS, { wiggle: 0.5 + hot * 2, speed: 14, phase: i }); // the belt: each has the next by the tail
+  const lid = change < 1 ? smooth(change, 0.03, 0.15) * (1 - smooth(change, 0.82, 0.92)) : 0, laid = change < 1 ? smooth(change, 0.4, 0.78) : 1, box = change < 1 ? smooth(change, 0.15, 0.3) * (1 - smooth(change, 0.36, 0.55)) : 0;
+  put(list, on(0.1 - lid * 0.1, 0.13 + lid * 0.14), [yaw, pitch + lid * 1.2, 0], [0.13, 0.06, 0.34], STEEL, { plain: 0.6 }); // the lid over the belt
+  put(list, on(0.02, -0.42 - box * 0.7, -0.3), [yaw, 0, 0], [0.2, 0.24, 0.3], [0.3, 0.33, 0.22], { plain: 1 }); // and the box it comes out of
+  for (let i = 0; i < 5; i++) if ((change >= 0.38 || change < 0.02) && (4 - i) / 4 <= laid + 0.01) put(list, on(0.02, -0.02 - i * 0.075, -0.13 - i * 0.035), [yaw + UP, 0, 0], [0.05, 0.06, 0.24], BRASS, { wiggle: 0.5 + hot * 2, speed: 14, phase: i }); // the belt: each has the next by the tail
   if (hot > 0) for (let i = 0; i < 5; i++) put(list, on(1.45 + i * 0.05, 0.03), [yaw, pitch, i * 1.3 + hot * 9], [0.2 * hot, 0.26 * hot, 0.75 * hot], i % 2 ? [1, 0.8, 0.35] : [1, 0.55, 0.2], { flash: 0.35, plain: 1 });
 }
 /** Everything but the tank. t: which. at(right, up, ahead) and flat: a place on it, and how it lies. aim: [yaw, pitch] of whoever fires it, hot: 0 to 1
