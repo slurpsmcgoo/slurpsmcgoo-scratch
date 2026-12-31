@@ -540,8 +540,8 @@ export function fifes(on) {
   for (let i = 0; i < 14; i++) drum(t0 + (19 + i / 14) * BEAT, 0.12, 0.05);
   drum(t0 + 20 * BEAT, 0.4, 0.2);
 }
-/** A Codsket going off: the pan, then the charge, and a long dirty boom. */
-export const musket = gunfire((near) => { wet(5200, 0.05, 0.6 * near); setTimeout(() => { clip('boom', 0.8 * near, 0.85); clip('gun2', 0.7 * near, 0.5); wet(380, 0.5, 1.1 * near); tone(120, 30, 0.4, 0.5 * near, 'triangle'); }, 45); });
+/** A Codsket going off: the flint, a fizz in the pan, and then a dull pop and a puff rather than a bang. */
+export const musket = gunfire((near) => { wet(3800, 0.03, 0.8 * near); wet(5400, 0.08, 0.4 * near); setTimeout(() => { wet(820, 0.12, 2.9 * near); wet(330, 0.22, 2.8 * near); tone(185, 72, 0.12, 0.5 * near, 'triangle'); wet(1500, 0.34, 0.6 * near); }, 55); });
 // ---------- the real sea: nothing here is higher than a cod can hear, about 470 Hz ----------
 let depths = null;
 /** The noise of a great deal of water. */
@@ -593,5 +593,22 @@ export function stroke(near, fast, side = 0) {
 }
 /** A bullet going by: a crack, and the air closing behind it. */
 export const whizz = gunfire((near) => { wet(4600, 0.03, 0.9 * near); tone(2600 + Math.random() * 500, 700, 0.11, 0.05 * near, 'sawtooth'); wet(1500, 0.14, 0.35 * near); });
-export const stab = gunfire((near) => { wet(3600, 0.12, 0.5 * near); tone(2100, 900, 0.09, 0.08 * near, 'triangle'); });
+/** Something long going through the air: a breath that rises and falls in pitch, soft at both ends. */
+function air(low, high, len, vol) {
+  if (!ctx || ctx.state !== 'running' || vol < 0.004) return;
+  const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain();
+  s.buffer = hiss;
+  f.type = 'bandpass'; f.Q.value = 1.4;
+  f.frequency.setValueAtTime(low, t); f.frequency.exponentialRampToValueAtTime(high, t + len * 0.45); f.frequency.exponentialRampToValueAtTime(low * 0.8, t + len);
+  v.gain.setValueAtTime(0.0008, t); v.gain.exponentialRampToValueAtTime(vol, t + len * 0.4); v.gain.exponentialRampToValueAtTime(0.0008, t + len);
+  s.connect(f).connect(v).connect(out);
+  s.start(t); s.stop(t + len + 0.02);
+}
+/** The codonet, thrust. */
+export const stab = gunfire((near) => air(230, 850, 0.42, 4.2 * near));
+/** And what it goes into: in with a thud and a squelch, and out again. */
+export const flesh = gunfire((near) => setTimeout(() => {
+  wet(1600, 0.06, 2.2 * near); wet(bloody ? 420 : 560, 0.2, 5 * near); tone(150, 62, 0.1, 0.4 * near);
+  setTimeout(() => { wet(760, 0.16, 3 * near); if (bloody) wet(340, 0.24, 3.5 * near); }, 130);
+}, 120));
 export const locked = () => { for (const t of [0, 0.09]) tone(1650, 1650, 0.05, 0.12, 'square', t); };

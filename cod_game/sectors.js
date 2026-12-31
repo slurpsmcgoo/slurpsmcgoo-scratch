@@ -10,6 +10,19 @@ export const TAKE = 8; // seconds for one cod to undo what the others have, and 
 const HOLD = 40; // the same on C-Day, where it is only done once
 const HANDS = 3; // more than this many at once make it no quicker
 const DRAIN = 14; // how much of all the tickets goes in a minute, in hundredths, when the others hold everything
+const GRIND = 12; // and at Codterloo, where there is one to hold
+/** Codterloo's battle: one place in the middle, and whoever falls comes back from home, in ranks. */
+export const battle = (g) => g.rules.mode === 'sectors' && g.rules.hard === 2;
+const RANK = 10, REST = 2.5; // seconds between one rank and the next, and the least anybody waits
+/** How long somebody who falls now is out. */
+export const outFor = (g) => { if (!battle(g)) return g.rules.respawn; const left = RANK - (g.t % RANK); return left < REST ? left + RANK : left; };
+/** The sectors of a match: all the arena has, or for a battle only what is in the middle, which is two where something stands between them. */
+export function groundsFor(g) {
+  const all = sectorsOf(g.map, g.teams.length);
+  if (!battle(g)) return all;
+  const far = all.map((p) => Math.hypot(...p)), least = Math.min(...far);
+  return all.filter((_, i) => far[i] < least + 0.5);
+}
 export const letter = (i) => 'ABCDEFGHI'[i];
 /** How wide a sector's ring is. */
 export const ringOf = (map) => (map.size < 30 ? 4.5 : 6.5);
@@ -82,7 +95,7 @@ function firstOwners(all, g) {
 /** What a match starts with. own: whose it is. lead: whose flag is on the mast. lean: how far up, from 0 to 1. who: how many of each are in the ring. */
 export function layOut(g) {
   if (front(g)) { layLines(g); g.squads = [[], []]; return; }
-  const n = g.teams.length, all = sectorsOf(g.map, n), owners = firstOwners(all, g), each = (v) => Array.from({ length: n }, () => v);
+  const n = g.teams.length, all = groundsFor(g), owners = battle(g) ? all.map(() => -1) : firstOwners(all, g), each = (v) => Array.from({ length: n }, () => v);
   g.sectors = all.map(([x, z], i) => ({ x, z, y: groundAt(g.map, x, z), own: owners[i], lead: owners[i], lean: owners[i] < 0 ? 0 : 1, who: each(0) }));
   g.teams = each(g.rules.tickets);
   g.owed = each(0); // parts of a ticket
@@ -120,7 +133,7 @@ export function runSectors(g, dt) {
   }
   // Time costs whoever holds fewer than the team with the most. A team with nobody in it is not in the match, unless there is only one other.
   const here = teams.filter((t) => teams.length < 3 || g.ents.some((e) => !e.off && e.team === t)), held = teams.map((t) => g.sectors.filter((s) => s.own === t).length), most = Math.max(...held);
-  for (const t of here) if (held[t] < most) spend(g, t, (g.rules.tickets * (DRAIN / 100) * ((most - held[t]) / g.sectors.length) * dt) / 60);
+  for (const t of here) if (held[t] < most) spend(g, t, (g.rules.tickets * ((battle(g) ? GRIND : DRAIN) / 100) * ((most - held[t]) / g.sectors.length) * dt) / 60);
   if (here.some((t) => g.teams[t] <= 0)) { // somebody has run out: whoever has most left has won
     const won = here.sort((p, q) => g.teams[q] - g.teams[p] || held[q] - held[p])[0];
     conclude(g, g.ents.filter((e) => !e.off && e.team === won).sort((p, q) => q.score - p.score)[0] ?? g.ents.find((e) => !e.off));
@@ -132,7 +145,7 @@ export function runSectors(g, dt) {
 const against = (s, team) => Math.max(...s.who.map((n, t) => (t === team ? 0 : n)));
 /** Where somebody comes back: the one they chose if it is still their team's, or the one nearest the fighting. -1: home. */
 export function returnTo(g, e) {
-  if (front(g)) return -1;
+  if (front(g) || battle(g)) return -1;
   const ours = (i) => g.sectors[i]?.own === e.team && against(g.sectors[i], e.team) <= g.sectors[i].who[e.team];
   if (e.want === -1 || ours(e.want)) return e.want;
   const mine = g.sectors.map((_, i) => i).filter(ours), theirs = g.sectors.filter((s) => s.own !== e.team);
@@ -185,7 +198,7 @@ export function sectorOrders(g, e) {
 }
 const inside = new WeakMap();
 function placesNear(g, i) {
-  const whole = g.map.whole ?? g.map, n = g.teams.length;
+  const whole = g.map.whole ?? g.map, n = battle(g) ? 'battle' : g.teams.length;
   if (!inside.has(whole)) inside.set(whole, {});
-  return (inside.get(whole)[n] ??= sectorsOf(whole, n).map(([x, z]) => clearings(whole).filter(([a, b]) => Math.hypot(a - x, b - z) < ringOf(whole) * 0.8)))[i];
+  return (inside.get(whole)[n] ??= groundsFor(g).map(([x, z]) => clearings(whole).filter(([a, b]) => Math.hypot(a - x, b - z) < ringOf(whole) * 0.8)))[i];
 }

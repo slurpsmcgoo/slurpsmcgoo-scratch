@@ -4,6 +4,7 @@
 // here: a link is anything with send(message, fast), onMessage, onClose and close().
 // fast messages may be lost or arrive out of order; the others always arrive.
 import { CLASSES, ferry, front, isSeat } from './landing.js';
+import { outFor } from './sectors.js';
 import { isList } from './lists.js';
 import { groundAt, mapById } from './maps.js';
 import { openMade } from './made.js';
@@ -16,7 +17,7 @@ import { boardable, board, cannon, climb, leave, mount, reload, rideOf, seat as 
 import { HOLE } from './salvo.js';
 import { BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 57; // raise when the messages change
+export const VERSION = 58; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -690,7 +691,7 @@ export class Guest {
       g.shots = g.shots.filter((s) => s.by === this.seat || s.id !== e.shot);
       if (who && e.hurt) who.hurt = 0.18;
     }
-    if (e.type === 'cod') { who.dead = g.rules.respawn; who.killer = e.by === e.id ? 'You' : g.ents[e.by].name; }
+    if (e.type === 'cod') { who.dead = who.out = outFor(g); who.killer = e.by === e.id ? 'You' : g.ents[e.by].name; }
     if (e.type === 'spawn' && mine) {
       const y = e.y ?? groundAt(g.map, e.x, e.z);
       Object.assign(who, { ...kit(g, who), x: e.x, y, z: e.z, px: e.x, py: y, pz: e.z, vx: 0, vy: 0, vz: 0, yaw: e.yaw, life: e.life, dead: 0, shield: 1.3, boat: front(g) && e.boat ? e.boat : 0 });
