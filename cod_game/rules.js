@@ -71,7 +71,7 @@ export function cleanRules(from) {
 export function keptRules(from) {
   const weapons = OPTIONS.find((o) => o.flags), had = from?.weapons ?? 6;
   if (from && !from.crowd && from.goal === 15) from = { ...from, goal: 0 }; // it was the normal one before there were crowds
-  return cleanRules(from?.arms === (1 << had) - 1 ? { ...from, arms: weapons.normal } : from);
+  return cleanRules(had < weapons.flags.length && from?.arms === (1 << had) - 1 ? { ...from, arms: weapons.normal } : from);
 }
 export const toKeep = (rules) => ({ ...rules, crowd: 1, weapons: OPTIONS.find((o) => o.flags).flags.length });
 /** Only what differs from normal: shorter to send, and cleanRules puts the rest back. */
