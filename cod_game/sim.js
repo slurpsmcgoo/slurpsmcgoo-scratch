@@ -11,7 +11,7 @@ import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, P
 import { PLAIN, styled } from './habits.js';
 import { beside, board, boardable, botDrive, botGun, leave, man, circle, dent, dodge, drive, metTank, park, rayGround, rayTank, rideOf, rock, runTanks, skewer, spare } from './tank.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
-import { CLASSES, armsOf, classOf, ferry, front, landAt, seatFor, stray as strayShell, SHARE, inbound } from './landing.js';
+import { CLASSES, armsOf, classOf, ferry, front, sheltering, landAt, seatFor, stray as strayShell, SHARE, inbound } from './landing.js';
 import { storm } from './storm.js';
 import { SLUMP, STAY, TOUGH, busy, copterAt, sway, volley } from './copter.js';
 
@@ -1824,7 +1824,7 @@ function runBot(g, e, dt) {
   }
   const facing = e.aim && g.ents[e.aim.id], slaps = slapping(g, e) || (e.w === 10 && e.ram > 0 && !!facing && Math.hypot(facing.x - e.x, facing.z - e.z) < 8); // near enough for the codonet: straight in. Otherwise keep off, and load
   // Getting nowhere for two seconds: forget that goal, and wander until we are free.
-  const posted = front(g) && e.team && e.goal && Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 3; // standing where they should be isn't being stuck
+  const posted = front(g) && (e.team || sheltering(g, e)) && e.goal && Math.hypot(e.goal[0] - e.x, e.goal[1] - e.z) < 3; // standing where they should be isn't being stuck
   if (!e.rest || e.aim || g.bomb || posted || Math.hypot(e.x - e.rest[0], e.z - e.rest[1]) > 0.6) e.rest = [e.x, e.z, g.t];
   else if (g.t - e.rest[2] > 2) { e.rest[2] = g.t; e.roam = g.t + 5; e.goal = null; e.think = 0; }
   const roaming = e.roam > g.t;

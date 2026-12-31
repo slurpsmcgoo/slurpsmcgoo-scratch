@@ -1061,7 +1061,8 @@ export const BEACH = {
   golds: [], kegs: [], picks: [],
   front: {
     bunkers: [-51, -20.6, -10, 10, 20.6, 51].map((x) => [x, EDGE]),
-    pits: PITS, ditch: LOW, // where to get down (storm.js)
+    storm: -25, pits: PITS, ditch: LOW, // how far up they go from cover to cover, and where to get down (storm.js)
+    words: { say: ['When the ramp drops, get off the sand and up the draws. Take the bunkers at A and B', 'Hold the bunkers at A and B. Get on a machine gun, and keep them on the sand'], on: [['', 'Off the beach', 'Into the village'], ['', 'They are off the beach', 'They are in the village']], lives: 'Landing' },
     craft: { lanes: [-48, -34.5, -21, -7, 7, 21, 34.5, 48], from: -125, to: -68 },
     lines: [ // shelled: where the guns are aimed. stands: good places to shoot from. attack: none, since they come by sea
       { defend: [-48, 28, 48, 46], shelled: [-54, -64, 54, -25], stands: [[-24.4, 10], [24.4, 10], [-5.6, 9.5], [5.6, 9.5], [-45.4, 9.3], [45.4, 9.3], [-12, 24], [12, 24.5], [-22, 23.5], [22, 24.5], [-42, 24], [42, 24]] },
@@ -1082,6 +1083,89 @@ export const BEACH = {
   crates: [[0.72, 0.68, 0.6], [0.62, 0.5, 0.4], [0.6, 0.36, 0.28], [0.56, 0.56, 0.53], [0.46, 0.38, 0.28], [0.4, 0.42, 0.3], [0.5, 0.62, 0.68], [0.28, 0.44, 0.2], [0.34, 0.26, 0.2], [0.62, 0.56, 0.42], [0.32, 0.31, 0.32], [0.6, 0.56, 0.48]],
 };
 BEACH.boxes.push(...BEACH.rock);
+
+// ---------- the forest ----------
+// Another assault: December 1944. Out of a snowed-up wood, over open fields and a frozen stream, through the wood on the other side, and into
+// a small town. The strip is as big as the beach, and its streets are as far apart.
+const FOX = [[-46, -3], [-29, -4], [-21, -2], [-8, -4], [8, -4], [21, -2], [29, -4], [46, -3], [-11, 5], [11, 5], [-41, 6], [41, 6]].map(([x, z]) => [x, z, 1.7]); // foxholes
+const HOLLOWS = [[-40, -58, 3], [-9, -46, 2.8], [24, -58, 3], [44, -44, 2.8], [-24, -30, 3], [9, -28, 2.6], [40, -22, 3], [-47, -24, 2.6], [-6, -18, 2.4], [26, -14, 2.4]];
+const DUGOUT = [[-48, 13, -38, 16], [-30, 16, -21, 13], [-13, 15, -4, 13], [4, 13, 13, 15], [21, 13, 30, 16], [38, 16, 48, 13]];
+const fir = (x, z, s = 1) => tree(x, z, 1.7 * s, 1.7 * s, 4.8 * s, 0.34);
+const FIRS = [ // never where the roads are: 0, 17, 34 and 51 metres from the middle
+  ...[-121, -113.5, -94, -89, -77, -72].flatMap((z, j) => [-55.5, -45.5, -39.5, -28.5, -22.5, -11.5, -5.5, 5.5, 11.5, 22.5, 28.5, 39.5, 45.5, 55.5].filter((_, i) => (i * 5 + j * 3) % 4).map((x, i) => [x + ((i * 7 + j) % 3) * 0.5 - 0.5, z + ((i * 5 + j * 2) % 5) * 0.8 - 1.6, 0.85 + ((i + j) % 4) * 0.12])),
+  ...[9.5, 22, 28.5].flatMap((z, j) => [-55, -45, -39.7, -28, -22.5, -11.5, -5.8, 5.8, 11.5, 22.5, 28, 39.7, 45, 55].filter((_, i) => (i * 3 + j) % 3).map((x, i) => [x, z + ((i * 5 + j) % 4) * 0.7 - 1, 0.8 + ((i + j) % 4) * 0.12])),
+  ...[-11.5, -6, 6, 11.5].flatMap((x, i) => [[x, 39 + (i % 2) * 2, 0.95], [x + 0.5, 46 - (i % 2) * 2, 0.85]]), ...[-55, -46, 46, 55].flatMap((x, i) => [[x, 56 + (i % 2) * 2, 0.9]]),
+].filter(([x, z]) => ![[-24, 8], [24, 8]].some(([a, b]) => Math.hypot(x - a, z - b) < 5.5) && !FOX.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 1.2) && !DUGOUT.some((l) => fromLine(x, z, ...l) < 2));
+const wallOf = (x, z, w) => ({ x, z, w, d: 0.4, h: 1.15, look: 3 }), stack2 = (x, z) => ({ x, z, w: 1.5, d: 1.3, h: 1.9, look: 9 });
+/** A place dug in and roofed with logs, open to the front and the back. */
+const dugout = (x, z) => [...[-1, 1].map((s) => ({ x: x + s * 2.4, z, w: 0.3, d: 2, h: 1.95, look: BARK })), { x, z: z - 2, w: 2.1, d: 0.3, h: 0.5, look: 9, slit: true }, { x, z, w: 2.9, d: 2.4, h: 2.4, under: 1.95, look: BARK }];
+export const BULGE = {
+  id: 'codennes', name: 'The Codennes', levels: true, size: 130, rim: 2, tile: 2.6, grain: 1.7, steep: 2.15, roads: 17, snow: true,
+  ...outline(130, (x) => Math.abs(x) < 58),
+  height: (x, z) => {
+    let h = 3.2 - 1.9 * ease((z + 92) / 34) + 2.6 * ease((z + 32) / 28) + 0.35 * Math.sin(x * 0.11 + 1) * Math.sin(z * 0.09) * (1 - ease((z - 55) / 10));
+    h -= 1.1 * (1 - ease((Math.abs(z + 38 + 3 * Math.sin(x * 0.07)) - 2.2) / 2.6)); // the stream
+    for (const [a, b, r] of HOLLOWS) { const d = Math.hypot(x - a, z - b); if (d < r) h -= 0.8 * (1 - (d / r) ** 2); }
+    for (const [a, b, r] of FOX) { const d = Math.hypot(x - a, z - b); if (d < r) h -= 0.95 * (1 - (d / r) ** 2); }
+    if (z > 9 && z < 20) h -= 1.5 * cutBy(DUGOUT, x, z, 0.9, 1.6);
+    return Math.max(0, h);
+  },
+  paint: (x, z) => {
+    if (Math.abs(z + 38 + 3 * Math.sin(x * 0.07)) < 2.7) return [0.62, 0.77, 0.86]; // ice
+    if (HOLLOWS.some(([a, b, r]) => Math.hypot(x - a, z - b) < r * 0.8) || FOX.some(([a, b, r]) => Math.hypot(x - a, z - b) < r * 0.8) || (z > 9 && z < 20 && cutBy(DUGOUT, x, z, 0.9, 1.6) > 0.4)) return [0.42, 0.35, 0.3];
+    const lanes = Math.min(...[0, 17, 34].map((r) => Math.abs(Math.abs(x) - r)));
+    if (lanes < 1.8 && (z < -62 || (z > -12 && z < 66))) return [0.66, 0.65, 0.65]; // slush
+    if (z > 66 && (Math.min(...[0, 17, 34, 51].map((r) => Math.abs(Math.abs(x) - r))) < 2.4 || Math.min(...[68, 85, 102, 119].map((r) => Math.abs(z - r))) < 2.2)) return [0.7, 0.71, 0.74]; // streets, trodden
+    return Math.sin(x * 0.13) * Math.cos(z * 0.11) > 0.25 ? [0.86, 0.9, 0.96] : [0.93, 0.95, 0.98];
+  },
+  boxes: [
+    ...FIRS.flatMap((f) => fir(...f)),
+    // the fields: walls, stacks of hay, and a few that broke down on the way
+    ...[-54, -26, -9, 9, 26, 54].flatMap((x, i) => [wallOf(x, -53 + (i % 2), Math.abs(x) > 50 ? 2.6 : 3.6), wallOf(x + (i % 2 ? 1 : -1), -24 - (i % 2) * 2, Math.abs(x) > 50 ? 2.6 : 3.4)]),
+    ...[[-44, -50], [-28, -45], [-11, -41], [8, -46], [27, -44], [46, -52], [-45, -33], [-8, -31], [24, -33], [44, -31], [-27, -15], [-11, -11], [11, -17], [28, -20], [46, -13], [-46, -12]].map(([x, z]) => stack2(x, z)),
+    log(-23, -20, true, 1.8), log(7, -36, true, 1.8), log(-43, -41, true, 1.8), log(40.5, -38, true, 1.8), ...car(23, -49, false, 10), ...car(-10, -56, true, 10),
+    // the edge of the wood
+    ...dugout(-24, 8), ...dugout(24, 8), ...[-40, -14, 14, 40].flatMap((x) => bags(x, 0.5)), ...[-26, 26].flatMap((x) => bags(x, 1.6, 1.9, 0.5)),
+    // the farms at the crossroads
+    ...house(-42.5, 42.5, 6, 5.4, 1, 1), ...house(42.5, 42.5, 6, 5.4, 1, 0), crate(-22, 40, 0.7, 1.5, 1.2), crate(22, 45, 0.7, 1.5, 1.2), crate(-30.4, 45, 0.7, 1.5, 1.6), crate(30.4, 40, 0.7, 1.5, 1.6), ...[-26, 26].flatMap((x) => bags(x, 38.5, 1.7)), ...[-36.5, 0, 36.5].flatMap((x) => bags(x, 31.6, 1.2)),
+    ...[-54, -41, -25.5, -8.5, 8.5, 25.5, 41, 54].map((x) => hedge(x - 4, 61, x + 4, 61, 1.7, 0.7)),
+    // the town
+    ...house(-8.5, 76.5, 6, 5.4, 1, 1), ...house(8.5, 76.5, 6, 5.4, 2, 2), ...house(-25.5, 76.5, 6, 5.4, 2, 0), ...house(25.5, 76.5, 6, 5.4, 1, 1), ...house(-42.5, 76.5, 6, 5.4, 1, 2), ...house(42.5, 76.5, 6, 5.4, 2, 0),
+    ...house(-8.5, 93.5, 6, 5.4, 2, 0), ...house(8.5, 93.5, 6, 5.4, 1, 1), ...house(-42.5, 93.5, 6, 5.4, 1, 1),
+    ...house(-8.5, 110.5, 6, 5.4, 1, 0), ...house(8.5, 110.5, 6, 5.4, 1, 2), ...house(-25.5, 110.5, 6, 5.4, 2, 1), ...house(25.5, 110.5, 6, 5.4, 1, 0), ...house(-42.5, 110.5, 6, 5.4, 1, 2), ...house(42.5, 110.5, 6, 5.4, 1, 0),
+    ...hall(42.5, 93.5, 5.8, 6.4, 3), { x: 42.5, z: 101.6, w: 2.2, d: 1.6, h: 15, look: 3 }, { x: 42.5, z: 101.6, w: 1.4, d: 1, h: 18.5, under: 15, look: 2 }, // the church
+    ...[-1, 1].flatMap((s) => [crate(s * 25.5 - 5, 98.4, 1.4, 0.6, 1.2), crate(s * 25.5 + 5, 88.8, 1.4, 0.6, 1.2), crate(s * 25.5 - 5.2, 89, 0.6, 1.2, 1.6), crate(s * 25.5 + 5.2, 98, 0.6, 1.2, 1.6), ...bags(s * 17, 71.5, 1.3), ...car(s * 34, 107, false, 10)]), ...bags(0, 88, 1.3), ...car(51, 90, false, 9), ...car(-51, 100, false, 10), ...fir(-25.5, 93.5, 1.25),
+  ],
+  ladders: [], beds: [],
+  posts: [[-24, 8], [24, 8], [-26, 42.5], [26, 42.5], [-23, 95.5], [25.5, 93.5]],
+  spawns: [[-34, -84], [34, -84], [0, 60], [-17, 119], [17, 119]], bases: [[0, -100], [0, 119]],
+  golds: [], kegs: [], picks: [],
+  front: {
+    swap: true, // the attackers have the others' guns and helmets
+    first: 28, take: [34, 46, 50], share: 0.75, // of the lives that attackers have on the beach
+    words: { say: ['Out of the wood, over the fields and the stream. Take the dugouts at A and B', 'Hold the edge of the wood at A and B. Keep your head down until their guns stop'], on: [['', 'Through the wood', 'Into the town'], ['', 'They are in the wood', 'They are in the town']], lives: 'Assault' },
+    batteries: [[-70, -230], [-30, -240], [10, -245], [45, -238], [80, -228]], bunkers: [], pounded: [-54, -9, 54, 19], short: -12,
+    storm: -12, pits: HOLLOWS, ditch: [],
+    lines: [
+      { attack: [-48, -98, 48, -80], defend: [-48, 25, 48, 36], shelled: [-52, -62, 52, -8], stands: [...FOX.map(([x, z]) => [x, z]), [-24, 7], [24, 7], [-43, 14.5], [43, 14.5], [-8.5, 14], [8.5, 14]] },
+      { attack: [-46, -20, 46, 0], defend: [-48, 63, 48, 72], shelled: [-52, 0, 52, 56], stands: [[-26, 40], [26, 40], [-21, 39], [20, 37.5], [-29, 41], [29, 43], [-9, 42], [9, 42], [-36.5, 33], [36.5, 33], [-46, 34.5], [46, 34.5]] },
+      { attack: [-48, 28, 48, 50], defend: [-50, 115, 50, 125], shelled: [-50, 52, 50, 100], stands: [[-17, 73], [17, 73], [0, 73], [-34, 80], [34, 82], [-34, 97], [34, 97], [0, 90], [-17, 99], [17, 99], [-16.5, 88], [25.5, 69.5]] },
+    ],
+    kit: [
+      ...[[-40, 0], [-14, 0], [14, 0], [40, 0], [-21, 5], [21, 5]].map(([x, z]) => ['nest', 1, [x, z, 0], null, null]), ['gun', 1, [-26, 1.4, 0], null, null], ['gun', 1, [26, 1.4, 0], null, null],
+      ...[[-36.5, 31.4], [0, 31.4], [36.5, 31.4]].map(([x, z]) => ['nest', 1, null, [x, z, 0], null]), ['gun', 1, null, [-26, 38.4, 0], null], ['gun', 1, null, [26, 38.4, 0], null],
+      ...[[-17, 71.5], [17, 71.5], [0, 88]].map(([x, z]) => ['nest', 1, null, null, [x, z, 0]]), ['gun', 1, null, null, [0, 101, 0]],
+      ['tank', 0, [-34, -106, Math.PI], [-34, -14, Math.PI], [-34, 30, Math.PI]], ['tank', 0, [34, -106, Math.PI], [34, -14, Math.PI], [34, 30, Math.PI]], ['tank', 0, [0, -106, Math.PI], [0, -14, Math.PI], [0, 50, Math.PI]],
+      ['track', 0, [-17, -104, Math.PI], [-17, -16, Math.PI], [-17, 50, Math.PI]], ['track', 0, [17, -104, Math.PI], [17, -16, Math.PI], [17, 50, Math.PI]],
+      ['car', 1, [0, 24, 0], [0, 68, 0], [17, 119, 0]], ['tank', 1, null, [-34, 68, 0], [-17, 119, 0]], ['track', 1, [34, 26, 0], [34, 68, 0], [34, 119, 0]],
+    ],
+  },
+  floor: [0.92, 0.94, 0.97], wall: [0.44, 0.48, 0.5], leaves: [[0.2, 0.3, 0.26], [0.9, 0.93, 0.97], [0.24, 0.36, 0.3], [0.8, 0.86, 0.92]],
+  crates: [[0.72, 0.68, 0.6], [0.62, 0.5, 0.4], [0.6, 0.36, 0.28], [0.56, 0.56, 0.53], [0.46, 0.38, 0.28], [0.4, 0.42, 0.3], [0.5, 0.62, 0.68], [0.28, 0.4, 0.3], [0.34, 0.26, 0.2], [0.66, 0.58, 0.4], [0.32, 0.31, 0.32], [0.6, 0.56, 0.48]],
+};
+BULGE.boxes.push(...BULGE.rock);
+/** The arenas for an assault, in which one side attacks from line to line (landing.js). */
+export const ASSAULTS = [BEACH, BULGE];
 // Jump pads, on the big arenas only: where each is, where it throws you, and for how many seconds. Each has a twin half way round.
 // The whole flight has to be clear, with room to land: tests/pads.test.js flies them all.
 const JUMPS = {
@@ -1118,7 +1202,7 @@ export function finish(m, step) {
   }
   return m;
 }
-for (const m of [...MAPS, RANGE, BEACH]) {
+for (const m of [...MAPS, RANGE, ...ASSAULTS]) {
   m.jumps = (JUMPS[m.id] ?? []).flatMap(([x, z, tx, tz, time]) => [[x, z, tx, tz, time], [-x, -z, -tx, -tz, time]]);
   finish(m);
 }
@@ -1132,8 +1216,8 @@ export function keepMap(map) {
   return map;
 }
 /** Where a mode is played, when an arena has been picked: parties at the club, and microwave dinners where there are tanks. */
-export const placeFor = (mode, id) => (mode === 'landing' ? BEACH.id : mode === 'party' ? 'club' : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : id);
-export const mapById = (id) => MAPS.find((m) => m.id === id) ?? [RANGE, BEACH].find((m) => m.id === id) ?? made.get(id)?.deref() ?? MAPS[0];
+export const placeFor = (mode, id) => (mode === 'landing' ? (ASSAULTS.find((m) => m.id === id) ?? BEACH).id : mode === 'party' ? 'club' : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : id);
+export const mapById = (id) => MAPS.find((m) => m.id === id) ?? [RANGE, ...ASSAULTS].find((m) => m.id === id) ?? made.get(id)?.deref() ?? MAPS[0];
 /** Is there an arena of that name here? */
 export const hasMap = (id) => typeof id === 'string' && mapById(id).id === id;
 /** For made.js. */

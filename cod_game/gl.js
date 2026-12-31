@@ -314,7 +314,7 @@ void main() {
   c = mix(c, vec3(1.0, 0.95, 0.85), flash);
   if (grit > 0.5 && line == 0.0) { // no colour to speak of, brown over grey, and dirt on everything
     float grey = dot(c, vec3(0.3, 0.59, 0.11)), dirt = noise(world.xz * 1.7 + world.y * 1.3) * 0.6 + noise(world.zy * 6.1 + world.x * 5.3) * 0.4;
-    vec3 worn = mix(vec3(grey), c, 0.36) * vec3(1.02, 0.94, 0.80);
+    vec3 worn = mix(vec3(grey), c, 0.36) * (grit > 1.5 ? vec3(0.95, 0.99, 1.05) : vec3(1.02, 0.94, 0.80)); // and cold in the snow
     worn = pow(worn, vec3(1.22)) * (0.72 + 0.42 * dirt);
     c = mix(worn, mix(vec3(grey), c, 0.75), min(1.0, flash * 1.4)); // fire keeps its colour
   }
@@ -339,7 +339,7 @@ void main() {
   if (night.x > 0.5) c = mix(vec3(0.20, 0.10, 0.34) * (1.0 + 0.35 * night.y), vec3(0.03, 0.02, 0.10), smoothstep(0.0, 0.7, abs(a)));
   if (night.x > 1.5) c = vec3(0.05);
   if (night.x > 2.5) c = mix(vec3(0.10, 0.17, 0.33), vec3(0.015, 0.03, 0.09), smoothstep(0.0, 0.7, abs(a)));
-  if (grit > 0.5) { float grey = dot(c, vec3(0.3, 0.59, 0.11)); c = night.x > 0.5 ? mix(vec3(grey), c, 0.45) * 0.8 : mix(vec3(0.60, 0.575, 0.52), vec3(0.34, 0.345, 0.34), smoothstep(-0.05, 0.9, a)) * (0.94 + 0.1 * sin(gl_FragCoord.x * 0.004 + a * 5.0)); } // overcast
+  if (grit > 0.5) { float grey = dot(c, vec3(0.3, 0.59, 0.11)); c = night.x > 0.5 ? mix(vec3(grey), c, 0.45) * 0.8 : grit > 1.5 ? mix(vec3(0.76, 0.78, 0.81), vec3(0.50, 0.53, 0.57), smoothstep(-0.05, 0.9, a)) : mix(vec3(0.60, 0.575, 0.52), vec3(0.34, 0.345, 0.34), smoothstep(-0.05, 0.9, a)) * (0.94 + 0.1 * sin(gl_FragCoord.x * 0.004 + a * 5.0)); } // overcast
   o = vec4(c, 1.0);
 }`;
 
@@ -373,7 +373,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     return { buffer, count: data.length / 7 };
   });
 
-  let grit = 0;
+  let grit = 0, snow = false;
   /** How far off things are drawn in full, and outlined, times this. Less when the device can't keep up. */
   let detail = 1;
   /** A group of cod drawn together. Each is drawn with one of three models, simpler further off: own, middle and far. */
@@ -443,7 +443,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform2f(sky.u.res, w, h);
       gl.uniform1f(sky.u.tilt, tilt);
       gl.uniform1f(sky.u.span, span);
-      gl.uniform1f(sky.u.grit, grit);
+      gl.uniform1f(sky.u.grit, grit && snow ? 2 : grit);
       gl.uniform4f(sky.u.sea, ...(sea ?? [0, 0, 0, 0]));
       gl.uniform2f(sky.u.night, club ? (club[0] > 2.5 ? 2 : club[0] > 2.1 ? 3 : 1) : 0, club?.[1] ?? 0);
       gl.bindVertexArray(empty);
@@ -453,14 +453,15 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     },
     /** Hard Cod's colours, or the usual ones. */
     set gritty(on) { grit = on ? 1 : 0; },
+    set snowy(on) { snow = on; },
     /** inked cod get an outline, plain ones don't. onTop draws over what is there. You can see through glass. */
     draw(vp, eye, time, { inked = [], plain = [], glass = [], onTop = false, fog = 1, ink = 0.0032, club = null, hot = null, sea = null }) { // sea: { look, light, sight, half, aspect }
       if (onTop) gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(cod.p);
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
       gl.uniform3fv(cod.u.eye, eye);
-      gl.uniform3f(cod.u.haze, ...(club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : grit ? [0.55, 0.53, 0.48] : [0.62, 0.86, 0.92]));
-      gl.uniform1f(cod.u.grit, grit);
+      gl.uniform3f(cod.u.haze, ...(club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : grit ? (snow ? [0.74, 0.76, 0.79] : [0.55, 0.53, 0.48]) : snow ? [0.86, 0.91, 0.95] : [0.62, 0.86, 0.92]));
+      gl.uniform1f(cod.u.grit, grit && snow ? 2 : grit);
       gl.uniform4f(cod.u.sea, sea?.light ?? 0, sea?.sight ?? 1, ...(sea?.at ?? [0, 0]));
       gl.uniform2f(cod.u.wide, sea?.half ?? 0, sea?.aspect ?? 0);
       if (sea) gl.uniformMatrix4fv(cod.u.look, false, sea.look);

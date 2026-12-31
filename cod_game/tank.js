@@ -409,7 +409,7 @@ export function spare(g, e) {
   return t;
 }
 export function botDrive(g, e, dt, random) {
-  const t = tankOf(g, e), { fast, shell, rise = 1.6 } = modelOf(t), L = e.level ?? g.level, net = netOf(g.map), p = (t.plan ??= { at: nearest(net, t.x, t.z + (front(g) && t.z < -60 ? 15 : 0)), to: -1, side: 0, look: 0, stuck: [t.x, t.z, g.t], back: 0 });
+  const t = tankOf(g, e), { fast, shell, rise = 1.6 } = modelOf(t), L = e.level ?? g.level, net = netOf(g.map), p = (t.plan ??= { at: nearest(net, t.x, t.z + (g.map.front?.craft && t.z < -60 ? 15 : 0)), to: -1, side: 0, look: 0, stuck: [t.x, t.z, g.t], back: 0 });
   if ((p.look -= dt) <= 0) {
     p.look = 0.4 + random() * 0.3;
     let best = null, near = (g.rules.dark ? 42 : 58) + (fast ? 0 : 30);

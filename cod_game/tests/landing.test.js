@@ -304,3 +304,27 @@ test('what goes off in the sea leaves no hole in it', async () => {
   dig(g.map, 3, 0.3, -90, 1.5); dig(g.map, 3, sand + 0.2, -64, 1.5);
   assert.ok(at(-90) === sea && at(-64) < sand - 0.3);
 });
+
+test('every assault has a way to everywhere that matters, roads for its vehicles, and words for both sides', async () => {
+  const { ASSAULTS } = await import('../maps.js'), { hides } = await import('../storm.js'), { LISTS } = await import('../lists.js');
+  for (const map of ASSAULTS) {
+    const { lines, kit, words } = map.front, way = flood(map, ...map.posts[0]), ok = (x, z) => way[placeAt(map, x, z)] >= 0;
+    assert.ok(!MAPS.includes(map) && mapById(map.id) === map && placeFor('landing', map.id) === map.id);
+    assert.ok(Object.values(LISTS).some((l) => l.of[0][1][0] === map.id), 'it can be picked');
+    for (const p of [...map.posts, ...map.spawns, ...lines.flatMap((l) => l.stands)]) assert.ok(ok(...p), `${map.id}: ${p}`);
+    for (const l of lines) for (const [a, b, c, d] of [l.attack, l.defend].filter(Boolean)) { const all = clearings(map).filter(([x, z]) => x >= a && x <= c && z >= b && z <= d); assert.ok(all.length > 60 && all.every((p) => ok(...p)), `${map.id}: room to come back`); }
+    assert.ok(hides(map).length > 20 && words.say.length === 2 && words.on.every((w) => w.length === lines.length));
+    const net = streets(map), at = (x, z) => net.nodes.findIndex(([a, b]) => Math.abs(a - x) < 1 && Math.abs(b - z) < 1), seen = new Set(), go = [at(34, 0)];
+    while (go.length) { const n = go.pop(); if (!seen.has(n)) { seen.add(n); go.push(...net.links[n].map(([o]) => o)); } }
+    for (const [, , ...homes] of kit.filter(([k]) => MODELS[k].fast)) for (const h of homes.filter(Boolean)) assert.ok([...seen].some((n) => Math.hypot(net.nodes[n][0] - h[0], net.nodes[n][1] - h[1]) < 13), `${map.id}: ${h}`);
+  }
+});
+test('the Bilge: over land, with the guns changed round, and nobody moves until the shelling is over', () => {
+  const g = createGame({ map: 'codennes', bots: 31, seats: 32, seed: 4, rules: rules({ cods: 32 }) }), bots = (t) => g.ents.filter((e) => e.bot && !e.off && e.team === t);
+  assert.ok(g.ents.every((e) => !e.boat) && bots(0).every((e) => e.z < -78));
+  assert.ok(bots(0).some((e) => inClip({ ...e, w: 14 }) > 0 || inClip({ ...e, w: 13 }) > 0) && bots(1).some((e) => inClip({ ...e, w: 11 }) > 0), 'the attackers have what defends the beach');
+  const from = bots(0).map((e) => e.z); run(g, 12);
+  assert.ok(bots(0).every((e, i) => Math.abs(e.z - from[i]) < 3));
+  run(g, 30); assert.ok(bots(0).some((e) => !e.dead && e.z > -60));
+  assert.ok(g.map.digs.length > 6);
+});

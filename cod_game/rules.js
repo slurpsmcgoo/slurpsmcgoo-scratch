@@ -4,7 +4,7 @@ import { SONGS } from './party.js';
 import { HELPERS } from './zombies.js';
 
 export const OPTIONS = [
-  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['party', 'Cod party (experimental)'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Cod School'], ['landing', 'C-Day']] },
+  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['party', 'Cod party (experimental)'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Cod School'], ['landing', 'Assault, 1944']] },
   { id: 'sides', name: 'Teams', normal: 2, choices: [[2, 'Two'], [3, 'Three'], [4, 'Four']] }, // in team matches and sector capture
   { id: 'song', name: 'Song', normal: 'techno', choices: SONGS.map((q) => [q.id, q.name]) },
   { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },

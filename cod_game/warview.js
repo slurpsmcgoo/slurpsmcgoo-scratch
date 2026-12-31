@@ -144,7 +144,7 @@ export function drawShips(list, g, time, calm) {
 }
 /** A shell from one of them, over everybody's heads. b: from inbound() in landing.js. */
 export function drawSalvo(list, b, time) {
-  const [sx, sz] = SHIPS[b.s], k = 1 - Math.max(0, b.left) / b.whole, at = (q) => [sx + (b.x - sx) * q, 9 + (b.y - 9) * q + Math.sin(q * PI) * 46, sz + (b.z - sz) * q], here = at(k), next = at(Math.min(1, k + 0.02)), d = next.map((v, i) => v - here[i]), len = Math.hypot(...d) || 1, turn = [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), time * 5];
+  const [sx, sz] = b.from, k = 1 - Math.max(0, b.left) / b.whole, at = (q) => [sx + (b.x - sx) * q, 9 + (b.y - 9) * q + Math.sin(q * PI) * 46, sz + (b.z - sz) * q], here = at(k), next = at(Math.min(1, k + 0.02)), d = next.map((v, i) => v - here[i]), len = Math.hypot(...d) || 1, turn = [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), time * 5];
   put(list, here, turn, [0.9, 1, 2.8], [0.2, 0.2, 0.2], { plain: -1 });
   for (let j = 1; j < 4; j++) put(list, at(Math.max(0, k - j * 0.012)), turn, [0.7 - j * 0.14, 0.8 - j * 0.15, 2.4], [1, 0.7 - j * 0.1, 0.3], { plain: -1, flash: 0.4 });
 }

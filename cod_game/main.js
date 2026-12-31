@@ -10,7 +10,7 @@ import { count, newTally, reckon, triedIn, POUNDS, codOf } from './stats.js';
 import { cutscene, drawDJ, shotOf } from './dj.js';
 import { createRenderer, put, viewProjection } from './gl.js';
 import { CHIEF, POTS, RANKS, dress, tall as towering } from './gear.js';
-import { CLASSES, armsOf, barges, both, classOf, coming, fired, fleet, front, inbound, SHIPS, open as openNow } from './landing.js';
+import { CLASSES, armsOf, barges, both, classOf, coming, fired, fleet, front, gunsOf, inbound, open as openNow } from './landing.js';
 import { did } from './verbs.js';
 import { SIGHTED, drawCraft, drawSalvo, drawShell, drawShips, gunner as mgCod, vehicle, warGun } from './warview.js';
 import { FEATS, featFor, wonBy } from './feats.js';
@@ -63,6 +63,8 @@ const paint = (id) => packSkin(g.ents[id].skin, g.teams ? tint(id) : undefined);
 /** Put on whatever it wears. */
 /** Is it 1815? Then everybody wears a shako, and whoever leads each side a bicorne. */
 let lastRank = -1; // the rank that last came back, as we heard it (sectors.js)
+/** What we call something to get into: the side that has the other helmets has a machine gun of its own. */
+const calledOf = (t) => (t.kind === 'nest' && g.map.front?.swap ? 'Cod .30' : modelOf(t).name);
 const codterloo = () => g?.rules.hard === 2;
 const skies = () => warring && !codterloo(); // nobody had aeroplanes in 1815
 const chief = (id) => { const e = g.ents[id]; return !g.ents.some((o) => !o.off && o !== e && (!g.teams || o.team === e.team) && (o.score > e.score || (o.score === e.score && o.id < id))); };
@@ -79,7 +81,9 @@ let mode = 'menu'; // menu | lobby | play | paused | over
 let net = null; // the Host or Guest of an online match
 let mapId = 'flats'; // the arena picked in the menu
 /** The arena a match will have: a party is always at the club. */
-const arenaId = () => placeFor(rules.mode, mapId);
+let field = 'landing'; // which of the assaults, by its name in lists.js
+const arenaId = () => placeFor(rules.mode, rules.mode === 'landing' ? LISTS[field].of[0][1][0] : mapId);
+const isAssault = (list) => LISTS[list]?.of[0][0].mode === 'landing';
 /** Is this a party, and not just the menu's view of the club? */
 const partying = () => !!g.song;
 let rules = cleanRules(); // the match settings picked in the menu
@@ -213,21 +217,26 @@ function openSolo() {
 }
 $('solo').addEventListener('click', () => { if (rules.mode === 'landing' && others) setRules(others); openSolo(); });
 let others = null; // the rules you had for other matches, while C-Day's are in use
+const PLACES = { landing: 'Codmandy Beach, June 1944.', bulge: 'The Codennes, December 1944.' };
+const FIELDS = Object.keys(LISTS).filter(isAssault);
+$('cday-field').innerHTML = FIELDS.map((k) => `<button type="button" role="radio" data-v="${k}">${LISTS[k].name.replace('Battle of the ', '')}</button>`).join('');
+$('cday-field').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v && v !== field) { sound.change(); askLevel(v); } });
 let asking = null; // which kind of match to go into, once we know how good its bots should be
 /** Before any match with bots: how good should they be? Online too, where matches of different levels are kept apart. */
 function askLevel(list) {
   mode = 'menu';
-  const landing = list === 'landing', alone = landing && store('cod-alone') === '1';
+  const landing = isAssault(list), alone = landing && store('cod-alone') === '1';
+  if (landing) store('cod-field', field = list);
   if (landing && rules.mode !== 'landing') { others = rules; setRules({ ...cleanRules(), ...(saved('cod-landing') ?? { cods: 64, hard: 1, friendly: 0 }), mode: 'landing' }); }
-  showMenu(list === 'any' ? 'Play' : LISTS[list].name, `${landing ? 'Codmandy Beach, 1944. ' : list === 'any' ? 'Online, with whoever is there. ' : ''}How good should the bots be?`, ...(landing ? ['cday'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
+  showMenu(list === 'any' ? 'Play' : LISTS[list].name, `${landing ? `${PLACES[list]} ` : list === 'any' ? 'Online, with whoever is there. ' : ''}How good should the bots be?`, ...(landing ? ['cday'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
   asking = alone ? null : list;
-  const on = { 'cday-side': store('cod-side') ?? '0', 'cday-alone': alone ? '1' : '0' };
+  const on = { 'cday-field': list, 'cday-side': store('cod-side') ?? '0', 'cday-alone': alone ? '1' : '0' };
   for (const [id, v] of Object.entries(on)) for (const b of $(id).children) b.setAttribute('aria-checked', b.dataset.v === v);
   $('levels').querySelector(`[data-l=${level}]`)?.setAttribute('aria-current', 'true'); // what it was last time
   $('going').hidden = true;
   if (!alone) findGoing(list);
 }
-for (const [id, key] of [['cday-side', 'cod-side'], ['cday-alone', 'cod-alone']]) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; store(key, v); sound.change(); askLevel('landing'); });
+for (const [id, key] of [['cday-side', 'cod-side'], ['cday-alone', 'cod-alone']]) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; store(key, v); sound.change(); askLevel(field); });
 /** People already playing this kind of match, at whatever level: they can be joined instead. */
 async function findGoing(list) {
   if (!SERVER) return;
@@ -244,10 +253,10 @@ $('makers').firstElementChild.innerHTML = codIcon('#8a6238');
 $('play').firstElementChild.innerHTML = $('onward').firstElementChild.innerHTML = codIcon('#ffd76a');
 // ---------- one tap to play (lists.js) ----------
 let quickly = null; // what we are playing that way, on this device: { list, last }
-const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
+const LOOKS = { big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], bulge: ['#c9dbe6', '#6d8796', tankIcon], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
 const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
 $('lists').innerHTML = ['big', 'quick', 'squads', 'zombies'].map(listCard).join('');
-$('lists-too').innerHTML = ['landing', 'hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
+$('lists-too').innerHTML = ['landing', 'bulge', 'hard', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
 /** trivia: with bottles on the bottom, and questions in them. */
 function codLife(trivia = false) {
@@ -265,7 +274,7 @@ function another() {
 const LIVES = { '#codlife': false, '#codlifetrivia': true }, asksLife = () => Object.hasOwn(LIVES, location.hash);
 $('realistic').addEventListener('click', () => codLife());
 $('curious').addEventListener('click', () => codLife(true));
-addEventListener('hashchange', () => { if (location.hash === '#assault' && demo() && !net) askLevel('landing'); if (asksLife() && demo() && !net) codLife(LIVES[location.hash]); });
+addEventListener('hashchange', () => { if (location.hash === '#assault' && demo() && !net) askLevel(field); if (asksLife() && demo() && !net) codLife(LIVES[location.hash]); });
 for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) askLevel(b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
 $('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
@@ -404,7 +413,7 @@ function enter(game, mine, watching = false) {
   document.body.classList.toggle('party', partying());
   document.body.classList.remove('talk');
   $('party').hidden = true;
-  if (front(g) && !fly) banner('C-Day', self().team ? 'Hold the bunkers at A and B. Get on a machine gun, and keep them on the sand' : 'When the ramp drops, get off the sand and up the draws. Take the bunkers at A and B');
+  if (front(g) && !fly) banner(Object.values(LISTS).find((l) => l.of[0][1][0] === g.map.id)?.name ?? g.map.name, g.map.front.words.say[self().team]);
   else if (hard() && !fly && !g.range) banner(codterloo() ? 'Codterloo' : 'Hard Cod', codterloo() ? pitched(g) ? 'Take the middle and hold it. One ball, then fifteen seconds to load, or the codonet' : g.flags.length ? 'Bring their cod home. One ball, then fifteen seconds to load, or the codonet' : 'One ball, then fifteen seconds to load it again. Until then, there is the codonet' : touch ? 'No aim help and no auto-fire. Hold the red button to fire, tap the purple one for your sights' : 'No crosshair. Hold the right button to look down your sights');
   const listed = net?.list || quickly?.list, odd = g.range || line || contest ? [] : listed ? [`${LISTS[listed].name}: ${OPTIONS[0].choices.find(([v]) => v === g.rules.mode)[1].toLowerCase()}`] : describeRules(g.rules, !partying() && !g.wave);
   if (odd.length) { for (const t of odd.length > 4 ? [...odd.slice(0, 3), `and ${odd.length - 3} more changes`] : odd) tell(t); for (const l of lines) l.until = clock + 7; }
@@ -1492,7 +1501,7 @@ function fit() {
 }
 $('tune').addEventListener('click', () => {
   const [was, over] = [mode, mode === 'over'];
-  backTo = net ? () => lobby(over) : rules.mode === 'landing' && !over ? () => askLevel('landing') : openSolo;
+  backTo = net ? () => lobby(over) : rules.mode === 'landing' && !over ? () => askLevel(field) : openSolo;
   showMenu('Match rules', net ? 'These apply from the next start.' : '', 'rules');
   mode = net ? was : 'menu';
   if (over && !net) { seat = 0; watch(); }
@@ -2387,13 +2396,13 @@ function hud(me) {
   document.body.classList.toggle('tanker', !!mount);
   $('armour').hidden = !mount;
   if (mount) {
-    $('armour').querySelector('b').textContent = `${modelOf(mount).name} ${Math.ceil((mount.hp / modelOf(mount).tough) * 100)}%`;
+    $('armour').querySelector('b').textContent = `${calledOf(mount)} ${Math.ceil((mount.hp / modelOf(mount).tough) * 100)}%`;
     $('armour').querySelector('small').textContent = up ? `${!hard() ? 'You’re on the gun' : g.t < (mount.fed ?? 0) ? 'Changing the belt' : `${beltLeft(g, mount)} left on the belt`}. ${touch ? 'Tap' : 'E'} to ${job(g, me, mount) === 'wheel' ? 'take the wheel' : 'get out'}` : `${!modelOf(mount).shell ? 'Somebody else fires' : mount.ap ? 'Armour-piercing' : 'High explosive'}${me.cool > 0 && modelOf(mount).shell ? ', loading' : ''}. ${!modelOf(mount).shell || (touch && !hard()) ? '' : `${touch ? 'Grenade button' : 'R'} for ${mount.ap ? 'high explosive' : 'armour-piercing'}. `}${touch ? 'Tap' : 'E'} to get out`;
     $('armour').querySelector('i').style.width = `${(mount.hp / modelOf(mount).tough) * 100}%`;
     $('armour').classList.toggle('low', mount.hp < modelOf(mount).tough * 0.3);
   }
   $('grab').hidden = !lying && !ride;
-  if (ride) $('grab').innerHTML = `${touch ? '' : '<kbd>E</kbd> '}${job(g, me, ride) === 'gun' ? !modelOf(ride).wheel ? 'Get on the machine gun' : `Man the gun on ${safe(g.ents[ride.by].name)}’s ${modelOf(ride).name.toLowerCase()}` : ride.by < 0 ? (modelOf(ride).fast ? `Drive the ${modelOf(ride).name.toLowerCase()}` : 'Get on the anti-tank gun') : `Take the ${modelOf(ride).name.toLowerCase()} from ${safe(g.ents[ride.by].name)}`}`;
+  if (ride) $('grab').innerHTML = `${touch ? '' : '<kbd>E</kbd> '}${job(g, me, ride) === 'gun' ? !modelOf(ride).wheel ? 'Get on the machine gun' : `Man the gun on ${safe(g.ents[ride.by].name)}’s ${calledOf(ride).toLowerCase()}` : ride.by < 0 ? (modelOf(ride).fast ? `Drive the ${calledOf(ride).toLowerCase()}` : 'Get on the anti-tank gun') : `Take the ${calledOf(ride).toLowerCase()} from ${safe(g.ents[ride.by].name)}`}`;
   if (lying) $('grab').innerHTML = `${touch ? '' : '<kbd>E</kbd> '}Swap ${GUNS[kindOf(me.w)]} for ${GUNS[lying.kind]}`;
   $('mag').classList.toggle('off', me.w > 0 || slapping(g, me));
   $('guns').hidden = !(g.rules.arms & (g.rules.arms - 1));
@@ -2416,7 +2425,7 @@ function hud(me) {
   const flags = g.flags.length > 0;
   const limit = b ? `<small>${b.planted >= 0 || b.over || b.idle ? '' : `${clockFace(Math.max(0.01, b.left))} · `}first to ${g.rules.rounds}</small>` : partying() ? `<small>${songLeft()}</small>` : `<small>${g.rules.time ? `${clockFace(g.rules.time * 60 - g.t)}${g.sectors.length ? '' : ' · '}` : ''}${g.sectors.length ? (g.rules.time ? '' : front(g) ? 'lives left' : 'tickets left') : `first to ${flags ? g.rules.caps : g.rules.goal}`}</small>`;
   $('score').classList.toggle('many', g.teams?.length > 2);
-  $('score').innerHTML = g.wave ? `${waveSays()}<small>${[`${me.score} codded`, toNext()].filter(Boolean).join(' · ')}</small>` : (g.teams ? [me.team, ...g.teams.map((_, t) => t).filter((t) => t !== me.team)].map((t) => `<span class="team${t}">${front(g) ? (t ? `Line ${g.line + 1} of ${g.map.front.lines.length}` : `Landing ${g.teams[0]}`) : `${teamName(t)} ${g.teams[t]}`}</span>`).join('') : `<span>You ${me.score}</span>${rest ? `<span>${safe(rest.name)}${botMark(rest)} ${rest.score}</span>` : ''}`) + limit;
+  $('score').innerHTML = g.wave ? `${waveSays()}<small>${[`${me.score} codded`, toNext()].filter(Boolean).join(' · ')}</small>` : (g.teams ? [me.team, ...g.teams.map((_, t) => t).filter((t) => t !== me.team)].map((t) => `<span class="team${t}">${front(g) ? (t ? `Line ${g.line + 1} of ${g.map.front.lines.length}` : `${g.map.front.words.lives} ${g.teams[0]}`) : `${teamName(t)} ${g.teams[t]}`}</span>`).join('') : `<span>You ${me.score}</span>${rest ? `<span>${safe(rest.name)}${botMark(rest)} ${rest.score}</span>` : ''}`) + limit;
   if (g.range) $('score').innerHTML = '<span>Test range</span>';
   const mine = flags && g.flags[me.team], theirs = flags && g.flags[1 - me.team];
   $('flags').textContent = !flags || g.winner ? '' : theirs.by === me.id ? 'You have their cod. Take it home!' : [theirs.by >= 0 ? 'We have their cod' : theirs.out ? 'Their cod is loose' : '', mine.by >= 0 ? 'Ours is stolen!' : mine.out ? 'Ours is loose' : ''].filter(Boolean).join(' · ');
@@ -2468,7 +2477,7 @@ function mark(vp, eye, mix, from) {
     else if (attacking && b.by < 0) on.push([b.x, b.y + 1.2, b.z, 'Bomb', 'hot']);
   }
   if (mode === 'play' && !g.winner) g.sectors.forEach((s, i) => { if (openNow(g, i) && Math.hypot(s.x - eye[0], s.z - eye[2]) > ringOf(g.map) * 0.8) on.push([s.x, s.y + 5.4, s.z, letter(i), `sector team${s.own}`]); });
-  if (mode === 'play' && !g.winner) for (const t of g.tanks) if (runs(t) && t.by < 0 && t.gun < 0 && Math.hypot(t.x - eye[0], t.z - eye[2]) < (t.homes ? 25 : 70)) on.push([t.x, t.y + modelOf(t).high + 1.2, t.z, modelOf(t).name, '']);
+  if (mode === 'play' && !g.winner) for (const t of g.tanks) if (runs(t) && t.by < 0 && t.gun < 0 && Math.hypot(t.x - eye[0], t.z - eye[2]) < (t.homes ? 25 : 70)) on.push([t.x, t.y + modelOf(t).high + 1.2, t.z, calledOf(t), '']);
   for (const s of g.picks) if (s.kind === 'copter' && !s.wait && mode === 'play' && !self().copter) on.push([s.x, s.y + 2.2, s.z, 'Copter', '']);
   for (const s of g.picks) if (s.kind === 'salvo' && !s.wait && mode === 'play' && !self().salvo) on.push([s.x, s.y + 2.2, s.z, 'Artillery', '']);
   if (g.salvo && mode === 'play') on.push([g.salvo.x, topAt(g.map, g.salvo.x, g.salvo.z) + 2.5, g.salvo.z, 'Artillery', 'hot']);
@@ -2615,7 +2624,7 @@ function flagNews({ what, team }, who) {
 function lineNews(e) {
   if (e.what !== 'on') return;
   const ours = !fly && self().team === 0, now = `${letter(both(g)[0])} and ${letter(both(g)[1])}`;
-  banner(ours ? ['', 'Off the beach', 'Into the village'][e.line] : ['', 'They are off the beach', 'They are in the village'][e.line], ours ? `Now take ${now}. More of you are on their way` : `Fall back. Hold ${now}`);
+  banner(g.map.front.words.on[ours ? 0 : 1][e.line], ours ? `Now take ${now}. More of you are on their way` : `Fall back. Hold ${now}`);
   sound.gold();
 }
 function sectorNews(e, who) {
@@ -3599,6 +3608,7 @@ function draw() {
   }
   const wet = [];
   if (gory) gore.draw(list, wet, g.ents.filter((e) => !e.dead && !e.off && (e !== cam || menu)).map((e) => ({ id: e.id, x: mix(e.px, e.x), y: mix(e.py, e.y) + middle(e), z: mix(e.pz, e.z), yaw: e.yaw, pitch: e.pitch * 0.5 + e.low * 0.3, vx: e.vx, vz: e.vz, size: shape(e.id) })), glassy);
+  if (g.map.snow) snowfall(wet, eye, clock);
   loose.set(wet, false, eye);
   glass.set(glassy);
   for (const b of beams) { // a line of glowing cod, nose to tail
@@ -3677,7 +3687,7 @@ function draw() {
     const off = Math.hypot(b.x - self().x, b.z - self().z);
     if (mode === 'play') { sound.blast(Math.max(0.16, (1 - off / 130) ** 1.4 || 0), true); if (off < 26 && !calm) { canvas.classList.remove('shake'); void canvas.offsetWidth; canvas.classList.add('shake'); } }
   }
-  if (front(g) && mode === 'play') SHIPS.forEach(([x, z], s) => { const since = fired(g, s); if (since < 0.5 && !(boomed[s] < 0.5)) { const off = Math.hypot(x - self().x, z - self().z); setTimeout(() => sound.naval(Math.max(0.12, 1 - off / 330)), off * 1.6); } boomed[s] = since; }); // the sound comes after the flash
+  if (front(g) && mode === 'play') gunsOf(g).forEach(([x, z], s) => { const since = fired(g, s); if (since < 0.5 && !(boomed[s] < 0.5)) { const off = Math.hypot(x - self().x, z - self().z); setTimeout(() => sound.naval(Math.max(0.12, 1 - off / 330)), off * 1.6); } boomed[s] = since; }); // the sound comes after the flash
   for (const s of coming(g, 1)) {
     drawShell(list, s, s.t - g.t, topAt(g.map, s.x, s.z), clock);
     if (heard !== s.n && mode === 'play') { heard = s.n; const near = Math.max(0, 1 - Math.hypot(s.x - self().x, s.z - self().z) / 60); if (near > 0) sound.whistle(near, s.t - g.t); }
@@ -3755,7 +3765,7 @@ function draw() {
   if (club && !dark) sky.length = 0;
   aloft.set(sky);
   const fight = [];
-  if (front(g) && !menu) drawShips(fight, g, clock, calm);
+  if (g.map.front?.craft && front(g) && !menu) drawShips(fight, g, clock, calm);
   if ((!club || dark) && skies()) battle.draw(fight, clock);
   war.set(fight);
   if (built !== g.map) build(g.map);
@@ -3764,6 +3774,7 @@ function draw() {
   const vp = viewProjection(eye, yaw, pitch, roll, fov, aspect, 0.08, 260);
   mark(vp, eye, mix, tour ? tour.tags : cam);
   gfx.gritty = hard() && !menu && !aloftNow;
+  gfx.snowy = !!g.map.snow;
   document.body.classList.toggle('hard', hard() && !menu);
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0, club: dark ? MOON : null, hot: dark ? COLD : null });
   if (!aloftNow) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12, club: dark ? MOON : null, hot: dark ? COLD : null });
@@ -3916,6 +3927,15 @@ function draw() {
   }
 }
 
+/** Small white ones coming down all round us, wherever we go. Not where there is a roof. */
+function snowfall(list, eye, time) {
+  const L = 28, H = 16, wrap = (v, c, size) => c + ((((v - c) % size) + size * 1.5) % size) - size / 2;
+  for (let i = 0; i < (touch ? 220 : 460); i++) {
+    const a = i * 12.9898, slow = calm ? 0.4 : 1, x = wrap(i * 7.31 + time * 0.9 * slow + Math.sin(time * 0.8 * slow + i) * 0.5, eye[0], L), z = wrap(i * 4.77 + Math.cos(time * 0.6 * slow + i * 2) * 0.5, eye[2], L), y = wrap(i * 3.17 - time * (1.7 + (i % 5) * 0.22) * slow, eye[1] + 3, H);
+    if (Math.hypot(x - eye[0], y - eye[1], z - eye[2]) < 2.2 || y < groundAt(g.map, x, z) || (around(g.map, x, z).some((b) => b.h > y && Math.abs(b.x - x) < b.w && Math.abs(b.z - z) < b.d))) continue;
+    put(list, [x, y, z], [a + time * slow, a, 0], [0.09, 0.1, 0.17], [1, 1, 1], { plain: 1, flash: 0.5 });
+  }
+}
 const lifts = new WeakMap();
 /** How much higher the sky has to be than over a small arena: above the tallest thing there, and above where we look round the place from. */
 function liftOf(map) {
@@ -3952,6 +3972,7 @@ function frame(now) {
 if (gfx) {
   mapId = (MAPS.find((m) => m.id === store('cod-map')) ?? (store('cod-map')?.startsWith('m') && saved('cod-map-doc') && holdMap(saved('cod-map-doc'))) ?? MAPS[0])?.id ?? 'flats';
   level = LEVELS.find(([l]) => l === store('cod-level'))?.[0] ?? level;
+  if (isAssault(store('cod-field'))) field = store('cod-field');
   try { rules = keptRules(JSON.parse(store('cod-rules'))); } catch { /* keep the normal ones */ }
   showTune();
   showMap();
@@ -3977,7 +3998,7 @@ if (gfx) {
   if (invited.length === 5) meet(invited);
   if (life) codLife(LIVES[location.hash]); // from /codlife or /codlifetrivia
   arrive();
-  if (assault) askLevel('landing'); // from /assault
+  if (assault) askLevel(field); // from /assault
   else if (!life && !shown && !invited) resumed();
   if (tuneful && !sound.isMuted()) sound.unlock(); // most browsers wait for a tap, but not all, and it can be fetched meanwhile
   requestAnimationFrame((t) => { frame(t); document.body.classList.remove('loading'); }); // with something behind it

@@ -1,10 +1,9 @@
-// How the bots who land on C-Day cross the beach: flat out from one piece of cover to the next, half of them while the other half
-// shoot, and lying low while bullets come close. Only until the beach has fallen, and only while they are down on it. Pure.
-import { front } from './landing.js';
+// How the bots who land on C-Day cross the beach, or whatever open ground there is before the first line of another assault: flat out from one piece of cover to the next, half of them while the other half
+// shoot, and lying low while bullets come close. Only until that line has fallen, and only while they are short of it. Pure.
+import { front, sheltering } from './landing.js';
 import { groundAt } from './maps.js';
 import { rayWorld, sees } from './sim.js';
 
-const UP = -25; // past here they are under the bluffs, and go for what is on top
 const HOP = [2.5, 22], ASIDE = 9; // how far up the beach the next cover may be, and how far to the side, in metres
 const TURN = 1.8; // seconds that each half has before it is the other's
 const LONGEST = 3.4; // nobody lies behind anything for longer
@@ -17,10 +16,10 @@ export function hides(map) {
   const { pits = [], ditch = [] } = whole.front, all = [];
   for (const b of whole.boxes) {
     const low = groundAt(whole, b.x, b.z), n = Math.max(1, Math.floor((b.w * 2) / 1.7));
-    if (b.rock || b.under !== undefined || b.z > UP || Math.abs(b.x) > 57 || b.h - low < 0.8 || b.h - low > 2.6) continue;
+    if (b.rock || b.under !== undefined || b.z > whole.front.storm || Math.abs(b.x) > 57 || b.h - low < 0.8 || b.h - low > 2.6) continue;
     for (let i = 0; i < n; i++) all.push({ x: b.x + (i - (n - 1) / 2) * 1.7, z: b.z - b.d - 0.75, wide: b.w < 2 ? b.w + 0.6 : 0 });
   }
-  for (const [x, z, r] of pits) if (z < UP) for (const s of [-1, 1]) all.push({ x: x + s * r * 0.3, z: z + r * 0.15, wide: 0 });
+  for (const [x, z, r] of pits) if (z < whole.front.storm) for (const s of [-1, 1]) all.push({ x: x + s * r * 0.3, z: z + r * 0.15, wide: 0 });
   for (const [x, z, u, w] of ditch) for (let i = 0; i < 6; i++) all.push({ x: x + ((u - x) * i) / 6, z: z + ((w - z) * i) / 6, wide: 0 });
   const free = all.filter((p) => !whole.boxes.some((b) => Math.abs(p.x - b.x) < b.w + 0.45 && Math.abs(p.z - b.z) < b.d + 0.45)).sort((p, q) => p.z - q.z);
   // From up there they look down behind most things, so what counts is how many of them can.
@@ -47,7 +46,7 @@ function next(g, e, luck) {
 /** What a bot does on the beach now: { run: [x, z] } to dash that way, { run: null } to run where it was going anyway, { hold: [x, z] } to stay
  *  down there and shoot if it can, or null if it isn't its concern. foe: how far off whoever it is after is. */
 export function storm(g, e, foe, luck) {
-  if (!front(g) || e.team || g.line || e.z > UP) { e.dash = null; return null; }
+  if (!front(g) || e.team || g.line || !(e.z < g.map.front.storm) || sheltering(g, e)) { e.dash = null; return null; } // past there they go for what is on top
   if (e.dash?.life !== e.life) e.dash = { life: e.life, to: null, down: 0, until: 0, open: 0 };
   const s = e.dash;
   if (foe < 9) { Object.assign(s, { to: null, down: 0 }); return null; }

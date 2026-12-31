@@ -125,10 +125,16 @@ export function buildArena(map) {
       for (const yaw of up > 0.6 ? [0, HALF] : [0]) put(floor, [x, land(x, z) - 0.14 - yaw * 0.03, z], lie(...s, yaw), [wide * K * Math.min(1.8, Math.hypot(1, up)), 0.3, long * K * Math.min(1.8, Math.hypot(1, up))], c, { plain: -1 });
     };
     const sweep = (K, x0, z0, x1, z1, keep) => { for (let j = 0, z = z0; z <= z1; z += gapZ * K, j++) for (let x = x0 + (j % 2 ? (gapX * K) / 2 : 0); x <= x1; x += gapX * K) if (keep(x, z)) lay(K, x, z); };
-    const inside = (x, z, r) => Math.abs(x) < ex + r && Math.abs(z) < ez + r, bank = (z) => z > -8 && z < 12;
+    const inside = (x, z, r) => Math.abs(x) < ex + r && Math.abs(z) < ez + r, sea = !!map.front.craft, bank = (z) => sea && z > -8 && z < 12;
     sweep(k * 3, -far, -far - 90, far, far, (x, z) => !inside(x, z, 1.5) && !bank(z)); // flat, and in big pieces
-    sweep(k * 0.9, -far * 0.75, -10, far * 0.75, 14, (x, z) => !inside(x, z, 1)); // the bluffs, which bend
-    for (const s of [-1, 1]) {
+    if (sea) sweep(k * 0.9, -far * 0.75, -10, far * 0.75, 14, (x, z) => !inside(x, z, 1)); // the bluffs, which bend
+    if (!sea) for (const s of [-1, 1]) for (let z = -ez + 2, i = 0; z < ez; z += 3.4, i++) for (const d of i % 2 ? [1.5, 11 + rand() * 26] : [3.4, 20 + rand() * 40]) { // a wood, too thick to get through
+      const x = s * (ex + d), low = land(x, z), q = 0.95 + rand() * 0.5;
+      foliage(solid, { x, z, w: 1.8 * q, d: 1.8 * q, h: low + 7 * q, under: low + 1.2, leaf: true, of: 0 }, map.leaves);
+      bark(solid, { x, z, w: 0.36, d: 0.36, h: low + 1.6, base: low - 0.2, bark: true, of: 0 }, [0.34, 0.26, 0.2]);
+    }
+    if (!sea) for (let i = 0, x = -ex; x < ex; x += 3.6, i++) for (const z of [-ez - 2 - (i % 2) * 2, ez + 2 + (i % 2) * 2]) foliage(solid, { x, z, w: 2, d: 2, h: land(x, z) + 7.5, under: land(x, z) + 0.6, leaf: true, of: 0 }, map.leaves);
+    if (sea) for (const s of [-1, 1]) {
       for (let z = -63, i = 0; z < -3; z += 3.1, i++) {
         const x = s * (ex + 0.4 + (i % 2) * 0.7), y = land(x, z) + 0.8;
         for (let b = 0; b < 3; b++) for (const e of [0, 1]) put(solid, [x, y, z], [b * 2.094 + z + e * Math.PI, e ? -0.72 : 0.72, 0], [0.28, 0.32, 2.9], shade([0.3, 0.29, 0.29], 0.12), { plain: -1 });
@@ -138,7 +144,7 @@ export function buildArena(map) {
       for (let z = 8; z < ez; z += 11) foliage(solid, { x: s * (ex + 1), z: z + 5.5, w: 1, d: 5.7, h: land(s * ex, z + 5.5) + 3.4, under: land(s * ex, z + 5.5) - 0.2, leaf: true, square: true, of: 0 }, map.leaves);
       for (let i = 0; i < 9; i++) { const x = s * (ex + 14 + rand() * 80), z = 26 + rand() * 95; foliage(solid, { x, z, w: 2.4, d: 2.4, h: 15.5 + rand() * 2, under: 12.4, leaf: true, of: 0 }, map.leaves); bark(solid, { x, z, w: 0.45, d: 0.45, h: 12.6, base: 9.7, bark: true, of: 0 }, [0.34, 0.26, 0.2]); } // trees in the fields
     }
-    for (let x = -ex; x < ex; x += 11) foliage(solid, { x: x + 5.5, z: ez + 1, w: 5.7, d: 1, h: 13.4, under: 9.8, leaf: true, square: true, of: 0 }, map.leaves);
+    if (sea) for (let x = -ex; x < ex; x += 11) foliage(solid, { x: x + 5.5, z: ez + 1, w: 5.7, d: 1, h: 13.4, under: 9.8, leaf: true, square: true, of: 0 }, map.leaves);
   }
   const e = map.size + 0.35;
   const grain = map.grain ?? 1; // bigger cod in bigger arenas
@@ -154,16 +160,17 @@ export function buildArena(map) {
   else for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3 + map.rim, map.wall);
   const originals = (map.whole ?? mapById(map.id)).boxes; // those already broken are drawn too, then hidden by mend
   const colorOf = (of) => map.crates[(originals[of].look ?? of) % map.crates.length];
+  const SNOW = [0.93, 0.95, 0.98], bare = (b) => map.snow && !originals.some((o) => o.under !== undefined && o.under > b.h - 0.2 && !o.leaf && Math.abs(o.x - b.x) < o.w && Math.abs(o.z - b.z) < o.d); // open to the sky
   /** Draw one box, whole: a thin wall, a floor, or four walls and a lid. */
   const whole = (b) => {
     if (b.rock) return;
     if (b.leaf) return void foliage(solid, b, map.leaves ?? [colorOf(b.of)]);
     if (b.bark) return void bark(solid, b, colorOf(b.of));
     const color = colorOf(b.of), grain = (map.grain ?? 1) * (b.coarse ?? 1);
-    const w = b.w - 0.2, d = b.d - 0.2, low = b.under ?? b.base ?? 0, tall = b.h - 0.12 - low;
+    const lid = bare(b) ? SNOW : color, w = b.w - 0.2, d = b.d - 0.2, low = b.under ?? b.base ?? 0, tall = b.h - 0.12 - low;
     if (b.under !== undefined && b.h - low < 0.5) { // one layer of flat cod, seen from above and below
       const [gx, gz] = (b.roof ? [2.4, 3] : [1, 2.05]).map((v) => v * grain), nx = Math.max(1, Math.round((b.w * 2) / gx)), nz = Math.max(1, Math.round((b.d * 2) / gz));
-      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) put(b.roof ? roof : solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, low + 0.19 + (i % 2) * 0.02, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.55, 0.42, (b.d * 2 / nz) * 1.3], shade(color, 0.14), { plain: 0.85 });
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) put(b.roof ? roof : solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, low + 0.19 + (i % 2) * 0.02, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.55, 0.42, (b.d * 2 / nz) * 1.3], shade(bare(b) ? SNOW : color, 0.14), { plain: 0.85 });
       return;
     }
     if (b.trap) { // three beams through one middle
@@ -182,7 +189,7 @@ export function buildArena(map) {
     stack(solid, b.x - w, b.z + d, b.x - w, b.z - d, tall, color, low, grain);
     const nx = Math.max(1, Math.round(b.w * 2 / 0.75 / grain)), nz = Math.max(1, Math.round(b.d * 2 / 1.7 / grain));
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) // the lid
-      put(solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, b.h - 0.14, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.45, 0.3, (b.d * 2 / nz) * 1.2], shade(color, 0.2));
+      put(solid, [b.x - b.w + ((i + 0.5) / nx) * b.w * 2, b.h - 0.14, b.z - b.d + ((j + 0.5) / nz) * b.d * 2], [i % 2 ? Math.PI : 0, 0, 0], [(b.w * 2 / nx) * 1.45, 0.3, (b.d * 2 / nz) * 1.2], shade(lid, 0.2));
   };
   originals.forEach((b, of) => { const list = b.roof ? roof : solid, from = list.length; whole({ ...b, of }); spans[of] = [list, from, list.length]; });
   // Ladders: a long cod up each side, and small ones to step on.
