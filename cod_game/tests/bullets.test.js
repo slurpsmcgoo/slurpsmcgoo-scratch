@@ -1,3 +1,4 @@
+import './plain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_HP, SPEEDS, createGame, fire, heading, refill, step } from '../sim.js';

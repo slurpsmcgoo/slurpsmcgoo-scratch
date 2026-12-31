@@ -1,3 +1,4 @@
+import './plain.mjs';
 // Sector capture: where the sectors are, how one is taken, tickets, and coming back.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

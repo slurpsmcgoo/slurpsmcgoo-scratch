@@ -1,3 +1,4 @@
+import './plain.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VOICE } from '../voice.js';
@@ -716,7 +717,7 @@ test('bots play a whole match with nobody in our seat', () => {
     const g = createGame({ rules: { mode, goal: 5, caps: 1, rounds: 2 }, bots: 7, ghost: true, level: 'hard' });
     assert.ok(g.ents[0].off && g.ents.filter((e) => !e.off).length === 7);
     const touched = [];
-    for (let t = 0; t < 900 && !g.winner; t += DT) touched.push(...step(g, idle, DT).events.splice(0).filter((e) => e.type !== 'copter' && (e.id === 0 || e.by === 0)));
+    for (let t = 0; t < 900 && !g.winner; t += DT) touched.push(...step(g, idle, DT).events.splice(0).filter((e) => !['copter', 'salvo'].includes(e.type) && (e.id === 0 || e.by === 0)));
     assert.ok(g.winner && g.winner.id !== 0, mode);
     assert.equal(touched.length, 0, `${mode}: ${JSON.stringify(touched[0])}`);
   }

@@ -1,3 +1,4 @@
+import './plain.mjs';
 // Arenas people make: what a document may hold, what is built from it, and how it gets to everyone.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
