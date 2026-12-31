@@ -2,7 +2,7 @@ import './plain.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { BREATHER, LISTS, fullest, isList, upNext } from '../lists.js';
-import { MAPS, placeFor } from '../maps.js';
+import { hasMap, placeFor } from '../maps.js';
 import { Guest, VERSION } from '../online.js';
 import { cleanRules } from '../rules.js';
 import { createGame } from '../sim.js';
@@ -22,7 +22,7 @@ test('every list: real arenas and rules that fit them, never the same arena twic
     let last = null;
     for (let i = 0; i < 40; i++) {
       const next = upNext(key, last, random), many = of.some(([, maps]) => maps.length > 1);
-      assert.ok(MAPS.some((m) => m.id === next.map), next.map);
+      assert.ok(hasMap(next.map), next.map);
       assert.equal(placeFor(next.rules.mode, next.map), next.map, `${key}: ${next.map} suits it`);
       assert.deepEqual(next.rules, cleanRules(next.rules));
       if (many && last) assert.notEqual(next.map, last.map);

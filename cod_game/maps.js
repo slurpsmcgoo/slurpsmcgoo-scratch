@@ -983,6 +983,97 @@ export const RANGE = {
   floor: [0.55, 0.66, 0.5], wall: [0.62, 0.5, 0.36], leaves: [[0.32, 0.56, 0.24], [0.42, 0.62, 0.24]],
   crates: [...PAINT, [0.56, 0.78, 0.9], [0.4, 0.6, 0.26], [0.46, 0.34, 0.26], [0.3, 0.52, 0.72], [0.82, 0.76, 0.6], [0.72, 0.24, 0.18]],
 };
+// ---------- the beach ----------
+// For C-Day (landing.js) only, and so neither in MAPS nor the same turned round: a strip 260 m long, from the sea, up a beach and over
+// bluffs, to a village. The ways up for tanks and bots are two draws, and in the middle there are ladders.
+const DRAW = 34, TOP = 10;
+const PITS = [[-44, -52, 3.2], [-27, -58, 2.6], [-12, -46, 3.4], [4, -56, 2.8], [18, -48, 3.2], [40, -54, 3], [50, -40, 2.6], [-50, -36, 2.8], [-22, -36, 3], [8, -34, 2.8], [29, -38, 3.2], [-4, 50, 3.2], [-44, 40, 3], [12, 38, 2.8], [46, 48, 3.2], [-16, 56, 2.6], [22, 56, 2.8]];
+const LINES = [[-56, 25, -48, 22], [-48, 22, -41, 25], [-27, 25, -18, 22], [-18, 22, -7, 26], [-7, 26, 7, 23], [7, 23, 18, 26], [18, 26, 27, 23], [41, 23, 48, 26], [48, 26, 56, 23], [-18, 22, -20, 33], [18, 26, 20, 33], [0, 24.5, 0, 42]], LOW = [[-25, -12, -14, -9], [-14, -9, 0, -12], [0, -12, 14, -9], [14, -9, 25, -12]];
+const cutBy = (all, x, z, wide, soft) => 1 - ease((Math.min(...all.map((l) => fromLine(x, z, ...l))) - wide) / soft);
+/** A concrete box with a long slit in the front, which is towards the sea, and a way in behind. */
+const pillbox = (x, z, w = 2.6, d = 2.2) => [
+  { x, z: z - d, w, d: 0.3, h: 0.66, look: 3, slit: true }, { x, z: z - d, w, d: 0.3, h: 2.9, under: 2.1, look: 3, slit: true }, ...[-1, 1].flatMap((s) => [{ x: x + s * (w - 0.15), z: z - d, w: 0.3, d: 0.3, h: 2.1, look: 3 }, { x: x + s * w, z, w: 0.3, d, h: 2.9, look: 3 }, { x: x + s * (w + 0.9) / 2, z: z + d, w: (w - 0.9) / 2, d: 0.3, h: 2.9, look: 3 }]),
+  { x, z, w: w + 0.4, d: d + 0.4, h: 3.4, under: 2.9, look: 3 },
+];
+/** Sandbags on three sides of a gun that looks at the sea. */
+const bags = (x, z, w = 1.5) => [{ x, z: z - 1.25, w, d: 0.35, h: 0.66, look: 9, slit: true }, ...[-1, 1].map((s) => ({ x: x + s * (w + 0.3), z: z - 0.4, w: 0.35, d: 1.2, h: 0.95, look: 9 }))];
+const steel = (x, z) => [{ x, z, w: 0.75, d: 0.28, h: 0.8, look: 10 }, { x, z, w: 0.28, d: 0.75, h: 1.25, look: 10 }]; // what is meant to stop landing craft, and stops bullets
+const seaWall = [[-57, -39.5], [-28.5, -19], [-15, -4], [4, 15], [19, 28.5], [39.5, 57]].map(([a, b]) => ({ x: (a + b) / 2, z: -22, w: (b - a) / 2, d: 0.45, h: 1.15, look: 3 }));
+const rows = (z, h, gaps, look) => { const out = []; let a = -57; for (const [p, q] of [...gaps, [57, 57]]) { if (p - a > 0.6) out.push(hedge(a, z, p, z, h, 0.7)); a = q; } return out.map((b) => ({ ...b, ...look })); };
+export const BEACH = {
+  id: 'codmandy', name: 'Codmandy Beach', levels: true, size: 130, rim: 2, tile: 2.6, grain: 1.7, steep: 2.15, roads: 17,
+  ...outline(130, (x) => Math.abs(x) < 58),
+  height: (x, z) => {
+    const sand = 1.1 * ease((z + 71) / 9) + 1.1 * Math.max(0, Math.min(1, (z + 60) / 36)), off = Math.abs(Math.abs(x) - DRAW), draw = 1 - ease((off - 5) / 4);
+    let h = sand + (TOP - 2.2) * (ease((z - 3) / 4) * (1 - draw) + Math.max(0, Math.min(1, (z + 3) / 30)) * draw);
+    for (const [a, b, r] of PITS) { const d = Math.hypot(x - a, z - b); if (d < r) h -= 0.85 * (1 - (d / r) ** 2); }
+    if (z > 15 && z < 48) h -= 1.75 * cutBy(LINES, x, z, 0.95, 1.7);
+    if (z < 0 && z > -20) h -= 1.1 * cutBy(LOW, x, z, 0.9, 1.4);
+    return Math.max(0, h);
+  },
+  paint: (x, z) => {
+    const edge = -69 + 1.2 * Math.sin(x * 0.16) + 0.6 * Math.sin(x * 0.41);
+    if (z < edge - 1.6) return Math.sin(z * 0.9 + Math.sin(x * 0.12) * 2) > 0.8 ? [0.44, 0.55, 0.58] : [0.24, 0.36, 0.42];
+    if (z < edge) return [0.86, 0.88, 0.86]; // foam
+    if (z < -61) return [0.55, 0.5, 0.4]; // wet
+    if (z < -1) return PITS.some(([a, b, r]) => Math.hypot(x - a, z - b) < r * 0.85) ? [0.5, 0.45, 0.36] : [0.76, 0.7, 0.55];
+    if (Math.abs(Math.abs(x) - DRAW) < 3.4) return [0.56, 0.48, 0.36];
+    if (z < 7.5) return [0.58, 0.55, 0.48]; // the face of the bluffs
+    if (z < 48 && z > 15 && cutBy(LINES, x, z, 0.95, 1.7) > 0.35) return [0.4, 0.32, 0.24];
+    if (z > 66 && (Math.min(...[0, 17, 34, 51].map((r) => Math.abs(Math.abs(x) - r))) < 2.6 || Math.min(...[68, 85, 102, 119].map((r) => Math.abs(z - r))) < 2.4)) return [0.56, 0.54, 0.5]; // cobbles
+    return Math.sin(x * 0.13) * Math.cos(z * 0.11) > 0.25 ? [0.36, 0.47, 0.27] : [0.41, 0.53, 0.3];
+  },
+  boxes: [
+    ...seaWall,
+    ...[[-52, -58], [-40, -62], [-33, -54], [-19, -60], [-8, -63], [-2, -52], [11, -60], [24, -56], [33, -62], [46, -60], [54, -52], [-55, -46], [-38, -44], [-29, -47], [-16, -52], [-7, -40], [14, -42], [24, -44], [34, -46], [44, -44], [-46, -30], [-32, -31], [-13, -29], [0, -28], [16, -30], [37, -30], [54, -30]].flatMap(([x, z]) => steel(x, z)),
+    ...[[-24, -49], [7, -45], [45, -50], [-52, -40], [30, -33]].map(([x, z], i) => log(x, z, i % 2 === 0, 1.7)),
+    { x: -5, z: -57.5, w: 1.6, d: 2.5, h: 1.9, look: 10 }, { x: 28, z: -51, w: 1.5, d: 2.4, h: 1.7, look: 10 }, { x: -46, z: -49, w: 2.4, d: 1.5, h: 1.7, look: 10 }, // hulks that got no further
+    ...bags(-26, -15), ...bags(26, -15), ...bags(-44, -15), ...bags(44, -15), ...bags(0, -16),
+    crate(-39, -6, 1.6, 0.7, 1.2), crate(39, -6, 1.6, 0.7, 1.2), crate(-29, -5, 0.8, 1.4, 1.5), crate(29, -5, 0.8, 1.4, 1.5),
+    // the bluffs
+    { x: 0, z: 6.5, w: 3.4, d: 3.4, h: TOP, look: 11, fixed: true }, // a face to lean ladders on
+    ...pillbox(-20, 12.4), ...pillbox(20, 12.4), ...pillbox(-50, 12.4), ...pillbox(50, 12.4), ...pillbox(-10, 12.4, 2.4), ...pillbox(10, 12.4, 2.4),
+    // the batteries
+    ...[-1, 1].flatMap((s) => [
+      { x: s * 28, z: 51.2, w: 3.6, d: 0.4, h: 3, look: 3 }, { x: s * 28 - 3.6, z: 48.6, w: 0.4, d: 2.6, h: 3, look: 3 }, { x: s * 28 + 3.6, z: 48.6, w: 0.4, d: 2.6, h: 3, look: 3 }, { x: s * 28, z: 49.4, w: 4, d: 2.2, h: 3.6, under: 3, look: 3 }, // open to the front
+      crate(s * 21, 40, 0.7, 1.5, 1.2), crate(s * 24, 31.5, 1.4, 0.7, 1.2), crate(s * 40, 38, 0.7, 1.6, 1.6), crate(s * 44, 31, 1.4, 0.8, 1.2), crate(s * 12, 47, 1.5, 0.8, 1.6), ...bags(s * 38.5, 31.5), ...bags(s * 8, 33),
+    ]),
+    // hedgerows
+    ...rows(61, 2, [[-37.5, -30.5], [-19, -15], [-3, 3], [15, 19], [30.5, 37.5]]), hedge(-24, 53, -24, 60, 1.6, 0.6), hedge(24, 53, 24, 60, 1.6, 0.6), hedge(-9, 53, -9, 60, 1.6, 0.6), hedge(9, 53, 9, 60, 1.6, 0.6),
+    ...tree(-52, 55), ...tree(52, 55), ...tree(-46, 57, 3.8, 2.4), ...tree(47, 34, 3.2, 1.9), ...tree(-53, 32, 3.4, 2),
+    // the village
+    ...house(-8.5, 76.5, 6, 5.4, 2, 0), ...house(8.5, 76.5, 6, 5.4, 1, 1), ...house(-25.5, 76.5, 6, 5.4, 1, 2), ...house(25.5, 76.5, 6, 5.4, 2, 0), ...house(-42.5, 76.5, 6, 5.4, 1, 0), ...house(42.5, 76.5, 6, 5.4, 1, 1),
+    ...house(-8.5, 93.5, 6, 5.4, 1, 1), ...house(8.5, 93.5, 6, 5.4, 2, 2), ...house(42.5, 93.5, 6, 5.4, 2, 0),
+    ...house(-8.5, 110.5, 6, 5.4, 1, 2), ...house(8.5, 110.5, 6, 5.4, 1, 0), ...house(-25.5, 110.5, 6, 5.4, 1, 1), ...house(25.5, 110.5, 6, 5.4, 1, 2),
+    ...hall(-42.5, 93.5, 5.8, 6.4, 3), { x: -42.5, z: 101.6, w: 2.2, d: 1.6, h: 15, look: 3 }, { x: -42.5, z: 101.6, w: 1.4, d: 1, h: 18.5, under: 15, look: 2 }, // the church, and its steeple
+    ...[-1, 1].flatMap((s) => [crate(s * 25.5 - 5, 88.6, 1.4, 0.6, 1.2), crate(s * 25.5 + 5, 98.2, 1.4, 0.6, 1.2), crate(s * 25.5 - 5.2, 98, 0.6, 1.2, 1.6), crate(s * 25.5 + 5.2, 89, 0.6, 1.2, 1.6), ...bags(s * 17, 71.5, 1.3), ...car(s * 34, 88, false, 10)]), ...bags(0, 88, 1.3), ...car(-51, 108, false, 9), ...car(51, 82, false, 10),
+  ],
+  ladders: [{ x: -1.7, z: 2.4, dx: 0, dz: 1, top: TOP }, { x: 1.7, z: 2.4, dx: 0, dz: 1, top: TOP }],
+  beds: [[-6, 57, 2], [15, 41, 2], [-40, 55, 2.2], [40, 56, 2.2], [-14, 40, 2]],
+  posts: [[-34, -10], [34, -10], [-28, 39], [28, 39], [-25.5, 93.5], [25.5, 93.5]],
+  spawns: [[-34, -30], [34, -30], [0, 66], [-17, 119], [17, 119]], bases: [[0, -64], [0, 119]],
+  golds: [], kegs: [], picks: [],
+  front: {
+    craft: { lanes: [-48, -34.5, -21, -7, 7, 21, 34.5, 48], from: -125, to: -68 },
+    lines: [ // shelled: where the guns are aimed. stands: good places to shoot from. attack: none, since they come by sea
+      { defend: [-48, 28, 48, 46], shelled: [-54, -64, 54, -25], stands: [[-22, -12], [22, -12], [-10, -9.5], [10, -9.5], [-48, 22.5], [-15, 10.5], [15, 10.5], [-41, -15], [37, -14], [-26, 9.5], [26, 9.5], [-44, 10], [44, 10], [0, 10.5]] },
+      { attack: [-50, -17, 50, -4], defend: [-48, 63, 48, 72], shelled: [-52, -12, 52, 50], stands: [[-45, 23.5], [45, 24.5], [-22, 23.5], [22, 24.5], [-12, 24], [12, 24.5], [0, 34], [-19, 31], [19, 31], [-33.5, 42.5], [33.5, 42.5], [-7, 26], [7, 23]] },
+      { attack: [-48, 28, 48, 50], defend: [-50, 115, 50, 125], shelled: [-50, 52, 50, 100], stands: [[-17, 73], [17, 73], [0, 73], [-34, 82], [34, 80], [-34, 97], [34, 97], [0, 90], [-17, 99], [17, 99], [-16.5, 88], [25.5, 69.5]] },
+    ],
+    // What stands where: its kind, whose it is, and where it is while each line holds. null: not then.
+    kit: [
+      ...[[-20, 11.3], [20, 11.3], [-50, 11.3], [50, 11.3], [-26, -15], [26, -15], [0, -16]].map(([x, z]) => ['nest', 1, [x, z, 0], null, null]), ['gun', 1, [-10, 12, 0], null, null], ['gun', 1, [10, 12, 0], null, null],
+      ...[[-38.5, 31.5], [38.5, 31.5], [-8, 33], [8, 33]].map(([x, z]) => ['nest', 1, null, [x, z, 0], null]), ['gun', 1, null, [-28, 48, 0], null], ['gun', 1, null, [28, 48, 0], null],
+      ...[[-17, 71.5], [17, 71.5], [0, 88]].map(([x, z]) => ['nest', 1, null, null, [x, z, 0]]), ['gun', 1, null, null, [0, 101, 0]],
+      ['tank', 0, [-34, -64, Math.PI], [-34, -18, Math.PI], [-34, 34, Math.PI]], ['tank', 0, [34, -64, Math.PI], [34, -18, Math.PI], [34, 34, Math.PI]],
+      ['track', 0, [-17, -62, Math.PI], [-20, -18, Math.PI], [-17, 50, Math.PI]], ['track', 0, [17, -62, Math.PI], [20, -18, Math.PI], [17, 50, Math.PI]], ['car', 0, null, [0, -19, Math.PI], [0, 48, Math.PI]],
+      ['tank', 1, null, [0, 68, 0], [-17, 119, 0]], ['car', 1, null, [-34, 68, 0], [17, 119, 0]], ['track', 1, null, [34, 68, 0], [34, 119, 0]],
+    ],
+  },
+  floor: [0.42, 0.54, 0.31], wall: [0.44, 0.48, 0.5], leaves: [[0.26, 0.42, 0.2], [0.32, 0.46, 0.2], [0.3, 0.4, 0.22]],
+  crates: [[0.72, 0.68, 0.6], [0.62, 0.5, 0.4], [0.6, 0.36, 0.28], [0.56, 0.56, 0.53], [0.46, 0.38, 0.28], [0.4, 0.42, 0.3], [0.5, 0.62, 0.68], [0.28, 0.44, 0.2], [0.34, 0.26, 0.2], [0.62, 0.56, 0.42], [0.32, 0.31, 0.32], [0.6, 0.56, 0.48]],
+};
+BEACH.boxes.push(...BEACH.rock);
 // Jump pads, on the big arenas only: where each is, where it throws you, and for how many seconds. Each has a twin half way round.
 // The whole flight has to be clear, with room to land: tests/pads.test.js flies them all.
 const JUMPS = {
@@ -1019,7 +1110,7 @@ export function finish(m, step) {
   }
   return m;
 }
-for (const m of [...MAPS, RANGE]) {
+for (const m of [...MAPS, RANGE, BEACH]) {
   m.jumps = (JUMPS[m.id] ?? []).flatMap(([x, z, tx, tz, time]) => [[x, z, tx, tz, time], [-x, -z, -tx, -tz, time]]);
   finish(m);
 }
@@ -1033,8 +1124,8 @@ export function keepMap(map) {
   return map;
 }
 /** Where a mode is played, when an arena has been picked: parties at the club, and microwave dinners where there are tanks. */
-export const placeFor = (mode, id) => (mode === 'party' ? 'club' : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : id);
-export const mapById = (id) => MAPS.find((m) => m.id === id) ?? (id === RANGE.id ? RANGE : null) ?? made.get(id)?.deref() ?? MAPS[0];
+export const placeFor = (mode, id) => (mode === 'landing' ? BEACH.id : mode === 'party' ? 'club' : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : id);
+export const mapById = (id) => MAPS.find((m) => m.id === id) ?? [RANGE, BEACH].find((m) => m.id === id) ?? made.get(id)?.deref() ?? MAPS[0];
 /** Is there an arena of that name here? */
 export const hasMap = (id) => typeof id === 'string' && mapById(id).id === id;
 /** For made.js. */
