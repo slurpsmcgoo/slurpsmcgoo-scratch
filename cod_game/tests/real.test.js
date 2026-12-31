@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FEEL, SIGHT, START, createReal, epitaph, feel, floorOf, foodNear, live, swallows, taste } from '../real.js';
+import { FEEL, NET, SIGHT, START, createReal, epitaph, feel, floorOf, foodNear, live, netsNear, swallows, taste } from '../real.js';
 
 const DT = 1 / 30, on = { x: 0, z: 1, yaw: 0, pitch: 0, burst: false };
 const other = (r, more) => { const f = { id: 99, x: r.x, y: r.y, z: r.z - 5, yaw: 0, pitch: 0, v: 0.4, base: 0.4, len: 40, up: r.y - floorOf(r.x, r.z - 5), beat: 0, mood: '', until: 0, hungry: false, tired: 0, ...more }; r.fish = [f]; r.next = 1e9; return f; };
@@ -88,4 +88,33 @@ test('Cod Life Trivia: a bottle ahead, four shrimp, and what you eat is your ans
   Object.assign(r, { x: r.x + 40 }); live(r, { ...on, z: 0 }, DT); live(r, { ...on, z: 0 }, DT);
   assert.ok(r.quiz.q === 7 && Math.hypot(r.quiz.x - r.x, r.quiz.z - r.z) < 14, 'the same question is ahead again');
   assert.equal(createReal(1).ask, null);
+});
+test('a lost net holds whoever swims into it, unless they turn back and dart', () => {
+  const caught = () => { const r = createReal(21); r.next = 1e9; let q; for (let d = 60; !q; d += 60) [q] = netsNear(r, d); Object.assign(r, { x: q.x - q.az * 1.2, z: q.z + q.ax * 1.2 }); r.y = floorOf(r.x, r.z) + 0.5; const yaw = Math.atan2(-(q.x - r.x), -(q.z - r.z)); let said = []; for (let i = 0; i < 150 && !r.net; i++) said = live(r, { ...on, yaw }, DT); assert.ok(r.net && said.some((e) => e.type === 'net')); return { r, yaw }; };
+  const a = caught(), at = [a.r.x, a.r.z];
+  for (let i = 0; i < 60; i++) live(a.r, { ...on, yaw: a.yaw, burst: true }, DT);
+  assert.deepEqual([a.r.x, a.r.z], at, 'pushing on is no use');
+  let free = false;
+  a.r.wind = 1; a.r.puffed = false;
+  for (let i = 0; i < 90 && !free; i++) free = live(a.r, { ...on, yaw: a.yaw + Math.PI, burst: true }, DT).some((e) => e.type === 'free');
+  assert.ok(free && !a.r.net && !a.r.over);
+  const b = caught();
+  for (let i = 0; i < 30 * (NET.held + 1); i++) live(b.r, { ...on, z: 0 }, DT);
+  assert.equal(b.r.over.how, 'net');
+  assert.match(epitaph(b.r)[0], /Nobody came/);
+  assert.ok(!netsNear(createReal(21), 20).length, 'never where a life begins');
+});
+test('plastic is rare, does nobody any good, and is sometimes the end', () => {
+  let ends = 0, swallowed = 0, all = 0, bad = 0;
+  for (let i = 0; i < 90; i++) for (let j = 0; j < 90; j++) { const f = foodNear({ x: i * 8 + 4, z: j * 8 + 4, y: 0, t: 0, seed: 3, eaten: new Map() }, 4).at(0); if (f) { all++; if (f.kind === 'plastic') bad++; } }
+  assert.ok(bad / all > 0.01 && bad / all < 0.06, `${bad} of ${all}`);
+  for (let s = 0; s < 40; s++) {
+    const r = createReal(s * 13 + 1); r.next = 1e9;
+    let f; for (let d = 100; !f; d += 100) f = foodNear(r, d).find((q) => q.kind === 'plastic');
+    Object.assign(r, { x: f.x, y: f.y, z: f.z });
+    live(r, { ...on, z: 0 }, DT);
+    assert.ok(r.had.plastic === 1 && r.len === START);
+    if (r.over?.how === 'plastic') ends++; else swallowed++;
+  }
+  assert.ok(ends > 5 && swallowed > 15, `${ends} ${swallowed}`);
 });

@@ -30,7 +30,8 @@ export const FOOD = {
   worm: { name: 'worm', many: 'worms', grow: 0.08, share: 0.34 },
   shrimp: { name: 'shrimp', many: 'shrimp', grow: 0.15, share: 0.32 },
   star: { name: 'brittle star', many: 'brittle stars', grow: 0.04, share: 0.16 },
-  crab: { name: 'crab', many: 'crabs', grow: 0.3, share: 0.14 },
+  crab: { name: 'crab', many: 'crabs', grow: 0.3, share: 0.11 },
+  plastic: { name: 'piece of plastic', many: 'pieces of plastic', grow: 0, share: 0.03 }, // it tastes of the sea by now
   bait: { name: 'piece of squid', many: 'pieces of squid', grow: 0, share: 0.04 }, // on a hook
 };
 const kinds = Object.entries(FOOD);
@@ -40,7 +41,21 @@ export function lies(i, j, seed) {
   let k = hash(i, j, seed + 12), kind = 'worm';
   for (const [name, f] of kinds) { kind = name; if ((k -= f.share) < 0) break; }
   const x = (i + 0.15 + hash(i, j, seed + 13) * 0.7) * CELL, z = (j + 0.15 + hash(i, j, seed + 14) * 0.7) * CELL;
-  return { key: `${i},${j}`, kind, x, y: floorOf(x, z) + (kind === 'bait' ? 0.3 : 0.03), z, turn: hash(i, j, seed + 15) * 6.283 };
+  return { key: `${i},${j}`, kind, x, y: floorOf(x, z) + ({ bait: 0.3, plastic: 0.22 }[kind] ?? 0.03), z, turn: hash(i, j, seed + 15) * 6.283 };
+}
+const CHOKE = 0.35; // how often plastic goes down the wrong way
+// Nets that somebody lost, still standing on the bottom and still catching. One square in four of this size has one.
+const LOST = 40, NETS = 0.25;
+export const NET = { half: 7, tall: 1.7, held: 14 }; // metres each way from the middle, metres high, and the seconds one can struggle
+/** The nets within so many metres: { key, x, z, ax, az: which way it runs }. */
+export function netsNear(r, far) {
+  const out = [], n = Math.ceil((far + NET.half) / LOST), ci = Math.floor(r.x / LOST), cj = Math.floor(r.z / LOST);
+  for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) {
+    if (hash(i, j, r.seed + 31) > NETS) continue;
+    const x = (i + 0.15 + hash(i, j, r.seed + 32) * 0.7) * LOST, z = (j + 0.15 + hash(i, j, r.seed + 33) * 0.7) * LOST, a = hash(i, j, r.seed + 34) * 3.1416;
+    if (Math.hypot(x, z) > 30 && Math.hypot(x - r.x, z - r.z) < far + NET.half) out.push({ key: `${i},${j}`, x, z, ax: Math.cos(a), az: Math.sin(a) });
+  }
+  return out;
 }
 /** What there is to eat within so many metres. */
 export function foodNear(r, far) {
@@ -53,7 +68,7 @@ export function foodNear(r, far) {
 }
 
 /** ask: for Cod Life Trivia, gives the number of the next question. */
-export const createReal = (seed = 1, ask = null) => ({ ask, quiz: null, waits: 14, right: 0, asked: 0, seed: seed % 100000, random: seed | 0, t: 0, x: 0, y: floorOf(0, 0) + 0.45, z: 0, yaw: 0, pitch: 0, v: 0, vy: 0, len: START, wind: 1, gulp: 0, eaten: new Map(), had: {}, fish: [], next: 25, ids: 0, over: null, far: 0 });
+export const createReal = (seed = 1, ask = null) => ({ ask, quiz: null, net: null, waits: 14, right: 0, asked: 0, seed: seed % 100000, random: seed | 0, t: 0, x: 0, y: floorOf(0, 0) + 0.45, z: 0, yaw: 0, pitch: 0, v: 0, vy: 0, len: START, wind: 1, gulp: 0, eaten: new Map(), had: {}, fish: [], next: 25, ids: 0, over: null, far: 0 });
 const random = (r) => { r.random = (r.random + 0x6d2b79f5) | 0; let t = Math.imul(r.random ^ (r.random >>> 15), 1 | r.random); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 export const swallows = (big, small) => small <= big * THIRD;
 
@@ -113,7 +128,20 @@ export function live(r, input, dt) {
   r.v += ((fast ? BURST : CRUISE * want) - r.v) * Math.min(1, dt * (fast ? 7 : 1.4));
   if (want > 0) r.way = Math.atan2(-input.x, input.z);
   const a = r.yaw + (r.way ?? 0), ahead = Math.cos(r.way ?? 0), go = r.v * dt, flat = Math.cos(r.pitch);
+  const [ox, oz] = [r.x, r.z];
   r.x -= Math.sin(a) * go * flat; r.z -= Math.cos(a) * go * flat;
+  if (r.net) { // the way out is the way in, and hard
+    const back = -(Math.sin(a) * r.net.nx + Math.cos(a) * r.net.nz);
+    if (fast && back > 0.4 && (r.net.pull += dt) > 0.7) { r.x = ox + r.net.nx * 0.5; r.z = oz + r.net.nz * 0.5; r.net = null; said.push({ type: 'free' }); }
+    else { [r.x, r.z] = [ox, oz]; r.v *= 0.6; if ((r.net.left -= dt) <= 0) { r.over = { how: 'net' }; said.push({ type: 'gone', ...r.over }); return said; } }
+  } else for (const q of netsNear(r, 3)) {
+    const side = (x, z) => (x - q.x) * -q.az + (z - q.z) * q.ax, was = side(ox, oz), now = side(r.x, r.z), along = Math.abs((r.x - q.x) * q.ax + (r.z - q.z) * q.az);
+    if (was * now > 0 || along > NET.half || r.y > floorOf(r.x, r.z) + NET.tall) continue;
+    const s = Math.sign(was) || 1;
+    Object.assign(r, { x: ox, z: oz, v: 0, net: { nx: -q.az * s, nz: q.ax * s, left: NET.held, pull: 0 } });
+    said.push({ type: 'net' });
+    break;
+  }
   r.y += Math.sin(r.pitch) * ahead * go;
   r.far += go;
   const low = floorOf(r.x, r.z) + 0.13;
@@ -126,6 +154,7 @@ export function live(r, input, dt) {
     r.had[f.kind] = (r.had[f.kind] ?? 0) + 1;
     r.len += FOOD[f.kind].grow; r.gulp = 1;
     said.push({ type: 'eat', what: f.kind });
+    if (f.kind === 'plastic' && random(r) < CHOKE) { r.over = { how: 'plastic' }; said.push({ type: 'gone', ...r.over }); return said; }
   }
   if (r.ask) quizzes(r, dt, said);
   // the others. Some of the big ones have eaten, and leave you alone, unless you swim right up to them
@@ -170,6 +199,6 @@ const count = (n, one, many) => `${NUMBERS[n] ?? n} ${n === 1 ? one : many}`;
 export function epitaph(r) {
   const min = Math.floor(r.t / 60), long = min < 1 ? 'less than a minute' : count(min, 'minute', 'minutes');
   const had = [...kinds.map(([k, f]) => [k, f.name, f.many]), ['fish', 'small fish', 'small fish']].filter(([k]) => r.had[k]).map(([k, one, many]) => count(r.had[k], one, many));
-  const how = !r.over ? 'You stopped being a cod.' : r.over.how === 'hook' ? 'There was a hook in it.' : `Eaten by a cod of ${Math.round(r.over.by)} cm.`;
+  const how = !r.over ? 'You stopped being a cod.' : r.over.how === 'hook' ? 'There was a hook in it.' : r.over.how === 'net' ? 'A net that somebody had lost. Nobody came for it.' : r.over.how === 'plastic' ? 'It was a piece of a plastic bag.' : `Eaten by a cod of ${Math.round(r.over.by)} cm.`;
   return [how, `You lived for ${long}, swam ${Math.round(r.far)} metres and reached ${r.len.toFixed(1)} cm.`, had.length ? `You ate ${had.length > 1 ? `${had.slice(0, -1).join(', ')} and ${had.at(-1)}` : had[0]}.` : 'You ate nothing.', ...(r.ask ? [r.asked ? `You answered ${count(r.asked, 'question', 'questions')}, ${r.right === r.asked ? 'and knew your cod' : r.right ? `${count(r.right, '', '').trim()} of them right` : 'all of them wrong'}.` : 'You answered no questions.'] : [])];
 }

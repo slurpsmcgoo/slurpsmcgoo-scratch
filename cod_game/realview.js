@@ -1,6 +1,6 @@
 // The page's half of Cod Life: what a cod sees (nearly all the way round, not far, and without much red), what its whisker
 // tastes, what the line along its sides feels, and otherwise nothing: no score, no map, no health. The sea itself is in real.js.
-import { SIGHT, createReal, epitaph, feel, floorOf, foodNear, hash, live, taste } from './real.js';
+import { SIGHT, createReal, epitaph, feel, floorOf, NET, foodNear, netsNear, hash, live, taste } from './real.js';
 import { lookFrom, put } from './gl.js';
 import { QUESTIONS } from './trivia.js';
 
@@ -110,12 +110,13 @@ export function openReal({ gfx, sound, touch, turning, home, next, calm = false 
       for (const e of live(r, { ...input, z: dart && !input.x && !input.z && !keys.size ? 1 : input.z, burst: dart }, dt)) {
         if (e.type === 'eat') sound.munch();
         if (['ask', 'left', 'answer'].includes(e.type)) quiz(e);
+        if (e.type === 'net') { sound.munch(); navigator.vibrate?.(60); }
         if (e.type === 'gone') { sound.munch(); if (e.how === 'cod') sound.tail(1, 185); gone = 0.001; navigator.vibrate?.(200); }
       }
       padded = swims ? { x: 0, z: 0, was: true } : null; // let go, unless it says otherwise by the next step
       if (box.className === 'intro' && r.t > 9) box.className = '';
     }
-    if (gone && !ended) { gone += dt; if (r.over.how === 'hook') r.y += dt * 3.2 * Math.min(1, gone); if (gone > (r.over.how === 'hook' ? 2.6 : 0.7)) stop(); }
+    if (gone && !ended) { gone += dt; if (r.over.how === 'hook') r.y += dt * 3.2 * Math.min(1, gone); if (gone > ({ hook: 2.6, plastic: 2.4, net: 1.8 }[r.over.how] ?? 0.7)) stop(); }
     if (told > 0 && (told -= dt) <= 0 && !asking) $('real-ask').innerHTML = '';
     sound.deep(!ended);
     const t = taste(r), ease = Math.min(1, dt * 5);
@@ -164,16 +165,28 @@ export function openReal({ gfx, sound, touch, turning, home, next, calm = false 
     else if (f.kind === 'shrimp') for (let i = 0; i < 3; i++) put(list, [at[0] - Math.sin(f.turn) * i * 0.022, at[1] + 0.03 - i * i * 0.006, at[2] - Math.cos(f.turn) * i * 0.022], [f.turn, 0.5 - i * 0.5, 0], [0.024 - i * 0.004, 0.034 - i * 0.006, 0.055], [0.85, 0.52, 0.42], { wiggle: 0.4, phase: t * 3, speed: 0 });
     else if (f.kind === 'star') for (let i = 0; i < 5; i++) { const a = f.turn + (i / 5) * TAU; put(list, [at[0] - Math.sin(a) * 0.05, at[1], at[2] - Math.cos(a) * 0.05], [a, 0, 0], [0.014, 0.014, 0.11], [0.60, 0.44, 0.34], { wiggle: 0.7, phase: t + i, speed: 0, plain: 1 }); }
     else if (f.kind === 'crab') { put(list, [at[0], at[1] + 0.035, at[2]], [f.turn, 0, HALF_PI], [0.05, 0.13, 0.10], [0.55, 0.27, 0.16]); for (let i = 0; i < 8; i++) { const s = i < 4 ? 1 : -1, a = f.turn + s * (0.7 + (i % 4) * 0.45); put(list, [at[0] - Math.sin(a) * 0.075, at[1] + 0.012, at[2] - Math.cos(a) * 0.075], [a + Math.sin(t * 2 + i) * 0.1, -0.25, 0], [0.012, 0.014, 0.07], [0.50, 0.25, 0.15], { plain: 1 }); } }
+    else if (f.kind === 'plastic') for (let i = 0; i < 4; i++) put(list, [at[0] + Math.sin(t * 0.5 + i) * 0.02, at[1] + Math.sin(t * 0.6 + i * 0.8) * 0.02 - i * 0.02, at[2] + (i - 1.5) * 0.035], [f.turn + i * 0.5, 0.5 + Math.sin(t * 0.4 + i) * 0.3, t * 0.2 + i], [0.012, 0.09 - i * 0.012, 0.15], [0.86, 0.90, 0.90], { wiggle: 0.6, phase: t + i, speed: 0, plain: 1 }); // the end of a bag
     else { put(list, at, [f.turn, 1.2, 0], [0.05, 0.05, 0.12], [0.93, 0.90, 0.86], { wiggle: 0.15, phase: t, speed: 0, plain: 1 }); put(list, [at[0], at[1] + 0.09, at[2]], [f.turn, HALF_PI, 0], [0.008, 0.008, 0.1], [0.6, 0.62, 0.65], { plain: 1 }); for (let i = 0; i < 12; i++) put(list, [at[0] + Math.sin(clock * 0.4 + i * 0.2) * 0.02, at[1] + 0.6 + i, at[2]], [0, HALF_PI, 0], [0.006, 0.006, 1.1], [0.7, 0.75, 0.72], { plain: 1 }); }
   }
 
   function draw(w, h) {
-    const aspect = w / h, half = Math.max(1.05, Math.min(1.8, 1.7 * aspect)), light = (0.92 + 0.12 * Math.sin(r.t / 90)) * (ended ? 0.25 : r.over?.how === 'cod' ? Math.max(0, 1 - gone * 2) : 1);
+    const aspect = w / h, half = Math.max(1.05, Math.min(1.8, 1.7 * aspect)), light = (0.92 + 0.12 * Math.sin(r.t / 90)) * (ended ? 0.25 : r.over?.how === 'cod' ? Math.max(0, 1 - gone * 2) : ['plastic', 'net'].includes(r.over?.how) ? Math.max(0, 1 - gone / 1.8) : r.net ? 0.55 + 0.45 * (r.net.left / NET.held) : 1);
     lay();
-    const stroke = clock * (1.6 + r.v * 4), sway = calm ? 0 : Math.sin(stroke) * 0.012 * Math.min(1, 0.3 + r.v), yaw = input.yaw + sway, pitch = input.pitch - r.gulp * 0.10, roll = calm ? 0 : Math.sin(stroke * 0.5) * 0.008;
+    const stroke = clock * (1.6 + r.v * 4), sway = calm ? 0 : Math.sin(stroke) * 0.012 * Math.min(1, 0.3 + r.v) + (r.net ? Math.sin(clock * 17) * 0.02 : 0) + (r.over?.how === 'plastic' ? Math.sin(clock * 11) * 0.05 : 0), yaw = input.yaw + sway, pitch = input.pitch - r.gulp * 0.10, roll = calm ? 0 : Math.sin(stroke * 0.5) * 0.008;
     const eye = [r.x - from[0], r.y, r.z - from[2]], sea = { look: lookFrom(eye, yaw, pitch, roll), light, sight: SIGHT, half, aspect, at: [from[0] % 1000, from[2] % 1000] };
     const bits = [], fish = [];
     for (const f of foodNear(r, SIGHT)) morsel(bits, f);
+    for (const q of netsNear(r, SIGHT)) { // thin green threads, floats along the top. By the time you see it you are nearly in it
+      const at = (d, up) => { const x = q.x + q.ax * d, z = q.z + q.az * d, sag = Math.sin(clock * 0.5 + d * 0.7) * 0.07 * up; return [x - q.az * sag - from[0], floorOf(x, z) + up, z + q.ax * sag - from[2]]; }, turn = Math.atan2(q.ax, q.az), top = NET.tall, thread = [0.40, 0.52, 0.46];
+      for (let d = -NET.half; d < NET.half; d += 0.7) {
+        const near = Math.hypot(q.x + q.ax * d - r.x, q.z + q.az * d - r.z);
+        if (near > SIGHT) continue;
+        const slope = (u) => Math.atan2(at(d + 0.7, u)[1] - at(d, u)[1], 0.7);
+        for (let u = 0; u <= top + 0.01; u += top / 6) put(bits, at(d + 0.35, u), [turn + Math.PI, slope(u), 0], [0.005, 0.005, 0.74], thread, { plain: 1 });
+        for (const e of [0, 0.35]) put(bits, at(d + e, top / 2), [0, HALF_PI, 0], [0.005, 0.005, top], thread, { plain: 1 });
+        if (Math.round((d + NET.half) / 0.7) % 3 === 0) put(bits, at(d, top + 0.04), [turn, 0, 0], [0.07, 0.07, 0.14], [0.72, 0.42, 0.20], { plain: 1 });
+      }
+    }
     if (r.quiz) { // green glass, a neck, a cork, and a letter inside
       const { x, y, z, turn, open: out } = r.quiz, a = turn, on = (d, up = 0) => [x - from[0] - Math.sin(a) * d, y + up + 0.02, z - from[2] - Math.cos(a) * d], glint = 0.10 + 0.10 * Math.sin(clock * 1.7);
       put(bits, on(0), [a, 0.12, 0], [0.15, 0.16, 0.36], [0.24, 0.52, 0.34], { plain: 1, flash: glint });
