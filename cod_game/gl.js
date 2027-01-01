@@ -362,9 +362,12 @@ void main() {
     worn = pow(worn, vec3(1.22)) * (0.72 + 0.42 * dirt);
     c = mix(worn, mix(vec3(grey), c, 0.75), min(1.0, flash * 1.4)); // fire keeps its colour
   }
-  c = mix(c, haze, fog * smoothstep(grit > 0.5 ? 22.0 : 26.0, 90.0, dist) * (1.0 - 0.8 * hotter) * (grit > 0.5 ? 0.72 : 1.0));
+  if (fog > 1.5) c = mix(c, haze, smoothstep(2.5, 12.5, dist) * (1.0 - 0.75 * flash)); // thick water: only what glows gets through
+  else c = mix(c, haze, fog * smoothstep(grit > 0.5 ? 22.0 : 26.0, 90.0, dist) * (1.0 - 0.8 * hotter) * (grit > 0.5 ? 0.72 : 1.0));
   o = vec4(c * mix(solid, 1.0, hotter), solid > 0.99 ? 1.0 : solid * (1.0 - hotter)); // what isn't glass is never see-through, or the page behind shows
 }`;
+/** The colour of thick water. */
+export const MURK = [0.2, 0.27, 0.22];
 const SKY = `#version 300 es
 precision highp float; uniform vec2 res; uniform float tilt, span; uniform vec2 night; uniform float grit; uniform vec4 sea; out vec4 o;
 /** The colour of deep water, looking up or down: the same behind things as over them, so that they fade into it. */
@@ -502,10 +505,11 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     /** Sand: many flat cod that are never looked at closely. */
     bed: () => batch(meshes[4], meshes[4], meshes[4], gl.DYNAMIC_DRAW),
     /** sea: [light, half the angle across, width over height, how near the sand is], under the real sea. */
-    begin(w, h, tilt, span, club, sea = null) {
+    begin(w, h, tilt, span, club, sea = null, murky = false) {
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       gl.viewport(0, 0, w, h);
       gl.disable(gl.DEPTH_TEST);
+      if (murky) { gl.clearColor(...MURK, 1); gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); return; }
       gl.useProgram(sky.p);
       gl.uniform2f(sky.u.res, w, h);
       gl.uniform1f(sky.u.tilt, tilt);
@@ -528,7 +532,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
       gl.uniform3fv(cod.u.eye, eye);
       gl.uniform1i(cod.u.sheet, 0); gl.uniform3fv(cod.u['inks[0]'], dyes);
-      gl.uniform3f(cod.u.haze, ...(club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : grit ? (snow ? [0.74, 0.76, 0.79] : [0.56, 0.59, 0.60]) : snow ? [0.86, 0.91, 0.95] : [0.62, 0.86, 0.92]));
+      gl.uniform3f(cod.u.haze, ...(fog > 1.5 ? MURK : club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : grit ? (snow ? [0.74, 0.76, 0.79] : [0.56, 0.59, 0.60]) : snow ? [0.86, 0.91, 0.95] : [0.62, 0.86, 0.92]));
       gl.uniform1f(cod.u.grit, grit && snow ? 2 : grit);
       gl.uniform4f(cod.u.sea, sea?.light ?? 0, sea?.sight ?? 1, ...(sea?.at ?? [0, 0]));
       gl.uniform2f(cod.u.wide, sea?.half ?? 0, sea?.aspect ?? 0);

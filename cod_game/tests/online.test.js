@@ -2,12 +2,15 @@ import './plain.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cleanRules } from '../rules.js';
-import { BOUNCES, createGame, empty, equip, SPEEDS } from '../sim.js';
+import { BOUNCES, createGame, empty, equip, SPEEDS, wound } from '../sim.js';
 import { groundAt } from '../maps.js';
 import { Guest, Host, VERSION, cleanName, SEATS, pace, packAll, packCod, packShot, unpackAll, unpackShot } from '../online.js';
 import { target } from '../sim.js';
 import { fromWire, toWire } from '../wire.js';
 import { fuel, rallyBot } from '../rally.js';
+import { schoolOf, trail } from '../shoal.js';
+import { grow } from '../food.js';
+import { extra, outed } from '../murk.js';
 import { dent, mount, ride, sit } from '../tank.js';
 const NADES = 2;
 
@@ -629,4 +632,41 @@ test('a guest races: it drives its own, sees the others, hears of the off, a spi
   go(0.5);
   assert.ok(mine.lost > a.g.t && Math.abs(mine.spin) + Math.abs(mine.slip) > 0.3 && mine.boost > 0.4, `${mine.lost} ${mine.boost}`);
   assert.ok(heard.some((e) => e.what === 'spun' && e.tank === t.i));
+});
+test('School Run is the same for a guest: schools, what is loose, the ring, and being thrown', () => {
+  const { host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'flats', cleanRules({ mode: 'shoal', cods: 5, tour: 0 }));
+  calm(host);
+  const heard = [], go = (s, c = {}) => pass(s, () => { host.step(idle, DT); heard.push(...a.step({ ...idle, ...c }, DT)); });
+  go(1);
+  const H = host.g, me = H.ents[a.seat];
+  H.shoal.schools[a.seat] = [0, 2, 3]; H.shoal.schools[0] = [4];
+  H.shoal.loose.push({ id: 99, of: 2, x: 9, y: 0, z: 9, t: H.t, hold: H.t + 50 });
+  Object.assign(H.shoal, { x: 15, z: 15 });
+  go(1.5, { z: 1 });
+  assert.deepEqual(schoolOf(a.g, a.g.ents[a.seat]), [0, 2, 3]);
+  assert.deepEqual(schoolOf(a.g, a.g.ents[0]), [4]);
+  assert.ok(a.g.shoal.loose.some((f) => f.id === 99) && Math.abs(a.g.shoal.x - 15) < 0.1);
+  assert.ok(Math.hypot(trail(a.g, a.g.ents[a.seat])[1][0] - trail(H, me)[1][0], trail(a.g, a.g.ents[a.seat])[1][2] - trail(H, me)[1][2]) < 2, 'in about the same places');
+  Object.assign(me, { shield: 0 }); a.g.ents[a.seat].shield = 0;
+  const mine = a.g.ents[a.seat], was = [mine.x, mine.z];
+  H.events.push({ type: 'knock', id: a.seat, x: mine.x + 1, z: mine.z, n: 2.3 });
+  go(0.5);
+  assert.ok(Math.hypot(mine.x - was[0], mine.z - was[1]) > 1.5, 'thrown');
+});
+
+test('the small games are the same for a guest: who is how big, dinner, the juggernaut, and who got the wrong one', () => {
+  for (const mode of ['food', 'king', 'crowd', 'murk']) {
+    const { host, all: [a], pass } = room({ lag: 0.03 });
+    host.start('medium', true, 'flats', cleanRules({ mode, cods: 6, tour: 0 }));
+    calm(host);
+    const go = (s) => pass(s, () => { host.step(idle, DT); for (const e of host.g.ents) if (e.bot) Object.assign(e, { think: 9, aim: null }); a.step(idle, DT); });
+    go(1);
+    const H = host.g, G = a.g, me = H.ents[a.seat];
+    assert.equal(G.ents.length, H.ents.length, mode);
+    if (mode === 'food') { grow(me, 4); H.food.bits.push({ id: 7, of: 2, x: 15, z: 15, y: 0, t: H.t }); go(0.6); assert.ok(G.ents[a.seat].mass === 4 && Math.abs(G.ents[a.seat].big - me.big) < 0.01 && G.food.bits.some((b) => b.id === 7)); }
+    if (mode === 'king') { for (const e of H.ents) e.shield = 0; wound(H, H.ents[3], a.seat, 99, 0); go(0.6); assert.ok(G.king.id === a.seat && G.ents[a.seat].mass === 8); }
+    if (mode === 'crowd') { const e = H.ents[20]; e.shield = 0; wound(H, e, a.seat, 99, 0); go(0.5); assert.ok(outed(G, G.ents[a.seat]) && extra(G, G.ents[20]) && !extra(G, G.ents[0])); }
+    if (mode === 'murk') assert.ok(G.murk && !G.teams);
+  }
 });

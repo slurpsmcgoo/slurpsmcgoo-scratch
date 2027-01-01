@@ -3,6 +3,7 @@
 import { cleanRules } from './rules.js';
 import { HALLS, WILDS } from './maps.js';
 
+const SMALL = ['arena', 'quarry', 'market', 'sewer', 'caves', 'roofs', 'maze', 'house', 'wreck'], CROWDED = ['market', 'quarry', 'harbour', 'terraces', 'forest', 'atlantis'];
 const TIGHT = ['light', 'arena', 'wreck', 'roofs', 'quarry', 'sewer', 'caves', 'reef', 'cannery', 'market', 'maze', 'house'];
 const MIDDLING = ['harbour', 'trench', 'atlantis', 'terraces', 'highlands', 'caldera', 'forest', 'trenches', 'rig', 'seamount'];
 const STREETS = ['city', 'fort', 'canyon'], WIDE = ['metro', 'farm'];
@@ -17,6 +18,7 @@ export const LISTS = {
   zombies: { name: 'Zombies', says: 'All together, wave by wave', most: 8, dark: 0.5, of: [[{ mode: 'zombies' }, ['forest', 'city', 'fort', 'harbour', 'atlantis', 'reef']]] },
   six: { name: 'Cod Team Six', says: 'Six of you, by night, against 58 Codskets', most: 64, dark: 1, of: [[{ mode: 'six', cods: 64, time: 20 }, ['codworth']]] },
   gilled: { name: 'All Gilled Up', says: 'Ghillie suits, silencers, and a lot of weed', most: 16, dark: 0, of: [[{ mode: 'stash', cods: 16, caps: 5, time: 15, kits: 2 }, WILDS], [{ mode: 'teams', cods: 16, goal: 50, time: 12, kits: 2 }, WILDS], [{ mode: 'sectors', cods: 16, time: 12, kits: 2 }, WILDS], [{ mode: 'solo', cods: 12, time: 10, kits: 2 }, WILDS]] },
+  small: { name: 'Small Fry', says: 'Five odd games for 2 to 8', most: 8, dark: 0, of: [[{ mode: 'shoal', cods: 7 }, SMALL], [{ mode: 'food', cods: 7 }, SMALL], [{ mode: 'murk', cods: 7 }, SMALL], [{ mode: 'king', cods: 7 }, SMALL], [{ mode: 'crowd', cods: 8 }, CROWDED]] },
   rally: { name: 'Codmarsh Rally', says: 'Four codvees, four crews, mostly sideways', most: 16, dark: 0, of: [[{ mode: 'rally', cods: 20, sides: 4, caps: 3 }, ['codmarsh']]] },
   haul: { name: 'The Haul', says: 'Load fish, drive it home, wreck theirs', most: 16, dark: 0, of: [[{ mode: 'haul', cods: 32, caps: 10, time: 15 }, ['farm']]] },
   indoors: { name: 'Indoors', says: 'A mall, a church, a power station, a fish factory', most: 16, dark: 0, of: [[{ mode: 'teams', cods: 16, goal: 60, time: 10 }, HALLS], [{ mode: 'flag', cods: 16, time: 10 }, HALLS], [{ mode: 'sectors', cods: 16, time: 10 }, HALLS], [{ mode: 'stash', cods: 16, caps: 5, time: 10 }, HALLS], [{ mode: 'solo', cods: 12, time: 10 }, HALLS]] },
@@ -34,6 +36,8 @@ export const LISTS = {
 };
 // One game type at a time in ghillie suits, for whoever wants just that. kind: what to call it on the page of All Gilled Up.
 for (const [k, kind, rules, most = 16] of [['stash', 'Dead drop', { caps: 5, time: 15 }], ['teams', 'Team deathmatch', { goal: 50, time: 12 }], ['flag', 'Capture the cod', { caps: 3, time: 15 }], ['sectors', 'Sectors', { time: 12 }], ['bomb', 'Search and destroy', { cods: 12 }, 12], ['solo', 'Every cod for itself', { cods: 12, time: 10 }, 12], ['zombies', 'Zombies', {}, 8]]) LISTS[`gilled-${k}`] = { name: 'All Gilled Up', kind, says: kind, most, dark: 0, of: [[{ mode: k, ...(k === 'zombies' ? {} : { cods: 16 }), kits: 2, ...rules }, WILDS]] };
+// And each of the small games by itself. kind: what to call it, and says: how it goes, on the page of Small Fry.
+for (const [mode, kind, says] of [['shoal', 'School Run', 'Whoever you cod swims behind you. Get them home'], ['food', 'Food Chain', 'Eat what is left, and grow'], ['murk', 'Murk', 'Thick water. Feel for the others'], ['king', 'Juggernaut', 'One against everybody'], ['crowd', 'Spot the Cod', 'Hide among the others, and find who is playing']]) LISTS[`small-${mode}`] = { ...LISTS.small, kind, says, of: LISTS.small.of.filter(([r]) => r.mode === mode) };
 /** The matches to show on the first page: the fullest there is still room in, from what the server says is open. Whatever it says is checked. */
 export const fullest = (rooms, n = 3) => (Array.isArray(rooms) ? rooms : []).filter((m) => m && typeof m.code === 'string' && !m.ranked && m.people > 0 && m.people < m.most).sort((a, b) => b.people - a.people || b.playing - a.playing).slice(0, n);
 export const isList = (key) => typeof key === 'string' && Object.hasOwn(LISTS, key);

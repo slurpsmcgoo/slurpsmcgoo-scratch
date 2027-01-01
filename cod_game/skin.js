@@ -1,6 +1,7 @@
 // What a cod looks like. Pure data: gl.js paints it, main.js edits it, online.js passes it on.
 // To add a choice, extend a list below and, for a pattern, paint it in gl.js. Lists only ever
 // grow at the end, because skins are saved and sent by position.
+import { BLADES } from './melee.js';
 import { REWARDS } from './levels.js';
 
 export const PATTERNS = ['Cod speckles', 'Plain', 'Tiger', 'Bands', 'Zebra', 'Big spots', 'Koi', 'Scales', 'Checks', 'Flames', 'Lightning', 'Galaxy',
@@ -68,15 +69,15 @@ export const ungoggled = (skin) => { if (skin?.face !== GOGGLES) return skin; co
 /** Which patterns, gear and so on somebody who has beaten so many waves and reached this level may use. */
 const brought = (level, part, i) => REWARDS.some(([n, p, v]) => n <= level && p === part && v === i);
 /** won: what feats have brought, as feats.js has it. */
-export const mayUse = (beaten, { pattern = 0, gear = 0, gun = 0, burst = 0, face = 0 }, level = 1, won = new Set()) => (!face || won.has(`face:${face}`)) && (!gun || brought(level, 'gun', gun)) && (!burst || brought(level, 'burst', burst)) && (pattern < FREE || brought(level, 'pattern', pattern) || TROPHIES.some(([w, , t]) => w <= beaten && t.pattern === pattern)) && (gear < FREE_GEAR || won.has(`gear:${gear}`) || brought(level, 'gear', gear) || TROPHIES.some(([w, , t]) => w <= beaten && t.gear === gear));
+export const mayUse = (beaten, { pattern = 0, gear = 0, gun = 0, burst = 0, face = 0, blade = 0 }, level = 1, won = new Set()) => (!blade || won.has(`blade:${blade}`)) && (!face || won.has(`face:${face}`)) && (!gun || brought(level, 'gun', gun)) && (!burst || brought(level, 'burst', burst)) && (pattern < FREE || brought(level, 'pattern', pattern) || TROPHIES.some(([w, , t]) => w <= beaten && t.pattern === pattern)) && (gear < FREE_GEAR || won.has(`gear:${gear}`) || brought(level, 'gear', gear) || TROPHIES.some(([w, , t]) => w <= beaten && t.gear === gear));
 /** The next one to win: [wave, name, skin], or undefined with nothing left. */
 export const nextTrophy = (beaten) => TROPHIES.find(([w]) => w > beaten);
 const isColour = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const within = (v, list) => (Number.isInteger(v) && v >= 0 && v < list.length ? v : 0);
 /** The tattoo, the gun's finish, the burst and the glasses, left out when there is none. They stay when the colours change. */
-export const extras = (from) => { const gun = within(from?.gun, FINISHES), burst = within(from?.burst, BURSTS), face = within(from?.face, FACES), tattoo = within(from?.tattoo, TATTOOS), ink = within(from?.ink, INKS), spot = within(from?.spot, SPOTS); return { ...(tattoo ? { tattoo, ...(ink ? { ink } : {}), ...(spot ? { spot } : {}) } : {}), ...(gun ? { gun } : {}), ...(burst ? { burst } : {}), ...(face ? { face } : {}) }; };
+export const extras = (from) => { const gun = within(from?.gun, FINISHES), burst = within(from?.burst, BURSTS), face = within(from?.face, FACES), blade = within(from?.blade, BLADES), tattoo = within(from?.tattoo, TATTOOS), ink = within(from?.ink, INKS), spot = within(from?.spot, SPOTS); return { ...(tattoo ? { tattoo, ...(ink ? { ink } : {}), ...(spot ? { spot } : {}) } : {}), ...(gun ? { gun } : {}), ...(burst ? { burst } : {}), ...(blade ? { blade } : {}), ...(face ? { face } : {}) }; };
 /** The name of a level's reward. */
-export const rewardName = ([, part, i]) => ({ gun: `${FINISHES[i]?.[0]} cod gun`, burst: `${BURSTS[i]?.[0]} when you cod someone`, gear: GEAR[i], face: FACES[i], pattern: `${PATTERNS[i]} pattern` })[part];
+export const rewardName = ([, part, i]) => ({ gun: `${FINISHES[i]?.[0]} cod gun`, burst: `${BURSTS[i]?.[0]} when you cod someone`, gear: GEAR[i], face: FACES[i], blade: BLADES[i]?.name, pattern: `${PATTERNS[i]} pattern` })[part];
 /** A whole skin from a saved, old or untrusted one; null if there is nothing usable. */
 export function cleanSkin(from) {
   if (!from || typeof from !== 'object' || !isColour(from.body)) return null;

@@ -1,6 +1,7 @@
 // Hats and glasses for trying everything there is. Pure. Each looks at the same stats as levels do, so what the server counted
 // and what this device counted add up. Looks only. Numbers here never go up: nobody loses a hat they have won.
 import { MAPS } from './maps.js';
+import { BLADES } from './melee.js';
 
 const MODES = [['solo', 'every cod for itself'], ['teams', 'teams'], ['flag', 'capture the cod'], ['sectors', 'sector capture'], ['bomb', 'search and destroy'], ['party', 'cod party'], ['zombies', 'zombies']];
 const GUNS = [['the cod gun', 'shot'], ['the Railcod', 'rail', 'deep'], ['rockets', 'rocket', 'lob'], ['the shotgun', 'shell', 'both'], ['plates', 'plate'], ['the microwave', 'zap'], ['the minigun', 'mini'], ['the SMG', 'smg'], ['the sniper', 'snipe'], ['the chainsaw', 'saw'], ['a grenade', 'nade'], ['a slap', 'slap']];
@@ -23,6 +24,7 @@ export const FEATS = [
   { prize: ['gear', 22], how: 'Win a ranked Cod School match with every answer right, at least six', at: count('best.perfect', 1) },
   { prize: ['face', 3], how: 'Cod 10 with the guns of 1944', at: (s) => [Math.min(10, ['garand', 'tommy', 'karbine', 'mp', 'mg'].reduce((k, w) => k + n(s, `with.${w}`), 0)), 10] },
   { prize: ['face', 2], how: 'Cod 10 in one life', at: count('best.streak', 10) },
+  ...BLADES.slice(1).map((b, i) => ({ prize: ['blade', i + 1], how: `Cod ${b.at} with a slap`, at: count('with.slap', b.at) })),
 ];
 /** What somebody with these stats has won: 'gear:11' and so on. */
 export const wonBy = (stats) => new Set(FEATS.filter((f) => { const [have, need] = f.at(stats); return have >= need; }).map((f) => f.prize.join(':')));
