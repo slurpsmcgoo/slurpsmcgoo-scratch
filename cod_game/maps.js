@@ -460,6 +460,8 @@ const boulder = (x, z, w, d, h) => ({ x, z, w, d, h, look: 3 });
 const beds = (list) => list.flatMap(([x, z, r]) => [[x, z, r], [-x, -z, r]]);
 const canal = (x) => 5 * Math.sin(x * 0.055), gorge = (x) => 9 * Math.sin(x * 0.045);
 
+/** What stands about to be driven, facing the middle: [kind, x, z], and the same across from it, as [x, z, which way, kind]. */
+const cars = (list) => list.flatMap(([kind, x, z]) => [[x, z, z < 0 ? Math.PI : 0, kind], [-x, -z, z < 0 ? 0 : Math.PI, kind]]);
 const HUGE = [
   {
     id: 'codchester', name: 'Codchester', levels: true, size: 56, rim: 2.6, tile: 1.7, grain: 1.35, // a town on both banks of a canal, inside eight sides
@@ -665,7 +667,12 @@ HUGE.push({
   ladders: [...siloLadder(-74, -60, 13), ...siloLadder(70.5, -58, 13.4), ...siloLadder(-112, -26, 13)],
   beds: beds([[-16, -106, 2.6], [-10, -98, 2.8], [-18, -88, 2.6], [-6, -86, 2.6], [50, -12, 2.6], [70, -10, 2.8], [-74, -30, 2.6], [-60, -38, 2.8], [-52, -22, 2.4], [60, -90, 2.8], [72, -80, 2.6], [68, -110, 2.8], [-98, -72, 2.6], [-108, -50, 2.6], [20, -58, 2.6], [30, -52, 2.4]]),
   spawns: [[0, -118], [0, 118], [-34, -114], [34, 114], [38, -114], [-38, 114], [12, -122], [-12, 122]], bases: [[-2, -120], [2, 120]],
-  tanks: [[-38, -94, Math.PI], [36, -108, Math.PI], [-96, -31, Math.PI], [90, -66, Math.PI]].flatMap(([x, z, a]) => [[x, z, a], [-x, -z, a - Math.PI]]), roads: 24,
+  tanks: [[-38, -94, Math.PI], [36, -108, Math.PI], [-96, -31, Math.PI], [90, -66, Math.PI]].flatMap(([x, z, a]) => [[x, z, a], [-x, -z, a - Math.PI]]), roads: 24, road: (x, z) => lane(x, z) < 3.6,
+  cars: cars([['codvee', -16, -118], ['codvee', 24, -122], ['track', 30, -115]]),
+  haul: { // where crates come down, on either side; one team's depots (the other's are across from them); and what stands at home
+    sites: [[-96, 0], [-48, -24], [48, 0], [-72, -24], [96, -24], [72, -24]], middle: [0, 0], depots: [[-48, -96], [48, -96]],
+    cars: cars([['codvee', -16, -118], ['codvee', 24, -122], ['track', 30, -115], ['codvee', -46, -120], ['track', -6, -113], ['codvee', 8, -117], [undefined, -38, -94]]),
+  },
   golds: [[-62.5, -105.5], [128.5, -14.5], [-54.5, -63.5], [107.5, -94.5], [53.5, -84.5], [-21.5, -35.5], [-8.5, -127.5], [-103.5, -19.5], [-30.5, -63.5], [20.5, -128.5], [-83.5, -98.5]].flatMap(([x, z]) => [[x, z], [-x, -z]]),
   kegs: [[79.5, -35.5], [-17.5, -105.5], [-61.5, -82.5], [-127.5, -48.5], [-96.5, -5.5], [108.5, -55.5], [31.5, -14.5], [-77.5, -60.5], [66.5, -30.5], [17.5, -114.5], [23.5, -48.5], [-55.5, -126.5], [53.5, -49.5], [-95.5, -81.5], [83.5, -13.5], [67.5, -102.5], [80.5, -61.5], [-43.5, -100.5]].flatMap(([x, z]) => [[x, z], [-x, -z]]),
   picks: [...twins('smg', 40.5, -34.5), ...twins('plate', -74.5, -75.5), ...twins('zap', 6.5, -106.5), ...twins('rail', -84.5, -12.5), ...twins('armor', 87.5, -96.5), ...twins('shell', -40.5, -51.5), ...twins('rocket', -114.5, -29.5), ...twins('smg', 84.5, -49.5), ...twins('saw', -47.5, -77.5), ...twins('mini', 43.5, -61.5), ...twins('armor', 47.5, -109.5), ...twins('rocket', -29.5, -6.5), ...twins('rail', -66.5, -50.5), ...twins('armor', -80.5, -126.5), ...twins('shell', 127.5, -43.5), ...twins('snipe', -128.5, -71.5), ...twins('shell', -110.5, -4.5), ...twins('plate', -33.5, -122.5), ...twins('smg', 0.5, -45.5), ...twins('armor', 27.5, -103.5), ...twins('zap', 62.5, -39.5), ...twins('rail', -107.5, -99.5), ...twins('rocket', 114.5, -76.5), ...twins('armor', -13.5, -77.5), ...twins('rocket', 5.5, -12.5), ...twins('rail', 93.5, -76.5), ...twins('zap', 59.5, -8.5), ...twins('snipe', 72.5, -128.5), ...twins('saw', 64.5, -61.5), ...twins('snipe', 102.5, -23.5), ...twins('mini', -98.5, -58.5), ...twins('rocket', -51.5, -23.5), ...twins('snipe', 19.5, -73.5), ...twins('armor', -30.5, -83.5), ...twins('rocket', -86.5, -29.5)],
@@ -1626,8 +1633,8 @@ export function keepMap(map) {
   made.set(map.id, new WeakRef(map));
   return map;
 }
-/** Where a mode is played, when an arena has been picked: parties at the club, and microwave dinners where there are tanks. */
-export const placeFor = (mode, id) => (mode === 'six' ? (RAIDS.find((m) => m.id === id) ?? STAR).id : mode === 'landing' ? (ASSAULTS.find((m) => m.id === id) ?? BEACH).id : mode === 'party' ? 'club' : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : id);
+/** Where a mode is played, when an arena has been picked: parties at the club, microwave dinners where there are tanks, and the Haul where there are farms. */
+export const placeFor = (mode, id) => (mode === 'six' ? (RAIDS.find((m) => m.id === id) ?? STAR).id : mode === 'landing' ? (ASSAULTS.find((m) => m.id === id) ?? BEACH).id : mode === 'party' ? 'club' : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : mode === 'haul' && !mapById(id).haul ? 'farm' : id);
 export const mapById = (id) => MAPS.find((m) => m.id === id) ?? [RANGE, ...ASSAULTS, ...RAIDS].find((m) => m.id === id) ?? made.get(id)?.deref() ?? MAPS[0];
 /** Is there an arena of that name here? */
 export const hasMap = (id) => typeof id === 'string' && mapById(id).id === id;

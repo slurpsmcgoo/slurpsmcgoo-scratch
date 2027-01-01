@@ -7,6 +7,7 @@ import { groundAt } from '../maps.js';
 import { Guest, Host, VERSION, cleanName, SEATS, pace, packAll, packCod, packShot, unpackAll, unpackShot } from '../online.js';
 import { target } from '../sim.js';
 import { fromWire, toWire } from '../wire.js';
+import { mount, ride, sit } from '../tank.js';
 const NADES = 2;
 
 const DT = 1 / 60;
@@ -576,4 +577,34 @@ test('dead drop is the same for a guest', () => {
   for (const e of host.g.ents.slice(1)) if (e.bot) empty(e);
   go(4);
   assert.ok(t.down && t.by === 0 && Math.abs(t.work - s.work) < 0.5 && t.work > 2, JSON.stringify([s, t]));
+});
+
+test('a guest can ride in a codvee, fire from it, change seats and get out, and sees what it carries', () => {
+  const { host, all: [a, b], pass } = room({ guests: 2, lag: 0.03 });
+  host.start('medium', true, 'farm', cleanRules({ mode: 'haul', cods: 6, caps: 3, tour: 0 }));
+  calm(host);
+  for (const e of host.g.ents) if (e.bot) empty(e);
+  const go = (s, more = {}) => { const heard = []; pass(s, (i) => { host.step(idle, DT); a.step({ ...idle, ...(typeof more === 'function' ? more(i) : more) }, DT); heard.push(...b.step(idle, DT)); }); return heard; };
+  go(1);
+  const H = host.g, me = H.ents[a.seat], t = H.tanks.find((q) => q.kind === 'codvee'), mate = H.ents.find((e) => !e.off && e !== me);
+  mate.team = me.team; for (const g of [a.g, b.g]) g.ents[mate.id].team = me.team;
+  Object.assign(t, { x: 0, z: -96, y: 0 }); // in the open
+  sit(H, t, mate); mount(H, t, mate); t.by = -1; mate.tank = 0;
+  ride(H, t, me, 0);
+  H.events.push({ type: 'tank', what: 'seat', id: me.id, tank: t.i, seat: 0 });
+  go(1);
+  for (const g of [H, a.g, b.g]) { assert.equal(g.ents[a.seat].aboard, t.i + 1); assert.deepEqual(g.tanks[t.i].crew, [a.seat, -1, -1]); }
+  assert.ok(Math.hypot(a.g.ents[a.seat].x - me.x, a.g.ents[a.seat].z - me.z) < 0.5);
+  const out = t.hull - Math.PI / 2, heard = go(0.6, { yaw: out, fire: true }).filter((e) => e.type === 'shot' && e.id === a.seat); // to the right
+  assert.ok(heard.length > 2, 'fires out of its window');
+  assert.ok(!go(0.6, { yaw: out + Math.PI, fire: true }).some((e) => e.type === 'shot' && e.id === a.seat && e.shot.id > heard.at(-1).shot.id + 2), 'but not across the car');
+  go(0.4, (i) => ({ yaw: out, jump: i < 2 }));
+  for (const g of [H, a.g, b.g]) assert.deepEqual(g.tanks[t.i].crew, [-1, a.seat, -1]);
+  H.haul.loads[0].on = t.i; H.haul.loads[0].due = 0; t.cargo = 1;
+  go(0.6);
+  for (const g of [a.g, b.g]) assert.ok(g.tanks[t.i].cargo === 1 && g.haul.loads.length === 2 && g.haul.loads[0].on === t.i);
+  H.ents[mate.id].ride = 0; t.gun = -1; t.by = mate.id; mate.tank = t.i + 1; mate.hull = t.hull;
+  go(0.5);
+  go(0.5, (i) => ({ grab: i === 1 }));
+  for (const g of [H, a.g, b.g]) assert.ok(!g.ents[a.seat].aboard && g.tanks[t.i].crew.every((i) => i < 0), 'out');
 });

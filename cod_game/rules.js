@@ -4,7 +4,7 @@ import { SONGS } from './party.js';
 import { HELPERS } from './zombies.js';
 
 export const OPTIONS = [
-  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['stash', 'Dead drop'], ['party', 'Cod party (experimental)'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Cod School'], ['landing', 'Assault, 1944'], ['six', 'Cod Team Six']] },
+  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['stash', 'Dead drop'], ['haul', 'The Haul'], ['party', 'Cod party (experimental)'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Cod School'], ['landing', 'Assault, 1944'], ['six', 'Cod Team Six']] },
   { id: 'sides', name: 'Teams', normal: 2, choices: [[2, 'Two'], [3, 'Three'], [4, 'Four']] }, // in team matches and sector capture
   { id: 'song', name: 'Song', normal: 'techno', choices: SONGS.map((q) => [q.id, q.name]) },
   { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },
@@ -97,7 +97,7 @@ export const HARDER = 2.5;
 // C-Day: what everybody has goes with their side and their kind of cod (CLASSES in landing.js). It can be Hard Cod, and by its lists it is.
 const LANDING = { arms: 4 | 256 | 2048 | 4096 | 8192 | 16384, guns: 'all', ammo: 'normal', hands: 0, armor: 0, gold: 0, copter: 0, salvo: 0, pads: 0, kegs: 0, streaks: 0, few: 0, heavy: 0 }; // everything else can be changed
 // The same loadouts elsewhere, on top of the rest. What lies about to be picked up is only what isn't a weapon.
-const KITTED = { arms: LANDING.arms, guns: 'all', ammo: 'normal', hands: 0 }, KITTING = ['solo', 'teams', 'flag', 'sectors', 'bomb', 'stash'];
+const KITTED = { arms: LANDING.arms, guns: 'all', ammo: 'normal', hands: 0 }, KITTING = ['solo', 'teams', 'flag', 'sectors', 'bomb', 'stash', 'haul'];
 /** Does everybody pick a class? */
 export const kitted = (rules) => rules.mode === 'landing' || (!!rules.kits && (KITTING.includes(rules.mode) || (rules.kits === 2 && rules.mode === 'zombies')) && rules.hard !== 2);
 /** Two hands with whatever somebody picked for them (arsenal.js), and nothing else about but ammunition. */
@@ -137,7 +137,7 @@ export const TICKETS = 12; // for each cod in the match
 const LIVES = 8.3; // attackers' tickets on C-Day, for each cod in the match
 const filled = (rules) => ({ ...rules, goal: rules.goal || neat(((GOALS[rules.mode] ?? GOALS.solo)(rules.cods) * (rules.mode === 'teams' ? 2 : rules.sides)) / rules.sides), tickets: rules.tickets || (rules.mode === 'landing' ? neat(rules.cods * LIVES) : 0) || Math.max(60, neat((rules.cods * TICKETS * 2) / rules.sides)), respawn: ['sectors', 'landing'].includes(rules.mode) && rules.respawn === 2.2 ? 5 : rules.respawn });
 /** The rules as they are played. */
-export const played = (rules) => (rules.mode === 'landing' ? { ...stern(filled(teamed(rules))), ...LANDING, kits: 1, tanks: rules.tanks, hard: rules.hard ? 1 : 0 } : { ...usually(rules), ...(kitted(rules) ? KITTED : {}), ...(tackled(rules) ? { ...(rules.respawn === 2.2 ? { respawn: CHANGE } : {}), arms: TACKLE } : {}), kits: kitted(rules) ? rules.kits : 0 });
+export const played = (rules) => (rules.mode === 'landing' ? { ...stern(filled(teamed(rules))), ...LANDING, kits: 1, tanks: rules.tanks, hard: rules.hard ? 1 : 0 } : { ...usually(rules), ...(kitted(rules) ? KITTED : {}), ...(tackled(rules) ? { ...(rules.respawn === 2.2 ? { respawn: CHANGE } : {}), arms: TACKLE } : {}), kits: kitted(rules) ? rules.kits : 0, ...(rules.mode === 'haul' ? { tanks: 1 } : {}) }); // no Haul without anything to haul in
 const usually = (rules) => stern(filled(teamed(rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'school' ? { ...rules, ...SCHOOL } : rules.mode === 'dinner' ? { ...rules, ...DINNER } : rules.mode === 'six' ? { ...rules, ...SIX, time: rules.time || 20, cods: Math.min(64, rules.squad + (rules.foes || 16 + 7 * rules.squad)) } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules)));
 const stern = (rules) => (hardly(rules) ? { ...rules, ...harsh(rules), ...(rules.hard === 1 ? { copter: rules.heavy & 1, tanks: rules.heavy >> 1 } : {}) } : { ...rules, hard: 0 });
 const teamed = (rules) => ({ ...rules, sides: SIDED.includes(rules.mode) ? Math.max(2, Math.min(rules.sides, rules.cods)) : 2 });

@@ -236,16 +236,18 @@ test('a line meets it where it is, whichever way it is turned', () => {
 
 test('the farm: eight tanks, all driven at once, over hills, without leaving the ground or the arena', () => {
   const g = createGame({ map: 'farm', bots: 15, rules: { mode: 'teams', cods: 16 }, seed: 5 });
-  assert.equal(g.tanks.length, 8);
+  const tanks = g.tanks.filter((t) => !t.kind); // and six others, which haul.test.js looks at
+  assert.equal(tanks.length, 8);
+  for (const t of g.tanks) if (t.kind) Object.assign(t, { hp: 0, wait: Infinity });
   g.ents[0].bot = true;
-  g.tanks.forEach((t, i) => { const e = g.ents[i * 2]; Object.assign(e, { x: t.x, z: t.z, y: t.y }); board(g, e, t); });
-  const far = g.tanks.map(() => 0), was = g.tanks.map((t) => [t.x, t.z]);
+  tanks.forEach((t, i) => { const e = g.ents[i * 2]; Object.assign(e, { x: t.x, z: t.z, y: t.y }); board(g, e, t); });
+  const far = tanks.map(() => 0), was = tanks.map((t) => [t.x, t.z]);
   let most = 0;
   for (let i = 0; i < 60 * 40; i++) {
     step(g, idle, DT);
     g.events.length = 0;
-    most = Math.max(most, g.tanks.filter((t) => t.by >= 0).length);
-    g.tanks.forEach((t, k) => {
+    most = Math.max(most, tanks.filter((t) => t.by >= 0).length);
+    tanks.forEach((t, k) => {
       if (usable(t)) assert.ok(Math.abs(t.x) < 130 && Math.abs(t.z) < 130 && t.y > groundAt(g.map, t.x, t.z) - 0.6 && t.y < groundAt(g.map, t.x, t.z) + 1.6, `${t.x} ${t.y} ${t.z}`);
       if (t.by >= 0) far[k] += Math.min(0.3, Math.hypot(t.x - was[k][0], t.z - was[k][1]));
       was[k] = [t.x, t.z];

@@ -7,12 +7,13 @@ import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders, settleIn, o
 import { EACH, LESSON, QUESTIONS, mark } from './trivia.js';
 import { lurk, stalk } from './stalk.js';
 import { newStash, runStash, stashOrders } from './deaddrop.js';
+import { haulOrders, newHaul, runHaul } from './haul.js';
 import { RANGE as YARD, groundAt, mapById, placeFor, slopeAt } from './maps.js';
 import { HARDER, cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
-import { beside, board, boardable, botDrive, botGun, leave, man, circle, dent, dodge, drive, metTank, park, rayGround, rayTank, rideOf, rock, runTanks, skewer, spare } from './tank.js';
+import { beside, board, boardable, botAlong, botDrive, botGun, leave, man, circle, dent, dodge, drive, metTank, park, rayGround, rayTank, rideOf, riding, rock, runTanks, skewer, spare, walled } from './tank.js';
 import { BLAST as HE, CODMORE, DUST, FRAG, HOPPER, NADES as KNACKS, LASTS, PHOSPHOR, PRIME, SIDE, SMOKE, botTackle, byCode, cleanLoadout, cloudSize, gunOf, hurtAt, smoked, stock } from './arsenal.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
 import { CLASSES, armsOf, classOf, ferry, front, sheltering, landAt, seatFor, stray as strayShell, SHARE, inbound } from './landing.js';
@@ -198,7 +199,7 @@ function seenAs(g, e, ago) {
 
 const QUIET = 3.3; // metres a second, about half speed: any slower and nobody hears you swim
 /** How much noise its swimming makes: 0 none, 1 at full speed. Down the sights is quiet, and slow is silent. */
-export const swish = (e) => (e.dead || e.off || e.tank || e.ride ? 0 : Math.min(1.3, Math.max(0, Math.hypot(e.vx, e.vz) - QUIET) / (SPEED - QUIET)));
+export const swish = (e) => (e.dead || e.off || e.tank || e.ride || e.aboard ? 0 : Math.min(1.3, Math.max(0, Math.hypot(e.vx, e.vz) - QUIET) / (SPEED - QUIET)));
 const EARSHOT = 15; // how far off bots hear somebody at full speed, round corners as well
 /** Has somebody quiet got behind a bot? It doesn't notice them until they are very near, make a noise or shoot. */
 export const unheard = (g, e, o) => {
@@ -274,6 +275,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   if (rules.mode === 'flag') g.flags = place.bases.map(([x, z], team) => ({ team, x, y: groundAt(place, x, z), z, home: [x, z], by: -1, out: false, wait: 0 }));
   if (g.teams) g.homes = settleIn(g.teams.length, () => random(g));
   g.sectors = [];
+  g.haul = rules.mode === 'haul' ? newHaul() : null;
   g.tanks = park(g);
   if (rules.mode === 'sectors' || front(g)) layOut(g);
   if (six(g)) muster(g);
@@ -351,7 +353,7 @@ function graduate(g, e) {
 }
 /** Take a cod out of the game until someone sits down. */
 export function empty(e) {
-  e.tank = e.ride = 0;
+  e.tank = e.ride = e.aboard = 0;
   e.known = e.sums = undefined;
   Object.assign(e, { off: true, bot: false, remote: false, hp: 0, dead: 1, shield: 0, hurt: 0, cool: 0, reload: 0, mag: MAG, x: 0, y: -50, z: 0, px: 0, py: -50, pz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, aim: null, score: 0, lost: 0, streak: 0, w: 0, charge: 0, slide: 0, low: 0, armor: 0 });
 }
@@ -603,10 +605,10 @@ export function crossOver(g, e, team) {
   if (six(g) && !g.winner && e.dead && !e.team && team === 1 && !e.off) { e.team = 1; spawn(g, e); return [e.id]; } // one of the Six has only one life, but may fight on for the others
   if (!(front(g) || six(g)) || g.winner || ![0, 1].includes(team) || team === e.team || e.off) return null;
   if (!e.dead && !touring(g) && !e.boat && g.t - (e.came ?? -99) > 6) return null;
-  const them = g.ents.filter((o) => !o.off && o.team === team), bots = them.filter((o) => o.bot), o = bots.find((b) => b.dead) ?? bots.find((b) => !b.tank && !b.ride) ?? bots[0];
+  const them = g.ents.filter((o) => !o.off && o.team === team), bots = them.filter((o) => o.bot), o = bots.find((b) => b.dead) ?? bots.find((b) => !b.tank && !b.ride && !b.aboard) ?? bots[0];
   if (!o && them.length > g.ents.filter((p) => !p.off && p.team === e.team).length) return null; // only people there, and more of them already
   for (const [who, to] of [[e, team], ...(o ? [[o, e.team]] : [])]) {
-    if (who.tank || who.ride) leave(g, who);
+    if (who.tank || who.ride || who.aboard) leave(g, who);
     Object.assign(who, { team: to, aim: null, goal: null, plan: null });
     if (!who.dead) spawn(g, who);
   }
@@ -1372,6 +1374,7 @@ function orders(g, e) {
   if (six(g)) return sixOrders(g, e);
   if (g.sectors.length) return sectorOrders(g, e);
   if (g.stash) return stashOrders(g, e);
+  if (g.haul) return haulOrders(g, e);
   if (!g.flags.length) return null;
   const mine = g.flags[e.team], theirs = g.flags[1 - e.team], H = habits(g, e);
   if (theirs.by === e.id) return mine.home;
@@ -1523,10 +1526,10 @@ function explode(g, n) {
     if (e.dead || e.off || e.tank) continue;
     let amount = blastOn(g.map, n, e) * (n.weak ?? 1) * (n.huge && e.zombie ? 4 : 1);
     if (!amount) continue;
-    if (e.ride && !n.huge && !n.weak && rideOf(g, e).kind !== 'nest') amount = Math.min(amount, 3); // there is a hatch to duck behind
+    if ((e.aboard || (e.ride && rideOf(g, e).kind !== 'nest')) && !n.huge && !n.weak) amount = Math.min(amount, 3); // there is a hatch to duck behind
     if (n.rocket && e.id === n.by) amount = Math.min(amount, n.big ? 3 : 2); // so you can jump with one
     g.events.push({ type: 'splat', x: e.x, y: e.y + 0.8, z: e.z, id: e.id, by: n.by, shot: n.id, hurt: hurts(g, e, n.by), blast: true });
-    if (!e.remote) shove(n, e, push(n));
+    if (!e.remote && !e.aboard) shove(n, e, push(n));
     wound(g, e, n.wild ? e.id : n.by, amount, Math.atan2(e.x - n.x, e.z - n.z), how); // nobody gets anything for a stray shell
   }
   for (const k of kegs(g)) { // one sets off the next, a moment later
@@ -1972,7 +1975,8 @@ const heavy = (e) => e.rockets > 0 || e.rails > 0;
 function runBot(g, e, dt) {
   if (e.tank) return botDrive(g, e, dt, () => random(g));
   if (e.ride) return botGun(g, e, dt, () => random(g));
-  if (g.tanks.length && e.only === undefined && random(g) < dt * 0.8) { const t = boardable(g, e, 2.4); if (t && t.by >= 0) return board(g, e, t); } // a lift, and a gun
+  if (e.aboard) return botAlong(g, e, dt, () => random(g));
+  if (g.tanks.length && e.only === undefined && random(g) < dt * (g.haul ? 4 : 0.8)) { const t = boardable(g, e, 2.4); if (t && t.by >= 0) return board(g, e, t); } // a lift, and a gun
   const L = e.level ?? g.level, H = habits(g, e), N = g.map.size * 2, wits = L.wits ?? 0;
   if (e.rockets > 0 && g.copters.length && e.cool <= 0 && !(e.shield > 0) && random(g) < dt * L.fancy * 1.5) { // a rocket for the copter overhead
     const up = g.copters.map((c) => { const p = copterNow(g, c), to = [p.x - e.x, p.y - e.y - eyes(e), p.z - e.z], far = Math.hypot(...to); return to.map((v) => v / far); }).find((d) => lockOn(g, e, d));
@@ -2222,6 +2226,7 @@ export function act(g, e, input, dt, told = () => {}) {
   if (e.boat) { Object.assign(e, { yaw: input.yaw, pitch: input.pitch }); if (ferried(g, e)) return; }
   if (e.tank) return drive(g, e, input, dt, told);
   if (e.ride) return man(g, e, input, dt, told);
+  if (e.aboard && !(input = riding(g, e, input, dt, told))) return;
   e.yaw = input.yaw;
   e.pitch = input.pitch;
   const held = e.charge > 0 || e.burst > 0; // in the middle of something
@@ -2234,7 +2239,7 @@ export function act(g, e, input, dt, told = () => {}) {
   }
   wind(e, input.fire, dt);
   const [fx, , fz] = heading(e.yaw);
-  move(g, e, fx * input.z - fz * input.x, fz * input.z + fx * input.x, input.jump, dt, input.slide);
+  if (!e.aboard) move(g, e, fx * input.z - fz * input.x, fz * input.z + fx * input.x, input.jump, dt, input.slide);
   const dir = heading(e.yaw, e.pitch);
   if (e.charge > 0) {
     if ((e.charge -= dt) <= 0) { rail(g, e, dir); told('rail'); }
@@ -2660,7 +2665,7 @@ export function step(g, input, dt) {
     if (e.bot) { if (!party(g) || g.t >= g.song.INTRO) runBot(g, e, dt); }
     else if (!e.remote) act(g, e, input, dt);
     else e.charge = Math.max(0, e.charge - dt); // online.js fires for them
-    if (e.tank || e.ride || (six(g) && e.team)) continue; // nothing can be picked up from in there
+    if (e.tank || e.ride || e.aboard || (six(g) && e.team)) continue; // nothing can be picked up from in there
     const topped = e.hp >= MAX_HP && e.nades >= g.rules.nades;
     const over = (s) => !s.wait && Math.hypot(s.x - e.x, s.z - e.z) < 1.2 && Math.abs(e.y - (s.y = floorAt(g.map, s.x, s.z, s.y))) < 1.2;
     for (const drop of [false, true]) for (const s of [...(drop ? g.drops : g.picks)]) if (over(s) && wants(e, s.kind, g)) {
@@ -2686,7 +2691,7 @@ export function step(g, input, dt) {
   hop(g);
   // Cod don't share the same water: nudge overlapping ones apart.
   for (const a of g.ents) for (const b of g.ents) {
-    if (a.id >= b.id || a.dead || b.dead || a.tank || b.tank || a.ride || b.ride || Math.abs(a.y - b.y) > 1.2) continue;
+    if (a.id >= b.id || a.dead || b.dead || a.tank || b.tank || a.ride || b.ride || a.aboard || b.aboard || Math.abs(a.y - b.y) > 1.2) continue;
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
     if (d > 0.001 && d < 1.1) { const k = (1.1 - d) / d / 2; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
   }
@@ -2700,6 +2705,7 @@ export function step(g, input, dt) {
   if (front(g) && !g.winner && !g.guest) runShells(g);
   if (g.bomb && !g.winner) runBomb(g, dt);
   if (g.stash && !g.winner) runStash(g, dt, { places: () => clearings(g.map), random: () => random(g), win: (e) => win(g, e) });
+  if (g.haul && !g.winner) runHaul(g, dt, { random: () => random(g), win: (e) => win(g, e) });
   if (g.mines.length && !g.guest) runMines(g, dt);
   if (g.clouds.length) runClouds(g);
   if (six(g) && !g.winner && !g.guest) runSix(g, dt);
@@ -2826,7 +2832,7 @@ export function flyShots(g, tick, onHit) {
     for (let i = 1; i <= n; i++) {
       const f = i / n;
       const x = s.x + s.vx * k * f, y = s.y + s.vy * k * f, z = s.z + s.vz * k * f;
-      const e = g.ents.find((o) => o.id !== s.by && !o.dead && !o.tank && !spared(g, o, s.by) && bodyDistance(seenAs(g, o, s.ago), x, y, z) < (s.big || s.tank ? 0.95 : 0.62) ** 2);
+      const e = g.ents.find((o) => o.id !== s.by && !o.dead && !o.tank && !spared(g, o, s.by) && !(o.aboard && walled(g, o, y)) && bodyDistance(seenAs(g, o, s.ago), x, y, z) < (s.big || s.tank ? 0.95 : 0.62) ** 2);
       if (e) { Object.assign(s, { x, y, z, life: 0 }); onHit(e, s); break; }
       const up = !s.copter && ups.find(([p, c]) => g.copters.includes(c) && Math.hypot(p.x - x, p.y - y, p.z - z) < 2.1);
       if (up) { Object.assign(s, { x, y, z, life: 0 }); if (!g.guest) { if (s.rocket) onHit(null, s); if (g.copters.includes(up[1])) clip(g, up[1], s.by, s.rocket ? TOUGH / 2 : s.mini || s.smg ? 0.5 : 1); } break; }

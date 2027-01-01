@@ -103,10 +103,34 @@ export function fineTank(list, F, T, { aim, way, back, gone, own, glow, hp, time
 }
 /** The others that drive: a half-track, or an armoured car with a gun on top (aim, way, back as for a tank). gone: how far it has gone. riders: is
  *  anybody in it? */
-export function fineTruck(list, F, kind, { aim, way, back, gone, own, glow, hp, riders, colour, time }) {
+export function fineTruck(list, F, kind, { aim, way, back, gone, own, glow, hp, riders, driver, colour, time }) {
   const hurt = Math.max(0, 0.8 - hp), K = kit(list, F, glow, hurt), { plate, lump } = K, dark = dim(own, 0.62), left = (at) => hp > at;
   if (kind === 'track') {
     tracks(K, { x: 1.02, half: 0.98, high: 0.72, wide: 0.42, links: 24, wheels: 4, big: 0.44, gone: [gone, gone], body: dim(own, 0.8) }, 0);
+  }
+  const wheelman = (r, u, a) => { if (driver) put(list, F.at(r, u + Math.sin(time * 3) * 0.02, a), [F.yaw, 0.1, 0], [0.44, 0.58, 1.1], colour, { wiggle: 0.25, speed: 6, flash: glow }); };
+  if (kind === 'codvee') { // wide and low: a bonnet, a slanting windscreen, four windows with nothing in them, and a flat back with a rack over it
+    for (const s of [-1, 1]) {
+      for (const a of [1.38, -1.32]) { wheel(K, s * 0.98, 0.46, a, 0.92, 0.34, -gone / 0.46, RUBBER, dim(own, 0.85), s); plate(s * 0.98, 1.02, a, [0.42, 0.08, 1.1], dim(own, 0.8)); }
+      plate(s * 0.9, 0.86, 0.02, [0.1, 0.42, 1.62], own); plate(s * 0.96, 0.52, 0.02, [0.22, 0.08, 1.55], dark); // doors, and a step
+      for (const a of [-0.34]) plate(s * 0.9, 1.4, a, [0.1, 0.72, 0.16], own); // between the windows
+      plate(s * 0.88, 1.36, 0.78, [0.1, 0.86, 0.13], own, 0, 0.55); plate(s * 0.9, 1.4, -1.5, [0.1, 0.72, 0.14], own);
+      plate(s * 0.9, 1.72, -0.35, [0.14, 0.1, 2.35], dim(own, 0.9)); // the edge of the roof
+      plate(s * 0.9, 0.9, -1.5, [0.1, 0.5, 0.5], own);
+      lump(s * 0.62, 0.98, 2.12, [0.24, 0.24, 0.16], LAMP, 0, 0, 0, 0.1); lump(s * 0.8, 0.98, -2.14, [0.14, 0.14, 0.1], [0.8, 0.2, 0.15], 0, 0, 0, 0.1);
+      if (left(0.6)) lump(s * 0.98, 1.28, 0.95, [0.1, 0.22, 0.16], STEEL); // mirrors
+      for (let i = 0; i < 4; i++) plate(s * 0.96, 1.0, -0.6 + i * 0.4, [0.04, 0.05, 0.05], dim(own, 1.3));
+      for (const q of [0.24, 0.66]) { plate(s * q, 1.1, 1.52, [0.44, 0.14, 1.22], q > 0.5 ? own : dim(own, 1.06), 0, -0.05); plate(s * q, 1.76, -0.35, [0.44, 0.1, 2.3], dim(own, q > 0.5 ? 0.95 : 1)); plate(s * q, 1.0, -1.82, [0.44, 0.1, 0.62], dim(own, 0.92)); }
+      plate(s * 0.45, 1.38, 0.86, [0.82, 0.07, 0.62], [0.36, 0.5, 0.56], 0, 0.98, 0, 0.05); // glass
+      plate(s * 0.44, 0.84, -2.12, [0.86, 0.1, 0.62], own, 0, UP);
+      lump(s * 0.42, 1.0, 0.1, [0.34, 0.6, 0.2], dim(CANVAS, 0.7)); lump(s * 0.42, 1.0, -1.15, [0.34, 0.6, 0.2], dim(CANVAS, 0.7)); // seats
+    }
+    plate(0, 0.62, 0, [1.55, 0.2, 4.1], dark); plate(0, 0.86, 2.1, [1.5, 0.44, 0.1], dark); for (let i = -4; i <= 4; i++) plate(i * 0.13, 0.88, 2.17, [0.06, 0.34, 0.05], STEEL); plate(0, 0.6, 2.24, [1.8, 0.16, 0.14], STEEL);
+    if (left(0.5)) wheel(K, 0, 1.05, -2.28, 0.8, 0.22, 0, RUBBER, own, 1);
+    if (left(0.4)) { plate(0.78, 2.3, -1.3, [0.025, 0.025, 1.1], [0.1, 0.1, 0.1], 0, UP + Math.sin(time * 5) * 0.06); lump(-0.4, 1.92, -1.1, [0.4, 0.3, 0.8], CANVAS); }
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2; plate(Math.cos(a) * 0.4, 1.86, 0.2 + Math.sin(a) * 0.4, [0.07, 0.07, 0.34], STEEL, -a); } plate(0, 2.0, 0.35, [0.09, 0.09, 0.4], STEEL, 0, UP);
+    lump(-0.42, 1.22, 0.58, [0.32, 0.32, 0.05], RUBBER, 0, 0.5); wheelman(-0.42, 1.28, 0.1);
+    return;
   }
   if (kind === 'car') {
     for (const s of [-1, 1]) for (const a of [1.35, -0.95]) wheel(K, s * 0.98, 0.43, a, 0.86, 0.32, -gone / 0.43, RUBBER, dim(own, 0.85), s);
@@ -155,6 +179,7 @@ export function fineTruck(list, F, kind, { aim, way, back, gone, own, glow, hp, 
   lump(-0.36, 1.5, 0.62, [0.34, 0.34, 0.05], RUBBER, 0, 0.5); // the steering wheel
   for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2; plate(Math.cos(a) * 0.4, 1.98, 0.35 + Math.sin(a) * 0.4, [0.07, 0.07, 0.34], STEEL, -a); } // the ring its gun goes round on
   plate(0, 2.12, 0.35, [0.09, 0.09, 0.4], STEEL, 0, UP); plate(0, 1.98, 0.35, [0.82, 0.05, 0.08], STEEL); // what it stands on
+  wheelman(-0.36, 1.62, 0.25);
   if (riders) for (const s of [-1, 1]) for (const a of [-0.75, -1.65]) put(list, F.at(s * 0.62, 1.55 + Math.sin(time * 3 + a * 4 + s) * 0.03, a), [F.yaw - s * UP * 0.85, 0.15, 0], [0.42, 0.55, 1.05], colour, { wiggle: 0.25, speed: 6, phase: a + s, flash: glow });
 }
 /** The anti-tank gun: a shield in two layers, spokes, what takes up the kick, and two legs with spades. */
