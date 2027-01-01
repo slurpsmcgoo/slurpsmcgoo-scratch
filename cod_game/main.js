@@ -112,8 +112,8 @@ const isAssault = (list) => LISTS[list]?.of[0][0].mode === 'landing';
 /** Is it asked which side you want, before a match of this kind? Each of them keeps rules of its own. */
 /** All Gilled Up, or one game type of it. */
 const gilled = (list) => typeof list === 'string' && list.startsWith('gilled');
-const family = (list) => ['gilled', 'small'].find((f) => typeof list === 'string' && list.startsWith(f)); // pages with a game type to pick
-const isBox = (list) => ['tackle', 'hardbox', 'gilled'].includes(list) || gilled(list); // those where everybody brings their own guns, which can be played by one's own rules too
+const family = (list) => ['gilled', 'small', 'lights'].find((f) => typeof list === 'string' && list.startsWith(f)); // pages with a game type to pick
+const isBox = (list) => ['tackle', 'hardbox'].includes(list) || gilled(list) || family(list) === 'lights'; // those where everybody brings their own guns, which can be played by one's own rules too
 const picksSide = (list) => isAssault(list) || list === 'six', ownRules = () => ['landing', 'six'].includes(rules.mode) || (isBox(own) && rules.kits === 2);
 /** Is this a party, and not just the menu's view of the club? */
 const partying = () => !!g.song;
@@ -349,20 +349,21 @@ function askLevel(list) {
   const landing = isAssault(list), sides = picksSide(list), side = store(sideKey(list)) ?? '0', watching = sides && side === '2', alone = (sides || isBox(list)) && (watching || store('cod-alone') === '1');
   if (landing) store('cod-field', field = list);
   const tackle = isBox(list);
-  if (tackle && list !== 'gilled') store('cod-box', list);
-  if (list === 'gilled' && alone && !mapById(mapId).ghillie) { mapId = 'gilled'; if (demo() && !net) watch(); }
+  if (tackle && !kin) store('cod-box', list);
+  if (list === 'lights' && alone && !store('cod-landing-lights') && /* the first time: somewhere that suits it */ !LISTS.lights.of[0][1].includes(mapId)) { mapId = LISTS.lights.of[0][1][0]; showMap(); if (demo() && !net) watch(); }
+  if (list === 'gilled' && alone && !mapById(mapId).ghillie) { mapId = 'gilled'; showMap(); if (demo() && !net) watch(); }
   if ((sides || tackle) && (!ownRules() || own !== list)) { // each battle keeps settings of its own
     if (!ownRules()) others = rules;
     own = list;
     const rule = LISTS[list].of[0][0];
-    setRules({ ...cleanRules(), ...rule, dark: +(LISTS[list].dark === 1), ...saved(ownKey()), ...(tackle ? { kits: 2, ...(rule.hard ? { hard: 1 } : {}) } : { mode: rule.mode }) });
+    setRules({ ...cleanRules(), ...rule, dark: rule.dark ?? +(LISTS[list].dark === 1), ...saved(ownKey()), ...(tackle ? { kits: 2, ...(rule.hard ? { hard: 1 } : {}) } : { mode: rule.mode }) });
   }
-  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'gilled' ? 'Everybody wears a ghillie suit. Keep still and nobody sees you. ' : tackle ? `Two guns, two kinds of grenade, and only ammunition to find.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Online, with whoever is there. ' : list === 'lights' ? 'Everybody has a flashlight, and whoever is lit is seen. Turn it off, or bring a night scope. ' : kin === 'small' ? `${kind === list ? 'One after another.' : `${LISTS[kind].says}.`} ` : ''}${tackle ? '' : 'How good should the bots be?'}`, ...(sides || tackle || kin ? ['cday'] : []), ...(alone && tackle ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
+  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'lights' ? 'It’s dark. Nobody has a light unless there’s one on their gun, and a light can be seen from far off. ' : list === 'gilled' ? 'Everybody wears a ghillie suit. Keep still and nobody sees you. ' : tackle ? `Two guns, two kinds of grenade, and only ammunition to find.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Online, with whoever is there. ' :  kin === 'small' ? `${kind === list ? 'One after another.' : `${LISTS[kind].says}.`} ` : ''}${tackle ? '' : 'How good should the bots be?'}`, ...(sides || tackle || kin ? ['cday'] : []), ...(alone && tackle ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
   viewing = watching; // nobody to wait for, and nobody to be
   $('cday-alone').hidden = watching || kin === 'small';
   $('cday-field').hidden = !landing;
   $('cday-side').hidden = !sides;
-  $('cday-box').hidden = !tackle || list === 'gilled';
+  $('cday-box').hidden = !tackle || !!kin;
   ['Attack', 'Defend'].forEach((s, i) => { $('cday-side').children[i].textContent = landing ? s : ['The Six', `The ${playedRules(rules).cods - rules.squad}`][i]; });
   $('cday-squad').hidden = list !== 'six' || !alone;
   $('cday-foes').hidden = $('cday-squad').hidden;
@@ -370,15 +371,29 @@ function askLevel(list) {
   $('cday-foes').children[1].textContent = `Fair: ${16 + 7 * rules.squad}`;
   $('cday-foes').lastElementChild.textContent = 64 - rules.squad;
   asking = alone ? null : kind;
-  $('cday-mode').hidden = list !== kin || alone;
-  for (const b of $('cday-mode').children) b.setAttribute('aria-checked', b.dataset.v === kind);
+  $('cday-mode').hidden = list !== kin;
+  const mineIs = alone && kin && Object.keys(LISTS).find((k) => family(k) === kin && k !== kin && playingAs(k)); // by our own rules: which kind they come to, if any
+  for (const b of $('cday-mode').children) { b.setAttribute('aria-checked', b.dataset.v === (alone ? mineIs : kind)); b.hidden = alone && b.dataset.v === kin; }
   const on = { 'cday-box': list, 'cday-field': list, 'cday-side': side, 'cday-alone': alone ? '1' : '0' };
   for (const [id, v] of Object.entries(on)) for (const b of $(id).children) b.setAttribute('aria-checked', b.dataset.v === v);
   $('levels').querySelector(`[data-l=${level}]`)?.setAttribute('aria-current', 'true'); // what it was last time
   $('going').hidden = true;
   if (!alone) findGoing(kind);
 }
-$('cday-mode').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { const kin = family(v); store(`cod-${kin}`, v); sound.change(); askLevel(kin); } });
+/** Are our own rules those of this kind of match? */
+const playingAs = (k) => { const [r, maps] = LISTS[k].of[0]; return rules.mode === r.mode && !!rules.hard === !!r.hard && !!mapById(mapId).ghillie === !!mapById(maps[0]).ghillie; };
+$('cday-mode').addEventListener('click', (e) => {
+  const v = e.target.closest('[data-v]')?.dataset.v, kin = family(v);
+  if (!v) return;
+  sound.change();
+  if (isBox(kin) && store('cod-alone') === '1') { // ours to change: start from what that kind is, on an arena that suits it
+    const [r, maps] = LISTS[v].of[0];
+    setRules({ ...cleanRules(), ...r }); store(ownKey(), JSON.stringify(rules));
+    if (!!mapById(mapId).ghillie !== !!mapById(maps[0]).ghillie) { mapId = maps[0]; store('cod-map', mapId); showMap(); }
+    if (demo() && !net) watch();
+  } else store(`cod-${kin}`, v);
+  askLevel(kin);
+});
 $('cday-box').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v && v !== own) { sound.change(); askLevel(v); } });
 for (const id of ['cday-side', 'cday-alone']) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; store(id === 'cday-side' ? sideKey(own) : 'cod-alone', v); sound.change(); askLevel(own); });
 for (const [id, k] of [['cday-squad', 'squad'], ['cday-foes', 'foes']]) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; setRules({ ...rules, [k]: +v }); store(ownKey(), JSON.stringify(rules)); sound.change(); askLevel(own); });
@@ -2846,7 +2861,7 @@ function hud(me) {
   const set = g.mines?.length ? charges(g, me).length : 0;
   $('bang').hidden = !set || me.dead > 0;
   if (set) $('bang').innerHTML = `${kbd('blast')}Detonate <b>${set}</b>`;
-  $('torch').hidden = me.torch === undefined || me.dead > 0 || fly;
+  $('torch').hidden = me.torch === undefined || carries(g, me) || me.dead > 0 || fly;
   if (me.torch !== undefined && $('torch').getAttribute('aria-pressed') !== String(!!me.torch)) { $('torch').setAttribute('aria-pressed', !!me.torch); $('torch').innerHTML = `${kbd('torch')}Light ${me.torch ? 'on' : 'off'}`; }
   $('dazzle').style.opacity = me.dazed > 0 && !me.dead && !fly ? Math.min(calm ? 0.85 : 1, me.dazed * 0.8).toFixed(2) : 0;
   $('toss').style.color = mineNow ? POUCH[me.lo[4 + (me.second ? 1 : 0)]] : '';
@@ -4062,7 +4077,7 @@ function night(menu) {
   return [1, song.beatAt(t) * (still ? 0.45 : 1), Math.floor(song.pulseAt(t) / (on && !still ? 1 : 4)) % 97, t];
 }
 // ---------- infrared, from behind the copter's gun ----------
-const MOON = [2.25, 0, 0, 0], PITCH = [2.25, 1, 0, 0], GREEN = [2.45, 0, 0, 0]; // the last: through a night scope
+const MOON = [2.25, 0, 0, 0], PITCH = [2.25, 1, 0, 0],  GREEN = [2.45, 0, 0, 0]; // the last: through a night scope
 const firing = new Map(); // who has just fired, for the light of it at night: id → { t, k }
 let lamps = null; // where they hang on this arena: { map, list: [[x, y, z]] }
 /** Lamps for the night: over the places cod come back to and the golden cod, not too close together. */
@@ -4077,7 +4092,9 @@ function lampsOf(map) {
   lamps = { map, list };
   return list;
 }
-/** The sixteen lights that matter most from where we look, as the shader wants them. */
+let wideEyed = 0; // 0 to 1: how used to the dark our eyes are
+/** With no light of our own for a few seconds, one begins to make out walls. A light in hand, or in the eyes, and it is gone at once. */
+function used2dark(me) { const now = lit(me) || me.dazed > 0 ? 0 : 1, dt = Math.min(0.1, Math.max(0, clock - (used2dark.t ?? clock))); used2dark.t = clock; wideEyed += (now - wideEyed) * Math.min(1, dt * (now ? 0.5 : 6)); PITCH[1] = 1 - 0.16 * wideEyed; return PITCH; }
 const shone = new Float32Array(48);
 /** The six flashlights that matter most from here. Ours shines from our eye, so nothing is in its way that we can see past. Anybody else's stops at the first wall. */
 function torches(eye) {
@@ -4092,6 +4109,7 @@ function torches(eye) {
   all.sort((a, b) => a[0] - b[0]).slice(0, 6).forEach(([, from, d, far], i) => shone.set([...from, far, ...d, Math.cos(BEAM.half)], i * 8));
   return shone;
 }
+/** The sixteen lights that matter most from where we look, as the shader wants them. */
 function nightLights(eye) {
   const out = new Float32Array(64), all = [];
   for (let i = spots.length; i--;) if (clock - spots[i].t > spots[i].life) spots.splice(i, 1);
@@ -4134,7 +4152,7 @@ function draw() {
   const mix = (a, b) => a + (b - a) * f;
   const me = self();
   const menu = demo(), followed = !menu && fly ? g.ents[fly.on] : null, cam = (!menu && watched()) || (followed && fly.eyes && !followed.dead ? followed : me);
-  const talking = !menu && partying() && cutscene(g) && !g.winner, dark = !g.map.night && !!(menu ? rules.dark && !net : g.rules.dark), club = g.map.night ? night(menu) : dark ? (!menu && cam === me && scoped && zoom > 0.75 && gunOf(me)?.nv ? GREEN : (menu ? rules.dark : g.rules.dark) === 2 && !fly ? PITCH : MOON) : g.wave && !menu ? [2, 0.35, 0, clock] : null; // zombies come at dusk
+  const talking = !menu && partying() && cutscene(g) && !g.winner, dark = !g.map.night && !!(menu ? rules.dark && !net : g.rules.dark), club = g.map.night ? night(menu) : dark ? (!menu && cam === me && scoped && zoom > 0.75 && gunOf(me)?.nv ? GREEN : (menu ? rules.dark : g.rules.dark) === 2 && !fly ? used2dark(me) : MOON) : g.wave && !menu ? [2, 0.35, 0, clock] : null; // zombies come at dusk
   const wide = aspect > 1 ? 1.12 : 2 * Math.atan(Math.tan(0.56) / aspect), fov = menu ? wide : 2 * Math.atan(Math.tan(wide / 2) * (1 - closer()) * rush());
   const tour = menu ? null : lookRound(me);
   let eye, yaw, pitch, roll = 0;
@@ -4238,9 +4256,9 @@ function draw() {
     else put(list, [x + fx * 0.75 - fz * 0.42, y - 0.12, z + fz * 0.75 + fx * 0.42], [e.yaw, e.pitch, 0], HELD[e.w ?? 0][0], e.w === 1 && e.deep && e.charge > 0 ? DEEPLY : (!e.w && finish(e)?.[0]) || HELD[e.w ?? 0][1], { flash: e.charge > 0 ? 0.5 + 0.4 * Math.sin(clock * 40) : (!e.w && finish(e)?.[1]) || 0 });
     if (e.w === 3) put(list, [x + fx * 0.75 - fz * 0.6, y - 0.12, z + fz * 0.75 + fx * 0.6], [e.yaw, e.pitch, 0], ...HELD[3]); // the other barrel
     if (e.torch !== undefined && lit(e)) { // a lamp on its brow, which is all one sees of whoever holds it
-      const from = [x + fx * 1.05, y + 0.42, z + fz * 1.05];
+      const held1 = gunOf(e), from = held1 ? [x + fx * 1.3 - fz * 0.5, y, z + fz * 1.3 + fx * 0.5] : [x + fx * 1.05, y + 0.42, z + fz * 1.05]; // on the gun, or on its brow
       put(list, from, [e.yaw, e.pitch, 0], [0.16, 0.17, 0.2], [1, 0.97, 0.85], { plain: 1, flash: 1 });
-      put(glassy, [x + fx * 1.15, y + 0.42, z + fz * 1.15], [e.yaw, e.pitch, 0], [0.5, 0.55, 0.5], [1, 0.95, 0.75], { plain: -1, flash: 0.35 });
+      put(glassy, [from[0] + fx * 0.1, from[1], from[2] + fz * 0.1], [e.yaw, e.pitch, 0], [0.5, 0.55, 0.5], [1, 0.95, 0.75], { plain: -1, flash: 0.35 });
     }
     const s = (clock - (slaps.get(e.id) ?? -9)) / 0.35;
     if (s < 1 && !stabs(e)) { const a = e.yaw + 1.1 - s * 2.2, [ax, , az] = heading(a); drawBlade(put, list, swung?.get(e.id) ?? 0, [x + ax * 1.35, y + 0.15, z + az * 1.35], [a, 0.2, 1.2], 1, clock, { coat: coatOf(e) }); } else if (bladeLook(g, e) && !slapping(g, e) && !e.tank && !e.ride && !e.aboard) { const [bx, , bz] = heading(e.yaw); drawBlade(put, list, bladeLook(g, e), [x - bx * 0.15 + bz * 0.4, y + 0.1, z - bz * 0.15 - bx * 0.4], [e.yaw + 0.15, 0.9, 0], 0.62, 0, { coat: coatOf(e) }); } // and carried on its left side when it isn't in use

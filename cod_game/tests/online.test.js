@@ -710,9 +710,9 @@ test('a guest throws a charge, sees where it is stuck, and sets it off; and is b
 });
 test('Lights Out for a guest: whose light is on, its own switch, and the host hears of it', () => {
   const { host, all: [a], pass } = room({ lag: 0.03 });
-  host.start('medium', true, 'flats', cleanRules({ mode: 'solo', cods: 4, kits: 2, dark: 2, tour: 0 }));
+  host.start('medium', true, 'flats', cleanRules({ mode: 'solo', cods: 4, dark: 2, tour: 0 }));
   calm(host);
-  const go = (s, c = {}) => pass(s, () => { host.step(idle, DT); a.step({ ...idle, w: 15, ...c }, DT); });
+  const go = (s, c = {}) => pass(s, () => { host.step(idle, DT); a.step({ ...idle, ...c }, DT); });
   go(1);
   const own = a.g.ents[a.seat], me = host.g.ents[a.seat], other = host.g.ents.find((e) => e.id !== a.seat);
   assert.ok(a.g.rules.dark === 2 && typeof own.torch === 'boolean' && own.torch === me.torch);

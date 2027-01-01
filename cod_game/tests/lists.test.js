@@ -155,6 +155,9 @@ test('the first page shows the fullest three there is room in, matches with rule
 test('the first page: every kind of match is on one shelf, and only one', () => {
   const all = SHELVES.flatMap((s) => s.of), choices = ['landing', 'bulge', 'drop']; // those are asked about on the page of the assault
   assert.equal(new Set(all).size, all.length);
-  assert.deepEqual([...all].sort(), ['assault', ...Object.keys(LISTS).filter((k) => !choices.includes(k) && !/^(gilled|small)-/.test(k))].sort());
+  assert.deepEqual([...all].sort(), ['assault', ...Object.keys(LISTS).filter((k) => !choices.includes(k) && !/^(gilled|small|lights)-/.test(k))].sort());
   for (const s of SHELVES) assert.ok(s.says.length < 37 && s.of.length <= 7);
+});
+test('every rule on every list is one that exists, or it would quietly be the usual one', () => {
+  for (const [k, l] of Object.entries(LISTS)) for (const [r] of l.of) { const full = cleanRules(r); for (const [q, v] of Object.entries(r)) assert.deepEqual(full[q], v, `${k}: ${q}`); }
 });

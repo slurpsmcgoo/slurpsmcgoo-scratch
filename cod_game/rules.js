@@ -36,7 +36,7 @@ export const OPTIONS = [
   { id: 'copter', name: 'Cod copter for whoever is behind', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'salvo', name: 'Artillery for seven in one life', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'tanks', name: 'Tanks, where there are any', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
-  { id: 'dark', name: 'Time of day', normal: 0, choices: [[0, 'Day'], [1, 'Night'], [2, 'Lights out']] }, // the last: as good as black, and everybody has a flashlight
+  { id: 'dark', name: 'Time of day', normal: 0, choices: [[0, 'Day'], [1, 'Night'], [2, 'Lights out']] }, // the last: as good as black, and the only flashlights are those on guns
   { id: 'tour', name: 'Look round the arena first', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'hard', name: 'Hard Cod', normal: 0, choices: [[0, 'Off'], [1, 'On'], [2, 'Codterloo: codskets only']] }, // see HARD
