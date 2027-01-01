@@ -28,6 +28,7 @@ test('a codgel throws them, and a frozen fillet is in pieces after one blow', ()
   const g = still('solo'), [a, b] = g.ents;
   const thrown = (n) => { a.skin = { blade: n }; a.slapped = 0; b.remote = false; b.hp = 5; at(g, a, 0, 0); at(g, b, 0, -1.5, Math.PI); slap(g, a); return Math.hypot(b.vx, b.vz); };
   assert.ok(thrown(2) > thrown(0) * 2.5);
+  thrown(2); assert.ok(b.vy < 5, 'a long way, but not into the ceiling');
   b.remote = true; a.skin = { blade: 2 }; a.slapped = 0; at(g, a, 0, 0); at(g, b, 0, -1.5, Math.PI); g.events.length = 0; slap(g, a);
   assert.ok(g.events.some((e) => e.type === 'knock' && e.id === b.id && e.n > 2), 'somebody elsewhere is told');
   a.skin = { blade: 4 }; a.slapped = 0; Object.assign(b, { hp: 5, dead: 0, shield: 0 }); at(g, a, 0, 0); at(g, b, 0, -1.5, Math.PI);

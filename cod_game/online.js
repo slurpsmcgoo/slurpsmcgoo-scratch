@@ -746,7 +746,7 @@ export class Guest {
     }
     if (e.type === 'cod') who.tank = who.ride = who.aboard = 0;
     if (e.type === 'cod' && e.by !== e.id && extra(g, who)) g.ents[e.by].outed = g.t + OUTED;
-    if (e.type === 'knock' && mine && !who.dead) shove(e, who, e.n);
+    if (e.type === 'knock' && mine && !who.dead) shove(e, who, e.n, Math.min(0.9, e.n));
     if (e.type === 'shatter') who.broken = true;
     if (!mine) { // so that others can be seen to load
       if (e.type === 'reload') who.reload = 1.1;

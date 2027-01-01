@@ -1072,7 +1072,7 @@ export function slap(g, e, ago = 0) {
     const [vx, , vz] = heading(best.yaw);
     const behind = vx * fx + vz * fz > 0.6;
     g.events.push({ type: 'splat', x: best.x, y: best.y + middle(best), z: best.z, id: best.id, by: e.id, shot: -1, hurt: hurts(g, best, e.id) });
-    if (!best.remote) shove(e, best, q0.push); else if (q0.push > 1 && !g.guest && hurts(g, best, e.id)) g.events.push({ type: 'knock', id: best.id, x: r2(e.x), z: r2(e.z), n: q0.push });
+    if (!best.remote) shove(e, best, q0.push, Math.min(0.9, q0.push)); else if (q0.push > 1 && !g.guest && hurts(g, best, e.id)) g.events.push({ type: 'knock', id: best.id, x: r2(e.x), z: r2(e.z), n: q0.push });
     wound(g, best, e.id, (behind && (blade || q0.back)) || blade ? MAX_HP * hide(g, best) : q0.hurt * heft(g, e), Math.atan2(best.x - e.x, best.z - e.z), blade ? 'codonet' : 'slap', n ? { blade: n } : {});
     if (q0.once && !g.guest) { e.broken = true; g.events.push({ type: 'shatter', id: e.id }); }
   }
@@ -1521,11 +1521,11 @@ export function blastOn(map, n, e) {
 /** How hard a blast throws people. */
 export const push = (n) => (n.huge ? 2.2 : n.big ? 1.5 * BIG : n.rocket ? 1.6 : 1);
 /** Throw a cod away from a blast. */
-export function shove(n, e, power = 1) {
+export function shove(n, e, power = 1, up = power) {
   const dx = e.x - n.x, dz = e.z - n.z, d = Math.hypot(dx, dz) || 1;
   e.vx += (dx / d) * 9 * power;
   e.vz += (dz / d) * 9 * power;
-  e.vy = Math.max(e.vy, 4.5 * power);
+  e.vy = Math.max(e.vy, 4.5 * up);
   e.launch = true;
 }
 const r2 = (v) => Math.round(v * 100) / 100;
