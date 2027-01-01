@@ -10,7 +10,7 @@ const FLOATS = 24; // per cod: 4x4 matrix, colour + wiggle, phase + flash + spee
 const VERT = `#version 300 es
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in float part;
 layout(location=3) in mat4 raw; layout(location=7) in vec4 tint; layout(location=8) in vec4 misc;
-uniform mat4 vp, look; uniform vec2 wide; uniform float line, aspect; uniform highp float time; uniform vec3 eye;
+uniform mat4 vp, look; uniform vec2 wide; uniform float line, aspect; uniform highp float time; uniform vec3 eye; uniform float goggle;
 out vec3 local, n, world; out float vpart, dist; out vec3 colour; out float flash, plain, cut, wounds, blind; out vec3 seed;
 flat out vec3 belly, marks, fins, eyes; flat out float pattern, ink, badge;
 vec3 open(float v) { return vec3(floor(v / 65536.0), floor(mod(v, 65536.0) / 256.0), mod(v, 256.0)) / 255.0; }
@@ -24,6 +24,7 @@ void main() {
   eyes = vec3(floor(e / 1024.0), floor(mod(e, 1024.0) / 32.0), mod(e, 32.0)) / 31.0;
   vec3 p = pos, nn = nor;
   float form = abs(misc.w); bool shut = form > 0.945 && form < 0.975; // 0.95 to 0.97: no eyes. 0.96 a full sack, 0.97 a loaf: squared off, to lay and to saw boards from
+  if (goggle > 0.0 && part > 1.5) { vec3 c = vec3(sign(pos.x) * 0.07, 0.062, -0.385); p = c + (pos - c) * (1.0 + goggle) + vec3(sign(pos.x) * 0.03, 0.05, 0.0) * goggle; } // big eyes
   if (shut && part > 1.5) p = vec3(0.0);
   if (shut && form > 0.955 && part < 0.5) {
     float h = z_tall(pos.z), sq = form > 0.965 ? 0.86 : 0.35, ends = form > 0.965 ? 0.05 : 0.2;
@@ -250,6 +251,9 @@ vec3 painted(vec3 c) {
     float a = noise(p * vec2(9.0, 12.0) + away), b = noise(p * vec2(11.0, 14.0) + away + 7.0); return a > 0.56 ? marks : b > 0.55 ? mix(marks, belly, 0.45) : c;
   }
   else if (pattern > 22.5 && pattern < 23.5) { float a = abs(local.x); if (y > 0.0 && a > 0.014 && a < 0.042) return marks; on = abs(y + 0.012) < 0.012 || (abs(y + 0.012) < 0.024 && abs(y + 0.012) > 0.018); } // racing stripes: two along its back, and a pinstripe
+  else if (pattern > 24.5 && pattern < 25.5) { float r = length(vec2(z + 0.06, y * 0.9 - 0.01)) * 26.0; if (r < 4.6 && mod(r, 2.0) < 1.0) return marks; } // bullseye: a target on each flank
+  else if (pattern > 25.5 && pattern < 26.5) { float s = hash(floor(vec2(z, y + away) * 34.0)); if (s > 0.72) return marks; if (s > 0.5) return mix(c, marks, 0.35); if (s < 0.1) return belly; } // pixels
+  else if (pattern > 26.5) { float w = y + 0.03 + 0.022 * sin(z * 26.0 + time * 1.4) + 0.012 * sin(z * 47.0 - time * 2.1); if (w < 0.0) return mix(marks, belly, smoothstep(0.0, -0.1, w)); if (w < 0.014) return belly; } // tide: it laps along the side
   else if (pattern > 23.5) { // starry: small ones that come and go
     vec2 g = vec2(z, y + away) * 20.0, q = fract(g) - 0.5; float s = hash(floor(g)), a = atan(q.y, q.x), r = length(q) * (1.0 + 0.45 * cos(a * 5.0 + s * 6.3)); if (s > 0.55 && r < 0.27) return lit2(marks, 0.25 + 0.3 * (0.5 + 0.5 * sin(time * 1.2 + s * 50.0)));
   }
@@ -438,7 +442,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     return { buffer, count: data.length / 7 };
   });
 
-  let grit = 0, snow = false;
+  let grit = 0, snow = false, goggle = 0;
   /** How far off things are drawn in full, and outlined, times this. Less when the device can't keep up. */
   let detail = 1;
   /** A group of cod drawn together. Each is drawn with one of three models, simpler further off: own, middle and far. */
@@ -536,6 +540,8 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     },
     /** Hard Cod's colours, or the usual ones. */
     set gritty(on) { grit = on ? 1 : 0; },
+    /** How much bigger than usual everybody's eyes are: 0, as they are. */
+    set goggling(k) { goggle = k; },
     set snowy(on) { snow = on; },
     /** inked cod get an outline, plain ones don't. onTop draws over what is there. You can see through glass. */
     draw(vp, eye, time, { inked = [], plain = [], glass = [], onTop = false, fog = 1, ink = 0.0032, club = null, hot = null, beams = null, sea = null }) { // sea: { look, light, sight, half, aspect }
@@ -553,6 +559,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform4f(cod.u.club, ...(club ?? [0, 0, 0, 0]));
       if (hot) gl.uniform4fv(cod.u['hot[0]'], hot);
       gl.uniform4fv(cod.u['beam[0]'], beams ?? NO_BEAMS);
+      gl.uniform1f(cod.u.goggle, onTop ? goggle * 0.3 : goggle); // not so that our own gun hides what we aim at
       gl.uniform1f(cod.u.time, time);
       gl.uniform1f(cod.u.fog, fog);
       gl.uniform1f(cod.u.aspect, canvas.width / canvas.height);

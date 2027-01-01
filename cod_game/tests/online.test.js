@@ -1,8 +1,9 @@
 import './plain.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { sillies } from '../silly.js';
 import { cleanLoadout } from '../arsenal.js';
-import { cleanRules } from '../rules.js';
+import { cleanRules, seated, settled } from '../rules.js';
 import { BOUNCES, createGame, empty, equip, SPEEDS, wound } from '../sim.js';
 import { groundAt } from '../maps.js';
 import { Guest, Host, VERSION, cleanName, SEATS, pace, packAll, packCod, packShot, unpackAll, unpackShot } from '../online.js';
@@ -545,7 +546,7 @@ test('what a guest picks to carry reaches everybody, with its shots, its clips a
   const there = host.g.ents[a.seat], seen = b.g.ents[a.seat];
   assert.deepEqual([there.lo, me.lo, seen.lo, there.prime], [mine, mine, mine, 60]);
   const heard = [];
-  pass(9, () => { both(); a.step({ ...idle, w: 15, fire: true, pitch: 0.4 }, DT); heard.push(...b.step(idle, DT)); });
+  pass(9, (i) => { both(); a.step({ ...idle, w: 15, fire: i % 2 === 0, pitch: 0.4 }, DT); heard.push(...b.step(idle, DT)); }); // one shot a pull
   assert.ok(heard.filter((e) => e.type === 'shot' && e.shot.arm === 6 * 128 + 5).length > 8);
   assert.ok(there.prime < 52 && Math.abs(there.prime - me.prime) <= 2, `${there.prime} ${me.prime}`);
   pass(3, (i) => { both(); a.step({ ...idle, w: 16, toss: i === 5 }, DT); b.step(idle, DT); });
@@ -708,11 +709,19 @@ test('a guest throws a charge, sees where it is stuck, and sets it off; and is b
   H.events.push({ type: 'flash', id: 0, x: own.x, y: own.y + 1, z: own.z - 3, nade: 1, hit: [a.seat, 2.5] }); go(0.3);
   assert.ok(own.dazed > 1.8 && own.dazed < 2.5);
 });
+test('silly stuff for a guest: everybody’s size, and what it may not be', () => {
+  const { host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'flats', cleanRules({ mode: 'solo', cods: 4, tour: 0, silly: sillies('tiny', 'feast', 'eyes') }));
+  calm(host);
+  const go = (s) => pass(s, () => { host.step(idle, DT); a.step(idle, DT); });
+  go(1); assert.ok(a.g.rules.silly === host.g.rules.silly && a.g.ents.slice(0, 4).every((e) => e.big === 0.5 && e.small < 1));
+  const e = host.g.ents.find((q) => q.id !== a.seat); e.streak = 5; go(0.5); assert.ok(Math.abs(a.g.ents[e.id].big - e.big) < 0.01 && e.big > 0.9);
+});
 test('Lights Out for a guest: whose light is on, its own switch, and the host hears of it', () => {
   const { host, all: [a], pass } = room({ lag: 0.03 });
-  host.start('medium', true, 'flats', cleanRules({ mode: 'solo', cods: 4, kits: 2, dark: 2, tour: 0 }));
+  host.start('medium', true, 'flats', cleanRules({ mode: 'solo', cods: 4, dark: 2, tour: 0 }));
   calm(host);
-  const go = (s, c = {}) => pass(s, () => { host.step(idle, DT); a.step({ ...idle, w: 15, ...c }, DT); });
+  const go = (s, c = {}) => pass(s, () => { host.step(idle, DT); a.step({ ...idle, ...c }, DT); });
   go(1);
   const own = a.g.ents[a.seat], me = host.g.ents[a.seat], other = host.g.ents.find((e) => e.id !== a.seat);
   assert.ok(a.g.rules.dark === 2 && typeof own.torch === 'boolean' && own.torch === me.torch);
@@ -733,4 +742,28 @@ test('a building falls for a guest as it does for the host, and for whoever come
   const shape = (m) => JSON.stringify(m.boxes.map((q) => [q.of, q.x, q.z, q.h, q.under]));
   assert.ok(a.g.map.down.has(s.n) && shape(a.g.map) === shape(H.map) && a.g.map.dents.every((v, i) => v === H.map.dents[i]));
   assert.ok(Math.abs(H.map.digs.at(-1)[1] + 1000 + s.n) < 1e-9);
+});
+test('as many bots as were asked for, whoever comes and goes, and more or fewer in the middle of it', () => {
+  for (const [mode, map] of [['solo', 'flats'], ['teams', 'flats'], ['flag', 'market'], ['bomb', 'market'], ['zombies', 'market']]) for (const headless of [false, true]) {
+    const net = network(0.02), host = new Host({ name: 'Host', headless, bots: true, seed: 3 }), join = () => { const [x, y] = net.pair(); host.accept(x); return [new Guest(y, 'Pal', { ...quiet }), y]; };
+    const pass = (s) => { for (let i = 0; i < s * 60; i++) { net.run(DT); if (host.playing) host.step(idle, DT); for (const p of pals) if (p[0].playing) p[0].step(idle, DT); } };
+    const pals = [join()]; pass(0.3);
+    const bots = (g = host.g) => g.ents.filter((e) => !e.off && e.bot && !e.zombie).length, people = () => host.g.ents.filter((e) => !e.off && !e.bot && !e.zombie).length, here = headless ? 0 : 1, why = `${mode} ${headless}`;
+    host.start('easy', true, map, cleanRules({ mode, bots: 5, tour: 0, kegs: 0, damage: 0.5 })); pass(0.6);
+    assert.deepEqual([bots(), people()], [5, 1 + here], why);
+    pals.push(join()); pass(0.6); assert.deepEqual([bots(), people(), bots(pals[1][0].g), bots(pals[0][0].g)], [5, 2 + here, 5, 5], `${why}: one more came`);
+    if (host.g.teams) { const size = [0, 1].map((t) => host.g.ents.filter((e) => !e.off && e.team === t).length); assert.ok(Math.abs(size[0] - size[1]) <= 2, `${why} ${size}`); }
+    pals.pop()[1].close(); pass(0.6); assert.deepEqual([bots(), people()], [5, 1 + here], `${why}: and left`);
+    const many = mode === 'zombies' ? 7 - here : 12; // eight defend, and no more
+    host.setBots(12); pass(0.6); assert.deepEqual([bots(), bots(pals[0][0].g)], [many, many], why);
+    host.setBots(0); pass(0.6); assert.deepEqual([bots(), people(), bots(pals[0][0].g)], [0, 1 + here, 0], why);
+    for (const n of [-1, 64, 2.5, 'x', NaN, undefined]) host.setBots(n); assert.equal(bots(), 0);
+    host.setBots(3); pass(2); assert.equal(bots(), 3);
+  }
+});
+test('as it was: without a number, bots fill the places that are empty, and a friend takes one of them', () => {
+  const { host, pass } = room(); host.start('easy', true, 'flats', cleanRules({ mode: 'solo', cods: 6, tour: 0 })); pass(0.3, () => host.step(idle, DT));
+  assert.deepEqual([host.g.ents.filter((e) => !e.off && e.bot).length, host.g.ents.filter((e) => !e.off).length], [4, 6]);
+  const r = cleanRules({ bots: 63, cods: 5 }); assert.deepEqual([seated(r, 1).cods, seated(r, 4).cods, seated(cleanRules({ cods: 5 }), 3).cods, seated(cleanRules({ mode: 'six', bots: 2 }), 1).cods], [64, 64, 5, 7]);
+  assert.ok(settled(r, 'cods') && !settled(cleanRules(), 'cods') && settled(cleanRules({ mode: 'six' }), 'bots'));
 });

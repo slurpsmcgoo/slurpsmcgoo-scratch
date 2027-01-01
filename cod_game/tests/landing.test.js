@@ -6,7 +6,7 @@ import { ABOARD, CLASSES, FIRST, inbound, coming, craft, fleet, stray } from '..
 import { BEACH, MAPS, groundAt, mapById, placeFor } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules, kitted, played, settled } from '../rules.js';
-import { crossOver, pickClass, sees, WAR, WEAPONS, act, clearings, createGame, flood, inClip, placeAt, refill, step, wound } from '../sim.js';
+import { once, crossOver, pickClass, sees, WAR, WEAPONS, act, clearings, createGame, flood, inClip, placeAt, refill, step, wound } from '../sim.js';
 import { MODELS, boardable, board, leave, modelOf, streets, usable } from '../tank.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 }, rules = (more = {}) => cleanRules({ mode: 'landing', cods: 64, hard: 1, tour: 0, ...more });
@@ -103,12 +103,12 @@ test('the guns of 1944: how fast, how many before they are empty, and what a hit
     Object.assign(me, { boat: 0, x: 0, z: 55, y: 10, w, [q.how]: q.clip * 3, cool: 0, shield: 0 });
     let shots = 0, t = 0;
     const news = [];
-    while (t < 20 && !news.some((e) => e.type === 'reload')) { step(g, { ...idle, yaw: 0, w, fire: true }, DT); t += DT; for (const e of g.events.splice(0)) { news.push(e); if (e.type === 'shot') { shots++; assert.ok(e.shot[q.how]); } } }
+    while (t < 20 && !news.some((e) => e.type === 'reload')) { step(g, { ...idle, yaw: 0, w, fire: !once(me) || me.cool < 0.05 }, DT); t += DT; for (const e of g.events.splice(0)) { news.push(e); if (e.type === 'shot') { shots++; assert.ok(e.shot[q.how]); } } }
     assert.equal(shots, q.clip, q.how);
     assert.ok(Math.abs(t - (q.clip - 1) * q.every) < q.clip * DT + 0.05, `${q.how}: ${t}`);
     assert.ok(me.cool > 2 && inClip(me) === q.clip);
     run(g, q.load + 0.1, { ...idle, w });
-    run(g, 0.02, { ...idle, w, fire: true });
+    run(g, 0.02, { ...idle, w }); run(g, 0.02, { ...idle, w, fire: true });
     run(g, q.every + 0.05, { ...idle, w });
     assert.ok(refill(g, me) && me[q.how] === q.clip, 'loading early throws away what was left in it');
     const hits = Math.ceil(5 / (q.hurt(20) * 2.5));

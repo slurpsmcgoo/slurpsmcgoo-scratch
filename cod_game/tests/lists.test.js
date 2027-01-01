@@ -1,7 +1,8 @@
 import './plain.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
-import { BREATHER, LISTS, SHELVES, fullest, isList, upNext } from '../lists.js';
+import { BREATHER, LISTS, ROOM, SHELVES, fullest, isList, roomy, upNext } from '../lists.js';
 import { hasMap, placeFor } from '../maps.js';
 import { Guest, VERSION } from '../online.js';
 import { cleanRules } from '../rules.js';
@@ -56,12 +57,12 @@ test('one tap: the first gets a new match with bots, and the next is put in with
   const a = join('list=quick', 'Ann');
   await until(() => a.went, 'it starts by itself');
   const room = app.rooms.get(a.code);
-  assert.ok(room instanceof ListRoom && room.playing && room.g.ents.filter((e) => !e.off).length === 10 && room.g.ents.filter((e) => e.bot && !e.off).length === 9);
+  assert.ok(room instanceof ListRoom && room.playing && room.g.ents.filter((e) => !e.off).length === room.rules.cods && room.g.ents.filter((e) => e.bot && !e.off).length === room.rules.cods - 1);
   assert.equal(a.guest.list, 'quick');
   const b = join('list=any', 'Bob');
   await until(() => b.joined !== undefined, 'the second is in');
   assert.ok(b.code === a.code && b.joined === true, 'in the same one, which is going on');
-  assert.equal(room.g.ents.filter((e) => e.bot && !e.off).length, 8, 'in place of a bot');
+  assert.equal(room.g.ents.filter((e) => e.bot && !e.off).length, room.rules.cods - 2, 'in place of a bot');
   assert.ok(room.boss === -1 && a.guest.boss === -1 && b.guest.boss === -1, 'nobody is in charge');
   const { map } = room;
   a.send({ k: 'start', level: 'easy', bots: false, map: 'flats', rules: {} });
@@ -155,6 +156,21 @@ test('the first page shows the fullest three there is room in, matches with rule
 test('the first page: every kind of match is on one shelf, and only one', () => {
   const all = SHELVES.flatMap((s) => s.of), choices = ['landing', 'bulge', 'drop']; // those are asked about on the page of the assault
   assert.equal(new Set(all).size, all.length);
-  assert.deepEqual([...all].sort(), ['assault', ...Object.keys(LISTS).filter((k) => !choices.includes(k) && !/^(gilled|small)-/.test(k))].sort());
+  assert.deepEqual([...all].sort(), ['assault', ...Object.keys(LISTS).filter((k) => !choices.includes(k) && !/^(gilled|small|lights)-/.test(k))].sort());
   for (const s of SHELVES) assert.ok(s.says.length < 37 && s.of.length <= 7);
+});
+test('every rule on every list is one that exists, or it would quietly be the usual one', () => {
+  for (const [k, l] of Object.entries(LISTS)) for (const [r] of l.of) { const full = cleanRules(r); for (const [q, v] of Object.entries(r)) assert.deepEqual(full[q], v, `${k}: ${q}`); }
+});
+test('every list has its colours, its own or those of the page it is on, or the home page could not show it as what was played last', () => {
+  const main = readFileSync(new URL('../main.js', import.meta.url), 'utf8').split('\n'), looks = main.find((l) => l.startsWith('const LOOKS = ')), families = [...main.find((l) => l.startsWith('const family = ')).matchAll(/'(\w+)'/g)].map((m) => m[1]).filter((f) => LISTS[f]);
+  const has = (k) => looks.includes(` ${k}: [`);
+  for (const k of Object.keys(LISTS)) assert.ok(has(k) || families.some((f) => k.startsWith(f) && has(f)), k);
+  for (const k of SHELVES.flatMap((s) => s.of).filter((q) => LISTS[q])) assert.ok(has(k), k);
+});
+test('fewer cod in a deathmatch where there is less room, and as many as ever where there is plenty', () => {
+  for (const id of Object.keys(ROOM)) assert.ok(hasMap(id) && ROOM[id].solo >= 5 && ROOM[id].teams % 2 === 0, id);
+  const at = (mode, map, cods) => roomy(cleanRules({ mode, cods }), map).cods;
+  assert.deepEqual([at('solo', 'caves', 10), at('teams', 'arena', 12), at('teams', 'harbour', 16), at('teams', 'city', 32), at('solo', 'caves', 3), at('flag', 'caves', 12)], [5, 6, 10, 32, 3, 12]);
+  for (const k of ['quick', 'melee', 'tackle', 'hard', 'squads', 'silly']) { let last = null; for (let i = 0; i < 30; i++) { last = upNext(k, last); const most = ROOM[last.map]?.[last.rules.mode]; assert.ok(!most || last.rules.cods <= most, `${k} ${last.map}`); } }
 });

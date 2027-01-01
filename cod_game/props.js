@@ -69,6 +69,10 @@ export const SHAPES = [
 ];
 const BELTED = [0.86, 0.66, 0.26];
 /** One of them at x, y, z, every piece a cod. on: [muzzle, optic, rail]. load: 0 to 1 how far through changing the clip, kick: 0 to 1 how lately it fired. */
+/** Everything put on the list since `from`, k times as big, about one point. */
+export function enlarge(list, from, at, k) {
+  for (let i = from; i < list.length; i += 24) { for (const j of [0, 1, 2, 4, 5, 6, 8, 9, 10]) list[i + j] *= k; for (let j = 0; j < 3; j++) list[i + 12 + j] = at[j] + (list[i + 12 + j] - at[j]) * k; }
+}
 /** How high from the middle one looks along it, with nothing on it. */
 export const sightLine = (n) => (!SHAPES[n].stock ? 0.115 : SHAPES[n].top ? 0.2 : SHAPES[n].squat ? 0.145 : SHAPES[n].belt ? 0.155 : 0.11);
 export function modernGun(list, n, [x, y, z], yaw, pitch, k, on = [0, 0, 0], { load = 1, kick = 0, wounds = 0, lit = false, flash = 0, wrap = null, bolt = 0, weed = null } = {}) { // weed: one colour for all of it, in the hands of somebody hiding

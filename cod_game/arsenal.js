@@ -35,6 +35,10 @@ export const ARMS = [
   { name: 'MP Cod 40', says: 'Slow and steady. Easier to hold on somebody than anything new', kind: 'smg', old: true, clip: 32, spare: 5, every: 0.118, load: 2.2, speed: 380, hurt: [15, 40, 0.8, 0.5], hip: 0.032, aim: 0.0105, climb: 0.0018, kick: 0.7, noise: 'mp' },
   { name: 'Codsket', says: 'One ball, and then nine seconds of loading. Slap with the codonet on it meanwhile. It was the best there was in 1815', kind: 'sniper', old: true, clip: 1, spare: 24, every: 0.5, load: 9, speed: 450, hurt: [28, 75, 5, 2.4], hip: 0.055, aim: 0.012, climb: 0, kick: 3.8, noise: 'musket', stab: true },
 ];
+/** Does it keep firing while the trigger is held? The others fire once for each pull. */
+export const holds = (i) => ['smg', 'rifle', 'lmg'].includes(ARMS[i]?.kind) || ARMS[i]?.kind === 'pistol' && ARMS[i].every < 0.1;
+/** How it fires, in words. */
+export const actionOf = (i) => (holds(i) ? 'Automatic' : ARMS[i].bolt ? 'Bolt action' : ARMS[i].clip === 1 ? 'Single shot' : ARMS[i].kind === 'shotgun' && ARMS[i].every > 0.6 ? 'Pump action' : 'Semi-automatic');
 export const KINDS_OF = { smg: 'Submachine cod', rifle: 'Assault cod', dmr: 'Marksman cod', sniper: 'Sniper cod', shotgun: 'Shotcod', lmg: 'Machine cod', old: 'Old cod', pistol: 'Pistol' };
 /** How fast somebody swims with one in hand, next to anybody else, and how much steadier it is down the sights for somebody who keeps still. */
 export const WEIGHT = { lmg: 0.86, dmr: 0.95, sniper: 0.9 }, STILL = { lmg: 0.45 };
@@ -44,25 +48,25 @@ export const familyOf = (i) => (ARMS[i].old ? 'old' : ARMS[i].kind);
 export const PRIMARY = ARMS.map((_, i) => i).filter((i) => ARMS[i].kind !== 'pistol').sort((p, q) => Object.keys(KINDS_OF).indexOf(familyOf(p)) - Object.keys(KINDS_OF).indexOf(familyOf(q)) || p - q), SIDEARM = ARMS.map((_, i) => i).filter((i) => ARMS[i].kind === 'pistol');
 
 /** What can be put on: a muzzle, an optic, and something under the barrel. Each has a price. */
-export const MUZZLES = [{ name: 'Bare gills', what: 'Nothing', says: 'Loud, and hits as far as it can' }, { name: 'Hushcod', what: 'Silencer', says: 'A cough instead of a bang: heard across a room, not across a field, and it hardly flashes. It hurts less from further off, and the shots are slower' }];
-export const OPTICS = [{ name: 'Fish eyes', what: 'Iron sights', says: 'Nothing in the way' }, { name: 'Red codeye', what: 'Red dot', says: 'Steadier down the sights, and looks a little closer' }, { name: 'Codscope', what: '4× scope', says: 'Steadiest, and very close. Slower to bring up, and wilder from the hip' }, { name: 'Night codeye', what: 'Night vision, 4×', says: 'Everything as clear as day, in green, and nobody can tell. But only through that little round hole' }];
-export const RAILS = [{ name: 'Clean belly', what: 'Nothing', says: 'Nothing to give you away' }, { name: 'Cod liver laser', what: 'Laser', says: 'Half as wild from the hip. A lookout sees the beam from further off' }, { name: 'Lanterncod', what: 'Flashlight', says: 'On while you aim or fire. Lights the way and dazzles whoever is in it, but they see you from far away' }];
+export const MUZZLES = [{ name: 'Bare gills', what: 'Nothing', says: 'Loud, full range' }, { name: 'Hushcod', what: 'Silencer', says: 'A cough instead of a bang, and hardly a flash. Less damage at long range' }];
+export const OPTICS = [{ name: 'Fish eyes', what: 'Iron sights', says: 'Nothing in the way' }, { name: 'Red codeye', what: 'Red dot', says: 'A little zoom, and steadier when you aim' }, { name: 'Codscope', what: '4× scope', says: '4× zoom and steadiest when you aim. Slower to raise, and worse from the hip' }, { name: 'Night codeye', what: 'Night vision, 4×', says: 'Everything as clear as day, in green, and nobody can tell. But only through the scope' }];
+export const RAILS = [{ name: 'Clean belly', what: 'Nothing', says: 'Nothing fitted' }, { name: 'Cod liver laser', what: 'Laser', says: 'Much more accurate from the hip. Guards see it from further off' }, { name: 'Lanterncod', what: 'Flashlight', says: 'Lights the way and dazzles people, but gives you away. Always on in Lights Out' }];
 /** What can be loaded. Shotguns have two of their own, in the places of the first two. bore: how much likelier it goes through a wall. */
-export const AMMO = [{ name: 'Fresh cod', what: 'Normal', says: 'What the gun was made for' }, { name: 'Cod piercing', what: 'Armour piercing', says: 'Goes through thin walls two or three times as often, and now and then even from a pistol. Hurts a sixth less' },
-  { name: 'Hollow cod', what: 'Hollow point', says: 'Hurts a fifth more up close, and much less from further off. Never goes through a wall' }, { name: 'Glow-worm', what: 'Tracer', says: 'Each one glows, so you see where they go: a third steadier from the hip. So does whoever you fire at, even with a silencer' }];
-export const SHOT = [{ name: 'Cod roe', what: 'Buckshot', says: 'A cloud of little ones' }, { name: 'One big egg', what: 'Slug', says: 'A single heavy one: no cloud, but it reaches as far as a rifle. Aim' }];
+export const AMMO = [{ name: 'Fresh cod', what: 'Normal', says: 'No special effect' }, { name: 'Cod piercing', what: 'Armour piercing', says: 'Goes through thin walls more often. A little less damage' },
+  { name: 'Hollow cod', what: 'Hollow point', says: 'More damage up close, much less at range. Never goes through walls' }, { name: 'Glow-worm', what: 'Tracer', says: 'Glowing bullets. More accurate from the hip, but everyone sees where you are' }];
+export const SHOT = [{ name: 'Cod roe', what: 'Buckshot', says: 'Lots of small pellets' }, { name: 'One big egg', what: 'Slug', says: 'A single heavy one: no cloud, but it reaches as far as a rifle. Aim' }];
 /** The grenades, and what else goes in a pouch. many: how many of each. mine: set down. stick: stays where it lands until you set it off. */
 export const NADES = [
   { name: 'Frag roe', what: 'Frag', many: 2, says: 'Bursts into a thousand sharp little eggs. Reaches furthest, but walls stop it' },
   { name: 'High-explocod', what: 'High explosive', many: 2, says: 'Smaller, and goes through walls by removing them. Two of them do for a big gun' },
-  { name: 'White phosphocod', what: 'White phosphorus', many: 2, says: 'Burns whoever swims into it, for eight seconds' },
-  { name: 'Smoked cod', what: 'Smoke', many: 3, says: 'Nobody sees through it, for fifteen seconds' },
-  { name: 'Codmore', what: 'Claymore', many: 2, mine: true, says: 'Set it down facing the way they will come. It goes off in their faces, and only that way' },
-  { name: 'Bouncing codty', what: 'Bouncing mine', many: 2, mine: true, says: 'Lies in the ground until somebody is near, hops up, and then bursts all round. Slide, and it goes over you' },
+  { name: 'White phosphocod', what: 'White phosphorus', many: 2, says: 'Burning smoke for 8 seconds' },
+  { name: 'Smoked cod', what: 'Smoke', many: 3, says: 'Blocks the view for 15 seconds' },
+  { name: 'Codmore', what: 'Claymore', many: 2, mine: true, says: 'Goes off when somebody passes in front. Place it facing them' },
+  { name: 'Bouncing codty', what: 'Bouncing mine', many: 2, mine: true, says: 'Hops up and explodes when somebody is near. Slide to dodge it' },
   { name: 'Flash in the pan', what: 'Flashbang', many: 3, says: 'Blinds whoever is looking, for up to four seconds. You as well, so turn away' },
   { name: 'Tellercod', what: 'Anti-vehicle mine', many: 2, mine: true, says: 'Cod swim right over it. Anything with an engine does not' },
   { name: 'C-Cod', what: 'Sticky charge', many: 3, stick: true, says: 'Sticks to whatever it lands on: a wall, a tank, a cod. They all go off when you press the detonator' },
-  { name: 'Codotov tail', what: 'Fire bottle', many: 2, says: 'Breaks where it lands, and the floor burns for seven seconds' },
+  { name: 'Codotov tail', what: 'Fire bottle', many: 2, says: 'Sets the floor on fire for 7 seconds' },
 ];
 export const FRAG = 0, BLAST = 1, PHOSPHOR = 2, SMOKE = 3, CODMORE = 4, HOPPER = 5, FLASH = 6, TELLER = 7, CHARGE = 8, CODOTOV = 9, DUST = 99; // the last is what a heavy shell leaves: not to be carried
 
@@ -90,7 +94,8 @@ export const WRAPS = [{ name: 'As it came', at: 0 },
   wrap('Kelp camo', 10, '#4b5d36', '#7d8a55', '#2b3821', '#39482a', 22), wrap('Tiger cod', 25, '#d9822b', '#f3d9a6', '#20150d', '#9c5718', 2), wrap('Carbon scales', 50, '#23262c', '#3a3f48', '#0f1114', '#16181c', 7),
   { name: '', at: 75 },
   wrap('Koi', 100, '#f4eee6', '#ffffff', '#e2452d', '#e8b9a8', 6), wrap('Frostbite', 150, '#8fd3f2', '#eafaff', '#ffffff', '#5aa8dc', 17, 0.08), wrap('Magma', 250, '#26100c', '#4a160b', '#ff7a1a', '#ff4a10', 18, 0.12),
-  wrap('Neon', 400, '#0b0f24', '#101a3a', '#22f0ff', '#ff2fd0', 16, 0.12), wrap('Solid gold', 600, '#f2b92a', '#ffe9a0', '#c48a10', '#ffcf3a', 7, 0.14), wrap('Codsmos', 1000, '#1a0f4a', '#3a1f8a', '#ffd75a', '#b07cff', 21, 0.16)];
+  wrap('Neon', 400, '#0b0f24', '#101a3a', '#22f0ff', '#ff2fd0', 16, 0.12), wrap('Solid gold', 600, '#f2b92a', '#ffe9a0', '#c48a10', '#ffcf3a', 7, 0.14), wrap('Codsmos', 1000, '#1a0f4a', '#3a1f8a', '#ffd75a', '#b07cff', 21, 0.16),
+  wrap('Phantom', 1500, '#9fd8ff', '#e8f8ff', '#5a7aff', '#7ab8ff', 19, 0.12), wrap('Dragon', 2500, '#5a0f1a', '#a8201c', '#ffc23c', '#d4581a', 20, 0.14)];
 /** Each gun's own, in the order of ARMS. */
 export const OWN = [
   wrap('Embassy night', 75, '#1c2a44', '#39507e', '#d8c27a', '#121b2e', 3), wrap('Wind-up fish', 75, '#e6d13c', '#fff6b8', '#2d2d33', '#3a8fd9', 8), wrap('Stars and scales', 75, '#2f4f9e', '#f2f2f2', '#d8313b', '#d8313b', 24), wrap('Red October', 75, '#a3201f', '#e7c06a', '#f0c23a', '#6e1413', 24),

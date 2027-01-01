@@ -5,7 +5,7 @@ import { battle, homeward, letter } from './sectors.js';
 import { TOUR, allies, rayWorld, sitesOf, topAt } from './sim.js';
 import { usable } from './tank.js';
 
-const NAMES = { rocket: 'Rockets', rail: 'Railcod', snipe: 'Sniper rifle', mini: 'Minigun', shell: 'Shotgun', zap: 'Microwave', smg: 'Silenced SMG', plate: 'Plates', saw: 'Chainsaw', armor: 'Shield', gun: 'Cod gun', copter: 'Cod copter', salvo: 'Artillery' };
+export const NAMES = { rocket: 'Rockets', rail: 'Railcod', snipe: 'Sniper rifle', mini: 'Minigun', shell: 'Shotgun', zap: 'Microwave', smg: 'Silenced SMG', plate: 'Plates', saw: 'Chainsaw', armor: 'Shield', gun: 'Cod gun', copter: 'Cod copter', salvo: 'Artillery', musket: 'Codsket', garand: 'Cod Garand', tommy: 'Tommy cod', karbine: 'Codabiner', mp: 'MP cod', ammo: 'Ammunition' };
 const DRIFT = 0.32; // how far round a camera swings while we look, in radians
 const MOST = 6; // more than that goes by too quickly to take in
 /** Somewhere to look at a place from: round it, from the first side that nothing is in the way of. */
@@ -46,14 +46,14 @@ export function tourOf(g, me, title, kind) {
   out.push({ ...view(g, 0, 0, wide, wide * 0.62, back, 0), say: title, small: kind });
   if (g.sectors.length) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: battle(g) ? 'The middle' : 'Sectors', small: battle(g) ? 'Take it, and hold it' : 'Hold more of them than the others', tags: g.sectors.map((s, i) => [s.x, s.y + 4, s.z, letter(i)]) });
   if (g.flags.length) { const f = g.flags.find((q) => q.team !== me.team); out.push({ ...view(g, f.x, f.z, 9, 5, back + Math.PI), say: 'Their cod', small: 'Bring it home', tags: [tag(f, 'Their cod', 2.6)] }); }
-  if (g.stash) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Dead drop', small: 'A canister lands somewhere. Open it, then race to the next' });
-  if (g.food) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Food Chain', small: 'Cod somebody, and eat what is left. Big is strong, and slow' });
-  if (g.king) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Juggernaut', small: 'The first to cod somebody is it. The others bring it down together' });
-  if (g.crowd) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Spot the Cod', small: 'Eight are playing, and the rest swim about. Cod the wrong one and everybody knows' });
-  if (g.murk) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Murk', small: 'Nobody sees far. Feel for the rings others make' });
-  if (g.shoal) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'School Run', small: 'Whoever you cod swims behind you. Bank them in the ring, or cut somebody else’s' });
-  if (g.rally) out.push({ ...view(g, 0, 0, wide * 0.9, wide * 0.9, back, 0), say: 'The course', small: 'It crosses itself. Points at every gate, for every cod and for every spin-out' });
-  if (g.haul) out.push({ ...view(g, 0, 0, wide * 0.8, wide * 0.8, back, 0), say: 'The Haul', small: 'Load crates, drive them to your depots, and wreck whoever has one' });
+  if (g.stash) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Dead drop', small: 'Open the canister, then race to the next one' });
+  if (g.food) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Food Chain', small: 'Cod somebody and eat them to grow. Bigger is stronger but slower' });
+  if (g.king) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Juggernaut', small: 'The first to cod somebody is the juggernaut. Everyone else hunts them' });
+  if (g.crowd) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Spot the Cod', small: 'Eight players are hidden in the crowd. Cod the wrong one and you’re revealed' });
+  if (g.murk) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Murk', small: 'You can’t see far. Rings show where others are' });
+  if (g.shoal) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'School Run', small: 'Cod you hit follow you. Take them to the ring to score' });
+  if (g.rally) out.push({ ...view(g, 0, 0, wide * 0.9, wide * 0.9, back, 0), say: 'The course', small: 'Points for gates, hits and spin-outs' });
+  if (g.haul) out.push({ ...view(g, 0, 0, wide * 0.8, wide * 0.8, back, 0), say: 'The Haul', small: 'Drive crates to your depots and stop the other team' });
   if (g.bomb) { const s = sitesOf(g.map, 1 - g.bomb.attack), [a, b] = s; out.push({ ...view(g, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.max(16, Math.hypot(a[0] - b[0], a[1] - b[1])), 16, back, 0), say: 'Sites A and B', small: me.team === g.bomb.attack ? 'Plant the bomb at one of them' : 'Keep the bomb away from them', tags: s.map(([x, z], i) => [x, groundAt(g.map, x, z) + 2, z, 'AB'[i]]) }); }
   const tanks = g.tanks.filter(usable);
   if (tanks.length) { const [t] = near(tanks); out.push({ ...view(g, t.x, t.z, 11, 5.5, t.hull + 0.7), say: g.ops ? 'Three guns' : tanks.length > 1 ? `${tanks.length} ${g.map.cars ? 'vehicles' : 'tanks'}` : 'A tank', small: g.ops ? (me.team ? 'Keep the Six away from them' : 'Get beside one to set a charge') : 'This one is nearest', tags: tanks.map((q) => tag(q, g.ops ? 'Gun' : 'Tank', g.ops ? 2.4 : 3.6)) }); }

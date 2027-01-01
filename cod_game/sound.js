@@ -7,6 +7,9 @@ let muted = false;
 let bloody = false;
 let stale = false; // the page was hidden, after which iPhones may play nothing though all looks well
 let dancing = false; // in a party the song is the sound of the guns, and of nearly everything else
+let pitched = 1;
+/** Everything recorded, as if by mice. */
+export const squeaky = (on) => { pitched = on ? 1.75 : 1; };
 const gunfire = (f) => (...how) => { if (!dancing) f(...how); };
 export const gory = (on) => { bloody = on; };
 /** Start the sound, or start it again. Browsers only allow this during a tap or click. */
@@ -488,6 +491,7 @@ export function announce(n) {
   try { talking?.stop(); } catch { /* already finished */ }
   const s = talking = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = clips[n];
+  s.playbackRate.value = pitched;
   g.gain.value = n === 'dayum' ? 1.3 : 1.5;
   s.connect(g).connect(out);
   s.start(ctx.currentTime + (n === 'dayum' ? 0 : 0.18));
@@ -550,7 +554,7 @@ function clip(n, vol, rate = 1) {
   if (!ctx || ctx.state !== 'running' || vol < 0.004 || !clips?.[n]) return;
   const s = ctx.createBufferSource(), v = ctx.createGain();
   s.buffer = clips[n];
-  s.playbackRate.value = rate;
+  s.playbackRate.value = rate * pitched;
   v.gain.value = vol;
   s.connect(v).connect(out);
   s.start();
@@ -564,7 +568,7 @@ export function slap(near) {
   if (!clips?.slap) { wet(2100, 0.07, 1.6 * near); wet(500, 0.16, 1.1 * near); return; } // not decoded yet
   const s = ctx.createBufferSource(), v = ctx.createGain();
   s.buffer = clips.slap;
-  s.playbackRate.value = 0.94 + Math.random() * 0.12; // no two quite alike
+  s.playbackRate.value = (0.94 + Math.random() * 0.12) * pitched; // no two quite alike
   v.gain.value = near;
   s.connect(v).connect(out);
   s.start();

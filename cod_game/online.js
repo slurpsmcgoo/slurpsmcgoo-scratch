@@ -11,7 +11,7 @@ import { groundAt, mapById } from './maps.js';
 import { openMade } from './made.js';
 import { cleanBoard, isId, mergeBoards, settle } from './rank.js';
 import { KINDS as BREEDS, FIRST, LOOKS } from './zombies.js';
-import { cleanRules, played } from './rules.js';
+import { cleanRules, counts, played, seated } from './rules.js';
 import { cleanSkin, unlaurelled } from './skin.js';
 import { volley } from './copter.js';
 import { floorAt } from './dig.js';
@@ -23,9 +23,10 @@ import { extra, OUTED } from './murk.js';
 import { boardable, board, cannon, change, climb, leave, liftOf, mount, outside, perch, reload, ride, rideOf, seat as roost, seatOf, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
 import { NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
-import { PARRIED, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { sized } from './silly.js';
+import { PARRIED, resize, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 72; // raise when the messages change
+export const VERSION = 74; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -116,6 +117,19 @@ export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} '._-]/gu, 
 /** Which saved settings a match uses, for rating it afterwards. */
 const cleanSetup = (m) => (typeof m.id === 'string' && m.id.length <= 20 && typeof m.name === 'string' ? { id: m.id, name: m.name.slice(0, 24), by: cleanName(m.by), shared: m.shared === true, ...(m.made === true ? { made: true } : {}) } : null);
 
+/** As many bots as were asked for, and no more: they sit down in the lowest empty places, and get up from the highest. kept: places that are somebody's. Returns the places that changed. */
+export function crewUp(g, n, kept = () => false) {
+  const most = g.wave ? FIRST : g.ents.length, here = () => g.ents.filter((e) => e.bot && !e.off && !e.zombie), moved = [];
+  for (let have = here(); have.length < n; have = here()) {
+    const e = g.ents.find((q) => q.off && !q.zombie && q.id < most && !kept(q.id));
+    if (!e) break;
+    if (g.teams) { const size = g.teams.map((_, t) => g.ents.filter((q) => !q.off && !q.zombie && q.team === t).length); e.team = size.indexOf(Math.min(...size)); }
+    Object.assign(e, { off: false, skin: null, remote: false, bot: true, name: e.id ? NAMES[e.id - 1] : 'Codbert', score: 0, lost: 0, known: undefined, sums: undefined });
+    spawn(g, e); sitOut(g, e); moved.push(e.id);
+  }
+  for (let have = here(); have.length > n; have = here()) { const e = have.at(-1); dropFlag(g, e); empty(e); moved.push(e.id); }
+  return moved;
+}
 export class Host {
   /** changed() is called when someone sits down or leaves. seed is for repeatable tests.
    *  headless: nobody plays on this device (the server), so seat 0 is open to guests too.
@@ -131,13 +145,24 @@ export class Host {
     Object.assign(this.g.ents[0], { name: this.name, skin: this.skin });
     if (this.headless && !this.guests.has(0)) this.vacate(0);
     for (const [seat, p] of this.guests) this.sit(seat, p);
+    this.crew();
+  }
+  /** How many bots there have to be, or -1 where they only fill up. */
+  get wanted() { return !this.bots || this.kind || !counts(this.g.rules) ? -1 : this.g.rules.bots; }
+  /** See that there are. */
+  crew() { return this.wanted < 0 ? [] : crewUp(this.g, this.wanted, (i) => this.guests.has(i) || (!i && !this.headless)); }
+  /** More of them, or fewer, in the middle of a match. */
+  setBots(n) {
+    if (!Number.isInteger(n) || n < 0 || n > 63 || !this.playing || this.list || this.kind || !counts(this.g.rules)) return;
+    this.bots = true; this.g.rules.bots = this.rules.bots = n;
+    this.changed(''); for (const i of this.crew()) this.tell(this.everyone(i));
   }
   /** Nobody sits here now: a bot takes over, or it stays empty. */
   vacate(seat) {
     const e = this.g.ents[seat];
     e.skin = null;
     if (this.g.wave && seat >= FIRST) return bury(e);
-    if (!this.bots || seat >= this.g.rules.cods) return empty(e);
+    if (!this.bots || seat >= this.g.rules.cods || this.wanted >= 0) return empty(e);
     Object.assign(e, { remote: false, bot: true, name: seat ? NAMES[seat - 1] : 'Codbert', score: 0, lost: 0 });
     spawn(this.g, e);
     sitOut(this.g, e);
@@ -240,6 +265,7 @@ export class Host {
         p.all = 4;
         if (this.live && !this.g.ents[seat].dead) link.send(this.placing(seat));
         this.tell(news, false, seat);
+        for (const i of this.crew()) this.tell(this.everyone(i));
         this.changed(`${p.name} joined`);
       } else if (seat >= 0 && this.guests.get(seat)?.link === link) this.hear(seat, m);
     });
@@ -251,7 +277,8 @@ export class Host {
       const e = this.g.ents[seat];
       dropFlag(this.g, e);
       this.vacate(seat);
-      this.tell(this.everyone(seat));
+      const more = this.crew();
+      for (const i of new Set([seat, ...more])) this.tell(this.everyone(i));
       this.changed(`${name} left`);
     });
   }
@@ -345,7 +372,7 @@ export class Host {
     }
   }
   start(level = this.level, bots = this.bots, map = this.map, rules = this.rules) {
-    Object.assign(this, { level, bots, map, rules: cleanRules(rules), playing: true });
+    Object.assign(this, { level, bots, map, rules: seated(cleanRules(rules), this.guests.size + !this.headless), playing: true });
     for (const p of this.guests.values()) Object.assign(p, { n: -1, all: 4 });
     this.hold(map);
     this.build();
@@ -422,6 +449,7 @@ export class Host {
     if (g.head) say('head', r2(g.head));
     if (six(g)) say('ops', pack(g));
     if (six(g) || g.rules.kits === 2) say('mines', g.mines.map((m) => [m.id, m.by, m.kind, ...(m.on >= 0 ? m.off : [m.x, m.y, m.z]), m.yaw, m.t, +(m.hop > 0), m.on ?? -1]));
+    if (sized(g.rules)) say('girth', g.ents.map((e) => Math.round((e.big || 1) * 100)));
     if (black(g)) say('unlit', g.ents.filter((e) => e.torch === false).map((e) => e.id));
     if (six(g) || g.rules.kits === 2) say('los', g.ents.filter((e) => e.lo && carries(g, e) && !e.off).map((e) => [e.id, ...e.lo]));
     if (front(g)) say('line', [g.line, g.sown, r2(g.fell)]);
@@ -660,7 +688,8 @@ export class Guest {
     if (g.teams?.length > 2 && list(a.homes, g.teams.length) && a.homes.every((h) => Number.isInteger(h) && h >= 0 && h < g.teams.length)) g.homes = a.homes;
     if (num(a.head, 0, 1e6) !== null) g.head = a.head;
     if (six(g) && a.ops) unpack(g, a.ops);
-    if (Array.isArray(a.unlit) && black(g)) for (const e of g.ents) if (e.id !== this.seat || e.torch === undefined) e.torch = !a.unlit.includes(e.id);
+    if (Array.isArray(a.girth) && sized(g.rules)) g.ents.forEach((e, i) => { const v = Number(a.girth[i]); if (!e.zombie && v >= 40 && v <= 300) resize(e, v / 100); });
+    if (Array.isArray(a.unlit) && black(g)) for (const e of g.ents) if (!lamped(g, e)) e.torch = undefined; else if (carries(g, e)) e.torch = true; else if (e.id !== this.seat || e.torch === undefined) e.torch = !a.unlit.includes(e.id);
     if (Array.isArray(a.mines)) g.mines = a.mines.slice(0, 99).filter((m) => list(m, 10) && g.ents[m[1]] && (NADES[m[2]]?.mine || NADES[m[2]]?.stick) && (m[9] === -1 || g.ents[m[9]] || g.tanks[m[9] - 100])).map(([id, by, kind, x, y, z, yaw, t, hop, on]) => ({ id, by, kind, x, y, z, yaw, t, hop, on, ...(on >= 0 ? { off: [x, y, z] } : {}) }));
     if ((six(g) || g.rules.kits === 2) && Array.isArray(a.los)) for (const l of a.los.slice(0, SEATS)) if (Array.isArray(l) && g.ents[l[0]]) g.ents[l[0]].lo = cleanLoadout(l.slice(1));
     if (front(g) && list(a.line, 3) && g.map.front.lines[a.line[0]]) [g.line, g.sown, g.fell] = a.line;
