@@ -707,3 +707,15 @@ test('a guest throws a charge, sees where it is stuck, and sets it off; and is b
   H.events.push({ type: 'flash', id: 0, x: own.x, y: own.y + 1, z: own.z - 3, nade: 1, hit: [a.seat, 2.5] }); go(0.3);
   assert.ok(own.dazed > 1.8 && own.dazed < 2.5);
 });
+test('Lights Out for a guest: whose light is on, its own switch, and the host hears of it', () => {
+  const { host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'flats', cleanRules({ mode: 'solo', cods: 4, kits: 2, dark: 2, tour: 0 }));
+  calm(host);
+  const go = (s, c = {}) => pass(s, () => { host.step(idle, DT); a.step({ ...idle, w: 15, ...c }, DT); });
+  go(1);
+  const own = a.g.ents[a.seat], me = host.g.ents[a.seat], other = host.g.ents.find((e) => e.id !== a.seat);
+  assert.ok(a.g.rules.dark === 2 && typeof own.torch === 'boolean' && own.torch === me.torch);
+  const was = own.torch; go(DT, { torch: true }); assert.equal(own.torch, !was, 'at once'); go(0.4);
+  assert.ok(own.torch === !was && me.torch === !was);
+  other.torch = false; go(0.3); assert.equal(a.g.ents[other.id].torch, false); other.torch = true; go(0.3); assert.equal(a.g.ents[other.id].torch, true);
+});

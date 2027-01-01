@@ -61,6 +61,7 @@ precision highp float;
 in vec3 local, n, world; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds, blind; in vec3 seed;
 flat in vec3 belly, marks, fins, eyes; flat in float pattern, ink, badge; uniform sampler2D sheet; uniform vec3 inks[8];
 uniform float line, fog, solid; uniform highp float time; uniform highp vec3 eye; uniform vec3 haze; uniform vec4 hot[16]; // infrared: where it is hot, and how far round
+uniform vec4 beam[12]; // flashlights, two for each: where it is and how far it goes, and which way and the cosine of how wide it is
 uniform float grit; // Hard Cod: 1
 uniform vec4 sea; // the real sea: how much light there is, how far one can see, and where on the sea floor we are
 uniform vec4 club; // 3: infrared. 2.25: a moonlit night, with lamps at hot. Otherwise a night club, or dusk (2): how much, the beat, which beat it is, and time
@@ -77,8 +78,13 @@ vec3 hue(float h) { return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 
 /** The lights of a night club: dim violet, four roaming spots, and a floor of squares that light up. */
 vec3 lit(vec3 c) {
   if (club.x > 2.1) { // moonlight, and warm light round every lamp, blast and gun going off
-    vec3 light = vec3(0.30, 0.38, 0.62) * (0.86 + 0.24 * smoothstep(-0.3, 0.9, normalize(n).y));
+    vec3 light = (club.x > 2.4 ? vec3(0.62) : mix(vec3(0.30, 0.38, 0.62), vec3(0.026, 0.034, 0.055), club.y)) * (0.86 + 0.24 * smoothstep(-0.3, 0.9, normalize(n).y));
     for (int i = 0; i < 16; i++) { if (hot[i].w <= 0.0) break; float near = 1.0 - min(1.0, distance(world, hot[i].xyz) / hot[i].w); light += vec3(1.0, 0.70, 0.36) * near * near * 1.5; }
+    for (int i = 0; i < 6; i++) {
+      if (beam[i * 2].w <= 0.0) break;
+      vec3 v = world - beam[i * 2].xyz; float d = length(v), c0 = beam[i * 2 + 1].w, on = smoothstep(c0, mix(c0, 1.0, 0.45), dot(v, beam[i * 2 + 1].xyz) / max(d, 0.01)), left = max(0.0, 1.0 - d / beam[i * 2].w);
+      light += vec3(1.0, 0.97, 0.88) * on * (0.35 + 0.65 * max(0.0, dot(normalize(n), -v / max(d, 0.01)))) * min(1.3, left * 1.7);
+    }
     return c * min(light, vec3(1.25));
   }
   vec3 light = vec3(0.60, 0.53, 0.86) * (0.9 + 0.22 * club.y);
@@ -365,6 +371,10 @@ void main() {
   if (fog > 1.5) c = mix(c, haze, smoothstep(2.5, 12.5, dist) * (1.0 - 0.75 * flash)); // thick water: only what glows gets through
   else c = mix(c, haze, fog * smoothstep(grit > 0.5 ? 22.0 : 26.0, 90.0, dist) * (1.0 - 0.8 * hotter) * (grit > 0.5 ? 0.72 : 1.0));
   o = vec4(c * mix(solid, 1.0, hotter), solid > 0.99 ? 1.0 : solid * (1.0 - hotter)); // what isn't glass is never see-through, or the page behind shows
+  if (club.x > 2.4 && club.x < 2.5) { // through a night scope: green, a little grainy, and what shines swells
+    float g = dot(c, vec3(0.35, 0.5, 0.15)) * 1.5 + 0.04 + (hash(gl_FragCoord.xy * 0.5 + fract(floor(time * 12.0) * 0.137) * 61.0) - 0.5) * 0.07;
+    o = vec4(vec3(0.16, 1.0, 0.34) * min(1.1, g) * o.a + vec3(0.5, 0.2, 0.4) * max(0.0, g - 0.8) * o.a, o.a);
+  }
 }`;
 /** The colour of thick water. */
 export const MURK = [0.2, 0.27, 0.22];
@@ -385,11 +395,13 @@ void main() {
   vec3 c = a > 0.0 ? mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.52, 0.80), smoothstep(0.0, 0.9, a)) : mix(vec3(0.62, 0.88, 0.93), vec3(0.16, 0.45, 0.52), smoothstep(0.0, 0.35, -a));
   if (night.x > 0.5) c = mix(vec3(0.20, 0.10, 0.34) * (1.0 + 0.35 * night.y), vec3(0.03, 0.02, 0.10), smoothstep(0.0, 0.7, abs(a)));
   if (night.x > 1.5) c = vec3(0.05);
-  if (night.x > 2.5) c = mix(vec3(0.10, 0.17, 0.33), vec3(0.015, 0.03, 0.09), smoothstep(0.0, 0.7, abs(a)));
+  if (night.x > 2.5) c = mix(vec3(0.10, 0.17, 0.33), vec3(0.015, 0.03, 0.09), smoothstep(0.0, 0.7, abs(a))) * (1.0 - 0.93 * night.y);
+  if (night.x > 3.5) c = vec3(0.02, 0.14, 0.05);
   if (grit > 0.5) { float grey = dot(c, vec3(0.3, 0.59, 0.11)); c = night.x > 0.5 ? mix(vec3(grey), c, 0.45) * 0.8 : grit > 1.5 ? mix(vec3(0.76, 0.78, 0.81), vec3(0.50, 0.53, 0.57), smoothstep(-0.05, 0.9, a)) : mix(vec3(0.62, 0.65, 0.66), vec3(0.27, 0.38, 0.50), smoothstep(-0.05, 0.9, a)) * (0.94 + 0.1 * sin(gl_FragCoord.x * 0.004 + a * 5.0)); } // overcast
   o = vec4(c, 1.0);
 }`;
 
+const NO_BEAMS = new Float32Array(48);
 export function createRenderer(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
   if (!gl) return null;
@@ -516,7 +528,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.uniform1f(sky.u.span, span);
       gl.uniform1f(sky.u.grit, grit && snow ? 2 : grit);
       gl.uniform4f(sky.u.sea, ...(sea ?? [0, 0, 0, 0]));
-      gl.uniform2f(sky.u.night, club ? (club[0] > 2.5 ? 2 : club[0] > 2.1 ? 3 : 1) : 0, club?.[1] ?? 0);
+      gl.uniform2f(sky.u.night, club ? (club[0] > 2.5 ? 2 : club[0] > 2.4 ? 4 : club[0] > 2.1 ? 3 : 1) : 0, club?.[1] ?? 0);
       gl.bindVertexArray(empty);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.DEPTH_TEST);
@@ -526,13 +538,13 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
     set gritty(on) { grit = on ? 1 : 0; },
     set snowy(on) { snow = on; },
     /** inked cod get an outline, plain ones don't. onTop draws over what is there. You can see through glass. */
-    draw(vp, eye, time, { inked = [], plain = [], glass = [], onTop = false, fog = 1, ink = 0.0032, club = null, hot = null, sea = null }) { // sea: { look, light, sight, half, aspect }
+    draw(vp, eye, time, { inked = [], plain = [], glass = [], onTop = false, fog = 1, ink = 0.0032, club = null, hot = null, beams = null, sea = null }) { // sea: { look, light, sight, half, aspect }
       if (onTop) gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(cod.p);
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
       gl.uniform3fv(cod.u.eye, eye);
       gl.uniform1i(cod.u.sheet, 0); gl.uniform3fv(cod.u['inks[0]'], dyes);
-      gl.uniform3f(cod.u.haze, ...(fog > 1.5 ? MURK : club?.[0] > 2.1 && club[0] < 2.5 ? [0.07, 0.12, 0.25] : club ? [0.16, 0.09, 0.28] : grit ? (snow ? [0.74, 0.76, 0.79] : [0.56, 0.59, 0.60]) : snow ? [0.86, 0.91, 0.95] : [0.62, 0.86, 0.92]));
+      gl.uniform3f(cod.u.haze, ...(fog > 1.5 ? MURK : club?.[0] > 2.4 && club[0] < 2.5 ? [0.1, 0.1, 0.1] : club?.[0] > 2.1 && club[0] < 2.5 ? (club[1] ? [0.005, 0.008, 0.018] : [0.07, 0.12, 0.25]) : club ? [0.16, 0.09, 0.28] : grit ? (snow ? [0.74, 0.76, 0.79] : [0.56, 0.59, 0.60]) : snow ? [0.86, 0.91, 0.95] : [0.62, 0.86, 0.92]));
       gl.uniform1f(cod.u.grit, grit && snow ? 2 : grit);
       gl.uniform4f(cod.u.sea, sea?.light ?? 0, sea?.sight ?? 1, ...(sea?.at ?? [0, 0]));
       gl.uniform2f(cod.u.wide, sea?.half ?? 0, sea?.aspect ?? 0);
@@ -540,6 +552,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       if (grit) ink *= 0.3; // hardly any outline
       gl.uniform4f(cod.u.club, ...(club ?? [0, 0, 0, 0]));
       if (hot) gl.uniform4fv(cod.u['hot[0]'], hot);
+      gl.uniform4fv(cod.u['beam[0]'], beams ?? NO_BEAMS);
       gl.uniform1f(cod.u.time, time);
       gl.uniform1f(cod.u.fog, fog);
       gl.uniform1f(cod.u.aspect, canvas.width / canvas.height);

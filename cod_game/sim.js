@@ -19,7 +19,7 @@ import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
 import { beside, board, boardable, botAlong, botDrive, botGun, leave, man, circle, dent, dodge, drive, metTank, offTank, usable as drivable, park, rayGround, rayTank, rideOf, riding, rock, runTanks, skewer, spare, walled } from './tank.js';
-import { CHARGE as STICKY, CODOTOV, FLASH, TELLER, BLAST as HE, CODMORE, DUST, FRAG, HOPPER, NADES as KNACKS, LASTS, PHOSPHOR, PRIME, SIDE, SMOKE, botTackle, byCode, cleanLoadout, cloudSize, gunOf, hurtAt, smoked, stock } from './arsenal.js';
+import { CHARGE as STICKY, CODOTOV, FLASH, TELLER, BLAST as HE, CODMORE, DUST, FRAG, HOPPER, NADES as KNACKS, LASTS, PHOSPHOR, PRIME, SIDE, SMOKE, botTackle, byCode, cleanLoadout, cleanParts, cloudSize, gunOf, hurtAt, smoked, stock } from './arsenal.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
 import { CLASSES, armsOf, classOf, ferry, front, sheltering, landAt, seatFor, stray as strayShell, SHARE, inbound } from './landing.js';
 import { storm } from './storm.js';
@@ -395,7 +395,7 @@ export function pickClass(g, e, k) {
 /** Does this one go into it with two guns of their own choosing (arsenal.js)? */
 export const carries = (g, e) => !!e && (six(g) ? !e.team : g.rules.kits === 2 && !e.zombie);
 /** What a bot likes, outside Cod Team Six: any of the crews' guns, and only one in three with a silencer. */
-const ownTackle = (g, e, hidden = g.map.ghillie) => (e.bot ? [...botTackle(e.id + 2 * ((g.seed >>> 0) % 19), hidden).map((v, i) => ((i === 1 || i === 3) && !hidden && e.id % 3 ? v & ~1 : v)), e.id % 4 ? 0 : (e.id * 3) % 8, e.id % 5 ? 0 : (e.id * 7) % 8] : null);
+const ownTackle = (g, e, hidden = g.map.ghillie) => (e.bot ? [...botTackle(e.id + 2 * ((g.seed >>> 0) % 19), hidden).map((v, i) => ((i === 1 || i === 3) && !hidden && e.id % 3 ? v & ~1 : v)).map((v, i, all) => (i === 1 && pitch(g) && e.id % 3 === 1 ? cleanParts(all[0], (v & ~6) | 6) : v)), e.id % 4 ? 0 : (e.id * 3) % 8, e.id % 5 ? 0 : (e.id * 7) % 8] : null);
 export function kit(g, e) {
   if ((six(g) && e) || carries(g, e)) {
     const none = Object.fromEntries(Object.keys(LOADS).map((k) => [k, 0]));
@@ -602,6 +602,7 @@ export function spawn(g, e) {
   Object.assign(e, { ...kit(g, e), broken: false, dazed: 0, mass: 0, ...(g.food || g.king ? { big: 1 } : {}), hunger: undefined, boat: 0, x: best[0], y, z: best[1], px: best[0], py: y, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
   if (e.dummy) Object.assign(e, { yaw: Math.PI, shield: 0, armor: e.dummy.armor ?? 0, y: e.dummy.at[2] ?? y });
   e.off = false;
+  if (pitch(g) && !e.zombie) e.torch ??= !gunOf(e)?.nv; // whoever brings a night scope begins in the dark
   e.came = g.t;
   if (sea) { e.boat = seatFor(g, e, () => random(g)); ferry(g, e); Object.assign(e, { px: e.x, py: e.y, pz: e.z, yaw: Math.PI }); } else if (front(g)) e.yaw = e.team ? 0 : Math.PI;
   if (flownIn(g, e)) { e.boat = seatIn(g, e); ferried(g, e); Object.assign(e, { px: e.x, py: e.y, pz: e.z, yaw: facing(heli(g), e.boat) }); }
@@ -647,7 +648,7 @@ export function target(g, e, cone) {
     const yaw = turnTo(e.yaw, Math.atan2(-dx, -dz));
     const pitch = Math.asin(dy / dist) - e.pitch;
     const off = Math.hypot(yaw, pitch);
-    if (off < cone + 0.5 / dist && (!best || off < best.off) && !(dist > 6 && hidden(g, o)) && helps(g, o, dist) && sees(g.map, e, o)) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
+    if (off < cone + 0.5 / dist && (!best || off < best.off) && !(dist > 6 && hidden(g, o)) && helps(g, o, dist) && madeOut(g, e, o, dist) && sees(g.map, e, o)) best = { id: o.id, yaw, pitch, off, dist, size: Math.atan(0.5 / dist) };
   }
   return best;
 }
@@ -1961,7 +1962,24 @@ function choose(g, e, d) {
 }
 const DRILLED = 0.45; // how wild a bot of the Six is, next to any other
 /** Is somebody's flashlight on? While they aim, or fire. */
-export const lit = (e) => !!gunOf(e)?.light && !e.dead && (e.deep || e.cool > 0);
+export const lit = (e) => !e.dead && (e.torch === undefined ? !!gunOf(e)?.light && (e.deep || e.cool > 0) : e.torch && !(e.deep && gunOf(e)?.nv));
+// ---------- lights out ----------
+// So dark that there is nothing to see but what somebody's flashlight is on, what shines, and what a night scope shows. Everybody has a flashlight (`torch`), on or off.
+export const pitch = (g) => g.rules.dark === 2;
+export const BEAM = { half: 0.24, far: 27 }; // how wide, in radians from its middle, and how many metres it is any use for
+/** Is o in the light that e holds? Walls aren't looked at. */
+export const inBeam = (e, o) => { const d = heading(e.yaw, e.pitch || 0), v = [o.x - e.x, o.y - e.y, o.z - e.z], far = Math.hypot(...v) || 1; return far < BEAM.far && v[0] * d[0] + v[1] * d[1] + v[2] * d[2] > Math.cos(BEAM.half + 0.45 / far) * far; };
+/** Can e make out o in the dark, d metres off, if nothing is in the way? */
+export function madeOut(g, e, o, d) {
+  if (!pitch(g) || d < 3.5) return true;
+  if (o.tank || o.ride || o.boat) return d < 30;
+  if (lit(o) || g.t - (o.loud ?? -9) < 0.4) return d < 42; // whoever shines is seen from further off than what they shine at
+  if (d < 40 && gunOf(e)?.nv && (e.bot || e.deep)) { const [x, , z] = heading(e.yaw); if (x * (o.x - e.x) + z * (o.z - e.z) > d * 0.85) return true; }
+  if (d < 34 && g.ents.some((q) => lit(q) && !q.off && inBeam(q, o) && (q === e || sees(g.map, q, o)))) return true;
+  return d < 30 && g.clouds.some((c) => (c.kind === CODOTOV || c.kind === PHOSPHOR) && Math.hypot(c.x - o.x, c.z - o.z) < 6);
+}
+/** On, or off. */
+export function torch(g, e) { if (e.torch === undefined || e.dead) return null; e.torch = !e.torch; g.events.push({ type: 'torch', id: e.id, on: e.torch }); return 'torch'; }
 /** How many metres further off that gives them away. */
 const shown = (e) => (lit(e) ? 11 : 0) + (gunOf(e)?.laser ? 4 : 0);
 const eyesAt = (e) => ({ x: e.x, y: e.y + 0.9, z: e.z });
@@ -2135,6 +2153,7 @@ function runBot(g, e, dt) {
     for (const o of g.ents) {
       if (o === e || o.dead || allies(g, o, e) || (!o.bot && crowd(o.id) >= L.onPlayer)) continue;
       if (g.crowd && !suspects(g, e, o, Math.hypot(o.x - e.x, o.z - e.z), random(g))) continue;
+      if (pitch(g) && !madeOut(g, e, o, Math.hypot(o.x - e.x, o.z - e.z))) continue;
       if (g.murk && lostIn(g, Math.hypot(o.x - e.x, o.z - e.z), o)) continue;
       let d = Math.hypot(o.x - e.x, o.z - e.z) - (e.aim?.id === o.id ? 4 : 0);
       if (staring(g, e)) d -= shown(o); // a laser or a light in the dark
@@ -2397,6 +2416,7 @@ export function act(g, e, input, dt, told = () => {}) {
   if (input.toss && toss(g, e, dir)) told('toss', e.lo ? { o: e.second ? 1 : 0 } : undefined);
   if (input.slap && slap(g, e)) told('slap');
   if (input.blast && detonate(g, e)) told('blast');
+  if (input.torch && torch(g, e)) told('torch', { on: +e.torch });
   if (input.call && call(g, e)) told('call');
   if (input.strike && strikeAt(g, e, input.strike)) told('salvo', { at: [r2(input.strike.x), r2(input.strike.z)] });
 }

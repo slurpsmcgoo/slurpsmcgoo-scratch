@@ -50,7 +50,7 @@ import { ALONE, OPTIONS, PRESETS, cleanRules, tackled, played as playedRules, RA
 import { STAY, sway } from './copter.js';
 import { sight as gunSight, HIGH, LONG, loadOf, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs, liftOf as seatIn, crewOf, outside, seatOf } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
-import { charges, stabs, beltLeft, beltOf, TUBE, crossOver, pickClass, LEVELS as SKILL, RAM, SWAP, WAR, carries, clipOf, equip, inClip, lit, drab, suited, warOf, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
+import { BEAM, charges, madeOut, pitch as black, stabs, beltLeft, beltOf, TUBE, crossOver, pickClass, LEVELS as SKILL, RAM, SWAP, WAR, carries, clipOf, equip, inClip, lit, drab, suited, warOf, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, camouflage, cleanSkin, packSkin, randomSkin, BADGES, INKS, SPOTS, TATTOOS, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -321,7 +321,7 @@ function askLevel(list) {
     const rule = LISTS[list].of[0][0];
     setRules({ ...cleanRules(), ...rule, dark: +(LISTS[list].dark === 1), ...saved(ownKey()), ...(tackle ? { kits: 2, ...(rule.hard ? { hard: 1 } : {}) } : { mode: rule.mode }) });
   }
-  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'gilled' ? 'Everybody wears a ghillie suit. Keep still and nobody sees you. ' : tackle ? `Two guns, two kinds of grenade, and only ammunition to find.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Online, with whoever is there. ' : kin === 'small' ? `${kind === list ? 'One after another.' : `${LISTS[kind].says}.`} ` : ''}${tackle ? '' : 'How good should the bots be?'}`, ...(sides || tackle || kin ? ['cday'] : []), ...(alone && tackle ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
+  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'gilled' ? 'Everybody wears a ghillie suit. Keep still and nobody sees you. ' : tackle ? `Two guns, two kinds of grenade, and only ammunition to find.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Online, with whoever is there. ' : list === 'lights' ? 'Everybody has a flashlight, and whoever is lit is seen. Turn it off, or bring a night scope. ' : kin === 'small' ? `${kind === list ? 'One after another.' : `${LISTS[kind].says}.`} ` : ''}${tackle ? '' : 'How good should the bots be?'}`, ...(sides || tackle || kin ? ['cday'] : []), ...(alone && tackle ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
   viewing = watching; // nobody to wait for, and nobody to be
   $('cday-alone').hidden = watching || kin === 'small';
   $('cday-field').hidden = !landing;
@@ -363,7 +363,7 @@ $('makers').firstElementChild.innerHTML = codIcon('#8a6238');
 $('play').firstElementChild.innerHTML = $('onward').firstElementChild.innerHTML = codIcon('#ffd76a');
 // ---------- one tap to play (lists.js) ----------
 let quickly = null; // what we are playing that way, on this device: { list, last }
-const LOOKS = { melee: ['#9fe3ea', '#35717d', codIcon('#cfdce8')], big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], drop: ['#7f8fc9', '#39457d', codIcon('#c9c6a4')], bulge: ['#c9dbe6', '#6d8796', tankIcon], six: ['#8fa3a0', '#3a4c4e', codIcon('#2f3b3f')], gilled: ['#8fa45a', '#46562a', codIcon('#5c6b34')], hardbox: ['#b59a6c', '#5f4a28', codIcon('#3a3d44')], haul: ['#e6b27a', '#8a5a2c', tankIcon], rally: ['#e9c46a', '#9a6a1f', tankIcon], small: ['#8fd0c0', '#2f7566', codIcon('#ffd76a')], indoors: ['#c7b8d8', '#6b5a80', codIcon('#e0b04a')], tackle: ['#e2b06a', '#8d5f24', codIcon('#3a3d44')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
+const LOOKS = { lights: ['#6f7f9a', '#1f2836', codIcon('#ffe28a')], melee: ['#9fe3ea', '#35717d', codIcon('#cfdce8')], big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], drop: ['#7f8fc9', '#39457d', codIcon('#c9c6a4')], bulge: ['#c9dbe6', '#6d8796', tankIcon], six: ['#8fa3a0', '#3a4c4e', codIcon('#2f3b3f')], gilled: ['#8fa45a', '#46562a', codIcon('#5c6b34')], hardbox: ['#b59a6c', '#5f4a28', codIcon('#3a3d44')], haul: ['#e6b27a', '#8a5a2c', tankIcon], rally: ['#e9c46a', '#9a6a1f', tankIcon], small: ['#8fd0c0', '#2f7566', codIcon('#ffd76a')], indoors: ['#c7b8d8', '#6b5a80', codIcon('#e0b04a')], tackle: ['#e2b06a', '#8d5f24', codIcon('#3a3d44')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
 const PLACES = { six: 'Fort Codworth, after dark.', landing: 'Codmandy Beach, June 1944.', drop: 'Sainte-Morue, the night before C-Day.', bulge: 'The Codennes, December 1944.' };
 const FIELDS = Object.keys(LISTS).filter(isAssault);
 const fillKinds = (kin) => { $('cday-mode').innerHTML = [[kin, 'Any'], ...Object.entries(LISTS).filter(([k]) => family(k) === kin && k !== kin).map(([k, l]) => [k, l.kind])].map(([k, n]) => `<button type="button" role="radio" data-v="${k}">${n}</button>`).join(''); };
@@ -372,7 +372,7 @@ $('cday-field').addEventListener('click', (e) => { const v = e.target.closest('[
 /** Every battle in one: which of them, and on which side, is asked on its page. */
 const assaultCard = `<button type="button" data-q="assault" style="--c:#c9b98a;--d:#7d6d42">${tankIcon}<span>Assault<small>Three battles of 1944</small></span></button>`;
 const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
-$('lists').innerHTML = assaultCard + ['six', 'tackle', 'small', 'melee', 'rally', 'haul', 'gilled', 'indoors', 'big', 'quick', 'squads', 'zombies'].map(listCard).join('');
+$('lists').innerHTML = assaultCard + ['six', 'tackle', 'small', 'melee', 'lights', 'rally', 'haul', 'gilled', 'indoors', 'big', 'quick', 'squads', 'zombies'].map(listCard).join('');
 $('lists-too').innerHTML = ['hard', 'hardbox', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
 /** trivia: with bottles on the bottom, and questions in them. */
@@ -1047,7 +1047,9 @@ function hold(dt) {
   if (pressed.toss) { if (me.tank) input.load = true; else input.toss = true; }
   if (pressed.slap) input.slap = true;
   if (pressed.call) input.call = true;
-  if (pressed.strike) { if (!me.salvo && charges(g, me).length) input.blast = true; else point(); }
+  if (pressed.strike) point();
+  if (pressed.blast) input.blast = true;
+  if (pressed.torch) input.torch = true;
   if (pressed.use) { if (me.tank || me.ride || me.aboard || boardable(g, me) || offered(g, me)) input.grab = true; else input.refill = true; }
   if (pressed.next || pressed.prev) { const n = WEAPONS.length; for (let i = 1; i < n; i++) { const w = (input.w + (pressed.next ? i : n - i)) % n; if (usable(g, me, w)) { take(w); break; } } }
 }
@@ -1942,7 +1944,7 @@ const showMap = () => {
   const songs = rules.mode === 'party';
   $('arena').parentElement.hidden = !songs;
   $('arena-open').hidden = songs;
-  if (!songs) { const m = mapById(arenaId()); $('arena-open').innerHTML = `<span>Arena${rules.dark ? ', at night' : ''}<b>${safe(m.name)}</b></span>`; $('arena-open').prepend(pictured(m.id)); }
+  if (!songs) { const m = mapById(arenaId()); $('arena-open').innerHTML = `<span>Arena${['', ', at night', ', lights out'][rules.dark]}<b>${safe(m.name)}</b></span>`; $('arena-open').prepend(pictured(m.id)); }
   if (songs) $('arena').innerHTML = SONGS.map((q) => `<option value="${q.id}"${q.id === rules.song ? ' selected' : ''}>${q.name}</option>`).join('');
   for (const b of $('levels').children) b.hidden = rules.mode === 'zombies' && ['expert', 'master'].includes(b.dataset.l); // zombies have three
   showFar();
@@ -1992,7 +1994,7 @@ $('arena-open').addEventListener('click', () => {
   if (over && !net) { seat = 0; watch(); }
   wanting.length = 0;
   const box = $('arenas');
-  box.innerHTML = `<div class="pick" id="when" role="radiogroup" aria-label="Time of day">${[[0, 'Day'], [1, 'Night']].map(([v, n]) => `<button type="button" role="radio" data-w="${v}" aria-checked="${rules.dark === v}">${n}</button>`).join('')}</div><button type="button" id="to-made"><b>Made by cod</b><small>Arenas people have made. Make your own</small></button>` + KINDS.map(([name]) => `<h2>${name}</h2><div>${MAPS.filter((m) => (rules.mode !== 'dinner' || placeFor('dinner', m.id) === m.id) && KINDS.find(([, fits]) => fits(m))[0] === name).map((m) => { const [, word] = SIZES.find(([n]) => m.size <= n); return `<button type="button" data-a="${m.id}" aria-current="${m.id === arenaId()}"><b>${m.name}</b><small>${word}</small></button>`; }).join('')}</div>`).join('');
+  box.innerHTML = `<div class="pick" id="when" role="radiogroup" aria-label="Time of day">${[[0, 'Day'], [1, 'Night'], [2, 'Lights out']].map(([v, n]) => `<button type="button" role="radio" data-w="${v}" aria-checked="${rules.dark === v}">${n}</button>`).join('')}</div><button type="button" id="to-made"><b>Made by cod</b><small>Arenas people have made. Make your own</small></button>` + KINDS.map(([name]) => `<h2>${name}</h2><div>${MAPS.filter((m) => (rules.mode !== 'dinner' || placeFor('dinner', m.id) === m.id) && KINDS.find(([, fits]) => fits(m))[0] === name).map((m) => { const [, word] = SIZES.find(([n]) => m.size <= n); return `<button type="button" data-a="${m.id}" aria-current="${m.id === arenaId()}"><b>${m.name}</b><small>${word}</small></button>`; }).join('')}</div>`).join('');
   if (rules.mode === 'dinner') { $('to-made').remove(); for (const d of box.querySelectorAll('div:empty')) { d.previousElementSibling.remove(); d.remove(); } }
   for (const b of box.querySelectorAll('[data-a]')) b.prepend(pictured(b.dataset.a));
   box.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'center' });
@@ -2230,7 +2232,7 @@ const hard = () => !!g?.rules.hard;
 const FAR = 0.8, NEAR = 0.32, GUN = 0.68; // how much of the view the scope takes away, and the sights
 const closer = () => zoom * (self()?.tank ? GUN : self()?.w === 8 ? FAR : gunOf(self() ?? {})?.zoom ?? NEAR);
 /** Does this one look down the sights, by holding the other button? With a scope, through it. */
-const aims = (e = self()) => hard() || (e.w >= PRIME && !!gunOf(e)), through = (e) => e.w === 8 || gunOf(e)?.optic === 2;
+const aims = (e = self()) => hard() || (e.w >= PRIME && !!gunOf(e)), through = (e) => e.w === 8 || gunOf(e)?.optic > 1;
 /** In Hard Cod the mouse is held, not clicked: left fires, right brings the sights up, and both at once work. */
 const sighting = () => hard() && !!self().tank && !!modelOf(tankOf(g, self())).shell; // in Hard Cod whoever has a cannon has a sight for it
 function squeeze(e) { const fire = !!(e.buttons & 1), up = !!(e.buttons & 2); if (self().tank && !sighting()) { input.fire = fire; return; } if (up !== scoped) sound.change(); input.fire = fire; scoped = up; input.deep = up; }
@@ -2260,6 +2262,7 @@ addEventListener('keydown', (e) => {
   if (/^Digit\d$/.test(e.code) && self().dead && g.sectors.length) return choose(+e.code[5] - 1);
   if (e.code === 'KeyL' && !e.repeat && (g.range || (carries(g, self()) && !six(g)))) return armsNow();
   if (e.code === 'KeyZ' && !e.repeat) input.blast = true;
+  if (e.code === 'KeyN' && !e.repeat) input.torch = true;
   if (e.code === 'KeyT' && !e.repeat && carries(g, self())) return otherPouch();
   if (/^Digit[12]$/.test(e.code) && carries(g, self())) return take(PRIME + +e.code[5] - 1);
   if (/^Digit\d$/.test(e.code)) take((+e.code[5] + 9) % 10);
@@ -2392,6 +2395,7 @@ const hops = new Map(); // when each bouncing mine jumped, as we saw it
 const POUCH = ['#8fae5a', '#d8b24a', '#ffffff', '#aab4bb', '#66794a', '#8a7350', '#e8eef2', '#55643a', '#dcd2ae', '#e8742a']; // frag, high explosive, phosphorus, smoke, the two mines, flash, the big mine, a charge, fire
 /** The other kind of grenade. */
 function otherPouch() { const me = self(); if (!carries(g, me) || me.dead) return; me.second = me.second ? 0 : 1; sound.change(); }
+$('torch').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') input.torch = true; });
 $('bang').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') input.blast = true; });
 $('pouch').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (mode === 'play') otherPouch(); });
 /** Hold another weapon, if there is anything left in it. */
@@ -2738,7 +2742,7 @@ function hud(me) {
   $('cross').style.opacity = shut ? 0.15 : g.rally && me.tank ? 0 : '';
   document.body.classList.toggle('racer', !!g.rally && !!me.tank);
   if (g.rally && !fly) countDown();
-  const now = [(g.food || g.king || g.crowd || g.murk) && smallSays(me), g.shoal && shoalSays(me), me.broken, g.rally && [rallySays(me), me.tank && Math.round((mount?.boost ?? 0) * 25)], g.stash && stashSays(me), g.haul && [haulSays(me), g.haul.loads.map((s) => [s.on, s.by])], sits, shut, me.second, me.nades2, me.prime, me.sidearm, `${me.lo}`, me.w === 10 && me.ram > 0, dented, ride?.i, ride?.by, up, mount?.by,  mount && Math.ceil(mount.hp), up && hard() && [Math.ceil(beltLeft(g, mount) / 5), g.t < (mount.fed ?? 0)], mount && [mount.ap, me.cool > 0, me.cool > loadOf(g, mount)], lying?.kind, me.gun, b && [b.round, b.by, b.planted, b.who, Math.ceil(b.work * 20), Math.ceil(b.left), b.idle, b.over > 0], eyesOf?.id, me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, hint, g.sectors.length && [g.teams, g.sectors.map((s) => [s.own, Math.round(s.lean * 20), s.who]), sectorSays(me), Math.ceil(g.t)], g.wave && [g.wave.n, foesLeft(), Math.ceil(g.wave.rest)], me.copter, me.salvo, pointing, g.salvo?.by, me.rounds, me.fuel, scoped, g.copters.map((c) => [c.by, c.man]), copterOf(g, me) && Math.ceil(STAY - g.t + copterOf(g, me).from), me.dead > 0, partying() && Math.ceil(g.t), me.w, me.rails, me.rockets, me.shells, me.barrels, me.plates, Math.ceil(me.watts / 10), me.belt, me.slugs, me.w === 3 && me.cool > 0.35, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
+  const now = [me.torch, g.mines?.length && charges(g, me).length, me.dazed > 0 && Math.ceil(me.dazed * 25), (g.food || g.king || g.crowd || g.murk) && smallSays(me), g.shoal && shoalSays(me), me.broken, g.rally && [rallySays(me), me.tank && Math.round((mount?.boost ?? 0) * 25)], g.stash && stashSays(me), g.haul && [haulSays(me), g.haul.loads.map((s) => [s.on, s.by])], sits, shut, me.second, me.nades2, me.prime, me.sidearm, `${me.lo}`, me.w === 10 && me.ram > 0, dented, ride?.i, ride?.by, up, mount?.by,  mount && Math.ceil(mount.hp), up && hard() && [Math.ceil(beltLeft(g, mount) / 5), g.t < (mount.fed ?? 0)], mount && [mount.ap, me.cool > 0, me.cool > loadOf(g, mount)], lying?.kind, me.gun, b && [b.round, b.by, b.planted, b.who, Math.ceil(b.work * 20), Math.ceil(b.left), b.idle, b.over > 0], eyesOf?.id, me.hp, me.mag, me.nades, me.score, rest?.score, rest?.name, say, hint, g.sectors.length && [g.teams, g.sectors.map((s) => [s.own, Math.round(s.lean * 20), s.who]), sectorSays(me), Math.ceil(g.t)], g.wave && [g.wave.n, foesLeft(), Math.ceil(g.wave.rest)], me.copter, me.salvo, pointing, g.salvo?.by, me.rounds, me.fuel, scoped, g.copters.map((c) => [c.by, c.man]), copterOf(g, me) && Math.ceil(STAY - g.t + copterOf(g, me).from), me.dead > 0, partying() && Math.ceil(g.t), me.w, me.rails, me.rockets, me.shells, me.barrels, me.plates, Math.ceil(me.watts / 10), me.belt, me.slugs, me.w === 3 && me.cool > 0.35, me.armor, g.rules.time && Math.ceil(g.t), g.teams, g.flags.map((f) => [f.by, f.out])].join();
   if (now === shown) return;
   shown = now;
   [...$('hp').children].forEach((c, i) => c.classList.toggle('gone', i >= me.hp || !!me.dead));
@@ -2753,6 +2757,8 @@ function hud(me) {
   const set = g.mines?.length ? charges(g, me).length : 0;
   $('bang').hidden = !set || me.dead > 0;
   if (set) $('bang').innerHTML = `${touch ? '' : '<kbd>Z</kbd> '}Detonate <b>${set}</b>`;
+  $('torch').hidden = me.torch === undefined || me.dead > 0 || fly;
+  if (me.torch !== undefined && $('torch').getAttribute('aria-pressed') !== String(!!me.torch)) { $('torch').setAttribute('aria-pressed', !!me.torch); $('torch').innerHTML = `${touch ? '' : '<kbd>N</kbd> '}Light ${me.torch ? 'on' : 'off'}`; }
   $('dazzle').style.opacity = me.dazed > 0 && !me.dead && !fly ? Math.min(calm ? 0.85 : 1, me.dazed * 0.8).toFixed(2) : 0;
   $('toss').style.color = mineNow ? POUCH[me.lo[4 + (me.second ? 1 : 0)]] : '';
   const bag = mineNow ? mineNow.many : Math.max(g.rules.nades, me.nades); // Cod School starts you with none, and gives some for a right answer
@@ -3650,7 +3656,7 @@ function react(events, playing) {
     } else if (e.type === 'salvo') { if (playing) salvoNews(e, who); } else if (e.type === 'copter') { if (playing) copterNews(e, who); } else if (e.type === 'tank') { if (playing) tankNews(e, who); } else if (e.type === 'toss') { if (playing && e.id === seat) sound.throwing(); } else if (e.type === 'mine') { if (playing && e.id === seat) { sound.fuss('click'); setTimeout(() => sound.fuss('clunk'), 160); } } else if (e.type === 'stuck') {
       if (playing) sound.fuss('clunk');
       if (playing && e.on === seat && e.id !== seat) tell('There is a charge stuck to you');
-    } else if (e.type === 'press') { if (playing && e.id === seat) sound.press(1); } else if (e.type === 'flash') {
+    } else if (e.type === 'torch') { if (playing && e.id === seat) sound.fuss('click'); } else if (e.type === 'press') { if (playing && e.id === seat) sound.press(1); } else if (e.type === 'flash') {
       const i = e.hit.findIndex((v, k) => k % 2 === 0 && v === seat);
       sound.flashbang(playing ? Math.max(near(e.x, e.z, 70), i >= 0 ? 0.9 : 0) : 0, playing && i >= 0 ? e.hit[i + 1] : 0);
       heatUp(e.x, e.y + 0.4, e.z, 7, 5); for (let k = 0; k < 22; k++) { const a = k * 2.4, u = 3 + Math.random() * 7; bits.push({ x: e.x, y: e.y + 0.3, z: e.z, vx: Math.cos(a) * u, vy: 1 + Math.random() * 5, vz: Math.sin(a) * u, spin: a, life: 0.3, tint: [1, 1, 0.95], size: 0.24, flash: 0.8 }); }
@@ -3898,9 +3904,9 @@ function update(dt) {
       if (!net) fought(run.fights, events, g);
       if (events.some((e) => e.type === 'win')) bank(true);
     }
-    input.toss = input.slap = input.blast = input.call = input.strike = input.grab = input.load = input.refill = false;
+    input.toss = input.slap = input.blast = input.torch = input.call = input.strike = input.grab = input.load = input.refill = false;
     react(events, mode === 'play' || (live && mode === 'paused'));
-    asked = { ...asked, toss: false, slap: false, blast: false, call: false, strike: false, grab: false, load: false, w: input.w, ...rocked() };
+    asked = { ...asked, toss: false, slap: false, blast: false, torch: false, call: false, strike: false, grab: false, load: false, w: input.w, ...rocked() };
   }
   for (const p of g.map.pads) for (const e of g.ents) { // up they go
     if (e.dead || e.off || e.y <= e.py + 0.05 || Math.hypot(e.x - p.x, e.z - p.z) > 2.2 || clock - (sprung.get(p) ?? -9) < 0.7 || e.y - groundAt(g.map, p.x, p.z) > 2.6 || e.y - groundAt(g.map, p.x, p.z) < 0.25 || e.y - e.py < 7 * DT) continue;
@@ -3962,7 +3968,7 @@ function night(menu) {
   return [1, song.beatAt(t) * (still ? 0.45 : 1), Math.floor(song.pulseAt(t) / (on && !still ? 1 : 4)) % 97, t];
 }
 // ---------- infrared, from behind the copter's gun ----------
-const MOON = [2.25, 0, 0, 0];
+const MOON = [2.25, 0, 0, 0], PITCH = [2.25, 1, 0, 0], GREEN = [2.45, 0, 0, 0]; // the last: through a night scope
 const firing = new Map(); // who has just fired, for the light of it at night: id → { t, k }
 let lamps = null; // where they hang on this arena: { map, list: [[x, y, z]] }
 /** Lamps for the night: over the places cod come back to and the golden cod, not too close together. */
@@ -3978,6 +3984,20 @@ function lampsOf(map) {
   return list;
 }
 /** The sixteen lights that matter most from where we look, as the shader wants them. */
+const shone = new Float32Array(48);
+/** The six flashlights that matter most from here. Ours shines from our eye, so nothing is in its way that we can see past. Anybody else's stops at the first wall. */
+function torches(eye) {
+  shone.fill(0);
+  const all = [];
+  for (const e of g.ents) {
+    if (e.off || !lit(e)) continue;
+    const mine = e === self() && !fly, [yaw, tip] = mine ? [input.yaw, input.pitch] : [e.yaw, e.pitch], d = heading(yaw, tip), from = [e.x + d[0] * 0.5, e.y + eyes(e) + (mine ? -0.1 : 0.1), e.z + d[2] * 0.5], near = Math.hypot(from[0] - eye[0], from[1] - eye[1], from[2] - eye[2]);
+    if (near > 60) continue;
+    all.push([near, from, d, mine ? BEAM.far : Math.min(BEAM.far, rayWorld(g.map, ...from, ...d, BEAM.far) * 1.25 + 1.5)]);
+  }
+  all.sort((a, b) => a[0] - b[0]).slice(0, 6).forEach(([, from, d, far], i) => shone.set([...from, far, ...d, Math.cos(BEAM.half)], i * 8));
+  return shone;
+}
 function nightLights(eye) {
   const out = new Float32Array(64), all = [];
   for (let i = spots.length; i--;) if (clock - spots[i].t > spots[i].life) spots.splice(i, 1);
@@ -3991,11 +4011,10 @@ function nightLights(eye) {
     const [x, , z] = heading(e.yaw);
     all.push([e.x + x * 1.2, e.y + 0.8, e.z + z * 1.2, 5.5 * f.k]);
   }
-  for (const e of g.ents) if (e.lo && carries(g, e) && !e.off && lit(e)) { const [x, y, z] = heading(e.yaw, e.pitch); for (const [d, r] of [[4, 6.5], [11, 9], [20, 10]]) all.push([e.x + x * d, Math.max(e.y + 0.6, e.y + 1 + y * d), e.z + z * d, r]); } // a flashlight: three pools, each further and wider
   for (const c of g.clouds) if (c.kind === CODOTOV) all.push([c.x, c.y + 0.9, c.z, cloudSize(c, g.t) * 3.2]);
   for (const s of streaks.slice(-3)) { const d = Math.min(s.far, (clock - s.t) * 260); all.push([...[0, 1, 2].map((i) => s.from[i] + s.d[i] * d), 5]); }
   for (const c of g.clouds) if (c.kind === PHOSPHOR) all.push([c.x, c.y + 1.4, c.z, cloudSize(c, g.t) * 3]);
-  for (const [x, y, z] of lampsOf(g.map)) all.push([x, y, z, 11]);
+  if (!black(g)) for (const [x, y, z] of lampsOf(g.map)) all.push([x, y, z, 11]);
   for (const t of g.tanks) if (runs(t) && t.by >= 0) all.push([t.x - Math.sin(t.hull) * 6, t.y + 1.2, t.z - Math.cos(t.hull) * 6, 10]); // headlights
   for (const s of g.shots) if (s.rocket || s.dart) all.push([s.x, s.y, s.z, s.dart ? 14 : 7]);
   all.map((l) => [l, l[3] / (Math.hypot(l[0] - eye[0], l[1] - eye[1], l[2] - eye[2]) + 6)]).sort((a, b) => b[1] - a[1]).slice(0, 16).forEach(([l], i) => out.set(l, i * 4));
@@ -4021,7 +4040,7 @@ function draw() {
   const mix = (a, b) => a + (b - a) * f;
   const me = self();
   const menu = demo(), followed = !menu && fly ? g.ents[fly.on] : null, cam = (!menu && watched()) || (followed && fly.eyes && !followed.dead ? followed : me);
-  const talking = !menu && partying() && cutscene(g) && !g.winner, dark = !g.map.night && !!(menu ? rules.dark && !net : g.rules.dark), club = g.map.night ? night(menu) : dark ? MOON : g.wave && !menu ? [2, 0.35, 0, clock] : null; // zombies come at dusk
+  const talking = !menu && partying() && cutscene(g) && !g.winner, dark = !g.map.night && !!(menu ? rules.dark && !net : g.rules.dark), club = g.map.night ? night(menu) : dark ? (!menu && cam === me && scoped && zoom > 0.75 && gunOf(me)?.nv ? GREEN : (menu ? rules.dark : g.rules.dark) === 2 && !fly ? PITCH : MOON) : g.wave && !menu ? [2, 0.35, 0, clock] : null; // zombies come at dusk
   const wide = aspect > 1 ? 1.12 : 2 * Math.atan(Math.tan(0.56) / aspect), fov = menu ? wide : 2 * Math.atan(Math.tan(wide / 2) * (1 - closer()) * rush());
   const tour = menu ? null : lookRound(me);
   let eye, yaw, pitch, roll = 0;
@@ -4124,6 +4143,11 @@ function draw() {
     else if (e.ride && rideOf(g, e)?.kind) { /* both fins on that */ } else if (WAR[e.w]) warGun(list, e.w, [x + fx * 0.72 - fz * 0.44, y - 0.08, z + fz * 0.72 + fx * 0.44], e.yaw, e.pitch, 0.95, { load: e.reload > 0 ? 1 - e.reload / 1.1 : 1 });
     else put(list, [x + fx * 0.75 - fz * 0.42, y - 0.12, z + fz * 0.75 + fx * 0.42], [e.yaw, e.pitch, 0], HELD[e.w ?? 0][0], e.w === 1 && e.deep && e.charge > 0 ? DEEPLY : (!e.w && finish(e)?.[0]) || HELD[e.w ?? 0][1], { flash: e.charge > 0 ? 0.5 + 0.4 * Math.sin(clock * 40) : (!e.w && finish(e)?.[1]) || 0 });
     if (e.w === 3) put(list, [x + fx * 0.75 - fz * 0.6, y - 0.12, z + fz * 0.75 + fx * 0.6], [e.yaw, e.pitch, 0], ...HELD[3]); // the other barrel
+    if (e.torch !== undefined && lit(e)) { // a lamp on its brow, which is all one sees of whoever holds it
+      const from = [x + fx * 1.05, y + 0.42, z + fz * 1.05];
+      put(list, from, [e.yaw, e.pitch, 0], [0.16, 0.17, 0.2], [1, 0.97, 0.85], { plain: 1, flash: 1 });
+      put(glassy, [x + fx * 1.15, y + 0.42, z + fz * 1.15], [e.yaw, e.pitch, 0], [0.5, 0.55, 0.5], [1, 0.95, 0.75], { plain: -1, flash: 0.35 });
+    }
     const s = (clock - (slaps.get(e.id) ?? -9)) / 0.35;
     if (s < 1 && !stabs(e)) { const a = e.yaw + 1.1 - s * 2.2, [ax, , az] = heading(a); drawBlade(put, list, swung?.get(e.id) ?? 0, [x + ax * 1.35, y + 0.15, z + az * 1.35], [a, 0.2, 1.2], 1, clock, { coat: coatOf(e) }); } else if (bladeLook(g, e) && !slapping(g, e) && !e.tank && !e.ride && !e.aboard) { const [bx, , bz] = heading(e.yaw); drawBlade(put, list, bladeLook(g, e), [x - bx * 0.15 + bz * 0.4, y + 0.1, z - bz * 0.15 - bx * 0.4], [e.yaw + 0.15, 0.9, 0], 0.62, 0, { coat: coatOf(e) }); } // and carried on its left side when it isn't in use
   }
@@ -4419,7 +4443,7 @@ function draw() {
     if (t === 1) continue;
     for (let i = 0; i < 12; i++) { const a = i * 2.4, up = 1 - (i + 0.5) / 6, r = Math.sqrt(Math.max(0, 1 - up * up)); put(list, [b.x + Math.cos(a) * r * k * 0.6, b.y + Math.max(-0.2, up * k * 0.6), b.z + Math.sin(a) * r * k * 0.6], [a, up * 1.4, a], [k * 0.5 * thin, k * 0.55 * thin, k * 0.95 * thin], t < 0.45 ? [1, 0.75, 0.25] : [1, 0.5, 0.25], { flash: t < 0.45 ? (0.45) : 0, plain: 1 }); }
   }
-  if (dark) for (const [x, y, z] of lampsOf(g.map)) { // round glowing ones, hanging in the water with their tails down
+  if (dark && !black(g)) for (const [x, y, z] of lampsOf(g.map)) { // round glowing ones, hanging in the water with their tails down
     const sway = calm ? 0 : Math.sin(clock * 0.8 + x) * 0.12;
     put(list, [x, y + sway, z], [clock * 0.3 + x, HALF_PI, 0], [0.62, 0.66, 0.9], [1, 0.8, 0.42], { flash: 0.7, wiggle: 0.2, speed: 3, phase: x });
   }
@@ -4451,9 +4475,9 @@ function draw() {
   gfx.gritty = hard() && !menu && !aloftNow;
   gfx.snowy = !!g.map.snow;
   document.body.classList.toggle('hard', hard() && !menu);
-  if (!aloftNow && (!g.murk || menu)) gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0, club: dark ? MOON : null, hot: dark ? COLD : null });
-  if (!aloftNow && (!g.murk || menu)) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12, club: dark ? MOON : null, hot: dark ? COLD : null });
-  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > roofOf(g.map) - 0.3) ? [floor, ...rubble.values(), pools, loose, turf] : [floor, ...rubble.values(), pools, loose, turf, roof], inked: [solid, crowd, outfits], glass: [windowed, glass, mist, faint], fog: g.map.wind ? 1.15 : vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null, ...(g.murk && !menu ? { fog: 2, club: null, hot: null } : {}) });
+  if (!aloftNow && (!g.murk || menu)) gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0, club: dark ? club : null, hot: dark ? COLD : null });
+  if (!aloftNow && (!g.murk || menu)) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12, club: dark ? club : null, hot: dark ? COLD : null });
+  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > roofOf(g.map) - 0.3) ? [floor, ...rubble.values(), pools, loose, turf] : [floor, ...rubble.values(), pools, loose, turf, roof], inked: [solid, crowd, outfits], glass: [windowed, glass, mist, faint], fog: g.map.wind ? 1.15 : vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null, beams: dark && !aloftNow && !menu ? torches(eye) : null, ...(g.murk && !menu ? { fog: 2, club: null, hot: null } : {}) });
   if (g.murk && !menu && rings.length) drawRings(vp, eye, yaw);
 
   if (arming && (demo() || mode === 'paused') && !champion) { // the gun, turning a little above the page, or the grenades

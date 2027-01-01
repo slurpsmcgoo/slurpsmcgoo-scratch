@@ -120,6 +120,11 @@ export function modernGun(list, n, [x, y, z], yaw, pitch, k, on = [0, 0, 0], { l
     for (let i = 0; i < 8; i++) { const t = (i / 8) * Math.PI * 2; piece(a, h + Math.sin(t) * 0.06, 0, [0.028, 0.028, 0.12], COAL, { plain: 1 }, Math.cos(t) * 0.06); }
     piece(a + 0.02, h, 0, [0.02, 0.02, 0.03], [1, 0.12, 0.08], { plain: 1, flash: 0.35 });
   }
+  if (on[1] === 3) { // a fat square one, with a green eye
+    const h = top + 0.1;
+    for (const a of [-0.1, 0.1]) piece(a, top + 0.02, UPRIGHT, [0.05, 0.05, 0.12], dark, { plain: 1 });
+    piece(0, h, 0, [0.13, 0.14, 0.4], COAL, { plain: 0.8 }); piece(0.22, h, 0, [0.15, 0.155, 0.16], COAL, { plain: 1 }); piece(-0.2, h, 0, [0.11, 0.115, 0.14], COAL, { plain: 1 }); piece(0.3, h, 0, [0.1, 0.105, 0.03], [0.2, 0.9, 0.35], { plain: 1, flash: 0.3 }); piece(0.02, h + 0.08, 0, [0.06, 0.06, 0.2], SLATE, { plain: 1 });
+  }
   if (on[1] === 2) { // a long one, wide at both ends, with a blue eye
     const h = top + 0.09;
     for (const a of [-0.12, 0.12]) piece(a, top + 0.02, UPRIGHT, [0.05, 0.05, 0.12], dark, { plain: 1 });

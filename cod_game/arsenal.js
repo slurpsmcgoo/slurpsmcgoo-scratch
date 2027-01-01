@@ -45,7 +45,7 @@ export const PRIMARY = ARMS.map((_, i) => i).filter((i) => ARMS[i].kind !== 'pis
 
 /** What can be put on: a muzzle, an optic, and something under the barrel. Each has a price. */
 export const MUZZLES = [{ name: 'Bare gills', what: 'Nothing', says: 'Loud, and hits as far as it can' }, { name: 'Hushcod', what: 'Silencer', says: 'A cough instead of a bang: heard across a room, not across a field, and it hardly flashes. It hurts less from further off, and the shots are slower' }];
-export const OPTICS = [{ name: 'Fish eyes', what: 'Iron sights', says: 'Nothing in the way' }, { name: 'Red codeye', what: 'Red dot', says: 'Steadier down the sights, and looks a little closer' }, { name: 'Codscope', what: '4× scope', says: 'Steadiest, and very close. Slower to bring up, and wilder from the hip' }];
+export const OPTICS = [{ name: 'Fish eyes', what: 'Iron sights', says: 'Nothing in the way' }, { name: 'Red codeye', what: 'Red dot', says: 'Steadier down the sights, and looks a little closer' }, { name: 'Codscope', what: '4× scope', says: 'Steadiest, and very close. Slower to bring up, and wilder from the hip' }, { name: 'Night codeye', what: 'Night vision, 4×', says: 'Everything as clear as day, in green, and nobody can tell. But only through that little round hole' }];
 export const RAILS = [{ name: 'Clean belly', what: 'Nothing', says: 'Nothing to give you away' }, { name: 'Cod liver laser', what: 'Laser', says: 'Half as wild from the hip. A lookout sees the beam from further off' }, { name: 'Lanterncod', what: 'Flashlight', says: 'On while you aim or fire. Lights the way and dazzles whoever is in it, but they see you from far away' }];
 /** What can be loaded. Shotguns have two of their own, in the places of the first two. bore: how much likelier it goes through a wall. */
 export const AMMO = [{ name: 'Fresh cod', what: 'Normal', says: 'What the gun was made for' }, { name: 'Cod piercing', what: 'Armour piercing', says: 'Goes through thin walls two or three times as often, and now and then even from a pistol. Hurts a sixth less' },
@@ -71,7 +71,7 @@ export const parts = (m) => [muzzleOf(m), opticOf(m), railOf(m), ammoOf(m)];
 export const fitted = (muzzle, optic, rail, ammo = 0) => muzzle + optic * 2 + rail * 8 + ammo * 32;
 const PARTS = 128; // how many ways there are to fit one out
 /** What goes on this gun, as numbers: [muzzles, optics, rails, ammunition]. No scope on a shotgun or a pistol, and hardly anything on an old one. */
-export const fits = (i) => { const a = ARMS[i], short = ['shotgun', 'pistol'].includes(a.kind); return [a.old ? [0] : [0, 1], a.old ? (a.scoped ? [0, 2] : [0]) : short ? [0, 1] : [0, 1, 2], a.old ? [0] : [0, 1, 2], a.stab || a.pierce ? [0] : a.kind === 'shotgun' ? [0, 1] : [0, 1, 2, 3]]; };
+export const fits = (i) => { const a = ARMS[i], short = ['shotgun', 'pistol'].includes(a.kind); return [a.old ? [0] : [0, 1], a.old ? (a.scoped ? [0, 2] : [0]) : short ? [0, 1] : [0, 1, 2, 3], a.old ? [0] : [0, 1, 2], a.stab || a.pierce ? [0] : a.kind === 'shotgun' ? [0, 1] : [0, 1, 2, 3]]; };
 /** Parts that this gun can have, from any. */
 export const cleanParts = (i, m) => (Number.isInteger(m) && m >= 0 && m < PARTS ? fitted(...parts(m).map((n, k) => (fits(i)[k].includes(n) ? n : 0))) : 0);
 export const USUAL = [2, fitted(1, 1, 0), 9, fitted(1, 0, 0), FRAG, SMOKE];
@@ -134,8 +134,8 @@ export function gunWith(i, m) {
   const k = muzzle ? (heavy ? 0.95 : 0.8) : 1;
   const out = { ...a, i, m, code, how: a.kind, quiet: !!muzzle && !a.pierce, capped: !!muzzle, kick: a.kick * (muzzle && a.pierce ? 0.75 : 1), optic, laser: rail === 1, light: rail === 2,
     ammo, pierces: load === 1, soft: load === 2, glows: load === 3, ...(slug ? { pellets: undefined, slug: true } : {}), hurt: [base[0] * k * far, base[1] * k * far, base[2] * hard, base[3] * weak * (muzzle ? (heavy ? 0.97 : 0.88) : 1)], speed: a.speed * (muzzle ? 0.9 : 1),
-    hip: a.hip * (rail === 1 ? 0.5 : 1) * (load === 3 ? 0.67 : 1) * (optic === 2 ? 1.25 : 1), aim: (slug ? 0.008 : a.aim) * [1, 0.6, 0.35][optic], climb: a.climb * (muzzle ? 0.88 : 1),
-    zoom: [0.3, 0.42, 0.76][optic], raise: [14, 13, 6.5][optic] * (a.kind === 'lmg' ? 0.55 : a.pierce ? 0.6 : 1), weight: a.weight ?? WEIGHT[a.kind] ?? 1, still: STILL[a.kind] ?? 1 }; // how much of the view aiming takes away, and how quickly it comes up
+    hip: a.hip * (rail === 1 ? 0.5 : 1) * (load === 3 ? 0.67 : 1) * (optic > 1 ? 1.25 : 1), aim: (slug ? 0.008 : a.aim) * [1, 0.6, 0.35, 0.4][optic], climb: a.climb * (muzzle ? 0.88 : 1),
+    nv: optic === 3, zoom: [0.3, 0.42, 0.76, 0.76][optic], raise: [14, 13, 6.5, 6][optic] * (a.kind === 'lmg' ? 0.55 : a.pierce ? 0.6 : 1), weight: a.weight ?? WEIGHT[a.kind] ?? 1, still: STILL[a.kind] ?? 1 }; // how much of the view aiming takes away, and how quickly it comes up
   made.set(code, out);
   return out;
 }
