@@ -15,6 +15,7 @@ import { cleanRules, played } from './rules.js';
 import { cleanSkin, unlaurelled } from './skin.js';
 import { volley } from './copter.js';
 import { floorAt } from './dig.js';
+import { SPUN, runRally } from './rally.js';
 import { boardable, board, cannon, change, climb, leave, liftOf, mount, outside, perch, reload, ride, rideOf, seat as roost, seatOf, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
 import { NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
@@ -406,6 +407,7 @@ export class Host {
     say('drops', g.drops.map((s) => [s.id, numberOf(s.kind), s.n, r2(s.x), r2(s.y), r2(s.z)]));
     say('cop', g.copters.length ? g.copters.flatMap((c) => [c.by, r2(c.from), c.turn, +c.man]) : 0); // four for each
     if (g.tanks.length) say('tanks', g.tanks.map((t, i) => [t.by, Math.ceil(t.hp), due(`t${i}`, t.wait), Math.round(t.hull * 20) / 20, ...(t.by < 0 ? [r2(t.x), r2(t.y), r2(t.z)] : [0, 0, 0]), +t.ap, t.gun, ...(t.crew ?? [])]));
+    if (g.rally) say('rally', [r2(g.rally.go), r2(g.rally.over), ...g.rally.cars.flatMap((c) => [c.at, c.gate, Math.round(c.far), r2(c.done)])]);
     if (g.haul) say('haul', [+g.haul.big, ...g.haul.loads.flatMap((s) => [s.i, s.worth, r2(s.x), r2(s.z), r2(s.due), s.on, s.by, Math.round(s.work * 10) / 10])]);
     if (g.head) say('head', r2(g.head));
     if (six(g)) say('ops', pack(g));
@@ -553,6 +555,7 @@ export class Guest {
     if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.keg === undefined || Number.isInteger(e.keg)) && (e.kind === undefined || !!NADES[e.kind]) && (e.yaw === undefined || Number.isFinite(e.yaw));
     if (e.type === 'flag') return ['take', 'drop', 'home', 'score'].includes(e.what) && (e.team === 0 || e.team === 1) && (e.id === -1 || seat(e.id));
     if (e.type === 'sector') return ['take', 'lose'].includes(e.what) && Number.isInteger(e.team) && e.team >= 0 && e.team < this.g.teams.length && !!this.g.sectors[e.s] && (e.id === -1 || seat(e.id)) && Array.isArray(e.ids) && e.ids.every(seat);
+    if (e.type === 'rally') return ['go', 'gate', 'home', 'spun', 'fuel'].includes(e.what) && (!['spun', 'fuel'].includes(e.what) || !!this.g.tanks[e.tank]) && (e.by === undefined || seat(e.by)) && (e.team === undefined || [0, 1, 2, 3].includes(e.team)) && ['n', 'place', 'gate', 'side'].every((k) => e[k] === undefined || Number.isFinite(e[k]));
     if (e.type === 'haul') return ['soon', 'down', 'load', 'taken', 'spilt', 'home', 'gone'].includes(e.what) && [0, 1, 2].includes(e.load) && Number.isFinite(e.x) && Number.isFinite(e.z) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.ids === undefined || (Array.isArray(e.ids) && e.ids.every(seat)));
     if (e.type === 'stash') return ['soon', 'down', 'open', 'took', 'gone'].includes(e.what) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.ids === undefined || (Array.isArray(e.ids) && e.ids.every(seat)));
     if (e.type === 'bomb') return ['start', 'round', 'take', 'drop', 'plant', 'defuse', 'boom'].includes(e.what) && (e.id === -1 || seat(e.id)) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.site === undefined || e.site === 0 || e.site === 1);
@@ -576,6 +579,7 @@ export class Guest {
     g.t = this.t;
     for (const e of g.ents) if (!e.off) tick(e, dt);
     this.others();
+    if (g.rally) runRally(g, dt);
     hop(g);
 
     if (!me.dead && !g.winner && me.life && !touring(g)) {
@@ -669,6 +673,10 @@ export class Guest {
     }
     if (g.wave && list(a.wave, 3)) [g.wave.n, g.wave.left, g.wave.rest] = [a.wave[0], a.wave[1], until(a.wave[2])];
     if (g.stash && list(a.stash, 8)) { const [n, x, z, due, work, by, ...who] = a.stash; Object.assign(g.stash, { n, x, z, y: groundAt(g.map, x, z), due: due || Infinity, work, by: [0, 1].includes(by) ? by : -1, who, down: due > 0 && g.t >= due }); }
+    if (g.rally && list(a.rally, 2 + g.rally.cars.length * 4)) {
+      [g.rally.go, g.rally.over] = a.rally;
+      g.rally.cars.forEach((c, i) => { const [at, gate, far, done] = a.rally.slice(2 + i * 4, 6 + i * 4); Object.assign(c, { gate, lap: Math.floor(gate / 6), done }); if (Math.abs(c.far - far) > 12 && g.map.course.at[at]) Object.assign(c, { far, at }); });
+    }
     if (g.haul && Array.isArray(a.haul) && a.haul.length % 8 === 1 && a.haul.length < 26 && a.haul.every(Number.isFinite)) {
       g.haul.big = !!a.haul[0];
       g.haul.loads = [];
@@ -707,6 +715,8 @@ export class Guest {
 
       if (what !== 'back') this.slow.tanks = this.slow.tanks.map((q) => (q === row ? [by, what === 'down' ? 0 : row[1], row[2], row[3], t.x, t.y, t.z, row[7], gun, ...crew] : q));
     }
+    if (e.type === 'rally' && e.what === 'spun') { const t = g.tanks[e.tank]; Object.assign(t, { lost: g.t + SPUN, spin: (t.spin ?? 0) + Math.sign(e.side || 1) * 4.5 }); }
+    if (e.type === 'rally' && e.what === 'fuel') { const t = g.tanks[e.tank]; t.boost = Math.max(0, Math.min(1, (t.boost ?? 0) + e.n)); }
     if (e.type === 'tank' && mine && ['in', 'gun', 'seat', 'out'].includes(e.what)) {
       const t = g.tanks[e.tank];
       if (e.what === 'in') { if (g.ents[t.by] && t.by !== e.id) g.ents[t.by].tank = 0; sit(g, t, who); t.ap = !!row?.[7]; }
