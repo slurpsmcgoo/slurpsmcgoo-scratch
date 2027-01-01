@@ -31,7 +31,7 @@ const DENT = { shot: 0.25, smg: 0.12, mini: 0.16, mg: 0.16, shell: 0.12, both: 0
  *  road. laden: and with a crate on it. C-Day has its own (`kit` in maps.js), and other arenas what `cars` says. */
 export const MODELS = {
   tank: { name: 'Tank', tough: TOUGH, long: LONG, wide: WIDE, high: HIGH, fast: FAST, wheel: true, top: true, shell: true, load: LOAD, mouth: MOUTH, rise: RISE },
-  track: { name: 'Half-track', tough: 15, long: 2.5, wide: 1.25, high: 1.95, fast: 9.2, wheel: true, top: true, seats: 6, laden: 0.8 },
+  track: { name: 'Codtrack', tough: 15, long: 2.5, wide: 1.25, high: 1.95, fast: 9.2, wheel: true, top: true, seats: 6, laden: 0.8 },
   codvee: { name: 'Codvee', tough: 16, long: 2.15, wide: 1.1, high: 1.85, fast: 16, wheel: true, top: true, seats: 3, field: 0.78, laden: 0.64, soft: 1.5 },
   car: { name: 'Armoured car', tough: 17, long: 2.1, wide: 1.15, high: 2.1, fast: 10.5, wheel: true, shell: true, load: 1.15, weak: 0.45, mouth: 2.5, rise: 1.7 },
   cannon: { name: 'Cannon', tough: 14, long: 1.3, wide: 0.85, high: 1.2, fast: 0, soft: 0.2 }, // nobody gets on it: it is what Cod Team Six come for

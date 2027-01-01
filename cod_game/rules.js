@@ -35,8 +35,8 @@ export const OPTIONS = [
   { id: 'slide', name: 'Sliding', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'damage', name: 'Damage', normal: 1, choices: [[0.5, 'Half'], [1, 'Normal'], [2, 'Double'], [5, 'One hit']] },
   { id: 'respawn', name: 'Respawn after', normal: 2.2, choices: [[1, '1 second'], [2.2, '2 seconds'], [5, '5 seconds'], [8, '8 seconds']] },
-  { id: 'copter', name: 'Cod copter for whoever is losing', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
-  { id: 'salvo', name: 'Artillery for 7 kills in one life', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
+  { id: 'copter', name: 'Cod copters', normal: 2, choices: [[2, 'On big arenas'], [1, 'On every arena'], [0, 'Off']] }, // see `roomFor` in sim.js
+  { id: 'salvo', name: 'Artillery for 7 kills in one life', normal: 2, choices: [[2, 'On big arenas'], [1, 'On every arena'], [0, 'Off']] },
   { id: 'tanks', name: 'Tanks, where there are any', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'dark', name: 'Time of day', normal: 0, choices: [[0, 'Day'], [1, 'Night'], [2, 'Lights out']] }, // the last: as good as black, and the only flashlights are those on guns
   { id: 'tour', name: 'Show the arena first', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
@@ -78,11 +78,12 @@ export function cleanRules(from) {
 }
 /** Settings kept on a device, perhaps since before there were as many weapons. Someone who had them all still does. */
 export function keptRules(from) {
+  if (from && !from.sky) from = { ...from, copter: from.copter === 1 ? 2 : from.copter, salvo: from.salvo === 1 ? 2 : from.salvo }; // on was the normal one before it went by the arena
   const weapons = OPTIONS.find((o) => o.flags), had = from?.weapons ?? 6;
   if (from && !from.crowd && from.goal === 15) from = { ...from, goal: 0 }; // it was the normal one before there were crowds
   return cleanRules(had < weapons.flags.length && from?.arms === (1 << had) - 1 ? { ...from, arms: weapons.normal } : from);
 }
-export const toKeep = (rules) => ({ ...rules, crowd: 1, weapons: OPTIONS.find((o) => o.flags).flags.length });
+export const toKeep = (rules) => ({ ...rules, crowd: 1, sky: 1, weapons: OPTIONS.find((o) => o.flags).flags.length });
 /** Only what differs from normal: shorter to send, and cleanRules puts the rest back. */
 export const briefRules = (rules) => Object.fromEntries(OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => [o.id, rules[o.id]]));
 const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'melee only' : o.choices.find(([c]) => c === v)?.[1] ?? String(v)).toLowerCase();

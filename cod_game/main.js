@@ -53,7 +53,7 @@ import { STAY, sway } from './copter.js';
 import { sight as gunSight, HIGH, LONG, loadOf, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs, liftOf as seatIn, crewOf, outside, seatOf } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
 import { BEAM, charges, madeOut, pitch as black, stabs, beltLeft, beltOf, TUBE, crossOver, pickClass, LEVELS as SKILL, RAM, SWAP, WAR, carries, clipOf, equip, inClip, lit, drab, suited, warOf, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
-import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, RAINBOW, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, camouflage, cleanSkin, packSkin, randomSkin, BADGES, INKS, SPOTS, TATTOOS, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
+import { BUILDS, BURSTS, COLOURS, FINISHES, fishInTheSea, GEAR, GOGGLES, RAINBOW, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, camouflage, cleanSkin, packSkin, randomSkin, BADGES, INKS, SPOTS, TATTOOS, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
 import { silly, sized, someSilly } from './silly.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
@@ -358,7 +358,7 @@ function askLevel(list) {
     own = list;
     const rule = roomy(LISTS[list].of[0][0], mapId);
     if (rule.cods) store('cod-fitted', String(fitted = rule.cods)); // it goes with the arena until somebody picks a number
-    setRules({ ...cleanRules(), ...rule, dark: rule.dark ?? +(LISTS[list].dark === 1), ...(LISTS[list].some ? { silly: someSilly(LISTS[list].some) } : {}), ...saved(ownKey()), ...(plain ? {} : tackle ? { kits: 2, ...(rule.hard ? { hard: 1 } : {}) } : { mode: rule.mode }) });
+    setRules({ ...cleanRules(), ...rule, dark: rule.dark ?? +(LISTS[list].dark === 1), ...(LISTS[list].some ? { silly: someSilly(LISTS[list].some) } : {}), ...(saved(ownKey()) ? keptRules(saved(ownKey())) : {}), ...(plain ? {} : tackle ? { kits: 2, ...(rule.hard ? { hard: 1 } : {}) } : { mode: rule.mode }) });
   }
   showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'lights' ? 'Pitch dark. You only have a light if it’s on your gun, and everyone can see it. ' : list === 'gilled' ? 'Everyone wears a ghillie suit. Stay still to stay hidden. ' : tackle ? `Pick two guns and two kinds of grenade.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Join any online match. ' :  kin === 'small' ? `${kind === list ? 'A different one each match.' : `${LISTS[kind].says}.`} ` : ''}`, ...(list !== 'any' ? ['cday'] : []), ...(alone && !sides ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
   viewing = watching; // nobody to wait for, and nobody to be
@@ -391,7 +391,7 @@ $('cday-mode').addEventListener('click', (e) => {
   sound.change();
   if (byOwn(kin)) { // ours to change: start from what that kind is, on an arena that suits it
     const [r, maps] = LISTS[v].of[0];
-    setRules({ ...cleanRules(), ...r }); store(ownKey(), JSON.stringify(rules));
+    setRules({ ...cleanRules(), ...r }); store(ownKey(), JSON.stringify(toKeep(rules)));
     if (!!mapById(mapId).ghillie !== !!mapById(maps[0]).ghillie) { mapId = maps[0]; store('cod-map', mapId); showMap(); }
     if (demo() && !net) watch();
   } else store(`cod-${kin}`, v);
@@ -400,7 +400,7 @@ $('cday-mode').addEventListener('click', (e) => {
 $('cday-box').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v && v !== own) { sound.change(); askLevel(v); } });
 for (const id of ['cday-side', 'cday-alone']) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; if (id === 'cday-side') { store(sideKey(own), v); sound.change(); return askLevel(own); } store(aloneKey(onPage), v); sound.change(); askLevel(onPage); });
 let onPage = ''; // the list whose page is open
-for (const [id, k] of [['cday-squad', 'squad'], ['cday-foes', 'foes']]) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; setRules({ ...rules, [k]: +v }); store(ownKey(), JSON.stringify(rules)); sound.change(); askLevel(own); });
+for (const [id, k] of [['cday-squad', 'squad'], ['cday-foes', 'foes']]) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; setRules({ ...rules, [k]: +v }); store(ownKey(), JSON.stringify(toKeep(rules))); sound.change(); askLevel(own); });
 const sideKey = (list) => (list === 'six' ? 'cod-six-side' : 'cod-side');
 /** People already playing this kind of match, at whatever level: they can be joined instead. */
 async function findGoing(list) {
@@ -1854,7 +1854,7 @@ function setRules(r, from = null) {
   rules = cleanRules(r);
   setup = from;
   store('cod-rules', JSON.stringify(toKeep(rules)));
-  if (ownRules() && own) store(ownKey(), JSON.stringify(rules)); // for next time
+  if (ownRules() && own) store(ownKey(), JSON.stringify(toKeep(rules))); // for next time
   showTune();
   showMap();
   if (!$('crew').hidden && mode !== 'paused') showCrew(true);
@@ -2037,6 +2037,7 @@ function showSkin() {
     ${s.tattoo ? `<div class="pick dots" role="radiogroup" aria-label="Ink">${INKS.map(([n, c], i) => `<button type="button" role="radio" data-ink="ink:${i}" aria-checked="${(s.ink ?? 0) === i}" aria-label="${n}" style="--c:${c}"></button>`).join('')}</div><div class="pick" role="radiogroup" aria-label="Where">${SPOTS.map((n, i) => `<button type="button" role="radio" data-ink="spot:${i}" aria-checked="${(s.spot ?? 0) === i}">${n}</button>`).join('')}</div>` : ''}
     ${featList()}
     <p class="prizes">${nextTrophy(waves()) ? `Beat wave ${nextTrophy(waves())[0]} of zombies for the next one. ${beaten ? `Your best is ${beaten}.` : ''}` : 'You have won them all. Good cod.'}</p><div class="shelf">${TROPHIES.map(([w, n, t], i) => { const mine = w <= waves(); return `<button type="button" data-t="${100 + i}" ${mine ? '' : 'disabled '}aria-pressed="${wearing(t)}">${codIcon(mine ? t.body : '#4a5560')}${mine ? n : `Wave ${w}`}</button>`; }).join('')}</div>
+    <p class="prizes" id="fish">There are ${fishInTheSea()} fish in the sea.</p>
     <div id="dyes">${COLOURS.map(([k, n]) => `<label><input type="color" data-k="${k}" value="${s[k]}">${n}</label>`).join('')}</div>
     <div id="cuts">${pick('build', 'Build', BUILDS.map(([n]) => n), s.build)}</div>
     <div id="skin-end"><button type="button" class="alt" data-t="-2">Surprise me</button><button type="button" class="big" data-t="done">Done</button></div>`;
@@ -2822,7 +2823,7 @@ function haulSays(me) {
   if (!me) return g.teams.map((_, i) => [i, held(i)]).filter(([, n]) => n).map(([i, n]) => `${teamName(i)} have ${n === 1 ? 'a crate' : `${n} crates`}`).join(' · ') || (lying.length ? 'A crate is down' : 'Waiting for the next crate');
   if (mine) return me.tank ? `You have ${mine.worth > 1 ? 'the big crate' : 'a crate'}. Get it to one of your depots` : 'There is a crate on board. Keep them off it';
   const here = lying.find((s) => Math.hypot(s.x - me.x, s.z - me.z) < BESIDE);
-  if (here) return here.work ? (here.by === me.team ? `Loading: ${Math.floor((here.work / LOADING) * 100)}%` : 'They are loading it!') : me.tank && t.crew ? 'Stop here to load it' : 'Too heavy to carry. Bring a codvee or half-track';
+  if (here) return here.work ? (here.by === me.team ? `Loading: ${Math.floor((here.work / LOADING) * 100)}%` : 'They are loading it!') : me.tank && t.crew ? 'Stop here to load it' : 'Too heavy to carry. Bring a codvee or codtrack';
   return [held(me.team) && 'We have a crate: escort it', held(1 - me.team) && 'They have a crate: wreck them', !held(0) && !held(1) && (lying.length ? 'Load a crate and drive it home' : 'Waiting for the next crate')].filter(Boolean).join(' · ');
 }
 /** Dead drop: what there is to do about the canister. me: who for, or null for whoever is watching. */

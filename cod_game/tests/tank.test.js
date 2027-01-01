@@ -170,7 +170,7 @@ test('bots drive them on Cod City, Fort Cod and Cod Canyon, and can get to most 
     while (queue.length) for (const [o] of net.links[queue.shift()]) if (!seen.has(o)) { seen.add(o); queue.push(o); }
     assert.ok(seen.size >= net.nodes.length * 0.7, `${map}: ${seen.size} of ${net.nodes.length} crossings`);
     const g = createGame({ map, bots: 23, rules: { mode: 'teams', cods: 24, tour: 0, goal: 50, time: 0 }, seed: 2 }), was = g.tanks.map((t) => [t.x, t.z]);
-    assert.equal(g.tanks.length, 2);
+    assert.deepEqual(['codvee', 'track', undefined].map((k) => g.tanks.filter((t) => t.kind === k).length), [4, 2, 2], map);
     let far = 0, driven = 0;
     for (let i = 0; i < 60 * 60; i++) {
       step(g, idle, DT);

@@ -172,3 +172,15 @@ test('bots load crates, drive them home, and ride along', () => {
   step(g, idle, DT);
   assert.ok(g.tanks.every((t) => (t.crew ?? []).every((i) => i < 0 || g.ents[i].aboard)), 'somebody who leaves the match leaves their seat');
 });
+test('codvees and half-tracks on every big arena: clear of walls and starts, and the same for both sides', () => {
+  for (const id of ['city', 'fort', 'canyon', 'metro', 'farm']) {
+    const m = MAPS.find((q) => q.id === id), all = [...m.tanks, ...m.cars];
+    assert.ok(m.cars.some((c) => c[3] === 'codvee') && m.cars.some((c) => c[3] === 'track'), id);
+    for (const [x, z, , kind] of m.cars) {
+      const r = modelOf({ kind }).long + 0.3;
+      assert.ok(!m.boxes.some((b) => !b.leaf && Math.abs(b.x - x) < b.w + r && Math.abs(b.z - z) < b.d + r), `${id}: ${kind} at ${x},${z} is clear`);
+      assert.ok(Math.hypot(...slopeAt(m, x, z)) < 0.45 && m.spawns.every((s) => Math.hypot(s[0] - x, s[1] - z) > 4), `${id}: ${kind} at ${x},${z}`);
+      assert.ok(all.every((t) => (t[0] === x && t[1] === z) || Math.hypot(t[0] - x, t[1] - z) > 5) && m.cars.some((t) => t[0] === -x && t[1] === -z && t[3] === kind));
+    }
+  }
+});

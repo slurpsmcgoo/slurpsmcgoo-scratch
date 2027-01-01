@@ -2669,9 +2669,12 @@ function runWaves(g, dt) {
   w.rest = LULL;
 }
 
-export const flyable = (g) => !!g.rules.copter && !g.map.inside && !party(g);
+/** Copters and artillery are for the big arenas, unless somebody wants them everywhere (1) or nowhere (0). */
+const roomFor = (g, rule) => rule === 1 || (rule === 2 && g.map.size >= SKY);
+const SKY = 56; // from Codchester up
+export const flyable = (g) => roomFor(g, g.rules.copter) && !g.map.inside && !party(g);
 // ---------- the big guns ----------
-export const inRange = (g) => !!g.rules.salvo && !g.map.inside && !party(g);
+export const inRange = (g) => roomFor(g, g.rules.salvo) && !g.map.inside && !party(g);
 const STREAK = 7; // in one life, to be given a barrage
 /** Hand e a barrage to call. */
 function arm(g, e) {

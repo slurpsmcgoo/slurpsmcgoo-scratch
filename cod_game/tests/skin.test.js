@@ -9,7 +9,7 @@ import { reckon, triedIn } from '../stats.js';
 import { dress } from '../gear.js';
 import { serve } from '../server/main.js';
 import { Room } from '../server/rooms.js';
-import { BADGES, BURSTS, INKS, SPOTS, TATTOOS, camouflage, extras, packSkin, FREE, GEAR, HALO, FINISHES, PATTERNS, rewardName, FACES, FOUNDED, GOGGLES, THEMES, TROPHIES, mayUse, nextTrophy, cleanSkin, randomSkin } from '../skin.js';
+import { allCod, fishInTheSea, BADGES, BURSTS, INKS, SPOTS, TATTOOS, camouflage, extras, packSkin, FREE, GEAR, HALO, FINISHES, PATTERNS, rewardName, FACES, FOUNDED, GOGGLES, THEMES, TROPHIES, mayUse, nextTrophy, cleanSkin, randomSkin } from '../skin.js';
 import { createGame, drab, spots, suited } from '../sim.js';
 import { cleanRules } from '../rules.js';
 
@@ -137,4 +137,8 @@ test('dressed for the arena in Hard Tackle Box: its colours, a badge a side, and
   it.vx = 6; assert.ok(spots(g, me, it, 30));
   const h = make({}); h.ents[1].lo = [17, 0, 9, 0, 0, 1, 0, 0];
   assert.ok(!drab(h) && !suited(h, h.ents[1]) && suited(make({}, 'corn'), h.ents[0]));
+});
+test('how many fish there are in the sea: every choice there is, multiplied', () => {
+  const all = (2n ** 24n) ** 5n * BigInt(PATTERNS.length * 5 * GEAR.length * FACES.length) * BigInt(FINISHES.length * BURSTS.length * BLADES.length * EDGES.length) * BigInt(24 * 8 * 4 + 1);
+  assert.equal(allCod(), all); assert.match(fishInTheSea(), /^\d(\.\d)?×10[⁰¹²³⁴⁵⁶⁷⁸⁹]{2}$/); assert.ok(all > 10n ** 47n);
 });
