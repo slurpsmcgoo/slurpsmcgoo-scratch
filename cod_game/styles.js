@@ -1,4 +1,7 @@
 // The kinds of bot there are, each as what it does differently from HABITS in habits.js. Written by `npm run evolve`, merged by people.
 export const STYLES = [
+  { name: 'Vulture', habits: { window: 0.273, peek: 0.0644, crowd: 0.252, post: 26.2, back: 3.07, flank: 0.445, round: 13, trip: 7.39, sly: 2.83, duck: 0.891, dash: 10.8, hurt: 3.89, hunt: 0.0206, far: 5.9, close: 3.13, push: 0.936, give: 0.258, ideal: 1.05, weave: 0.323, flip: 0.945, flips: 0.606, hop: 0.0167, fetch: 28, gang: 0.559, weak: 9.33, guard: 0.724, rush: 0.691, spread: 4.4 } },
+  { name: 'Steady', habits: { window: 0.338, peek: 0.46, crowd: 0.727, post: 11.5, quiet: 11.6, shown: 2.24, back: 1.59, flank: 0.0889, round: 33.9, trip: 11, sly: 10.3, duck: 0.532, dash: 4.12, hurt: 3.44, hunt: 0.0291, far: 5.31, close: 7.18, push: 0.979, give: 0.761, ideal: 0.771, weave: 0.258, flip: 0.155, flips: 1.18, hop: 0.0106, fetch: 22.1, gang: 2.5, weak: 5.99, guard: 0.166, chase: 15, rush: 0.447, spread: 5.12 } },
+  { name: 'Keeper', habits: { window: 0.637, peek: 0.374, crowd: 0.427, post: 15.6, quiet: 12.2, shown: 1.7, back: 2.4, flank: 0.187, round: 15.8, trip: 4.66, duck: 0.999, dash: 2.43, hurt: 3.64, hunt: 0.0736, far: 7.39, close: 4.07, push: 0.845, give: 0.75, ideal: 0.745, weave: 0.942, flip: 0.398, flips: 1.84, hop: 0.0161, fetch: 22.1, gang: 1.54, weak: 9.32, guard: 0.703, chase: 39.8, rush: 0.796, spread: 8.68 } },
   { name: 'Plain', habits: {} },
 ];
