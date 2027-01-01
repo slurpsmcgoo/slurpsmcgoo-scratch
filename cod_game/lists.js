@@ -17,7 +17,7 @@ const DARK = 0.25; // how many are at night
 export const LISTS = {
   big: { name: 'Big battle', says: '32 cod, tanks, huge arenas', most: 32, dark: DARK, of: [[{ mode: 'teams', cods: 32, time: 15 }, [...STREETS, ...WIDE]], [{ mode: 'sectors', cods: 32, time: 15 }, [...STREETS, ...WIDE]], [{ mode: 'flag', cods: 32, time: 15 }, STREETS]] }, // the widest take too long to cross with a flag
   quick: { name: 'Quick fight', says: 'Every cod for itself', most: 10, dark: DARK, of: [[{ mode: 'solo', cods: 10, time: 10 }, TIGHT]] },
-  squads: { name: 'Squads', says: 'Teams of six', most: 12, dark: DARK, of: [[{ mode: 'teams', cods: 12, goal: 50, time: 10 }, MIDDLING], [{ mode: 'flag', cods: 12, time: 10 }, MIDDLING], [{ mode: 'sectors', cods: 12, time: 10 }, MIDDLING]] },
+  squads: { name: 'Squads', says: 'Team games, up to six a side', most: 12, dark: DARK, of: [[{ mode: 'teams', cods: 12, goal: 50, time: 10 }, MIDDLING], [{ mode: 'flag', cods: 12, time: 10 }, MIDDLING], [{ mode: 'sectors', cods: 12, time: 10 }, MIDDLING]] },
   zombies: { name: 'Zombies', says: 'Survive the waves together', most: 8, dark: 0.5, of: [[{ mode: 'zombies' }, ['forest', 'city', 'fort', 'harbour', 'atlantis', 'reef']]] },
   six: { name: 'Cod Team Six', says: 'Six of you, by night, against 58 Codskets', most: 64, dark: 1, of: [[{ mode: 'six', cods: 64, time: 20 }, ['codworth']]] },
   gilled: { name: 'All Gilled Up', says: 'Ghillie suits, silencers, and a lot of weed', most: 16, dark: 0, of: [[{ mode: 'stash', cods: 16, caps: 5, time: 15, kits: 2 }, WILDS], [{ mode: 'teams', cods: 16, goal: 50, time: 10, kits: 2 }, WILDS], [{ mode: 'sectors', cods: 16, time: 10, kits: 2 }, WILDS], [{ mode: 'solo', cods: 12, time: 10, kits: 2 }, WILDS]] },
@@ -58,10 +58,15 @@ export const SHELVES = [
 ];
 /** The matches to show on the first page: the fullest there is still room in, from what the server says is open. Whatever it says is checked. */
 export const fullest = (rooms, n = 3) => (Array.isArray(rooms) ? rooms : []).filter((m) => m && typeof m.code === 'string' && !m.ranked && m.people > 0 && m.people < m.most).sort((a, b) => b.people - a.people || b.playing - a.playing).slice(0, n);
+/** How many cod there is room for in a deathmatch without it being a scrum: [every cod for itself, in teams]. By how much open floor there is, smallest first. An arena that isn't here has room enough. */
+export const ROOM = Object.fromEntries([['caves sewer roofs wreck barrel', 5, 6], ['arena light market maze quarry', 6, 6], ['house carpark club trawler cannery church reef', 7, 8], ['flats seamount dunes factory rig trenches mall plant harbour', 8, 10], ['terraces atlantis caldera highlands trench forest', 10, 12]].flatMap(([ids, solo, teams]) => ids.split(' ').map((id) => [id, { solo, teams }])));
+/** The rules, with no more cod than that. People can still come in when it is full: only the bots are fewer. */
+export const roomy = (rules, map) => { const most = ROOM[map]?.[rules.mode]; return most && rules.cods > most ? { ...rules, cods: most } : rules; };
 export const isList = (key) => typeof key === 'string' && Object.hasOwn(LISTS, key);
 /** What is played next: { rules, map }. Another arena than the last one, and another kind of match where there are several. */
 export function upNext(key, last = null, random = Math.random) {
   const { of, dark, some } = LISTS[key], pick = (all) => all[Math.min(all.length - 1, Math.floor(random() * all.length))];
   const was = of.findIndex(([r]) => last && r.mode === last.rules.mode && (r.song ?? last.rules.song) === last.rules.song), [rules, maps] = of[(was + 1) % of.length];
-  return { rules: cleanRules({ ...rules, ...(some ? { silly: someSilly(some, random) } : {}), dark: rules.dark ?? (random() < dark ? 1 : 0) }), map: pick(maps.length > 1 ? maps.filter((m) => m !== last?.map) : maps) };
+  const map = pick(maps.length > 1 ? maps.filter((m) => m !== last?.map) : maps);
+  return { rules: roomy(cleanRules({ ...rules, ...(some ? { silly: someSilly(some, random) } : {}), dark: rules.dark ?? (random() < dark ? 1 : 0) }), map), map };
 }

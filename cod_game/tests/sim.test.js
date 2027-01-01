@@ -330,7 +330,7 @@ test('rules: ammo, damage, speed, gravity, sliding, goal and time all do what th
 });
 test('rules from elsewhere are cleaned, and presets are valid', () => {
   assert.deepEqual(cleanRules({ goal: 1e9, guns: '<b>', speed: '1.3', extra: 1 }), cleanRules());
-  for (const o of OPTIONS) assert.ok(o.flags ? o.normal === 2 ** 11 - 1 && o.flags.length === 15 : // the guns of 1944 are for C-Day, unless somebody ticks them
+  for (const o of OPTIONS) assert.ok(o.id === 'silly' ? o.normal === 0 && o.flags.length > 9 : o.flags ? o.normal === 2 ** 11 - 1 && o.flags.length === 15 : // the guns of 1944 are for C-Day, unless somebody ticks them
      o.choices.some(([v]) => v === o.normal), o.id);
   for (const [name, r] of PRESETS) assert.equal(describeRules(cleanRules(r)).length, Object.keys(cleanRules(r)).filter((k) => cleanRules(r)[k] !== cleanRules()[k]).length, name);
 });
