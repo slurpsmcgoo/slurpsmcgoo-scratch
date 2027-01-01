@@ -93,10 +93,13 @@ ${[[20, 0, '#ff8a5c'], [50, 10, '#ff5a3d'], [80, 2, '#ff8a5c']].map(([x, y, c]) 
 /** The same fish as a flat drawing, for buttons and gauges. Faces left. */
 /** Small, for beside a name: a cod with an aerial and a square eye, because nobody is in there. In the colour of the words. */
 export const botIcon = '<svg class="bot-mark" viewBox="0 0 34 26" role="img" aria-label="bot"><path fill="currentColor" d="M1 17c0-5 5-8 11-8 5 0 9 3 12 6l8-6-2 8 2 8-8-5c-3 3-7 5-12 5C6 25 1 22 1 17z"/><path d="M12 10V4" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="3" r="2.6" fill="currentColor"/><path fill="#04121c" d="M6 13h5v5H6z"/></svg>';
-export const codIcon = (body = '#c98f3c', extra = '') => `<svg viewBox="0 0 100 52" aria-hidden="true" ${extra}>
-<g stroke="#2a1c10" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-<path fill="${body}" d="M27 11 38 2l10 9zM50 12l9-7 9 9zM70 17l8-5 6 8zM50 40l9 9 7-11zM70 36l7 8 6-10zM84 26l14-13v26z"/>
-<path fill="${body}" d="M4 28C8 14 24 9 40 10c20 1 34 9 47 16-13 8-27 15-47 16C22 43 8 40 4 28z"/>
-<path fill="#fff4dc" stroke="none" d="M7 32c12 3 30 4 48 1 8-1 16-3 24-5-11 6-23 11-39 12-17 1-29-2-33-8z"/>
-<path fill="none" d="M4 30h9M14 41v7"/><path fill="none" stroke="#fff4dc" stroke-width="2" d="M36 22c14-3 30 1 46 4"/>
-<circle cx="22" cy="21" r="7" fill="#fff"/><circle cx="20" cy="21" r="3" fill="#2a1c10"/></g></svg>`;
+export const codIcon = (body = '#c98f3c', extra = '') => `<svg viewBox="0 0 100 54" aria-hidden="true" ${extra}>
+<g stroke="#2a1c10" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path fill="${body}" d="M85 26 98 10l-3 17 3 18-13-14z"/><path fill="${body}" d="M28 11 38 1l8 5 1 6zM50 11l9-8 7 6 1 8zM70 18l7-7 6 6v8zM50 44l6 9 8-5v-9zM68 38l5 9 8-7v-7z"/>
+<path fill="#000" stroke="none" opacity=".3" d="M87 26 97 13l-3 14 3 15-10-11zM30 11 38 3l6 4 1 4zM52 11l7-6 6 5v6zM71 18l6-5 4 5v6zM52 44l4 7 6-4v-7zM70 38l3 7 6-6v-5z"/>
+<path fill="${body}" d="M5 30 8 20l9-8 14-4 17 1 17 6 16 8 6 2v6l-9 3-16 7-17 5-18-1-13-4z"/>
+<path fill="#000" stroke="none" opacity=".14" d="M6 27l30 1 50 1v2l-9 3-16 7-16 4-18-1-13-4-7-8z"/>
+<path fill="#f6ecd8" stroke="none" d="M8 34l22 3 30-1 17-3-16 7-16 4.5-17-1-13-4z"/>
+<g fill="#000" stroke="none" opacity=".3"><circle cx="40" cy="14" r="1.7"/><circle cx="47" cy="15" r="1.7"/><circle cx="55" cy="18" r="1.7"/><circle cx="44" cy="28" r="1.7"/><circle cx="52" cy="29" r="1.7"/><circle cx="60" cy="30" r="1.7"/><circle cx="68" cy="30" r="1.5"/><circle cx="64" cy="21" r="1.5"/></g>
+<path fill="none" stroke="#fff4dc" stroke-width="2.2" d="M35 20l22 3 28 5"/><path fill="none" stroke-width="3" d="M6 31l10 1"/><path fill="#2a1c10" d="M38 34l15 7-4 3-13-6z"/>
+<ellipse cx="10" cy="17" rx="4.5" ry="6" fill="#fff"/><ellipse cx="23" cy="19" rx="7.5" ry="8.5" fill="#fff"/><ellipse cx="8.5" cy="17" rx="1.5" ry="3" fill="#2a1c10"/><ellipse cx="21.5" cy="19" rx="3" ry="4.6" fill="#2a1c10"/></g></svg>`;

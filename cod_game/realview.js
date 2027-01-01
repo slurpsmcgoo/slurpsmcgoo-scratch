@@ -9,7 +9,7 @@ const SAND = [0.50, 0.45, 0.36], COD = [0.43, 0.37, 0.22], SILVER = [0.55, 0.62,
 const $ = (id) => document.getElementById(id);
 
 /** next: the number of a question that hasn't been asked for a while, for Cod Life Trivia. gfx, sound: ours. touch: is it a phone? feel(): how far the view turns, 1 is normal. home(): back to the menu. */
-export function openReal({ gfx, sound, touch, turning, home, next, calm = false }) {
+export function openReal({ gfx, sound, touch, turning, home, next, calm = false, meant = (c) => c}) {
   const bed = gfx.bed(), things = gfx.rough(true, true), alive = gfx.fine(true), box = $('real'), veil = box.querySelector('canvas'), pen = veil.getContext('2d');
   const input = { x: 0, z: 0, yaw: 0, pitch: 0, burst: false }, keys = new Set(), hands = new Map(), rings = [], beaten = new Map();
   const snow = Array.from({ length: touch ? 90 : 140 }, () => [Math.random() * 9, Math.random() * 6, Math.random() * 9, Math.random() * TAU]);
@@ -63,8 +63,8 @@ export function openReal({ gfx, sound, touch, turning, home, next, calm = false 
   const lift = (e) => { const h = hands.get(e.pointerId); if (!h) return; hands.delete(e.pointerId); if (h.swims) input.x = input.z = 0; else if (h.far < 12 && e.timeStamp - h.at < 280) bolt = 1.6; };
   addEventListener('pointerup', lift);
   addEventListener('pointercancel', lift);
-  addEventListener('keydown', (e) => { if (!open) return; if (e.code === 'Escape') return rest(); if (playing()) { keys.add(e.code); if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); } });
-  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('keydown', (e) => { if (!open) return; if (e.code === 'Escape') return rest(); if (playing()) { keys.add(meant(e.code)); if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); } });
+  addEventListener('keyup', (e) => keys.delete(meant(e.code)));
   document.addEventListener('pointerlockchange', () => { if (open && !document.pointerLockElement) rest(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) rest(); });
   addEventListener('blur', () => { if (open && !touch) rest(); });

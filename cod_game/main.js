@@ -44,6 +44,7 @@ import { ALPHA, SERVER, ask, askPatiently, dial, serverVersion } from './live.js
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
 import { Guest, Host, VERSION, cleanName } from './online.js';
 import { openReal } from './realview.js';
+import { KEYS, bindKey, cleanKeys, free, meant, nameOn, namesOn, walking } from './keys.js';
 import { ACTIONS, bind, cleanPad, nameOf as buttonName, nextBox, readPad, wants } from './pad.js';
 import { STEPS, chip, crack, growth, shards, sheets, level as lookOf, setLevel, slab } from './looks.js';
 import { LISTS, SHELVES, fullest, isList, upNext } from './lists.js';
@@ -274,7 +275,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['arms', 'cday', 'going', 'setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'shelf', 'more', 'levels', 'spy', 'try', 'every', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'pads', 'leave', 'back'];
+const PARTS = ['arms', 'cday', 'going', 'setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'shelf', 'more', 'levels', 'spy', 'try', 'every', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'keys', 'pads', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   unpeek();
@@ -430,7 +431,7 @@ $('lists-too').innerHTML = `<button type="button" id="realistic" style="--c:#5f8
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
 /** trivia: with bottles on the bottom, and questions in them. */
 function codLife(trivia = false) {
-  ocean ??= openReal({ next: another, gfx, sound, touch, calm, turning: () => feel.look / 100, home: () => { if (asksLife()) history.replaceState(null, '', location.pathname); goHome(); } });
+  ocean ??= openReal({ meant: (c) => meant(bound, c), next: another, gfx, sound, touch, calm, turning: () => feel.look / 100, home: () => { if (asksLife()) history.replaceState(null, '', location.pathname); goHome(); } });
   mode = 'real';
   $('menu').hidden = $('hud').hidden = $('touch').hidden = true;
   document.body.classList.remove('front');
@@ -502,7 +503,8 @@ $('back').addEventListener('click', () => backTo());
 function openOptions() {
   const over = mode === 'over';
   backTo = net ? () => lobby(over) : () => goHome();
-  showMenu('Settings', `${HELP}${SERVER ? ' Cod counts visits and matches, but never who made them.' : ''}`, 'row', 'feel', 'sizes', 'pads', 'back', ...(SERVER && !net ? ['account-too'] : []));
+  showMenu('Settings', `${HELP()}${SERVER ? ' Cod counts visits and matches, but never who made them.' : ''}`.trim(), 'row', ...(touch ? [] : ['keys']), 'feel', 'sizes', 'pads', 'back', ...(SERVER && !net ? ['account-too'] : []));
+  showKeys(true);
   sizes();
   $('menu').scrollTop = 0;
 }
@@ -697,7 +699,7 @@ function startWatching(l) {
   store('cod-level', l);
   enter(createGame({ level, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules, bots: Math.min(NAMES.length, rules.mode === 'party' ? 12 : 64, rules.cods), ghost: true }), 0, true);
   if (six(g)) follow(1); // straight to the Six
-  tell(touch ? 'Left thumb flies where you look. Tap the arrows to follow a cod' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click to follow a cod, right-click to see through its eyes');
+  tell(touch ? 'Left thumb flies where you look. Tap the arrows to follow a cod' : `${walking(bound)} flies where you look. Click to follow a cod, right-click to see through its eyes`);
   lines.at(-1).until = clock + 9;
 }
 /** Better or worse bots, from now on. */
@@ -709,7 +711,7 @@ function regrade(l) {
   tell(LEVELS.find(([id]) => id === l)[2]);
 }
 /** mine: with our own loadout, and not with every weapon there is. */
-const toRange = (mine) => { const game = createRange((Date.now() % 1e9) | 0, mine ? cleanLoadout(saved('cod-loadout')) : null); game.ents[0].skin = skin; enter(game, 0); tell(mine ? `Shoot anything. ${touch ? 'Pause' : 'L'} to change your loadout` : `Shoot anything. ${touch ? 'Pause' : 'Press L, or pause,'} to try your own loadout`); };
+const toRange = (mine) => { const game = createRange((Date.now() % 1e9) | 0, mine ? cleanLoadout(saved('cod-loadout')) : null); game.ents[0].skin = skin; enter(game, 0); tell(mine ? `Shoot anything. ${touch ? 'Pause' : keyOf('loadout')} to change your loadout` : `Shoot anything. ${touch ? 'Pause' : `Press ${keyOf('loadout')}, or pause,`} to try your own loadout`); };
 $('range').addEventListener('click', () => toRange(false));
 $('reset').addEventListener('click', () => toRange(carries(g, self())));
 $('try').addEventListener('click', () => armsNow());
@@ -894,15 +896,16 @@ function levelCard() {
 /** Who won, in words. */
 const verdict = () => (six(g) && g.winner ? (g.won ? 'Cod Team Six is no more' : 'Cod Team Six got away') : g.wave ? `${fresh ? 'New record! ' : ''}You got to wave ${g.wave.n}` : g.won !== null ? `${TEAMS[g.won].name} win${!fly && self().team === g.won ? '. That’s you!' : ''}` : g.winner.id === seat ? 'You are the top cod!' : `${g.winner.name} is the top cod`);
 const triumph = () => !!fly || (g.wave ? !!fresh : g.won !== null ? self().team === g.won : g.winner.id === seat);
-const FLYING = touch ? 'Left thumb flies where you look, right thumb looks. The arrows follow a cod, and its name switches between behind it and its eyes.' : 'WASD flies where you look, Space and Shift go up and down, the wheel sets the speed. Click or E for the next cod, Q for the last, right-click or R for its eyes.';
-const HELP = touch ? 'Left thumb swims, right thumb aims. Push the left one only halfway and nobody hears you.' : 'WASD to swim, X to go slowly and make no noise, mouse to aim and fire, 1 to 0 or wheel to switch guns, R to reload, F to slap, G to throw, T for your other kind of grenade, E to swap the gun you hold for one on the ground, E also to get in and out of a tank, H to call the cod copter when you have one, and again to aim its gun, B for a map to aim the big guns on. Right-click changes shells in a tank, and otherwise fires another way: bursts from the cod gun, through walls with the Railcod, spinning up the minigun, one big lobbed rocket, both barrels, or a plate on its edge. Shift to slide, Space to jump.';
+const FLYING = () => (touch ? 'Left thumb flies, right thumb looks. The arrows follow a cod, and its name switches to its eyes.' : `${walking(bound)} flies where you look, ${keyOf('jump')} and ${keyOf('slide')} go up and down, the wheel sets the speed. E and Q follow a cod, R sees through its eyes.`);
+const HELP = () => (touch ? 'Left thumb swims, right thumb aims. Push the left one halfway to move quietly.' : '');
 $('levels').innerHTML = LEVELS.map(([id, name, sub], i) => `<button class="go" data-l="${id}">${codIcon(css(TINTS[[4, 5, 1, 3, 2][i]]))}<span>${name}<small>${sub}</small></span></button>`).join('');
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (!b) return; const l = b.dataset.l, q = asking; if (mode !== 'paused' && !viewing && choosesGuns(q)) openArms(() => (q ? quickPlay(q, l) : against(l))); else if (mode === 'paused' && fly) regrade(l); else if (viewing) startWatching(l); else if (asking) quickPlay(asking, l); else against(l); });
 $('resume').addEventListener('click', play);
 function pause() {
   if (mode !== 'play') return;
   mode = 'paused';
-  showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice waits while you’re here, but we’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING : HELP, 'resume', ...(line && !line.found ? ['elsewhere'] : []), ...(g.range ? ['try', ...(carries(g, self()) ? ['every'] : []), 'reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row', 'feel', 'sizes');
+  showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice waits while you’re here, but we’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP()}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING() : HELP(), 'resume', ...(line && !line.found ? ['elsewhere'] : []), ...(g.range ? ['try', ...(carries(g, self()) ? ['every'] : []), 'reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row', ...(touch || fly ? [] : ['keys']), 'feel', 'sizes');
+  showKeys(false);
   sizes();
   if (line) sayElsewhere(g.map.id);
   if (fly) markLevel();
@@ -1127,9 +1130,33 @@ function browse(box, now, fresh, dt) {
   if (fresh[0]) { sound.wake(); if (i >= 0 && !at.matches('select,input:not([type=checkbox],[type=radio])')) at.click(); }
   if (fresh[1]) { if (mode === 'paused') return play(); (['back', 'leave'].map($).find((e) => !e.hidden && e.offsetParent && !(mode === 'over' || net)))?.click(); }
 }
+let bound = cleanKeys(saved('cod-keys')), learningKey = null; // which keys have been changed, and what is waiting for one
+/** What to press for something, in words or as a little key. */
+const keyOf = (id) => nameOn(bound, id), kbd = (id) => (touch ? '' : `<kbd>${safe(keyOf(id))}</kbd> `);
+function showKeys(open = $('keys').firstElementChild?.open) {
+  $('keys').innerHTML = `<details${open ? ' open' : ''}><summary>Keys and mouse</summary><p>Click one, then press the key you want. Middle and side mouse buttons work too.</p>
+    <div class="binds">${KEYS.map(([id, name]) => `<div><span>${name}</span><button type="button" data-key="${id}"${learningKey === id ? ' class="wait"' : ''}>${learningKey === id ? 'Press a key…' : safe(namesOn(bound, id))}</button></div>`).join('')}
+    ${[['Aim', 'Mouse'], ['Fire', 'Left click'], ['Sights, or other fire', 'Right click'], ['Change gun', '1 to 0, or wheel'], ['Pause', 'Esc']].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>
+    <button type="button" class="alt" data-keys-reset>Reset keys</button></details>`;
+}
+function learnKey(code) {
+  if (code === 'Escape') learningKey = null; else {
+    if (!free(code)) { $('note').textContent = 'That key can’t be changed. Try another.'; return; }
+    $('note').textContent = '';
+    bound = bindKey(bound, learningKey, code); learningKey = null; keys.clear();
+    store('cod-keys', JSON.stringify(bound)); sound.pick();
+  }
+  showKeys(true);
+}
+$('keys').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-key]')?.dataset.key;
+  if (id) { learningKey = learningKey === id ? null : id; showKeys(true); }
+  if (e.target.closest('[data-keys-reset]')) { bound = {}; learningKey = null; keys.clear(); store('cod-keys', '{}'); showKeys(true); }
+});
+addEventListener('keydown', (e) => { if (!learningKey || $('keys').hidden) { learningKey = null; return; } e.preventDefault(); e.stopImmediatePropagation(); learnKey(e.code); }, true);
 function showPads() {
   const box = $('pads');
-  if (!box.childElementCount) box.innerHTML = '<h2>Controller</h2><p></p><div id="pad-list"></div>';
+  if (!box.childElementCount) box.innerHTML = '<h2>Controller</h2><p></p><div id="pad-list" class="binds"></div>';
   box.querySelector('p').textContent = !('getGamepads' in navigator) ? 'This browser can’t use controllers.' : seenPad ? 'Press a button here, then the one you want on the controller.' : 'Connect one by Bluetooth or cable, then press any button on it. Xbox, PlayStation and most others work.';
   $('pad-list').innerHTML = `${ACTIONS.map(([id, name]) => `<div><span>${name}</span><button type="button" data-bind="${id}">${learning === id ? 'Press a button…' : buttonName(padding.on[id], padId)}</button></div>`).join('')}
     ${[['speed', 'Look speed', 20, 300, 5], ['dead', 'Dead zone in the sticks', 4, 40, 1]].map(([k, name, lo, hi, by]) => `<label><span>${name}</span><output>${padding[k]}%</output><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${by}" value="${padding[k]}"></label>`).join('')}
@@ -2296,30 +2323,39 @@ const look = (dx, dy, k) => {
   input.yaw -= dx * k;
   input.pitch = Math.max(-1.3, Math.min(1.3, input.pitch - dy * k));
 };
-addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') pause();
+/** A key, or a spare button of the mouse. From here on it goes by what it is for, whichever key that is on (keys.js); `raw` is the key itself, for what can't be changed. */
+function onKey(e) {
+  const raw = e.code, code = meant(bound, raw);
+  if (raw === 'Escape') pause();
   if (mode !== 'play') return;
-  if (trip && ['Space', 'Enter'].includes(e.code)) { e.preventDefault(); return skipTour(); }
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-  if (!fly && mode === 'play' && !e.repeat && ['KeyE', 'KeyQ'].includes(e.code) && watched()) return nextMate(e.code === 'KeyE' ? 1 : -1);
-  if (fly) { if (!e.repeat) { if (e.code === 'KeyE') follow(1); if (e.code === 'KeyQ') follow(-1); if (e.code === 'KeyR') swap(); } keys.add(e.code); return; }
-  if (['KeyG', 'KeyQ'].includes(e.code) && !e.repeat) input.toss = true;
-  if (['KeyF', 'KeyV'].includes(e.code) && !e.repeat) input.slap = true;
-  if (e.code === 'KeyE' && !e.repeat) input.grab = true;
-  if (e.code === 'KeyR' && !e.repeat) { if (self().tank) input.load = true; else input.refill = true; } // in a tank, the other kind of shell
-  if (e.code === 'KeyH' && !e.repeat) input.call = true;
-  if (e.code === 'KeyB' && !e.repeat) point();
-  if (study && !study.done) { if (/^(Digit|Numpad)[1-4]$/.test(e.code) && !e.repeat) { e.preventDefault(); return reply(+e.code.slice(-1) - 1); } if (['Space', 'Enter'].includes(e.code) && !e.repeat) { e.preventDefault(); return onwards(); } }
-  if (picksKit() && !e.repeat && (front(g) || six(g)) && /^Digit[56]$/.test(e.code)) { const t = +e.code[5] - 5; if (t !== self().team) pickSide(t); return; }
-  if (picksKit() && !e.repeat && !six(g)) { const map = !!self().dead && g.sectors.length > 0 && !front(g); if (map && e.code === 'KeyC') return suit((classOf(self()) + 1) % CLASSES.length); if (!map && /^Digit[1-4]$/.test(e.code)) return suit(+e.code[5] - 1); }
-  if (/^Digit\d$/.test(e.code) && self().dead && g.sectors.length) return choose(+e.code[5] - 1);
-  if (e.code === 'KeyL' && !e.repeat && (g.range || (carries(g, self()) && !six(g)))) return armsNow();
-  if (e.code === 'KeyZ' && !e.repeat) input.blast = true;
-  if (e.code === 'KeyN' && !e.repeat) input.torch = true;
-  if (e.code === 'KeyT' && !e.repeat && carries(g, self())) return otherPouch();
-  if (/^Digit[12]$/.test(e.code) && carries(g, self())) return take(PRIME + +e.code[5] - 1);
-  if (/^Digit\d$/.test(e.code)) take((+e.code[5] + 9) % 10);
-  keys.add(e.code);
+  if (trip && ['Space', 'Enter'].includes(raw)) { e.preventDefault(); return skipTour(); }
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(raw)) e.preventDefault();
+  if (!fly && mode === 'play' && !e.repeat && ['KeyE', 'KeyQ'].includes(raw) && watched()) return nextMate(raw === 'KeyE' ? 1 : -1);
+  if (fly) { if (!e.repeat) { if (raw === 'KeyE') follow(1); if (raw === 'KeyQ') follow(-1); if (raw === 'KeyR') swap(); } keys.add(code); return; }
+  if (['KeyG', 'KeyQ'].includes(code) && !e.repeat) input.toss = true;
+  if (['KeyF', 'KeyV'].includes(code) && !e.repeat) input.slap = true;
+  if (code === 'KeyE' && !e.repeat) input.grab = true;
+  if (code === 'KeyR' && !e.repeat) { if (self().tank) input.load = true; else input.refill = true; } // in a tank, the other kind of shell
+  if (code === 'KeyH' && !e.repeat) input.call = true;
+  if (code === 'KeyB' && !e.repeat) point();
+  if (study && !study.done) { if (/^(Digit|Numpad)[1-4]$/.test(code) && !e.repeat) { e.preventDefault(); return reply(+code.slice(-1) - 1); } if (['Space', 'Enter'].includes(raw) && !e.repeat) { e.preventDefault(); return onwards(); } }
+  if (picksKit() && !e.repeat && (front(g) || six(g)) && /^Digit[56]$/.test(code)) { const t = +code[5] - 5; if (t !== self().team) pickSide(t); return; }
+  if (picksKit() && !e.repeat && !six(g)) { const map = !!self().dead && g.sectors.length > 0 && !front(g); if (map && raw === 'KeyC') return suit((classOf(self()) + 1) % CLASSES.length); if (!map && /^Digit[1-4]$/.test(code)) return suit(+code[5] - 1); }
+  if (/^Digit\d$/.test(code) && self().dead && g.sectors.length) return choose(+code[5] - 1);
+  if (code === 'KeyL' && !e.repeat && (g.range || (carries(g, self()) && !six(g)))) return armsNow();
+  if (code === 'KeyZ' && !e.repeat) input.blast = true;
+  if (code === 'KeyN' && !e.repeat) input.torch = true;
+  if (code === 'KeyT' && !e.repeat && carries(g, self())) return otherPouch();
+  if (/^Digit[12]$/.test(code) && carries(g, self())) return take(PRIME + +code[5] - 1);
+  if (/^Digit\d$/.test(code)) take((+code[5] + 9) % 10);
+  keys.add(code);
+}
+addEventListener('keydown', onKey);
+for (const [type, down] of [['mousedown', true], ['mouseup', false], ['auxclick', false]]) addEventListener(type, (e) => { // the middle button and those at the side
+  if (![1, 3, 4].includes(e.button) || (mode !== 'play' && !learningKey)) return;
+  const code = `Mouse${e.button}`;
+  e.preventDefault();
+  if (down && learningKey) learnKey(code); else if (down) onKey({ code, repeat: false, preventDefault() {} }); else keys.delete(meant(bound, code));
 });
 /** Where to come back to: a sector, or -1 for home. */
 function choose(s) {
@@ -2387,7 +2423,7 @@ function showKit() {
   c.classList.toggle('aside', !!map);
   c.classList.toggle('own', carries(g, me) && !early); // above the thumbs' buttons, on a phone held upright
   if (carries(g, me) && !six(g)) {
-    const now = cleanLoadout(me.next ?? me.lo), html = `<button type="button" data-arms>${touch ? '' : '<kbd>L</kbd> '}Loadout<small>${ARMS[now[0]].name}, ${ARMS[now[2]].name}</small></button>${((all) => (all.some(Boolean) ? `<div class="favs">${all.map((l, n) => (l ? `<button type="button" data-fav="${n}" aria-pressed="${same(l, now)}" aria-label="Favourite ${n + 1}: ${short(l)}, ${ARMS[l[2]].name}"><b>${n + 1}</b><small>${short(l)}</small></button>` : '')).join('')}</div>` : ''))(favourites())}`;
+    const now = cleanLoadout(me.next ?? me.lo), html = `<button type="button" data-arms>${kbd('loadout')}Loadout<small>${ARMS[now[0]].name}, ${ARMS[now[2]].name}</small></button>${((all) => (all.some(Boolean) ? `<div class="favs">${all.map((l, n) => (l ? `<button type="button" data-fav="${n}" aria-pressed="${same(l, now)}" aria-label="Favourite ${n + 1}: ${short(l)}, ${ARMS[l[2]].name}"><b>${n + 1}</b><small>${short(l)}</small></button>` : '')).join('')}</div>` : ''))(favourites())}`;
     if (kitted !== html) c.innerHTML = kitted = html;
     return;
   }
@@ -2495,7 +2531,7 @@ addEventListener('wheel', (e) => {
   const n = WEAPONS.length;
   for (let i = 1; i < n; i++) { const w = (input.w + (e.deltaY > 0 ? i : n - i)) % n; if (usable(g, self(), w)) return take(w); }
 }, { passive: true });
-addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('keyup', (e) => { keys.delete(meant(bound, e.code)); keys.delete(e.code); });
 addEventListener('blur', () => { keys.clear(); input.fire = false; });
 let locked = false;
 document.addEventListener('pointerlockchange', () => {
@@ -2516,7 +2552,7 @@ function point() {
   sound.change();
 }
 function press(e, role) {
-  if (mode !== 'play' || trip) return;
+  if (mode !== 'play' || trip || (e.pointerType === 'mouse' && ![0, 2].includes(e.button))) return;
   e.preventDefault();
   if (pointing && (role === 'fire' || (e.pointerType === 'mouse' && document.pointerLockElement))) { // fire: there. The other button: never mind
     if (e.button === 2) return point();
@@ -2805,13 +2841,13 @@ function hud(me) {
   $('pouch').hidden = !mineNow || me.dead > 0;
   if (mineNow) { // on a keyboard: what G throws, and what T changes to
     const other = NADES[me.lo[4 + (me.second ? 0 : 1)]];
-    $('pouch').innerHTML = touch ? `${pouchName(mineNow)} <b>${have}</b>` : `<kbd>G</kbd> ${pouchName(mineNow)} <b>${have}</b> <small><kbd>T</kbd> ${pouchName(other)} ${me.second ? me.nades : me.nades2}</small>`;
+    $('pouch').innerHTML = touch ? `${pouchName(mineNow)} <b>${have}</b>` : `${kbd('toss')}${pouchName(mineNow)} <b>${have}</b> <small>${kbd('pouch')}${pouchName(other)} ${me.second ? me.nades : me.nades2}</small>`;
   }
   const set = g.mines?.length ? charges(g, me).length : 0;
   $('bang').hidden = !set || me.dead > 0;
-  if (set) $('bang').innerHTML = `${touch ? '' : '<kbd>Z</kbd> '}Detonate <b>${set}</b>`;
+  if (set) $('bang').innerHTML = `${kbd('blast')}Detonate <b>${set}</b>`;
   $('torch').hidden = me.torch === undefined || me.dead > 0 || fly;
-  if (me.torch !== undefined && $('torch').getAttribute('aria-pressed') !== String(!!me.torch)) { $('torch').setAttribute('aria-pressed', !!me.torch); $('torch').innerHTML = `${touch ? '' : '<kbd>N</kbd> '}Light ${me.torch ? 'on' : 'off'}`; }
+  if (me.torch !== undefined && $('torch').getAttribute('aria-pressed') !== String(!!me.torch)) { $('torch').setAttribute('aria-pressed', !!me.torch); $('torch').innerHTML = `${kbd('torch')}Light ${me.torch ? 'on' : 'off'}`; }
   $('dazzle').style.opacity = me.dazed > 0 && !me.dead && !fly ? Math.min(calm ? 0.85 : 1, me.dazed * 0.8).toFixed(2) : 0;
   $('toss').style.color = mineNow ? POUCH[me.lo[4 + (me.second ? 1 : 0)]] : '';
   const bag = mineNow ? mineNow.many : Math.max(g.rules.nades, me.nades); // Cod School starts you with none, and gives some for a right answer
@@ -2819,9 +2855,9 @@ function hud(me) {
   $('toss').hidden = !bag && !me.tank;
   const cop = copterOf(g, me), mineUp = !!cop && !me.dead && !fly && !demo();
   document.body.classList.toggle('gunner', mineUp && !!cop.man);
-  const key = touch ? 'Tap' : 'Press H'; // the badge that says there is one
+  const key = touch ? 'Tap' : `Press ${keyOf('call')}`; // the badge that says there is one
   $('chop').hidden = !me.copter && !mineUp;
-  const word = touch ? 'Tap' : 'Press B', ours = g.salvo?.by === seat;
+  const word = touch ? 'Tap' : `Press ${keyOf('strike')}`, ours = g.salvo?.by === seat;
   $('strike').hidden = !me.salvo && !ours;
   $('strike').classList.toggle('wait', !!g.salvo && !ours);
   $('strike').classList.toggle('on', pointing);
@@ -2834,13 +2870,13 @@ function hud(me) {
   $('armour').hidden = !mount;
   if (mount) {
     $('armour').querySelector('b').textContent = `${calledOf(mount)} ${Math.ceil((mount.hp / modelOf(mount).tough) * 100)}%`;
-    $('armour').querySelector('small').textContent = g.rally && me.tank ? `Boost ${Math.round((mount.boost ?? 0) * 100)}%. ${touch ? 'The red button uses it, jump is the handbrake' : 'Mouse or Shift uses it, Space is the handbrake, R puts you back on the road'}` : g.rally ? `${shut ? 'Look out of your own window to fire' : 'Your hits fill the boost'}. ${touch ? 'Tap' : 'E'} to take the wheel` : sits ? `${shut ? 'Look out of your own window to fire' : 'You’re riding'}. ${touch ? 'Tap' : 'E'} to ${mount.by < 0 ? 'take the wheel' : 'get out'}, ${touch ? 'jump' : 'Space'} for another seat` : up ? `${!hard() ? 'You’re on the gun' : g.t < (mount.fed ?? 0) ? 'Changing the belt' : `${beltLeft(g, mount)} left on the belt`}. ${touch ? 'Tap' : 'E'} to ${job(g, me, mount) === 'wheel' ? 'take the wheel' : 'get out'}${mount.crew && !touch ? ', Space for a seat' : ''}` : `${!modelOf(mount).shell ? (mount.cargo ? 'Take it to one of your depots' : 'Somebody else fires') : mount.ap ? 'Armour-piercing' : 'High explosive'}${me.cool > 0 && modelOf(mount).shell ? ', loading' : ''}. ${!modelOf(mount).shell || (touch && !hard()) ? '' : `${touch ? 'Grenade button' : 'R'} for ${mount.ap ? 'high explosive' : 'armour-piercing'}. `}${touch ? 'Tap' : 'E'} to get out`;
+    $('armour').querySelector('small').textContent = g.rally && me.tank ? `Boost ${Math.round((mount.boost ?? 0) * 100)}%. ${touch ? 'The red button uses it, jump is the handbrake' : `Mouse or ${keyOf('slide')} uses it, ${keyOf('jump')} is the handbrake, ${keyOf('reload')} puts you back on the road`}` : g.rally ? `${shut ? 'Look out of your own window to fire' : 'Your hits fill the boost'}. ${touch ? 'Tap' : keyOf('use')} to take the wheel` : sits ? `${shut ? 'Look out of your own window to fire' : 'You’re riding'}. ${touch ? 'Tap' : keyOf('use')} to ${mount.by < 0 ? 'take the wheel' : 'get out'}, ${touch ? 'jump' : keyOf('jump')} for another seat` : up ? `${!hard() ? 'You’re on the gun' : g.t < (mount.fed ?? 0) ? 'Changing the belt' : `${beltLeft(g, mount)} left on the belt`}. ${touch ? 'Tap' : keyOf('use')} to ${job(g, me, mount) === 'wheel' ? 'take the wheel' : 'get out'}${mount.crew && !touch ? `, ${keyOf('jump')} for a seat` : ''}` : `${!modelOf(mount).shell ? (mount.cargo ? 'Take it to one of your depots' : 'Somebody else fires') : mount.ap ? 'Armour-piercing' : 'High explosive'}${me.cool > 0 && modelOf(mount).shell ? ', loading' : ''}. ${!modelOf(mount).shell || (touch && !hard()) ? '' : `${touch ? 'Grenade button' : keyOf('reload')} for ${mount.ap ? 'high explosive' : 'armour-piercing'}. `}${touch ? 'Tap' : keyOf('use')} to get out`;
     $('armour').querySelector('i').style.width = `${g.rally && me.tank ? (mount.boost ?? 0) * 100 : (mount.hp / modelOf(mount).tough) * 100}%`;
     $('armour').classList.toggle('low', mount.hp < modelOf(mount).tough * 0.3);
   }
   $('grab').hidden = !lying && !ride;
-  if (ride) $('grab').innerHTML = `${touch ? '' : '<kbd>E</kbd> '}${job(g, me, ride) === 'seat' ? `Ride in ${ride.by >= 0 ? `${safe(g.ents[ride.by].name)}’s` : 'the'} ${calledOf(ride).toLowerCase()}` : job(g, me, ride) === 'gun' ? !modelOf(ride).wheel ? 'Get on the machine gun' : `Man the gun on ${safe(g.ents[ride.by].name)}’s ${calledOf(ride).toLowerCase()}` : ride.by < 0 ? (modelOf(ride).fast ? `Drive the ${calledOf(ride).toLowerCase()}` : 'Get on the anti-tank gun') : `Take the ${calledOf(ride).toLowerCase()} from ${safe(g.ents[ride.by].name)}`}`;
-  if (lying) $('grab').innerHTML = `${touch ? '' : '<kbd>E</kbd> '}Swap ${GUNS[kindOf(me.w)]} for ${GUNS[lying.kind]}`;
+  if (ride) $('grab').innerHTML = `${kbd('use')}${job(g, me, ride) === 'seat' ? `Ride in ${ride.by >= 0 ? `${safe(g.ents[ride.by].name)}’s` : 'the'} ${calledOf(ride).toLowerCase()}` : job(g, me, ride) === 'gun' ? !modelOf(ride).wheel ? 'Get on the machine gun' : `Man the gun on ${safe(g.ents[ride.by].name)}’s ${calledOf(ride).toLowerCase()}` : ride.by < 0 ? (modelOf(ride).fast ? `Drive the ${calledOf(ride).toLowerCase()}` : 'Get on the anti-tank gun') : `Take the ${calledOf(ride).toLowerCase()} from ${safe(g.ents[ride.by].name)}`}`;
+  if (lying) $('grab').innerHTML = `${kbd('use')}Swap ${GUNS[kindOf(me.w)]} for ${GUNS[lying.kind]}`;
   $('mag').classList.toggle('off', me.w > 0 || slapping(g, me));
   $('guns').hidden = !(g.rules.arms & (g.rules.arms - 1));
   $('slide').hidden = !g.rules.slide;
@@ -3309,7 +3345,7 @@ function confirmed() {
 let refilled = -9;
 /** The big guns: somebody can call them, or has. */
 function salvoNews({ what }, who) {
-  const mine = who.id === seat, ours = mine || allies(g, who, self()), how = touch ? 'Tap the red badge' : 'Press B';
+  const mine = who.id === seat, ours = mine || allies(g, who, self()), how = touch ? 'Tap the red badge' : `Press ${keyOf('strike')}`;
   if (what === 'lies') { sound.gold(); return tell('An artillery strike is up for grabs, off to one side'); }
   if (what === 'give' && mine) { sound.gold(); banner('Artillery ready!', `${how}, then pick a spot on the map`); }
   if (what === 'call') banner('Artillery!', mine ? 'The guns have it. Keep your distance' : ours ? `${label(who)} called it. Keep off the red ring` : `${label(who)} called it. Get away from the red ring`);
@@ -3532,7 +3568,7 @@ function cannonShot(e, playing, near) {
 function tankNews({ what, by, tank: i, x, y, z, from }, who) {
   const mine = who.id === seat;
   if (g.rally && ['in', 'gun', 'seat'].includes(what)) { if (mine && g.t > 1) tell(what === 'in' ? 'You’re at the wheel' : what === 'gun' ? 'You’re on the roof gun' : 'You’re at a window'); return; }
-  if (what === 'in' && mine) { sound.pick(); const t = g.tanks[i], armed = modelOf(t).shell; banner(`You have a ${calledOf(t).toLowerCase()}!`, touch ? `Left thumb drives${armed ? ', right thumb aims' : ''}. Drive over them` : `WASD to drive, ${armed ? 'mouse to aim, ' : ''}E to get out. Drive over them`); if (from >= 0) tell(`${g.ents[from].name} is out`); }
+  if (what === 'in' && mine) { sound.pick(); const t = g.tanks[i], armed = modelOf(t).shell; banner(`You have a ${calledOf(t).toLowerCase()}!`, touch ? `Left thumb drives${armed ? ', right thumb aims' : ''}. Drive over them` : `${walking(bound)} to drive, ${armed ? 'mouse to aim, ' : ''}${keyOf('use')} to get out. Drive over them`); if (from >= 0) tell(`${g.ents[from].name} is out`); }
   if (what === 'in' && from === seat) tell(`${label(who)} took your ${calledOf(g.tanks[i]).toLowerCase()}`);
   if (what === 'seat' && mine) { sound.pick(); tell(modelOf(g.tanks[i]).field ? 'You’re at a window. Fire out of your own side' : 'You’re in the back. Fire any way you like'); }
   if (what === 'gun' && mine) { sound.pick(); banner('You’re on the machine gun', `Hold ${touch ? 'the red button' : 'the mouse button'} to fire. You can be hit up here`); }
@@ -3551,8 +3587,8 @@ const VOICE = [0, 1, 2, 2, 0, 1, 0, 1, 2]; // which throat each kind has
 const bites = new Map(), risen = new Map(), swells = new Map(), rears = new Map(); // zombies: when each last bit, and came up
 function copterNews({ what, by, x, y, z }, who) {
   const mine = who.id === seat, ours = mine || allies(g, who, self());
-  if (what === 'give' && mine) { sound.gold(); banner('Cod copter ready!', `${touch ? 'Tap the gold badge' : 'Press H'} to call it`); }
-  if (what === 'call') { sound.pick(); banner('Cod copter!', mine ? `It fires by itself. ${touch ? 'Tap the gold badge' : 'Press H'} to aim it` : ours ? `${label(who)}’s, on our side` : `${label(who)}’s. Get under something, or shoot it down`); }
+  if (what === 'give' && mine) { sound.gold(); banner('Cod copter ready!', `${touch ? 'Tap the gold badge' : `Press ${keyOf('call')}`} to call it`); }
+  if (what === 'call') { sound.pick(); banner('Cod copter!', mine ? `It fires by itself. ${touch ? 'Tap the gold badge' : `Press ${keyOf('call')}`} to aim it` : ours ? `${label(who)}’s, on our side` : `${label(who)}’s. Get under something, or shoot it down`); }
   if (what === 'lies') { sound.gold(); return tell('A cod copter is up for grabs in the middle'); }
   if (what === 'gone' && mine) tell('Your cod copter has gone home');
   if (what !== 'down') return;
@@ -3775,8 +3811,8 @@ function react(events, playing) {
       else if (e.id !== seat) dented = `${r1(e.amount)} of ${MAX_HP} health at ${Math.round(Math.hypot(who.x - me.x, who.z - me.z))} m${e.left > 0 ? `, ${r1(e.left)} left` : ', codded'}`;
     } else if (e.type === 'pick') {
       if (e.id === seat && playing && e.earned && !(e.full && g.t - refilled < 1)) { refilled = e.full ? g.t : -9; tell(e.full ? 'Everything refilled' : `Earned: ${WEAPONS[{ rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9, musket: 10 }[e.kind]].name}`); }
-      if (e.id === seat && playing && e.kind === 'salvo') banner('Artillery ready!', `${touch ? 'Tap the red badge' : 'Press B'}, then pick a spot on the map`);
-      if (e.id === seat && playing && e.kind === 'copter') banner('Cod copter ready!', `${touch ? 'Tap the gold badge' : 'Press H'} to call it`);
+      if (e.id === seat && playing && e.kind === 'salvo') banner('Artillery ready!', `${touch ? 'Tap the red badge' : `Press ${keyOf('strike')}`}, then pick a spot on the map`);
+      if (e.id === seat && playing && e.kind === 'copter') banner('Cod copter ready!', `${touch ? 'Tap the gold badge' : `Press ${keyOf('call')}`} to call it`);
       if (e.id === seat && playing && e.kind === 'ammo') { sound.reload(); tell('Picked up ammo'); } else if (e.id === seat && playing) { sound.pick(); if (e.lost !== undefined && !e.earned) { input.w = numberOf(e.kind); sound.change(); } const w = e.full ? 0 : { rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9, musket: 10 }[e.kind]; if (w && !e.had && (MIGHT.indexOf(w) > MIGHT.indexOf(input.w) || !usable(g, self(), input.w))) take(w); }
     } else if (e.type === 'bomb') {
       if (playing) bombNews(e, who);

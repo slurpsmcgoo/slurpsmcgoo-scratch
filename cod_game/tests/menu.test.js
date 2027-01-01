@@ -23,3 +23,11 @@ test('nothing half made is shown while the game loads, and all of it once it has
   assert.ok(page.includes('<body class="loading">') && /\.loading>:not\(script\)\{visibility:hidden!important\}/.test(page));
   assert.equal(main.split("classList.remove('loading')").length, 3, 'with 3D, and without');
 });
+test('the loading screen knows how many scripts there are, and is out of the way afterwards', () => {
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), seen = new Set(['loading.js']);
+  const go = (f) => { if (seen.has(f)) return; seen.add(f); for (const m of read(f).matchAll(/(?:^|\n)\s*(?:import|export)[^;]*?from\s*'\.\/([\w.-]+\.js)'/g)) go(m[1]); };
+  go('main.js');
+  assert.equal(+read('loading.js').match(/FILES = (\d+)/)[1], seen.size);
+  const page = read('index.html'); assert.ok(page.indexOf('id="loading"') < page.indexOf('loading.js') && page.indexOf('src="./loading.js"') < page.indexOf('src="./main.js"'));
+  assert.match(page, /#loading\{[^}]*visibility:visible!important/);
+});
