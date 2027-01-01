@@ -95,7 +95,7 @@ test('skins are won gun by gun, and each has one of its own', () => {
   assert.equal(OWN.length, ARMS.length);
   assert.equal(new Set(OWN.map((q) => q.name)).size, ARMS.length);
   assert.ok(WRAPS.every((q, w) => w === 0 || q.at > WRAPS[w - 1].at || q.at >= WRAPS[w - 1].at));
-  assert.ok(wrapped(0, 0) && !wrapped(1, 9) && wrapped(1, 10) && !wrapped(WRAPS.length - 1, 999) && wrapped(WRAPS.length - 1, 1000));
+  assert.ok(wrapped(0, 0) && !wrapped(1, 9) && wrapped(1, 10) && !wrapped(WRAPS.length - 1, 2499) && wrapped(WRAPS.length - 1, 2500));
   assert.equal(wrapOf(3, 0), null);
   for (const [i] of ARMS.entries()) for (let w = 1; w < WRAPS.length; w++) assert.ok(wrapOf(i, w).skin.body && wrapOf(i, w).name.length > 2);
   assert.deepEqual(cleanLoadout([2, 0, 8, 0, 0, 1, 999, -1]).slice(6), [0, 0]);

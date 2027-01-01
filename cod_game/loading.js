@@ -1,7 +1,7 @@
 // What there is to look at while the rest arrives: a cod that eats its way along a row of smaller ones, one for each bit of Cod that has come, and gets fatter. Poke it.
 // A plain script, so that it runs before everything else, and by itself: nothing in the game knows about it but the `loading` class on the page.
 (() => {
-  const FILES = 68; // how many scripts the game is in: tests/menu.test.js counts them
+  const FILES = 69; // how many scripts the game is in: tests/menu.test.js counts them
   const LINES = ['Untangling the nets', 'Salting the roe', 'Teaching cod to aim', 'Putting the eyes on', 'Waking up the bottom feeders', 'Counting fins', 'Counting fins again', 'Loading the cod with cod', 'Asking the cod to hold still',
     'Stacking cod into walls', 'Ironing the chowder', 'Filling the sea', 'Hiding the lemons', 'Blaming the haddock', 'Polishing the sun, which is a cod', 'Checking both sides of the cod', 'Training the recoil out', 'Apologising to the herring'];
   const box = document.getElementById('loading'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, made = (n, c) => { const e = document.createElement(n); e.className = c; return e; };

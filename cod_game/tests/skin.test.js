@@ -43,7 +43,7 @@ test('a trophy for every ten waves up to a hundred, which nobody has until then'
   for (const [, t] of THEMES) assert.ok(mayUse(0, t));
   for (let i = 0; i < 200; i++) assert.ok(mayUse(0, randomSkin()));
   assert.deepEqual([nextTrophy(0)[0], nextTrophy(10)[0], nextTrophy(99)[0], nextTrophy(100)], [10, 20, 100, undefined]);
-  assert.ok(PATTERNS.length === FREE + 10 + 3 && GEAR.length === 24);
+  assert.ok(PATTERNS.length === FREE + 10 + 6 && GEAR.length === 33);
 });
 
 test('levels bring looks, one at a time, that nobody has before then', () => {
@@ -61,7 +61,7 @@ test('levels bring looks, one at a time, that nobody has before then', () => {
   assert.equal(seen.size, REWARDS.length);
   for (const part of ['gun', 'burst']) for (let i = 1; i < lists[part].length; i++) assert.ok(seen.has(`${part}${i}`), `${part} ${i} can be had`);
   assert.deepEqual([cleanSkin({ ...base, gun: 99, burst: 'x' }).gun, cleanSkin({ ...base, gun: 0 }).gun], [undefined, undefined]);
-  assert.deepEqual([nextReward(1)[0], nextReward(50)], [2, undefined]);
+  assert.deepEqual([nextReward(1)[0], nextReward(50)[0], nextReward(100)], [2, 55, undefined]);
 
 });
 test('the halo is the owner’s alone: nobody can win it, and the server takes it off anyone else', async () => {
@@ -79,7 +79,7 @@ test('the halo is the owner’s alone: nobody can win it, and the server takes i
 });
 
 test('hats for trying things: each has one way to win it, that can be done, and nothing else brings it', () => {
-  const all = Object.fromEntries([...MAPS.map((m) => [`on.${m.id}`, 1]), ...['solo', 'teams', 'flag', 'sectors', 'bomb', 'party', 'zombies', 'ranked'].map((m) => [`in.${m}`, 3]), ...'shot rail rocket shell plate zap mini smg snipe saw nade slap copter garand tommy'.split(' ').map((w) => [`with.${w}`, 60]), ['with.slap', 400], ['made.own', 1], ['best.perfect', 1], ['best.shared', 1], ['sectors', 10], ['best.streak', 10]]);
+  const all = Object.fromEntries([...MAPS.map((m) => [`on.${m.id}`, 1]), ...['solo', 'teams', 'flag', 'sectors', 'bomb', 'party', 'zombies', 'ranked'].map((m) => [`in.${m}`, 3]), ...'shot rail rocket shell plate zap mini smg snipe saw nade slap copter garand tommy'.split(' ').map((w) => [`with.${w}`, 60]), ['with.slap', 1000], ['wins', 25], ['captures', 10], ['deaths', 100], ['finished', 50], ['waves', 20], ['seconds', 18000], ['coddayums', 10], ['kills.bots', 500], ['plants', 6], ['defuses', 4], ['in.ranked', 10], ['made.own', 1], ['best.perfect', 1], ['best.shared', 1], ['sectors', 10], ['best.streak', 10]]);
   assert.equal(wonBy(all).size, FEATS.length);
   assert.equal(wonBy({}).size, 0);
   assert.equal(wonBy(null).size, 0);
@@ -91,7 +91,7 @@ test('hats for trying things: each has one way to win it, that can be done, and 
     assert.ok(f.at({})[0] === 0 && f.at(all)[0] === f.at(all)[1] && !f.left?.(all).length);
   }
   assert.ok(!FEATS.some((f) => f.prize.join() === `face,${GOGGLES}`), 'nobody can win the goggles');
-  for (let i = 0; i < GEAR.length; i++) for (const face of [0, 1, 2, 3]) { const list = []; dress(list, i, [0, 0, 0], [0, 0, 0], [1, 1, 1], { face, bend: [0.4, 5, 0, 1] }); assert.ok(list.every(Number.isFinite) && list.length / 24 < 130, `${GEAR[i]}: ${list.length / 24}`); }
+  for (let i = 0; i < GEAR.length; i++) for (const face of FACES.keys()) { const list = []; dress(list, i, [0, 0, 0], [0, 0, 0], [1, 1, 1], { face, bend: [0.4, 5, 0, 1] }); assert.ok(list.every(Number.isFinite) && list.length / 24 < 130, `${GEAR[i]}: ${list.length / 24}`); }
 });
 test('a minute in a match counts as having tried it', () => {
   const at = triedIn({ map: { id: 'city' }, rules: { mode: 'flag' } }, true);

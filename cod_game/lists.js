@@ -1,5 +1,6 @@
 // The kinds of match there are to play with one tap, and what comes next in each. They run by themselves, on the
 // server or on this device: nobody hosts, and bots fill the empty places. Pure.
+import { someSilly } from './silly.js';
 import { cleanRules } from './rules.js';
 import { HALLS, WILDS } from './maps.js';
 
@@ -27,6 +28,7 @@ export const LISTS = {
   indoors: { name: 'Indoors', says: 'A mall, a church, a power station, a fish factory', most: 16, dark: 0, of: [[{ mode: 'teams', cods: 16, goal: 50, time: 10 }, HALLS], [{ mode: 'flag', cods: 16, time: 10 }, HALLS], [{ mode: 'sectors', cods: 16, time: 10 }, HALLS], [{ mode: 'stash', cods: 16, caps: 5, time: 10 }, HALLS], [{ mode: 'solo', cods: 12, time: 10 }, HALLS]] },
   tackle: { name: 'Tackle Box', says: 'Bring your own guns. Any arena, any game', most: 16, dark: DARK, of: [[{ mode: 'teams', cods: 16, goal: 50, time: 10, kits: 2 }, [...MIDDLING, ...STREETS, ...WILDS, ...HALLS]], [{ mode: 'sectors', cods: 16, time: 10, kits: 2 }, [...MIDDLING, ...STREETS, ...WILDS, ...HALLS]], [{ mode: 'stash', cods: 16, caps: 5, time: 10, kits: 2 }, [...STREETS, ...WILDS]], [{ mode: 'solo', cods: 10, time: 10, kits: 2 }, TIGHT], [{ mode: 'flag', cods: 16, time: 10, kits: 2 }, [...MIDDLING, ...HALLS]], [{ mode: 'bomb', cods: 12, kits: 2 }, MIDDLING]] },
   hardbox: { name: 'Hard Tackle Box', says: 'Bring your own guns, and Hard Cod’s rules', most: 16, dark: DARK, of: [[{ mode: 'teams', cods: 16, goal: 50, time: 10, kits: 2, hard: 1, friendly: 1 }, [...MIDDLING, ...STREETS, ...WILDS, ...HALLS]], [{ mode: 'sectors', cods: 16, time: 10, kits: 2, hard: 1, friendly: 1 }, [...MIDDLING, ...STREETS, ...WILDS, ...HALLS]], [{ mode: 'stash', cods: 16, caps: 5, time: 10, kits: 2, hard: 1, friendly: 1 }, [...STREETS, ...WILDS]], [{ mode: 'solo', cods: 10, time: 10, kits: 2, hard: 1, friendly: 1 }, TIGHT], [{ mode: 'flag', cods: 16, time: 10, kits: 2, hard: 1, friendly: 1 }, [...MIDDLING, ...HALLS]], [{ mode: 'bomb', cods: 12, kits: 2, hard: 1, friendly: 1 }, MIDDLING]] },
+  silly: { name: 'Silly Cod', says: 'Three silly things at once, new each time', most: 12, dark: 0, some: 3, of: [[{ mode: 'solo', cods: 8, time: 5 }, MIDDLING], [{ mode: 'teams', cods: 12, time: 5 }, MIDDLING], [{ mode: 'flag', cods: 12, caps: 3, time: 10 }, MIDDLING]] },
   dinner: { name: 'Microwave dinner', says: 'Tanks, sniper rifles and microwaves', most: 16, dark: DARK, of: [[{ mode: 'dinner', cods: 16, time: 10 }, [...STREETS, ...WIDE]]] },
   hard: { name: 'Hard Cod', says: 'No crosshair, no aim help, less health', most: 12, dark: DARK, of: [[{ mode: 'teams', cods: 12, goal: 50, time: 10, hard: 1, friendly: 1 }, [...MIDDLING, ...STREETS, ...HALLS]], [{ mode: 'solo', cods: 10, time: 10, hard: 1, friendly: 1 }, TIGHT]] },
   bighard: { name: 'Big Hard Cod', says: 'Hard Cod for 32 to 64, on huge arenas', most: 64, dark: DARK, of: [[{ mode: 'teams', cods: 64, time: 15, hard: 1, friendly: 1 }, WIDE], [{ mode: 'sectors', cods: 32, time: 15, hard: 1, friendly: 1 }, STREETS], [{ mode: 'flag', cods: 48, time: 15, hard: 1, friendly: 1 }, WIDE]] },
@@ -48,7 +50,7 @@ for (const [k, kind, rules, maps] of SNUFFED) LISTS[`lights-${k}`] = { name: 'Li
 for (const [mode, kind, says] of [['shoal', 'School Run', 'Whoever you cod swims behind you. Get them home'], ['food', 'Food Chain', 'Eat what is left, and grow'], ['murk', 'Murk', 'Thick water. Feel for the others'], ['king', 'Juggernaut', 'One against everybody'], ['crowd', 'Spot the Cod', 'Hide among the others, and find who is playing']]) LISTS[`small-${mode}`] = { ...LISTS.small, kind, says, of: LISTS.small.of.filter(([r]) => r.mode === mode) };
 /** What the first page shows instead of all of them: a few shelves, each opening onto its own. Every list is on one, but for those that are a choice on another's page. */
 export const SHELVES = [
-  { id: 'battles', name: 'Battles', says: 'Quick fights, squads, 32 cod', of: ['quick', 'squads', 'big', 'indoors'] },
+  { id: 'battles', name: 'Battles', says: 'Quick fights, squads, 32 cod', of: ['quick', 'silly', 'squads', 'big', 'indoors'] },
   { id: 'box', name: 'Tackle Box', says: 'Bring your own guns', of: ['tackle', 'lights', 'gilled', 'hardbox'] },
   { id: 'missions', name: 'Missions', says: '1944, Cod Team Six, zombies', of: ['assault', 'six', 'zombies'] },
   { id: 'odd', name: 'Odd games', says: 'Blades, races, hauling, hiding', of: ['small', 'melee', 'rally', 'haul', 'school', 'dinner', 'party'] },
@@ -59,7 +61,7 @@ export const fullest = (rooms, n = 3) => (Array.isArray(rooms) ? rooms : []).fil
 export const isList = (key) => typeof key === 'string' && Object.hasOwn(LISTS, key);
 /** What is played next: { rules, map }. Another arena than the last one, and another kind of match where there are several. */
 export function upNext(key, last = null, random = Math.random) {
-  const { of, dark } = LISTS[key], pick = (all) => all[Math.min(all.length - 1, Math.floor(random() * all.length))];
+  const { of, dark, some } = LISTS[key], pick = (all) => all[Math.min(all.length - 1, Math.floor(random() * all.length))];
   const was = of.findIndex(([r]) => last && r.mode === last.rules.mode && (r.song ?? last.rules.song) === last.rules.song), [rules, maps] = of[(was + 1) % of.length];
-  return { rules: cleanRules({ ...rules, dark: rules.dark ?? (random() < dark ? 1 : 0) }), map: pick(maps.length > 1 ? maps.filter((m) => m !== last?.map) : maps) };
+  return { rules: cleanRules({ ...rules, ...(some ? { silly: someSilly(some, random) } : {}), dark: rules.dark ?? (random() < dark ? 1 : 0) }), map: pick(maps.length > 1 ? maps.filter((m) => m !== last?.map) : maps) };
 }

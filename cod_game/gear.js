@@ -141,6 +141,22 @@ const GOWN = [...sized(mortar(SATIN, GOLD, GOLD)), ...fit([
   ...ring(-0.135, 7, [0.2, 0.2, 0.54], GOLD, 0.03, { plain: -1, glow: 0.12 }),
   ...both((s) => [0, 1, 2].map((i) => ({ at: [s * (0.15 + i * 0.02), 0.0 - i * 0.03, -0.1 + i * 0.05], out: [s, 0.3, 0], back: [s * 0.35, -0.5, 1], size: [0.34, 0.12, 0.62], tint: i % 2 ? SATIN : INK, wiggle: 0.35, plain: -1 }))), // wide sleeves, over the fins
 ])];
+// ---------- and a few more, won the same way ----------
+const IRON = [0.55, 0.58, 0.64], HORN = [0.95, 0.9, 0.76], CONE = [1, 0.45, 0.08], FOIL = [0.82, 0.86, 0.92], PAIL = [0.62, 0.68, 0.74], WOOL = [0.16, 0.55, 0.62], STRAW = [0.93, 0.78, 0.42], ICING = [1, 0.66, 0.8], SPONGE = [0.93, 0.75, 0.48];
+const VIKING = sized([...dome(0.38, 0.38, IRON), ...hoop(0.39, -0.02, 0.1, GOLD), ...[-0.5, 0, 0.5, 1].map((t) => hat([0, Math.cos(t) * 0.38 - 0.02, -Math.sin(t) * 0.37], [0, Math.cos(t), -Math.sin(t)], [0, -Math.sin(t), -Math.cos(t)], [0.3, 0.24, 0.26], GOLD)),
+  ...both((s) => [[0.44, 0.1, 0.5, 1, 0.15], [0.58, 0.2, 0.42, 0.75, 0.75], [0.66, 0.37, 0.32, 0.2, 1], [0.66, 0.53, 0.2, -0.3, 1]].map(([r, u, k, out, up]) => hat([s * r, u, 0], [0, 0, 1], [-s * out, -up, 0], [k * 1.3, k, 0.3], HORN)))]);
+const PIRATE = sized([...sides(0.31, 0.29, -0.04, 0.16, BLACK), ...flat(0.03, 0.3, 0.18, BLACK), // three sides turned up, a gold edge, and a white cod on the front
+  ...[0, 1, 2].flatMap((k) => { const a = (k / 3) * TAU, [s, c] = [Math.sin(a), Math.cos(a)]; return [-2, -1, 0, 1, 2].flatMap((i) => { const x = i * 0.15, high = 0.3 - 0.025 * i * i, r = 0.4 - Math.abs(i) * 0.02; return [hat([s * r + c * x, high * 0.5 - 0.02, c * r - s * x], [s, 0.3, c], [s * 0.3, -1, c * 0.3], [0.9, 0.28, high * 1.15], BLACK), hat([s * r + c * x, high, c * r - s * x], [s, 0.3, c], [c, 0, -s], [0.14, 0.14, 0.22], GOLD, { glow: 0.12 })]; }); }),
+  badge(1, 0.14, 0.45, 1.3, WHITE)]);
+const TRAFFIC = sized([...flat(0.12, 0.5, -0.04, CONE.map((v) => v * 0.85)), ...sides(0.33, 0.24, -0.02, 0.24, CONE), ...sides(0.24, 0.18, 0.24, 0.4, WHITE, { glow: 0.15 }), ...sides(0.18, 0.06, 0.4, 0.74, CONE), hat([0, 0.76, 0], [0, 1, 0], [0, 0, -1], [0.3, 0.2, 0.14], CONE)]);
+const FEZ = sized([...sides(0.31, 0.25, -0.03, 0.36, [0.72, 0.08, 0.14]), ...flat(0.02, 0.25, 0.37, [0.66, 0.07, 0.12]), hat([0, 0.4, 0], [0, 1, 0], [0, 0, 1], [0.24, 0.2, 0.12], BLACK), ...[0.08, 0.2].map((r) => hat([r, 0.4, 0], [0, 1, 0], [1, 0, 0], [0.12, 0.1, 0.18], BLACK)), ...[-0.04, 0, 0.04].map((q) => hat([0.3, 0.26, q], [1, 0, 0], [0, -1, 0], [0.16, 0.14, 0.32], BLACK, { wiggle: 0.35 }))]);
+const TINFOIL = sized([...sides(0.4, 0.3, -0.05, 0.16, (a) => (Math.sin(a * 7) > 0 ? FOIL : FOIL.map((v) => v * 0.78)), { glow: 0.1 }), ...sides(0.3, 0.05, 0.16, 0.58, (a) => (Math.sin(a * 5 + 1) > 0 ? FOIL : FOIL.map((v) => v * 0.72)), { glow: 0.1 }), hat([0.03, 0.63, 0], [0, 1, 0], [0.4, -1, 0], [0.2, 0.2, 0.2], FOIL, { glow: 0.2 })]);
+const BUCKET = sized([...sides(0.36, 0.28, -0.1, 0.42, PAIL), ...flat(0.02, 0.28, 0.43, PAIL.map((v) => v * 0.9)), ...hoop(0.385, -0.1, 0.07, PAIL.map((v) => v * 1.2)), ...hoop(0.335, 0.16, 0.04, PAIL.map((v) => v * 0.7)),
+  ...[-3, -2, -1, 0, 1, 2, 3].map((i) => { const a = i * 0.5; return hat([Math.sin(a) * 0.39, -0.08 - Math.cos(a) * 0.3, 0.14], [0, 0, 1], [Math.cos(a), Math.sin(a), 0], [0.1, 0.08, 0.26], [0.3, 0.32, 0.36]); })]); // its handle, for a chin strap
+const BOBBLE = sized([...dome(0.37, 0.42, (a) => (Math.sin(a * 6) > 0 ? WOOL : WOOL.map((v) => v * 1.3)), { team: true }), ...hoop(0.39, -0.03, 0.14, WHITE, { thick: 0.5 }), ...Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * TAU, up = i % 2 ? 0.5 : -0.4; return hat([Math.sin(a) * 0.07, 0.5 + up * 0.08, Math.cos(a) * 0.07], [Math.sin(a), up, Math.cos(a)], [Math.cos(a), 0.3, -Math.sin(a)], [0.5, 0.4, 0.2], WHITE, { wiggle: 0.25 }); })]);
+const SOMBRERO = sized([...[[0.36, -0.03], [0.53, 0.02], [0.7, 0.09]].flatMap(([r, u]) => hoop(r, u, 0.19, (a) => (Math.sin(a * 10) > 0 ? STRAW : STRAW.map((v) => v * 0.9)), { lie: 0, thick: 0.14 })), ...sides(0.28, 0.17, -0.02, 0.42, STRAW), ...flat(0.02, 0.17, 0.43, STRAW), ...hoop(0.3, 0.04, 0.07, RED), ...hoop(0.79, 0.14, 0.05, (a) => (Math.sin(a * 8) > 0 ? RED : [0.2, 0.65, 0.4]))]);
+const CAKE = sized([...flat(0.06, 0.48, -0.05, WHITE), ...sides(0.36, 0.36, -0.03, 0.12, SPONGE), ...hoop(0.37, 0.12, 0.07, ICING, { thick: 0.5 }), ...flat(0.2, 0.36, 0.16, ICING), ...sides(0.22, 0.22, 0.18, 0.32, SPONGE), ...hoop(0.23, 0.32, 0.07, WHITE, { thick: 0.5 }), ...flat(0.02, 0.22, 0.36, WHITE),
+  ...[0, 1, 2, 3, 4].flatMap((i) => { const a = (i / 5) * TAU, [s, c] = [Math.sin(a) * 0.13, Math.cos(a) * 0.13]; return [hat([s, 0.45, c], [0, 0, 1], [0, 1, 0], [0.14, 0.11, 0.2], [[0.3, 0.7, 1], [1, 0.85, 0.3], [0.6, 0.9, 0.4]][i % 3]), hat([s, 0.59, c], [0, 0, 1], [0, -1, 0], [0.16, 0.13, 0.13], [1, 0.72, 0.2], { glow: 0.7, wiggle: 0.4 })]; })]);
 // ---------- hats for Codterloo ----------
 const PITCH = [0.1, 0.1, 0.14];
 /** Worn side to side: a front and a back, high in the middle and out to two points, edged with gold, with a cockade. */
@@ -173,13 +189,14 @@ const CARRIER = [...sized([...dome(0.39, 0.33, NIGHT, { plain: -1 }), ...hoop(0.
   ...both((s) => [-0.115, -0.02].map((z) => ({ ...slab(z, s * 1.2, 0.03, [0.09, 0.06, 0.34], WEB), back: [0, 1, 0] }))), // webbing
   slab(-0.06, 0, 0.03, [0.34, 0.2, 0.5], WEB), slab(-0.13, 0, 0.055, [0.16, 0.1, 0.12], RED, { team: true, glow: 0.35 }), // a pack, and a patch that friends can see at night
 ])];
-export const POTS = [26, 27]; // for whoever attacks, and whoever defends
-/** Their places in the list. Nobody wins them: Codterloo puts them on everyone. */
-export const CHIEF = 24, RANKS = 25;
-const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET, cap(1), cap(-1), FEDORA, BERET, HARDHAT, CAPTAIN, COWBOY, CHEF, BEANIE, PHONES, WIZARD, SCHOLAR, GOWN, BICORNE, SHAKO, POT, SCUTTLE, CARRIER];
-export const SPECIAL = { gear: 28, face: 'tubes' };
+export const POTS = ['attacker', 'defender']; // for whoever attacks, and whoever defends
+/** Nobody wins these, so they have names, not places in the list: Codterloo puts them on everyone. */
+export const CHIEF = 'chief', RANKS = 'ranks';
+const OUTFITS = [null, SANTA, SPIKES, FLAMES, HORNS, CROWN, PARTY, TOPHAT, SCARF, HALO, HELMET, cap(1), cap(-1), FEDORA, BERET, HARDHAT, CAPTAIN, COWBOY, CHEF, BEANIE, PHONES, WIZARD, SCHOLAR, GOWN, VIKING, PIRATE, TRAFFIC, FEZ, TINFOIL, BUCKET, BOBBLE, SOMBRERO, CAKE];
+Object.assign(OUTFITS, { [CHIEF]: BICORNE, [RANKS]: SHAKO, [POTS[0]]: POT, [POTS[1]]: SCUTTLE, carrier: CARRIER });
+export const SPECIAL = { gear: 'carrier', face: 'tubes' };
 /** Those that stand up well above the head: the camera steps back for them. */
-export const tall = (skin) => [6, 7, 9, 10, 13, 15, 16, 17, 18, 19, 21, 22, 23].includes(skin?.gear);
+export const tall = (skin) => [6, 7, 9, 10, 13, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].includes(skin?.gear);
 
 // ---------- over the eyes ----------
 const EYE = [0.114, 0.066, -0.392];
@@ -212,7 +229,13 @@ const COB = [0.93, 0.76, 0.3], PIPE = fit([
   { at: [0.118, -0.012, -0.474], out: [0, 1, 0], back: [0, 0, 1], size: [0.09, 0.04, 0.1], tint: [1, 0.4, 0.12], glow: 0.35, plain: -1 }, // the ember
   ...[0, 1, 2].map((i) => ({ at: [0.118 + Math.sin(i * 2) * 0.012, 0.03 + i * 0.045, -0.47 + i * 0.006], out: [0, 0, 1], back: [0.3, 1, 0], size: [0.05 + i * 0.03, 0.05 + i * 0.03, 0.12 + i * 0.03], tint: [0.8, 0.8, 0.78], wiggle: 0.5, plain: -1 })), // and its smoke
 ]);
-const OVER = { 1: SKI, 2: SHADES, 3: PIPE, tubes: TUBES };
+/** A patch over one eye, and its band. */
+const PATCH = sized([...[0.5, -0.1, -0.7].map((up) => ({ at: [EYE[0] + 0.014, EYE[1] + (up * 0.15) / 3, EYE[2]], out: [1, 0, 0], back: [0, 0, 1], size: [0.62, 0.2, 0.4 - Math.abs(up) * 0.1], tint: BLACK, plain: -1 })),
+  ...Array.from({ length: 11 }, (_, i) => { const a = (i / 10 - 0.5) * 4.6, z = -0.29 - 0.03 * Math.sin(a); return { at: skinAt(z, a, 0.012), out: [Math.sin(a), Math.cos(a), 0], back: [Math.cos(a), -Math.sin(a), 0], size: [0.22, 0.14, 0.27], tint: BLACK, plain: -1 }; })]);
+const TASH = [0.3, 0.18, 0.09], MOUSTACHE = sized([...both((s) => [[0.03, -0.022, 0.55, -0.15, 0.3], [0.075, -0.034, 0.46, 0.1, 0.28], [0.115, -0.022, 0.3, 0.7, 0.22]].map(([x, y, k, up, long]) => ({ at: [s * x, y, -0.478 + x * 0.25], out: [0, 0.3, -1], back: [s, up, 0.35], size: [k * 0.6, k, long], tint: TASH, plain: -1, wiggle: 0.15 })))]);
+/** One round glass with a gold rim, and a chain that swings. */
+const MONOCLE = sized([...rims(11, 0.19, 0.012, [0.24, 0.24, 0.16], GOLD, { glow: 0.15 }).filter((p) => p.at[0] > 0), ...glint(0.02, [0.12, 0.05, 0.15], [0.85, 0.95, 1], 0.5).filter((p) => p.at[0] > 0), ...[0, 1, 2, 3].map((i) => ({ at: [0.13 + i * 0.004, 0.0 - i * 0.032, -0.37 + i * 0.03], out: [1, 0, 0], back: [0, -1, 0.5], size: [0.08, 0.07, 0.14], tint: GOLD, glow: 0.15, plain: -1, wiggle: 0.4 }))]);
+const OVER = { 1: SKI, 2: SHADES, 3: PIPE, 4: PATCH, 5: MOUSTACHE, 6: MONOCLE, tubes: TUBES };
 
 /** Dress a cod in outfit number `gear`. at, turn, size: as given to put for the cod itself.
  *  team: a colour for the coat. bare: it has lost its hat. bend: how it is swimming, so the clothes
@@ -245,4 +268,4 @@ export function dress(list, gear, at, [yaw, pitch, roll], [w, h, l], { team, bar
   }
 }
 /** What comes off when somebody is codded: [colour, length, shape]. */
-export const loosened = (gear, team) => (gear > 1 ? OUTFITS[gear]?.slice(0, 10).map((p) => [p.tint, 0.45, [0.4, 0.45]]) ?? [] : OUTFITS[gear] ? [[team ?? RED, 0.8, [0.55, 0.55]], [team ?? RED, 0.5, [0.48, 0.48]], [WHITE, 0.28, [0.9, 0.95]], ...Array.from({ length: 6 }, () => [WHITE, 0.38, [0.45, 0.4]])] : []);
+export const loosened = (gear, team) => (gear && gear !== 1 ? OUTFITS[gear]?.slice(0, 10).map((p) => [p.tint, 0.45, [0.4, 0.45]]) ?? [] : OUTFITS[gear] ? [[team ?? RED, 0.8, [0.55, 0.55]], [team ?? RED, 0.5, [0.48, 0.48]], [WHITE, 0.28, [0.9, 0.95]], ...Array.from({ length: 6 }, () => [WHITE, 0.38, [0.45, 0.4]])] : []);

@@ -6,6 +6,7 @@ import { FELL, HALF as HALF_LEFT, WARNING, inside, shaken, standing, storeysOf }
 import { DULL, SEEN, aboard, begin as muster, creeping, facing, flownIn, heli, holding, seatIn, silenced, staring, support, places, runSix, six, sixOrders, softened, outfitOf } from './six.js';
 import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders, settleIn, outFor } from './sectors.js';
 import { EACH, LESSON, QUESTIONS, mark } from './trivia.js';
+import { girth, silly, sized } from './silly.js';
 import { lurk, stalk } from './stalk.js';
 import { newStash, runStash, stashOrders } from './deaddrop.js';
 import { haulOrders, newHaul, runHaul } from './haul.js';
@@ -20,7 +21,7 @@ import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
 import { beside, board, boardable, botAlong, botDrive, botGun, leave, man, circle, dent, dodge, drive, metTank, offTank, usable as drivable, park, rayGround, rayTank, rideOf, riding, rock, runTanks, skewer, spare, walled } from './tank.js';
-import { CHARGE as STICKY, CODOTOV, FLASH, TELLER, BLAST as HE, CODMORE, DUST, FRAG, HOPPER, NADES as KNACKS, LASTS, PHOSPHOR, PRIME, SIDE, SMOKE, botTackle, byCode, cleanLoadout, cleanParts, cloudSize, gunOf, hurtAt, smoked, stock } from './arsenal.js';
+import { CHARGE as STICKY, CODOTOV, FLASH, TELLER, BLAST as HE, CODMORE, DUST, FRAG, HOPPER, NADES as KNACKS, LASTS, PHOSPHOR, PRIME, SIDE, SMOKE, botTackle, byCode, cleanLoadout, cleanParts, cloudSize, gunOf, hurtAt, smoked, stock, holds as sprays } from './arsenal.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
 import { CLASSES, armsOf, classOf, ferry, front, sheltering, landAt, seatFor, stray as strayShell, SHARE, inbound } from './landing.js';
 import { storm } from './storm.js';
@@ -181,7 +182,9 @@ export const middle = (e) => 0.8 - 0.36 * (e.low || 0) + (e.lift || 0) + ((e.big
 /** In a party everybody hops to the beat, unless sliding. It comes from the clock alone, so all agree on it, and
  *  hits follow it. Whoever is aiming keeps a steady eye: only what others see and hit goes up and down. */
 export const hop = (g) => { if (g.song) for (const e of g.ents) e.lift = e.dead ? 0 : g.song.hopAt(g.t) * (1 - (e.low || 0)); };
-export const eyes = (e) => EYE - 0.52 * (e.low || 0);
+export const eyes = (e) => (EYE - 0.52 * (e.low || 0)) * (e.small || 1); // small: only where everybody is tiny
+/** As big as the silly stuff makes them. */
+export function resize(e, big) { e.big = big; e.small = big < 1 ? 0.25 + 0.75 * big : 1; }
 /** Can a see b? */
 export function sees(map, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
@@ -1212,6 +1215,9 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
     if (!amount) { if (e.bot && !e.aim && by !== e.id && !['smg', 'copter'].includes(how)) e.aim = { id: by, wait: g.level.reaction }; return; }
   }
   if (g.range && by === 0) g.events.push({ type: 'dent', id: e.id, amount: Math.min(amount, e.hp), left: Math.max(0, e.hp - amount) });
+  const from2 = g.ents[by];
+  if (silly(g.rules, 'shove') && from2 && by !== e.id) { const n = Math.min(1.6, 0.5 + amount * 0.5); if (!e.remote) shove(from2, e, n, Math.min(1, n)); else g.events.push({ type: 'knock', id: e.id, x: r2(from2.x), z: r2(from2.z), n: r2(n) }); }
+  if (silly(g.rules, 'leech') && from2 && by !== e.id && !from2.dead && !allies(g, from2, e)) from2.hp = Math.min(MAX_HP, from2.hp + Math.min(amount, e.hp) * 0.5);
   e.hp = Math.max(0, e.hp - amount);
   e.hurt = 0.18;
   e.hitFrom = from; // yaw that faces the shooter
@@ -1228,6 +1234,7 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   g.events.push({ type: 'cod', id: e.id, by, how, ...ward, ...more });
   if (g.shoal) fell(g, e, who); else if (g.food || g.king) eaten(g, e, who); else if (g.crowd) mistaken(g, e, who);
   if (e.zombie && e.score === PUFFER && !(e.fuse > 9)) (g.pops ??= []).push({ x: e.x, y: e.y + 0.8, z: e.z, by });
+  if (silly(g.rules, 'bang') && !(e.zombie && e.score === PUFFER)) (g.pops ??= []).push({ x: e.x, y: e.y + 0.8, z: e.z, by });
   if (g.rules.kits && !e.boat && !(e.zombie && random(g) > 0.18)) { // what they had on them
     g.drops.push({ id: ++g.shotId, kind: 'ammo', n: 1, x: r2(e.x), y: r2(e.y), z: r2(e.z), t: g.t });
     if (g.drops.length > 36) g.drops.shift();
@@ -1776,6 +1783,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   const len = Math.hypot(mx, mz);
   const [sx, sz] = slopeAt(map, e.x, e.z);
   const climb = len ? (mx * sx + mz * sz) / len : 0; // hills slow you down going up
+  if (len > 0.3 && silly(rules, 'hop')) jump = true;
   const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (gunOf(e)?.weight ?? 1) * (gunOf(e) && e.deep ? 0.7 : 1) * (carrying(g, e) ? 0.9 : 1) * drag(g, e) * gait(g, e) * (e.charge > 0 || (e.w === 8 && (e.deep || (e.bot && e.aim))) ? 0.5 : rules.hard && e.deep ? 0.65 : e.w === 9 ? 1.4 : e.w === 5 ? 1.15 : 1) * (e.w === 6 ? 0.75 - 0.2 * Math.min(1, e.spin) : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
   const pace = Math.hypot(e.vx, e.vz);
   const pad = e.grounded && padAt(map, e);
@@ -1798,7 +1806,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
     if (now > 7.5 && (e.vx * sx + e.vz * sz) / now < -0.12) e.slide = Math.max(e.slide, 0.12); // downhill keeps it going
     if (e.slide <= 0 || now < 3.2) { e.slide = 0; e.slideCool = Math.max(e.slideCool, 0.45); }
   } else {
-    const grip = 1 - Math.exp((e.launch ? -2 : -12) * dt); // thrown or slide-jumping cod keep their speed
+    const grip = 1 - Math.exp((e.launch ? -2 : silly(rules, 'ice') ? -1.5 : -12) * dt); // thrown or slide-jumping cod keep their speed
     e.vx += (mx * k - e.vx) * grip;
     e.vz += (mz * k - e.vz) * grip;
   }
@@ -1806,7 +1814,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   e.x += e.vx * dt;
   e.z += e.vz * dt;
   if (map.steep && !(e.fly > 0)) cling(map, e, fromX, fromZ, dt);
-  const wide = RADIUS * (e.zombie ? 1 : Math.min(1.75, e.big || 1)); // too wide for the narrow ways, when it has eaten
+  const wide = RADIUS * (e.zombie || rules.silly ? 1 : Math.min(1.75, e.big || 1)); // too wide for the narrow ways, when it has eaten
   const lim = map.size - wide;
   e.x = Math.max(-lim, Math.min(lim, e.x));
   e.z = Math.max(-lim, Math.min(lim, e.z));
@@ -2442,6 +2450,8 @@ function perform(g, e, dir) {
   e.beat = step;
   return g.song.cue(e.w, step) ? strike(g, e, dir) : null;
 }
+/** Does the gun in hand fire once for each pull of the trigger? Of the guns somebody finds, only the two rifles of 1944. */
+export const once = (e) => { const q = gunOf(e); return q ? !sprays(q.i) : e.w === 11 || e.w === 13; };
 export function act(g, e, input, dt, told = () => {}) {
   if (party(g)) input = { ...input, fire: false, deep: false, toss: false, slap: false, ...(g.t < g.song.INTRO ? { x: 0, z: 0, jump: false, slide: false } : {}) };
   if (gunning(g, e)) { copterOf(g, e).trigger = !!input.fire; input = { ...input, x: 0, z: 0, w: e.w, fire: false, deep: false, toss: false, slap: false, jump: false, slide: false }; }
@@ -2452,6 +2462,8 @@ export function act(g, e, input, dt, told = () => {}) {
   e.yaw = input.yaw;
   e.pitch = input.pitch;
   const held = e.charge > 0 || e.burst > 0; // in the middle of something
+  e.pull = input.fire && !e.squeezed ? 0.16 : Math.max(0, (e.pull ?? 0) - dt); // a pull that comes a moment too soon still counts
+  e.squeezed = !!input.fire;
   if (!held && WEAPONS[input.w] && usable(g, e, input.w)) e.w = input.w;
   if (!held) e.deep = !!input.deep;
   if (e.w && !usable(g, e, e.w) && !held) { // that was the last of it: on to the other gun at once
@@ -2465,9 +2477,9 @@ export function act(g, e, input, dt, told = () => {}) {
   const dir = heading(e.yaw, e.pitch);
   if (e.charge > 0) {
     if ((e.charge -= dt) <= 0) { rail(g, e, dir); told('rail'); }
-  } else if (party(g) || input.fire || e.burst > 0) {
+  } else if (party(g) || (once(e) ? e.pull > 0 || (input.fire && input.itself) : input.fire) || e.burst > 0) { // itself: it fires by itself, on a phone
     const did = party(g) ? perform(g, e, dir) : fire(g, e, dir);
-    if (did) told(did);
+    if (did) { told(did); e.pull = 0; }
   }
   const tank = input.grab && boardable(g, e), lying = input.grab && !tank && offered(g, e);
   if (tank) { if (!g.guest) return board(g, e, tank); told('grab'); }
@@ -2879,6 +2891,7 @@ export function step(g, input, dt) {
       if (e.dead <= 0) { spawn(g, e); solace(g, e); if (school(g)) graduate(g, e); }
       continue;
     }
+    if (sized(g.rules) && !e.zombie) resize(e, girth(g.rules, e.streak));
     if (g.winner) continue;
     if (pitch(g) && (e.torch === undefined) === lamped(g, e)) e.torch = lamped(g, e) ? true : undefined; // a gun with a light was picked up, or put down
     if (e.dummy) { hold(g, e); continue; }
@@ -2948,6 +2961,7 @@ export function step(g, input, dt) {
   if (g.rally) runRally(g, dt, (e) => win(g, e));
   if (g.food || g.king) runFood(g, dt, (e) => win(g, e));
   if (g.shoal) runShoal(g, { places: () => clearings(g.map), random: () => random(g), ray: (x, y, z, d, far) => rayWorld(g.map, x, y, z, ...d, far), win: (e) => win(g, e) });
+  if (g.pops?.length && !g.wave && !g.guest) for (const p of g.pops.splice(0, 4)) explode(g, { id: ++g.shotId, ...p, weak: 0.55 }); // a few at a time, when one sets off the next
   const limit = timeOf(g);
   if (limit && (front(g) || six(g)) && !g.winner && !(g.ops?.phase === 2) && g.t >= limit) win(g, g.ents.filter((e) => !e.off && e.team === 1).sort((p, q) => q.score - p.score)[0] ?? g.ents[0]); // they held out
   else if (limit && !six(g) && !g.bomb && !g.winner && g.t >= limit) { // out of time: the leader wins, or the next to lead

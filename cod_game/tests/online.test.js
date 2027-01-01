@@ -1,6 +1,7 @@
 import './plain.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { sillies } from '../silly.js';
 import { cleanLoadout } from '../arsenal.js';
 import { cleanRules } from '../rules.js';
 import { BOUNCES, createGame, empty, equip, SPEEDS, wound } from '../sim.js';
@@ -707,6 +708,14 @@ test('a guest throws a charge, sees where it is stuck, and sets it off; and is b
   assert.ok(!a.g.mines.length && !H.mines.length && heard.some((e) => e.type === 'boom' && e.kind === 8) && heard.filter((e) => e.type === 'press').length === 1);
   H.events.push({ type: 'flash', id: 0, x: own.x, y: own.y + 1, z: own.z - 3, nade: 1, hit: [a.seat, 2.5] }); go(0.3);
   assert.ok(own.dazed > 1.8 && own.dazed < 2.5);
+});
+test('silly stuff for a guest: everybody’s size, and what it may not be', () => {
+  const { host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'flats', cleanRules({ mode: 'solo', cods: 4, tour: 0, silly: sillies('tiny', 'feast', 'eyes') }));
+  calm(host);
+  const go = (s) => pass(s, () => { host.step(idle, DT); a.step(idle, DT); });
+  go(1); assert.ok(a.g.rules.silly === host.g.rules.silly && a.g.ents.slice(0, 4).every((e) => e.big === 0.5 && e.small < 1));
+  const e = host.g.ents.find((q) => q.id !== a.seat); e.streak = 5; go(0.5); assert.ok(Math.abs(a.g.ents[e.id].big - e.big) < 0.01 && e.big > 0.9);
 });
 test('Lights Out for a guest: whose light is on, its own switch, and the host hears of it', () => {
   const { host, all: [a], pass } = room({ lag: 0.03 });

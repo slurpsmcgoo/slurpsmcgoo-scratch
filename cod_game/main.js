@@ -19,7 +19,7 @@ import { FEATS, featFor, wonBy } from './feats.js';
 import { around, floorAt, ownMap } from './dig.js';
 import { FELL, inside as beneath, storeysOf } from './fall.js';
 import { AMMO, createGore } from './gore.js';
-import { AMMO as LOADS, CODOTOV, KINDS_OF, SHOT, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
+import { actionOf, AMMO as LOADS, CODOTOV, KINDS_OF, SHOT, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
 import { inkPicture } from './ink.js';
 import { ragsOf, tuft } from './ghillie.js';
 import { OPENING, REACH, beside, falling as dropFalls } from './deaddrop.js';
@@ -30,7 +30,7 @@ import { RING, schoolOf, trail, worth as comesTo } from './shoal.js';
 import { GATES, gateAt, order as raceOrder } from './rally.js';
 import { moving as movesAt } from './car.js';
 import { DROP, LOADING, NEAR as BESIDE, cargoOf, depotsOf, falling as crateFalls, sideOf } from './haul.js';
-import { drawOwnWard, drawPad, drawWard, longCod, drawMine, bottle, charge as block, modernGun, sightLine, rifle, flyingRocket, launcher } from './props.js';
+import { enlarge, drawOwnWard, drawPad, drawWard, longCod, drawMine, bottle, charge as block, modernGun, sightLine, rifle, flyingRocket, launcher } from './props.js';
 import { fought } from './fights.js';
 import { PALE, drawPlan, offPlan, onPlan, tapped } from './plan.js';
 import { tourAt, tourOf } from './tour.js';
@@ -53,7 +53,8 @@ import { STAY, sway } from './copter.js';
 import { sight as gunSight, HIGH, LONG, loadOf, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs, liftOf as seatIn, crewOf, outside, seatOf } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
 import { BEAM, charges, madeOut, pitch as black, stabs, beltLeft, beltOf, TUBE, crossOver, pickClass, LEVELS as SKILL, RAM, SWAP, WAR, carries, clipOf, equip, inClip, lit, drab, suited, warOf, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
-import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, camouflage, cleanSkin, packSkin, randomSkin, BADGES, INKS, SPOTS, TATTOOS, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
+import { BUILDS, BURSTS, COLOURS, FINISHES, GEAR, GOGGLES, RAINBOW, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, camouflage, cleanSkin, packSkin, randomSkin, BADGES, INKS, SPOTS, TATTOOS, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
+import { silly, sized, someSilly } from './silly.js';
 import * as sound from './sound.js';
 import { buildArena, lie, writeLetter, writeTitle } from './world.js';
 
@@ -93,12 +94,13 @@ const calledOf = (t) => (t.kind === 'nest' && g.map.front?.swap ? 'Cod .30' : mo
 const codterloo = () => g?.rules.hard === 2;
 const skies = () => warring && !codterloo() && !six(g); // nobody had aeroplanes in 1815
 const chief = (id) => { const e = g.ents[id]; return !g.ents.some((o) => !o.off && o !== e && (!g.teams || o.team === e.team) && (o.score > e.score || (o.score === e.score && o.id < id))); };
-const outfit = (list, id, at, turn, size, more) => { if (hiding() || suited(g, g.ents[id]) || drabbed(g.ents[id])) return; const { skin: s, zombie } = g.ents[id], gear = (codterloo() || (six(g) && g.ents[id].team)) && !zombie ? (chief(id) ? CHIEF : RANKS) : special(id) ? SPECIAL.gear : g?.rules.kits === 1 && !zombie ? POTS[armsOf(g, g.ents[id])] : s?.gear; if (gear || s?.face) dress(list, gear, at, turn, size, { face: special(id) ? SPECIAL.face : s?.face, team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
+const PARTY_HATS = [6, 7, 13, 17, 18, 19, 21, 15, 5, 24, 25, 26, 27, 28, 29, 31, 32];
+const outfit = (list, id, at, turn, size, more) => { if (hiding() || suited(g, g.ents[id]) || drabbed(g.ents[id])) return; const { skin: s, zombie } = g.ents[id], gear = (codterloo() || (six(g) && g.ents[id].team)) && !zombie ? (chief(id) ? CHIEF : RANKS) : special(id) ? SPECIAL.gear : silly(g.rules, 'hats') && !zombie ? PARTY_HATS[(id * 7 + 3) % PARTY_HATS.length] : g?.rules.kits === 1 && !zombie ? POTS[armsOf(g, g.ents[id])] : s?.gear; if (gear || s?.face) dress(list, gear, at, turn, size, { face: special(id) ? SPECIAL.face : s?.face, team: g.teams ? tint(id) : undefined, phase: id * 2, ...more }); };
 /** Its size: some are chonkier than others. */
-const shape = (id, k = 1) => { const [, w, h, l] = BUILDS[hiding() ? 0 : g.ents[id].skin?.build ?? 0]; k *= g.ents[id].big ?? 1; return [0.72 * w * k, 0.95 * h * k, 2.1 * l * k]; };
+const shape = (id, k = 1) => { const [, w, h, l] = BUILDS[hiding() ? 0 : g.ents[id].skin?.build ?? 0]; k *= g.ents[id].big ?? 1; return [0.72 * w * k * (silly(g.rules, 'flat') ? 0.14 : 1), 0.95 * h * k, 2.1 * l * k * (silly(g.rules, 'long') ? 1.9 : 1)]; };
 /** The finish on somebody's cod gun: [colour, glow], or null for a plain one. Rainbow goes round slowly. */
 const finishes = FINISHES.map(([, hex, glow]) => hex && [rgb(hex), glow ?? 0]);
-const finish = (e) => { const n = hiding() && e?.id !== seat ? 0 : e?.skin?.gun ?? 0; return n === FINISHES.length - 1 ? [[0, 1, 2].map((i) => 0.62 + 0.38 * Math.sin(clock * 0.9 + i * 2.1)), 0.3] : finishes[n]; };
+const finish = (e) => { const n = hiding() && e?.id !== seat ? 0 : e?.skin?.gun ?? 0; return n === RAINBOW ? [[0, 1, 2].map((i) => 0.62 + 0.38 * Math.sin(clock * 0.9 + i * 2.1)), 0.3] : finishes[n]; };
 const css = ([r, g, b]) => `rgb(${[r, g, b].map((v) => Math.round(v * 255)).join()})`;
 const LEVELS = [['easy', 'Tiddler', 'Easy bots'], ['medium', 'Catch of the day', 'Medium bots'], ['hard', 'Deep water', 'Hard bots'], ['expert', 'Codzilla', 'Expert bots'], ['master', 'Davy Jones', 'Master bots. Good luck']];
 
@@ -414,7 +416,7 @@ $('makers').firstElementChild.innerHTML = codIcon('#8a6238');
 $('play').firstElementChild.innerHTML = $('onward').firstElementChild.innerHTML = codIcon('#ffd76a');
 // ---------- one tap to play (lists.js) ----------
 let quickly = null; // what we are playing that way, on this device: { list, last }
-const LOOKS = { lights: ['#6f7f9a', '#1f2836', codIcon('#ffe28a')], melee: ['#9fe3ea', '#35717d', codIcon('#cfdce8')], big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], drop: ['#7f8fc9', '#39457d', codIcon('#c9c6a4')], bulge: ['#c9dbe6', '#6d8796', tankIcon], six: ['#8fa3a0', '#3a4c4e', codIcon('#2f3b3f')], gilled: ['#8fa45a', '#46562a', codIcon('#5c6b34')], hardbox: ['#b59a6c', '#5f4a28', codIcon('#3a3d44')], haul: ['#e6b27a', '#8a5a2c', tankIcon], rally: ['#e9c46a', '#9a6a1f', tankIcon], small: ['#8fd0c0', '#2f7566', codIcon('#ffd76a')], indoors: ['#c7b8d8', '#6b5a80', codIcon('#e0b04a')], tackle: ['#e2b06a', '#8d5f24', codIcon('#3a3d44')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
+const LOOKS = { silly: ['#f59ad0', '#a83f86', codIcon('#b6f06a')], lights: ['#6f7f9a', '#1f2836', codIcon('#ffe28a')], melee: ['#9fe3ea', '#35717d', codIcon('#cfdce8')], big: ['#b9cf7a', '#6f8540', tankIcon], quick: ['#ff9d5c', '#b85a20', codIcon('#ffd76a')], squads: ['#7ad0ff', '#2f7fae', codIcon('#3f7fe0')], zombies: ['#b9a4f0', '#6b55ad', codIcon('#6fae4a')], dinner: ['#ff9aa8', '#b04a5c', tankIcon], hard: ['#a8a083', '#5e5843', codIcon('#6b6a55')], bighard: ['#8f8a6c', '#4a4532', codIcon('#4d4c3a')], drop: ['#7f8fc9', '#39457d', codIcon('#c9c6a4')], bulge: ['#c9dbe6', '#6d8796', tankIcon], six: ['#8fa3a0', '#3a4c4e', codIcon('#2f3b3f')], gilled: ['#8fa45a', '#46562a', codIcon('#5c6b34')], hardbox: ['#b59a6c', '#5f4a28', codIcon('#3a3d44')], haul: ['#e6b27a', '#8a5a2c', tankIcon], rally: ['#e9c46a', '#9a6a1f', tankIcon], small: ['#8fd0c0', '#2f7566', codIcon('#ffd76a')], indoors: ['#c7b8d8', '#6b5a80', codIcon('#e0b04a')], tackle: ['#e2b06a', '#8d5f24', codIcon('#3a3d44')], terloo: ['#d9c08a', '#8a6a30', codIcon('#3d4f8f')], school: ['#ffe28a', '#b9922a', codIcon('#3b5fa8')], landing: ['#a9b27c', '#4c5a3c', tankIcon], party: ['#f3a6ff', '#9a4fae', codIcon('#8f5bff')] };
 const PLACES = { six: 'Fort Codworth, after dark.', landing: 'Codmandy Beach, June 1944.', drop: 'Sainte-Morue, the night before C-Day.', bulge: 'The Codennes, December 1944.' };
 const FIELDS = Object.keys(LISTS).filter(isAssault);
 const fillKinds = (kin) => { $('cday-mode').innerHTML = [[kin, 'Any'], ...Object.entries(LISTS).filter(([k]) => family(k) === kin && k !== kin).map(([k, l]) => [k, l.kind])].map(([k, n]) => `<button type="button" role="radio" data-v="${k}">${n}</button>`).join(''); };
@@ -630,7 +632,7 @@ const wornBy = (i) => { const w = chosenWraps()[i]; return Number.isInteger(w) &
 /** Loadouts we have kept, on this device. place: the one we took last, which is the one to change. */
 const favourites = () => cleanFavourites(saved('cod-favourites')), same = (a, b) => !!a && !!b && `${a}` === `${b}`, short = (l) => ARMS[l[0]].name;
 const keepIn = (n, l) => { const all = favourites(); all[n] = l; store('cod-favourites', JSON.stringify(all)); };
-let place = -1;
+let place = -1, saving = false; // saving: the next favourite tapped is saved over, not taken
 /** Carry this: from the next life, or at once if that hasn't begun. */
 function carry(l) {
   lo = l;
@@ -650,6 +652,7 @@ function openArms(go, midway = false) {
   backTo = midway ? go : () => (from && (page || ownRules()) ? askLevel(from) : openSolo());
   playing2 = midway;
   place = favourites().findIndex((l) => same(l, lo));
+  saving = false;
   showArms();
 }
 /** The same page in the middle of a match. What is picked counts from the next life. */
@@ -664,7 +667,8 @@ const choice = (group, now, list) => `<div class="pick parts" role="radiogroup" 
 function showArms() {
   const tabs = `<div class="pick" role="tablist" aria-label="Part">${['Primary', 'Sidearm', 'Grenades'].map((s, i) => `<button type="button" role="tab" data-tray="${i}" aria-checked="${tray === i}" aria-selected="${tray === i}">${s}</button>`).join('')}</div>`;
   const kept = favourites(), on = kept.findIndex((l) => same(l, lo)), mine = on < 0 && kept[place] ? place : on;
-  const favs = `<h2>Favourites</h2><div class="favs">${kept.map((l, n) => `<button type="button" data-fav="${n}" aria-pressed="${n === on}" aria-label="${l ? `Favourite ${n + 1}: ${short(l)}, ${ARMS[l[2]].name}` : `Save this as favourite ${n + 1}`}"${l ? '' : ' class="none"'}><b>${n + 1}</b><small>${l ? short(l) : 'Save'}</small></button>`).join('')}</div>${mine < 0 ? kept.every(Boolean) ? '<p>All five are in use. Take one, change it, and save over it.</p>' : '' : `<div class="pick">${on < 0 ? `<button type="button" data-over="${mine}">Save over ${mine + 1}</button>` : ''}<button type="button" data-clear="${mine}">Clear ${mine + 1}</button></div>`}`;
+  if (on >= 0 || !kept.some(Boolean)) saving = false;
+  const favs = `<h2>${saving ? 'Save over which one?' : 'Favourites'}</h2><div class="favs${saving ? ' saving' : ''}">${kept.map((l, n) => `<button type="button" data-${saving ? 'over' : 'fav'}="${n}" aria-pressed="${n === on}" aria-label="${saving ? `Save over favourite ${n + 1}${l ? `: ${short(l)}` : ''}` : l ? `Favourite ${n + 1}: ${short(l)}, ${ARMS[l[2]].name}` : `Save this as favourite ${n + 1}`}"${l ? '' : ' class="none"'}><b>${n + 1}</b><small>${l ? short(l) : 'Save'}</small></button>`).join('')}</div>${saving ? '<div class="pick"><button type="button" data-saving="0">Cancel</button></div>' : on < 0 && kept.some(Boolean) ? `<div class="pick">${mine < 0 ? '' : `<button type="button" data-over="${mine}">Save over ${mine + 1}</button>`}<button type="button" data-saving="1">${mine < 0 ? 'Save over one' : 'Save over another'}</button></div>` : on < 0 ? '' : `<div class="pick"><button type="button" data-clear="${on}">Clear ${on + 1}</button></div>`}`;
   let body;
   if (tray === 2) body = [4, 5].map((k, n) => `<h2>${n ? 'And' : 'First'}</h2><div class="racks" role="radiogroup" aria-label="Grenade ${n + 1}">${NADES.map((q, i) => `<button type="button" role="radio" data-nade="${k}:${i}" aria-checked="${lo[k] === i}"><b>${q.name}</b><small>${q.what}, ${q.many}</small></button>`).join('')}</div><p>${NADES[lo[k]].says}</p>`).join('');
   else {
@@ -672,7 +676,7 @@ function showArms() {
     let kind = '';
     const rack = (tray ? SIDEARM : PRIMARY).map((n) => { const a = ARMS[n], fam = familyOf(n), head = fam === kind || tray ? '' : `<i>${KINDS_OF[fam]}</i>`; kind = fam; return `${head}<button type="button" role="radio" data-gun="${n}" aria-checked="${n === i}"><b>${a.name}</b><small>${a.clip} in the clip</small></button>`; }).join('');
     const list = (all, ok) => ok.map((v) => [v, all[v].name, all[v].what]), some = (group, now, all, ok) => (ok.length > 1 ? choice(group, now, list(all, ok)) : ''), says = [muzzle && gun.pierce ? { ...MUZZLES[muzzle], says: 'Takes some of the kick away. Nothing makes this one quiet' } : MUZZLES[muzzle], OPTICS[optic], RAILS[rail], loads[ammo]].filter((q, k) => [muzzle, optic, rail, ammo][k]);
-    body = `<p class="says"><b>${gun.name}.</b> ${gun.says}</p><div class="bars">${bars(gun).map(([s, v]) => `<span>${s}</span><u><i style="width:${v}%"></i><s style="left:${bare[s]}%"></s></u>`).join('')}</div>
+    body = `<p class="says"><b>${gun.name}.</b> ${actionOf(i)}. ${gun.says}</p><div class="bars">${bars(gun).map(([s, v]) => `<span>${s}</span><u><i style="width:${v}%"></i><s style="left:${bare[s]}%"></s></u>`).join('')}</div>
       <div class="racks" role="radiogroup" aria-label="Gun">${rack}</div>${some(['ammo', 'Ammunition'], ammo, loads, okAmmo)}${some(['muzzle', 'Muzzle'], muzzle, MUZZLES, okMuzzle)}${some(['optic', 'Optic'], optic, OPTICS, okOptic)}${some(['rail', 'Rail'], rail, RAILS, okRail)}${says.map((q) => `<p><b>${q.name}:</b> ${q.says}.</p>`).join('')}<h2>Skins <small>${withGun(i)} codded with it</small></h2><div class="skins" role="radiogroup" aria-label="Skin">${WRAPS.map((_, w) => { const q = wrapOf(i, w), open = wrapped(w, withGun(i)) || (owner() && master); return `<button type="button" role="radio" data-wrap="${w}" aria-checked="${lo[6 + tray] === w}" ${open ? '' : 'disabled '}style="--c:${q?.skin.body ?? '#3a3f46'};--d:${q?.skin.marks ?? '#23262b'}"><u></u>${q?.name ?? WRAPS[0].name}${open ? '' : `<small>${withGun(i)} of ${WRAPS[w].at}</small>`}</button>`; }).join('')}</div>`;
   }
   $('arms').innerHTML = `${favs}${tabs}${body}<button type="button" class="go" id="deploy">${codIcon('#2f3b3f')}<span>${playing2 ? 'Back to it' : 'Deploy'}<small>${ARMS[lo[0]].name}, ${ARMS[lo[2]].name}, ${pouchName(NADES[lo[4]]).toLowerCase()} and ${pouchName(NADES[lo[5]]).toLowerCase()}</small></span></button>`;
@@ -686,7 +690,8 @@ $('arms').addEventListener('click', (e) => {
     if (had) { lo = had; store('cod-loadout', JSON.stringify(lo)); } else keepIn(n, lo);
     place = n;
   }
-  if (d.over !== undefined) keepIn(+d.over, lo);
+  if (d.saving !== undefined) saving = d.saving === '1';
+  if (d.over !== undefined) { keepIn(+d.over, lo); place = +d.over; saving = false; }
   if (d.clear !== undefined) { keepIn(+d.clear, null); place = -1; }
   const at = tray * 2, was = parts(lo[at + 1] ?? 0), next = [...lo];
   if (d.tray !== undefined) tray = +d.tray;
@@ -1789,7 +1794,7 @@ addEventListener('pagehide', () => { if (net) { net.close(); room?.close(); } })
 // ---------- match settings ----------
 const showTune = () => { const n = describeRules(rules, false).length; $('tune').textContent = `Match rules${n ? `: ${n} changed` : ''}`; };
 function showRules() {
-  $('rules').innerHTML = `<div id="presets"${['party', 'dinner'].includes(rules.mode) ? ' hidden' : ''}>${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).filter((o) => !settled(rules, o.id) && o.id !== 'song').map((o) => (o.flags ? `<fieldset class="arms"><legend>${o.name}</legend>${o.flags.map((n, i) => `<label><input type="checkbox" data-f="${o.id}" value="${i}"${(rules[o.id] >> i) & 1 ? ' checked' : ''}>${n}</label>`).join('')}<small>Untick them all for slaps only.</small></fieldset>` : `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`)).join('')}<button type="button" class="big" id="done">Done</button>${SERVER ? '<button type="button" id="keep">Save these settings under a name</button>' : ''}`;
+  $('rules').innerHTML = `<div id="presets"${['party', 'dinner'].includes(rules.mode) ? ' hidden' : ''}>${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).filter((o) => !settled(rules, o.id) && o.id !== 'song').map((o) => (o.flags ? `<fieldset class="arms"><legend>${o.name}</legend>${o.flags.map((n, i) => `<label><input type="checkbox" data-f="${o.id}" value="${i}"${(rules[o.id] >> i) & 1 ? ' checked' : ''}>${n}</label>`).join('')}${o.id === 'arms' ? '<small>Untick them all for slaps only.</small>' : ''}</fieldset>` : `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`)).join('')}<button type="button" class="big" id="done">Done</button>${SERVER ? '<button type="button" id="keep">Save these settings under a name</button>' : ''}`;
 }
 function setRules(r, from = null) {
   if (r.hard && !rules.hard && !r.friendly && r.mode !== 'landing') r = { ...r, friendly: 1 }; // Hard Cod starts with it on, and it can be turned off again
@@ -1831,7 +1836,7 @@ $('rules').addEventListener('change', (e) => {
 });
 $('rules').addEventListener('click', (e) => {
   const p = e.target.closest('[data-p]');
-  if (p) { setRules({ ...PRESETS[+p.dataset.p][1], mode: rules.mode, song: rules.song }); showRules(); }
+  if (p) { const preset = PRESETS[+p.dataset.p][1]; setRules({ ...preset, ...(preset.silly === 'some' ? { ...rules, silly: someSilly(3) } : {}), mode: rules.mode, song: rules.song }); showRules(); }
   if (e.target.id === 'done') backTo();
   if (e.target.id === 'keep') openSetups(true);
 });
@@ -1940,7 +1945,7 @@ const wearing = (t) => !!skin && JSON.stringify({ ...cleanSkin(t), gear: t.gear 
 const SLOTS = [['gear', 'Wearing', GEAR], ['face', 'Face', FACES], ['blade', 'Blade', BLADES.map((b) => b.name)], ['edge', 'Blade skin', EDGES.map((b) => b.name)], ['gun', 'Cod gun', FINISHES], ['burst', 'Kill effect', BURSTS], ['pattern', 'Pattern', PATTERNS]];
 let slot = 'gear'; // the one that is open
 const nameOf = (v) => (Array.isArray(v) ? v[0] : v);
-const swatch = (part, i) => ({ blade: ['#c7e5ef', '#cfdce8', '#85663f', '#d9734d', '#a8d6f2', '#cfdce8', '#40f2ff'][i], edge: EDGES[i]?.skin?.body ?? '#c7e5ef', gun: FINISHES[i]?.[1] ?? '#f4c761', burst: BURSTS[i]?.[1]?.[0] ?? '#8fa1b3', gear: i ? '#ffd76a' : '#8fa1b3', face: ['#8fa1b3', '#ff8c1f', '#2a2a33', '#e0b04a'][i], pattern: '#7ad0ff' })[part];
+const swatch = (part, i) => ({ blade: ['#c7e5ef', '#cfdce8', '#85663f', '#d9734d', '#a8d6f2', '#cfdce8', '#40f2ff'][i], edge: EDGES[i]?.skin?.body ?? '#c7e5ef', gun: FINISHES[i]?.[1] ?? '#f4c761', burst: BURSTS[i]?.[1]?.[0] ?? '#8fa1b3', gear: i ? '#ffd76a' : '#8fa1b3', face: ['#8fa1b3', '#ff8c1f', '#2a2a33', '#e0b04a', '#1d1d24', '#5c351a', '#ffc72e'][i], pattern: '#7ad0ff' })[part];
 /** What there is for the open slot: [which, what it still takes, if anything], those you have first. */
 function choices(level) {
   const need = (i) => {
@@ -3071,7 +3076,7 @@ function burst(x, y, z, n, power, tint) {
 }
 /** What somebody's cod bursts into, if their killer has earned that. */
 function flourish(e, x, y, z) {
-  const [, hues, { lift = 0, power, flash = 0, n = 22 } = {}] = BURSTS[e?.skin?.burst ?? 0];
+  const [, hues, { lift = 0, power, flash = 0, n = 22 } = {}] = BURSTS[silly(g.rules, 'confetti') ? 2 : e?.skin?.burst ?? 0];
   for (let i = 0; hues && i < n; i++) {
     const a = Math.random() * TAU, u = 0.5 + Math.random() * 0.5;
     bits.push({ x, y, z, vx: Math.cos(a) * power * u, vy: power * (0.25 + Math.random() * 0.8), vz: Math.sin(a) * power * u, spin: Math.random() * TAU, life: 1.1 + Math.random() * 0.7, tint: rgb(hues[i % hues.length]), size: 0.3 + Math.random() * 0.22, plain: 1, lift, flash: flash * 0.5 });
@@ -3976,7 +3981,8 @@ function update(dt) {
       input.pitch += t.pitch * pull;
     }
     const helped = auto && !onPad && !g.crowd; // it would give away who it thinks is playing, or cod the wrong one // a trigger is there to be pulled
-    asked = hard() ? { ...input } : { ...input, fire: input.fire || (helped && on && me.tank && t.dist > 12) || (helped && on && !!me.ride) || (helped && on && !me.tank && !me.ride && !(input.w === 8 && !scoped && t.dist > 8) && !(input.w === 9 && t.dist > 2.6) && !(input.w === 10 && t.dist > (me.ram > 0 ? 2.6 : 40)) && !(input.w === 2 && t.dist < 4.5) && !(input.w === 3 && t.dist > 9) && !(gunOf(me)?.pellets && t.dist > 14) && !(input.w === 5 && t.dist > OVEN - 0.5) && !(slapping(g, me) && t.dist > 2.2)) }; // no rockets at your own feet
+    const itself = !hard() && ((helped && on && me.tank && t.dist > 12) || (helped && on && !!me.ride) || (helped && on && !me.tank && !me.ride && !(input.w === 8 && !scoped && t.dist > 8) && !(input.w === 9 && t.dist > 2.6) && !(input.w === 10 && t.dist > (me.ram > 0 ? 2.6 : 40)) && !(input.w === 2 && t.dist < 4.5) && !(input.w === 3 && t.dist > 9) && !(gunOf(me)?.pellets && t.dist > 14) && !(input.w === 5 && t.dist > OVEN - 0.5) && !(slapping(g, me) && t.dist > 2.2))); // no rockets at your own feet
+    asked = { ...input, fire: input.fire || itself, itself };
     if (me.slide > 0 && !slid) sound.slide();
     slid = me.slide > 0;
     if (!slid) bob += Math.hypot(me.vx, me.vz) * dt;
@@ -4210,6 +4216,10 @@ function draw() {
   }
   const aloftNow = !menu && !!inside(), light = aloftNow ? INFRARED : club;
   photograph(w, h);
+  gfx.goggling = silly(g.rules, 'eyes') ? 1.6 : 0;
+  sound.squeaky(!menu && silly(g.rules, 'squeak'));
+  const film = !menu && silly(g.rules, 'film') ? 'sepia(.55) saturate(.7) contrast(1.15)' : ''; // enough colour left to tell the teams apart
+  if (canvas.style.filter !== film) canvas.style.filter = film;
   gfx.begin(w, h, pitch, fov, light, null, !!g.murk && !menu);
 
   const list = [], sky = [], worn = [], glassy = [], weeds = ragsOf(g.map);
@@ -4237,7 +4247,7 @@ function draw() {
     const pop = touring(g) ? 1 : 1 - Math.max(0, e.shield - 1.05) * 3; // they grow as they come back, but not while everything waits for the look round
     const hot = e.heat ?? 0; // swelling, browning and steaming
     if (hot > 0.05) { for (let i = 0; i < 3; i++) c[i] += ([0.95, 0.5, 0.15][i] - c[i]) * hot * 0.6; if (Math.random() < hot * 0.4) bits.push({ x: x + Math.random() - 0.5, y: y + 0.4, z: z + Math.random() - 0.5, vx: 0, vy: 2.5, vz: 0, spin: Math.random() * TAU, life: 0.5, tint: [0.95, 0.95, 0.93], size: 0.3 }); }
-    const pose = [[x + (Math.random() - 0.5) * hot * 0.12, y, z + (Math.random() - 0.5) * hot * 0.12], [e.yaw, e.pitch * 0.5 + e.low * 0.3, e.shield > 0 ? Math.sin(clock * 9) * 0.25 : e.low * 0.5], shape(e.id, pop * (1 + hot * 0.15)).map((v, i) => v * (i < 2 ? 1 + hot * 0.55 : 1))];
+    const pose = [[x + (Math.random() - 0.5) * hot * 0.12, y, z + (Math.random() - 0.5) * hot * 0.12], [e.yaw, e.pitch * 0.5 + e.low * 0.3, (e.shield > 0 ? Math.sin(clock * 9) * 0.25 : e.low * 0.5) + (silly(g.rules, 'belly') ? Math.PI : 0)], shape(e.id, pop * (1 + hot * 0.15)).map((v, i) => v * (i < 2 ? 1 + hot * 0.55 : 1))];
     outfit(worn, e.id, ...pose, { bend: [0.35, 9, e.id * 2, clock], flash: e.hurt > 0 ? 0.5 : 0 });
     if (suited(g, e)) { // a tuft like any other, and what is under it is the colour of earth, with its eyes shut
       const low = Math.max(e.low, e.grounded ? 0 : 0.2), foot = mix(e.py, e.y), flat = Math.abs(foot - groundAt(g.map, x, z)) < 0.5;
@@ -4247,6 +4257,7 @@ function draw() {
     const [fx, , fz] = heading(e.yaw);
     const cutting = clock - (saws.get(e.id) ?? -9) < 0.2;
     if (e.w === 8 && e.deep) put(list, [x + fx * 1.2 - fz * 0.42, y + 0.12, z + fz * 1.2 + fx * 0.42], [clock * 2, 0, 0], [0.16, 0.16, 0.2], [1, 1, 1], { flash: 1, plain: 1 }); // the scope catches the light
+    const held = list.length;
     if (gunOf(e)) { const q = gunOf(e), left = [x + fx * 0.72 - fz * 0.44, y - 0.08, z + fz * 0.72 + fx * 0.44]; modernGun(list, q.i, left, e.yaw, e.pitch, 0.95, parts(q.m), { load: e.reload > 0 ? 1 - e.reload / 1.1 : 1, lit: lit(e), wrap: suited(g, e) ? null : wrapOf(q.i, e.lo[6 + e.w - PRIME]), weed: suited(g, e) ? weeds.tints[e.id % weeds.tints.length] : null }); } else if (e.w === 9) chainsaw(list, [x + fx * 0.8 - fz * 0.42, y - 0.12, z + fz * 0.8 + fx * 0.42], e.yaw, e.pitch, 1, clock * (cutting ? 3 : 0.4), { flash: 0 });
     else if (!e.w && !slapping(g, e)) rifle(list, [x + fx * 0.72 - fz * 0.44, y - 0.1, z + fz * 0.72 + fx * 0.44], e.yaw, e.pitch, 0.9, finish(e)?.[0] ?? HELD[0][1], { flash: finish(e)?.[1] || 0, mag: e.reload > 0 ? Math.sin((1 - e.reload / 1.1) * Math.PI) : 0 });
     else if (!e.w && !e.ride && !e.tank) { if (clock - (slaps.get(e.id) ?? -9) >= 0.35) { const bob = Math.sin(clock * 9 + e.id * 2) * 0.05 * Math.min(1, Math.hypot(e.vx, e.vz) / 6); drawBlade(put, list, bladeLook(g, e), [x + fx * 1 - fz * 0.5, y + 0.12 + bob, z + fz * 1 + fx * 0.5], [e.yaw + 0.25, 0.65 + bob, 0], 0.9, 0, { coat: coatOf(e) }); } } // nothing but that: up, and ready
@@ -4255,6 +4266,8 @@ function draw() {
     else if (e.ride && rideOf(g, e)?.kind) { /* both fins on that */ } else if (WAR[e.w]) warGun(list, e.w, [x + fx * 0.72 - fz * 0.44, y - 0.08, z + fz * 0.72 + fx * 0.44], e.yaw, e.pitch, 0.95, { load: e.reload > 0 ? 1 - e.reload / 1.1 : 1 });
     else put(list, [x + fx * 0.75 - fz * 0.42, y - 0.12, z + fz * 0.75 + fx * 0.42], [e.yaw, e.pitch, 0], HELD[e.w ?? 0][0], e.w === 1 && e.deep && e.charge > 0 ? DEEPLY : (!e.w && finish(e)?.[0]) || HELD[e.w ?? 0][1], { flash: e.charge > 0 ? 0.5 + 0.4 * Math.sin(clock * 40) : (!e.w && finish(e)?.[1]) || 0 });
     if (e.w === 3) put(list, [x + fx * 0.75 - fz * 0.6, y - 0.12, z + fz * 0.75 + fx * 0.6], [e.yaw, e.pitch, 0], ...HELD[3]); // the other barrel
+    if (e.big > 0 && e.big !== 1 && sized(g.rules)) enlarge(list, held, [x, y, z], e.big);
+    if (silly(g.rules, 'guns')) enlarge(list, held, [x + fx * 0.6 - fz * 0.44, y - 0.1, z + fz * 0.6 + fx * 0.44], 2.4);
     if (e.torch !== undefined && lit(e)) { // a lamp on its brow, which is all one sees of whoever holds it
       const held1 = gunOf(e), from = held1 ? [x + fx * 1.3 - fz * 0.5, y, z + fz * 1.3 + fx * 0.5] : [x + fx * 1.05, y + 0.42, z + fz * 1.05]; // on the gun, or on its brow
       put(list, from, [e.yaw, e.pitch, 0], [0.16, 0.17, 0.2], [1, 0.97, 0.85], { plain: 1, flash: 1 });

@@ -1,6 +1,7 @@
 // Everything about a match that the menu can change. The first choice in each list isn't
 // always the normal one: `normal` is. Values are plain, so they travel to guests as they are.
 import { SONGS } from './party.js';
+import { SILLY, gamey, sillies } from './silly.js';
 import { HELPERS } from './zombies.js';
 
 export const OPTIONS = [
@@ -41,6 +42,7 @@ export const OPTIONS = [
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'hard', name: 'Hard Cod', normal: 0, choices: [[0, 'Off'], [1, 'On'], [2, 'Codterloo: codskets only']] }, // see HARD
   { id: 'kits', name: 'Loadouts', normal: 0, choices: [[0, 'Normal'], [1, '1944: pick a class'], [2, 'Tackle box: pick your guns']] }, // what everybody has on C-Day, in other modes
+  { id: 'silly', name: 'Silly stuff', normal: 0, flags: SILLY.map((s) => s.name) }, // one bit each: silly.js
   { id: 'heavy', name: 'In Hard Cod, let there be', normal: 0, choices: [[0, 'No cod copters or tanks'], [1, 'Cod copters'], [2, 'Tanks'], [3, 'Cod copters and tanks']] },
 ];
 /** Ranked matches: the same for everyone, nothing for whoever is behind, and nothing left to luck but where you start.
@@ -63,6 +65,9 @@ export const PRESETS = [
   ['Big battle', { cods: 64 }],
   ['Big Hard Cod', { cods: 64, hard: 1, friendly: 1 }],
   ['1944', { kits: 1, hard: 1, friendly: 1 }],
+  ['Bobbleheads', { silly: sillies('eyes', 'tiny', 'squeak', 'hop') }],
+  ['Curling', { arms: 0, nades: 0, silly: sillies('ice', 'shove', 'hats') }],
+  ['Surprise me', { silly: 'some' }],
 ];
 const OLD = { gun: 1, rails: 2, rockets: 4, shells: 8, plates: 16, watts: 32, slaps: 0 }; // how these were once saved
 const fits = (o, v) => (o.flags ? Number.isInteger(v) && v >= 0 && v < 1 << o.flags.length : o.choices.some(([c]) => c === v));
@@ -152,6 +157,6 @@ const teamed = (rules) => ({ ...rules, sides: SIDED.includes(rules.mode) ? Math.
 /** Is this what it is when nobody touches it? What goes with the number of cod may have been worked out already. */
 const usual = (rules, o) => rules[o.id] === o.normal || (!['cods', 'sides'].includes(o.id) && rules[o.id] === filled({ ...cleanRules(), mode: rules.mode, cods: rules.cods, sides: rules.sides })[o.id]);
 /** Is nothing that matters in this mode changed? Records are only for those. */
-export const standard = (rules) => OPTIONS.every((o) => ['mode', 'sides', 'tour', 'dark'].includes(o.id) || usual(rules, o) || settled(rules, o.id));
+export const standard = (rules) => OPTIONS.every((o) => (o.id === 'silly' ? !gamey(rules.silly) : false) || ['mode', 'sides', 'tour', 'dark'].includes(o.id) || usual(rules, o) || settled(rules, o.id));
 /** What differs from normal, in words. */
 export const describeRules = (rules, mode = true) => OPTIONS.filter((o) => (o.id === 'mode' ? rules.mode !== o.normal : !usual(rules, o)) && !settled(rules, o.id) && (mode || o.id !== 'mode')).map((o) => `${o.name}: ${said(o, rules[o.id])}`);

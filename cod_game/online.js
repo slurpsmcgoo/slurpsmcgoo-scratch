@@ -23,7 +23,8 @@ import { extra, OUTED } from './murk.js';
 import { boardable, board, cannon, change, climb, leave, liftOf, mount, outside, perch, reload, ride, rideOf, seat as roost, seatOf, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
 import { NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
-import { PARRIED, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { sized } from './silly.js';
+import { PARRIED, resize, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
 export const VERSION = 73; // raise when the messages change
 export const SEATS = 64;
@@ -422,6 +423,7 @@ export class Host {
     if (g.head) say('head', r2(g.head));
     if (six(g)) say('ops', pack(g));
     if (six(g) || g.rules.kits === 2) say('mines', g.mines.map((m) => [m.id, m.by, m.kind, ...(m.on >= 0 ? m.off : [m.x, m.y, m.z]), m.yaw, m.t, +(m.hop > 0), m.on ?? -1]));
+    if (sized(g.rules)) say('girth', g.ents.map((e) => Math.round((e.big || 1) * 100)));
     if (black(g)) say('unlit', g.ents.filter((e) => e.torch === false).map((e) => e.id));
     if (six(g) || g.rules.kits === 2) say('los', g.ents.filter((e) => e.lo && carries(g, e) && !e.off).map((e) => [e.id, ...e.lo]));
     if (front(g)) say('line', [g.line, g.sown, r2(g.fell)]);
@@ -660,6 +662,7 @@ export class Guest {
     if (g.teams?.length > 2 && list(a.homes, g.teams.length) && a.homes.every((h) => Number.isInteger(h) && h >= 0 && h < g.teams.length)) g.homes = a.homes;
     if (num(a.head, 0, 1e6) !== null) g.head = a.head;
     if (six(g) && a.ops) unpack(g, a.ops);
+    if (Array.isArray(a.girth) && sized(g.rules)) g.ents.forEach((e, i) => { const v = Number(a.girth[i]); if (!e.zombie && v >= 40 && v <= 300) resize(e, v / 100); });
     if (Array.isArray(a.unlit) && black(g)) for (const e of g.ents) if (!lamped(g, e)) e.torch = undefined; else if (carries(g, e)) e.torch = true; else if (e.id !== this.seat || e.torch === undefined) e.torch = !a.unlit.includes(e.id);
     if (Array.isArray(a.mines)) g.mines = a.mines.slice(0, 99).filter((m) => list(m, 10) && g.ents[m[1]] && (NADES[m[2]]?.mine || NADES[m[2]]?.stick) && (m[9] === -1 || g.ents[m[9]] || g.tanks[m[9] - 100])).map(([id, by, kind, x, y, z, yaw, t, hop, on]) => ({ id, by, kind, x, y, z, yaw, t, hop, on, ...(on >= 0 ? { off: [x, y, z] } : {}) }));
     if ((six(g) || g.rules.kits === 2) && Array.isArray(a.los)) for (const l of a.los.slice(0, SEATS)) if (Array.isArray(l) && g.ents[l[0]]) g.ents[l[0]].lo = cleanLoadout(l.slice(1));

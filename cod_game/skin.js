@@ -5,15 +5,16 @@ import { BLADES, EDGES } from './melee.js';
 import { REWARDS } from './levels.js';
 
 export const PATTERNS = ['Cod speckles', 'Plain', 'Tiger', 'Bands', 'Zebra', 'Big spots', 'Koi', 'Scales', 'Checks', 'Flames', 'Lightning', 'Galaxy',
-  'Rotten', 'Bones', 'Slime', 'Heat', 'Neon', 'Frost', 'Inferno', 'Phantom', 'Dragon', 'Cosmos', 'Camouflage', 'Racing stripes', 'Starry'];
+  'Rotten', 'Bones', 'Slime', 'Heat', 'Neon', 'Frost', 'Inferno', 'Phantom', 'Dragon', 'Cosmos', 'Camouflage', 'Racing stripes', 'Starry', 'Bullseye', 'Pixels', 'Tide'];
 export const FREE = 12, FREE_GEAR = 2; // the ones after these have to be won: see TROPHIES
 /** Builds: how much wider, taller and longer. Only looks: everyone is as easy to hit. */
 export const BUILDS = [['Regular', 1, 1, 1], ['Slim', 0.78, 0.88, 1.08], ['Chonky', 1.28, 1.16, 0.94], ['Long', 0.9, 0.84, 1.2], ['Flat', 0.62, 1.22, 1]];
 /** What it wears, drawn by gear.js. */
 export const GEAR = ['Nothing', 'Santa suit', 'Ice spikes', 'Flames', 'Horns and wings', 'Crown', 'Party hat', 'Top hat', 'Scarf', 'Halo', 'Knight’s helmet',
-  'Cod cap', 'Backwards cap', 'Fedora', 'Beret', 'Hard hat', 'Captain’s hat', 'Cowboy hat', 'Chef’s hat', 'Propeller beanie', 'Headphones', 'Wizard hat', 'Scholar’s cap', 'Summa cod laude gown']; // these are won: feats.js, and see LAUDE
+  'Cod cap', 'Backwards cap', 'Fedora', 'Beret', 'Hard hat', 'Captain’s hat', 'Cowboy hat', 'Chef’s hat', 'Propeller beanie', 'Headphones', 'Wizard hat', 'Scholar’s cap', 'Summa cod laude gown',
+  'Horned helmet', 'Pirate hat', 'Traffic cone', 'Fez', 'Tinfoil hat', 'Bucket', 'Bobble hat', 'Sombrero', 'Birthday cake']; // these are won: feats.js, and see LAUDE
 /** What it has over its eyes or in its mouth, whatever else it wears. */
-export const FACES = ['Nothing', 'Ski goggles', 'Sunglasses', 'Corn cod pipe'];
+export const FACES = ['Nothing', 'Ski goggles', 'Sunglasses', 'Corn cod pipe', 'Eyepatch', 'Moustache', 'Monocle'];
 /** Tattoos, drawn by ink.js: which, in what ink, and where. Free for anybody. */
 export const TATTOOS = ['Nothing', 'Anchor', 'Star', 'Mum', 'Skull', 'Lightning', 'Hook', 'Fishbone', 'Dagger', 'Compass', 'Ship’s wheel', 'Trident', 'Waves', 'Tribal', 'Web', 'Rose', 'Crown', 'Eight ball', 'Moon and stars', 'Tally', 'Barcode', 'Smile', 'Two fish', 'Cod for life', 'Sea snake'];
 export const INKS = [['Ink', '#14202e'], ['White', '#f6f6f2'], ['Red', '#c4212b'], ['Blue', '#1f5fd0'], ['Green', '#17804a'], ['Gold', '#eab021'], ['Pink', '#f04fa0'], ['Teal', '#19b8b0']];
@@ -21,9 +22,13 @@ export const SPOTS = ['Flank', 'Cheek', 'Tail', 'All over'];
 /** The badges of the sides in Hard Tackle Box, and of each cod where there are none: shape and colour go together. */
 export const BADGES = 7;
 /** Finishes for the cod gun, and what it fires: name, colour, and how much it glows. The last one changes colour. */
-export const FINISHES = [['Cod', null], ['Copper', '#d9743a'], ['Mint', '#7fe0b4'], ['Midnight', '#34407f'], ['Bubblegum', '#ff86c4'], ['Ice', '#a8ecff', 0.25], ['Toxic', '#7dff3a', 0.35], ['Magma', '#ff5a1f', 0.4], ['Chrome', '#e4ebf2', 0.12], ['Gold', '#ffc72e', 0.25], ['Rainbow', '#ff5fae', 0.3]];
+export const FINISHES = [['Cod', null], ['Copper', '#d9743a'], ['Mint', '#7fe0b4'], ['Midnight', '#34407f'], ['Bubblegum', '#ff86c4'], ['Ice', '#a8ecff', 0.25], ['Toxic', '#7dff3a', 0.35], ['Magma', '#ff5a1f', 0.4], ['Chrome', '#e4ebf2', 0.12], ['Gold', '#ffc72e', 0.25], ['Rainbow', '#ff5fae', 0.3],
+  ['Lavender', '#b79cff'], ['Coral', '#ff7d6b'], ['Kelp', '#4f7f3c'], ['Lemon', '#fff04a', 0.1], ['Rose gold', '#f0a890', 0.12], ['Deep sea', '#1450ff', 0.35], ['Ghost', '#f2f6ff', 0.45], ['Blood orange', '#ff3a14', 0.2], ['Void', '#120a1e'], ['Plutonium', '#3dffb0', 0.55]];
+export const RAINBOW = 10; // that one goes round
 /** What comes out of whoever you cod, as well as the usual: name, colours, and how it flies. */
-export const BURSTS = [['Nothing extra'], ['Bubbles', ['#c9f3ff', '#8fdcff', '#ffffff'], { lift: 15, power: 2.4 }], ['Confetti', ['#ff4d5e', '#ffd23c', '#4dd0ff', '#7dff7a', '#c77dff'], { lift: 9, power: 6 }], ['Snow', ['#ffffff', '#dff4ff'], { lift: 11.5, power: 4 }], ['Coins', ['#ffc72e', '#ffe27a'], { power: 6.5 }], ['Embers', ['#ff5a14', '#ffb02e', '#ffe98a'], { lift: 16, power: 3, flash: 1 }], ['Northern lights', ['#3affc3', '#5a8cff', '#c05aff'], { lift: 13, power: 5, flash: 1 }], ['Fireworks', ['#ff4d8d', '#ffe14d', '#5affea', '#ffffff'], { lift: 10, power: 9, flash: 1, n: 30 }]];
+export const BURSTS = [['Nothing extra'], ['Bubbles', ['#c9f3ff', '#8fdcff', '#ffffff'], { lift: 15, power: 2.4 }], ['Confetti', ['#ff4d5e', '#ffd23c', '#4dd0ff', '#7dff7a', '#c77dff'], { lift: 9, power: 6 }], ['Snow', ['#ffffff', '#dff4ff'], { lift: 11.5, power: 4 }], ['Coins', ['#ffc72e', '#ffe27a'], { power: 6.5 }], ['Embers', ['#ff5a14', '#ffb02e', '#ffe98a'], { lift: 16, power: 3, flash: 1 }], ['Northern lights', ['#3affc3', '#5a8cff', '#c05aff'], { lift: 13, power: 5, flash: 1 }], ['Fireworks', ['#ff4d8d', '#ffe14d', '#5affea', '#ffffff'], { lift: 10, power: 9, flash: 1, n: 30 }],
+  ['Jelly beans', ['#ff5a6e', '#ffd23c', '#6fd06a', '#5aa8ff', '#ffffff', '#b06ae0'], { power: 7, n: 28 }], ['Ink', ['#1a1430', '#2c2250', '#0c0a18'], { lift: 13, power: 3.5, n: 26 }], ['Popcorn', ['#fff6d8', '#ffe9a0', '#ffffff'], { power: 9, n: 26 }], ['Seaweed', ['#3f7f3a', '#6fae4a', '#28582c'], { lift: 13, power: 3 }],
+  ['Lava', ['#ff3a0c', '#ff8a1f', '#3a120a'], { power: 8, flash: 1, n: 26 }], ['Ghosts', ['#dff0ff', '#ffffff', '#b8d4ff'], { lift: 18, power: 1.6, flash: 0.6, n: 12 }], ['Supernova', ['#ffffff', '#ffe14d', '#ff5fae', '#5affea', '#7a5aff'], { lift: 15, power: 11, flash: 1, n: 40 }]];
 export const COLOURS = [['body', 'Body'], ['belly', 'Belly'], ['marks', 'Markings'], ['fins', 'Fins'], ['eyes', 'Eyes']];
 const make = (body, belly, marks, fins, eyes, pattern, build = 0, gear = 0) => ({ body, belly, marks, fins, eyes, pattern, build, gear });
 export const THEMES = [

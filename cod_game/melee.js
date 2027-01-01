@@ -16,7 +16,8 @@ const dye = (name, at, body, belly, marks, fins, pattern, glow = 0) => ({ name, 
 export const EDGES = [{ name: 'As it came', at: 0 },
   dye('Kelp', 3, '#3f6b3a', '#9dbb6a', '#24401f', '#2f5229', 3), dye('Damascod', 8, '#8b97a6', '#dfe7ef', '#3d4653', '#697585', 10), dye('Coral', 15, '#ff7d6b', '#ffe0d6', '#ffffff', '#ff5a48', 5), dye('Jade', 25, '#1f9d6d', '#b8f2d4', '#0c5c3e', '#157a54', 7),
   dye('Tiger', 40, '#f08a24', '#ffe2b0', '#1d130c', '#b8621a', 2), dye('Midnight', 60, '#141a33', '#26305c', '#6f86ff', '#0d1124', 24, 0.06), dye('Bone', 80, '#e8e0cc', '#fffaf0', '#4a4034', '#b9ae97', 13), dye('Toxic', 110, '#1e2a16', '#33451f', '#8dff3a', '#5ad42a', 14, 0.12),
-  dye('Molten', 150, '#2a100a', '#5a1a0c', '#ff8a1f', '#ff4a10', 18, 0.14), dye('Gold', 220, '#f2b92a', '#ffe9a0', '#c48a10', '#ffcf3a', 7, 0.14), dye('Deep space', 350, '#1a0f4a', '#3a1f8a', '#ff7ad9', '#7adfff', 21, 0.16)];
+  dye('Molten', 150, '#2a100a', '#5a1a0c', '#ff8a1f', '#ff4a10', 18, 0.14), dye('Gold', 220, '#f2b92a', '#ffe9a0', '#c48a10', '#ffcf3a', 7, 0.14), dye('Deep space', 350, '#1a0f4a', '#3a1f8a', '#ff7ad9', '#7adfff', 21, 0.16),
+  dye('Bullseye', 500, '#f4f4f0', '#ffffff', '#e2322d', '#e2322d', 25), dye('Phantom', 700, '#9fd8ff', '#e8f8ff', '#5a7aff', '#7ab8ff', 19, 0.14), dye('Dragon', 1000, '#5a0f1a', '#a8201c', '#ffc23c', '#d4581a', 20, 0.16)];
 /** From the start of a swing until it lands on somebody who can see it coming. If they swing at you within that time, the two blades meet and nobody is hurt. */
 export const WIND = 0.12;
 const OFTEN = [0, 0, 1, 5, 2, 0, 3, 4, 6, 0]; // what bots bring
