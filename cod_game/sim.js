@@ -9,7 +9,7 @@ import { lurk, stalk } from './stalk.js';
 import { newStash, runStash, stashOrders } from './deaddrop.js';
 import { haulOrders, newHaul, runHaul } from './haul.js';
 import { newRally, runRally } from './rally.js';
-import { BLADES, bladeOf } from './melee.js';
+import { BLADES, WIND, bladeOf, lookOf } from './melee.js';
 import { fell as eaten, foodOrders, heft, hide, newFood, newKing, pace as gait, runFood, together as sided } from './food.js';
 import { extra, fell as mistaken, lostIn, HUNTERS, PULSE, FELT, suspects } from './murk.js';
 import { chop, drag, fell, newShoal, runShoal, schoolOf, shoalOrders } from './shoal.js';
@@ -989,6 +989,7 @@ function snipe(g, e, dir, ago, ball = false) { // ball: a Codsket's, which is al
     wound(g, o, e.id, (eye || ball ? MAX_HP : MAX_HP - 1) * (o.zombie ? 3 : 1), Math.atan2(dir[0], dir[2]), ball ? 'musket' : 'snipe', eye ? { head: true } : {});
   }
 }
+const GUNSHOT = ['shot', 'smg', 'mini', 'mg', 'pistol', 'rifle', 'lmg', 'dmr', 'garand', 'tommy', 'karbine', 'mp', 'copter']; // what a codsaber stops
 const sawing = (g, e) => e.w === 9 && g.t - (e.loud ?? -9) < 0.25;
 /** One bite of the chain: everyone just in front, or else the wall. */
 function saw(g, e, dir, ago) {
@@ -997,6 +998,13 @@ function saw(g, e, dir, ago) {
     if (o === e || o.dead || o.off || o.tank || spared(g, o, e.id)) continue;
     const q = seenAs(g, o, ago), dx = q.x - e.x, dz = q.z - e.z, d = Math.hypot(dx, dz) || 1;
     if (d < BLADE + ((q.big || 1) - 1) * 0.7 && Math.abs(q.y - e.y) < 1.4 * (q.big || 1) && (dx * fx + dz * fz) / d > 0.6 && sees(g.map, e, q)) cut.push(o);
+  }
+  if (!g.guest) { // a blade, or another chain, in the way of it
+    const met = cut.find((o) => meets(g, e, o) && !(o.met?.id === e.id && g.t - o.met.t < 0.35));
+    if (met) parry(g, e, met);
+    const free = cut.filter((o) => !(o.met?.id === e.id && g.t - o.met.t < 0.35));
+    if (free.length < cut.length && !free.length) { g.events.push({ type: 'saw', id: e.id, hit: true }); return; }
+    cut.splice(0, cut.length, ...free);
   }
   if (cut.length && !e.remote) { e.vx += fx * 0.7; e.vz += fz * 0.7; } // it pulls you in
   const [, tank] = cut.length ? [] : rayTank(g, e.x, e.y + 0.8, e.z, [fx, 0, fz], BLADE - 0.6, e.id);
@@ -1050,10 +1058,11 @@ export function rail(g, e, dir, ago = 0) {
 /** A slap with a wet fish. From behind it is fatal. With a Codsket in hand it is a stab with the codonet, which always is. */
 export function slap(g, e, ago = 0) {
   if (party(g) || e.slapped > 0 || e.charge > 0) return null;
-  const blade = e.w === 10, n = blade ? 0 : bladeOf(g, e), q0 = BLADES[n];
+  const blade = e.w === 10, n = blade ? 0 : bladeOf(g, e), look = blade ? 0 : lookOf(g, e), q0 = BLADES[n];
   e.slapped = blade ? 1.2 : q0.every;
   e.shield = 0;
-  g.events.push({ type: 'slap', id: e.id, ...(n ? { blade: n } : {}) });
+  e.swung = g.t;
+  g.events.push({ type: 'slap', id: e.id, ...(look ? { blade: look } : {}) });
   const [fx, , fz] = heading(e.yaw);
   e.vx += fx * (blade ? 6 : q0.lunge);
   e.vz += fz * (blade ? 6 : q0.lunge);
@@ -1068,15 +1077,40 @@ export function slap(g, e, ago = 0) {
   }
   if (!best) { const [, t] = rayTank(g, e.x, e.y + 0.8, e.z, [fx, 0, fz], SLAP_REACH - 0.5, e.id); if (t) dent(g, t, e.id, 'slap'); }
   if (g.shoal && !best && !g.guest) chop(g, e, reach);
-  if (best) {
+  if (best && !g.guest) { // whoever runs the match says what comes of it
     const [vx, , vz] = heading(best.yaw);
-    const behind = vx * fx + vz * fz > 0.6;
-    g.events.push({ type: 'splat', x: best.x, y: best.y + middle(best), z: best.z, id: best.id, by: e.id, shot: -1, hurt: hurts(g, best, e.id) });
-    if (!best.remote) shove(e, best, q0.push, Math.min(0.9, q0.push)); else if (q0.push > 1 && !g.guest && hurts(g, best, e.id)) g.events.push({ type: 'knock', id: best.id, x: r2(e.x), z: r2(e.z), n: q0.push });
-    wound(g, best, e.id, (behind && (blade || q0.back)) || blade ? MAX_HP * hide(g, best) : q0.hurt * heft(g, e), Math.atan2(best.x - e.x, best.z - e.z), blade ? 'codonet' : 'slap', n ? { blade: n } : {});
-    if (q0.once && !g.guest) { e.broken = true; g.events.push({ type: 'shatter', id: e.id }); }
+    e.blow = { to: best.id, at: g.t + WIND, n, look, blade, behind: vx * fx + vz * fz > 0.6, from: Math.atan2(best.x - e.x, best.z - e.z) };
+    if (!facing2(e, best)) land(g, e); // they never saw it
+    else if (meets(g, e, best)) parry(g, e, best);
   }
   return 'slap';
+}
+/** Is o turned towards e, so that what o swings is between the two of them? */
+const facing2 = (e, o) => { const [fx, , fz] = heading(o.yaw), dx = e.x - o.x, dz = e.z - o.z; return (fx * dx + fz * dz) / (Math.hypot(dx, dz) || 1) > 0.35; };
+/** Is o swinging something now that would stop what e swings at it? A chain that is running always does. */
+const meets = (g, e, o) => !o.dead && facing2(e, o) && Math.hypot(e.x - o.x, e.z - o.z) < 4 && (sawing(g, o) || g.t - (o.swung ?? -9) <= (BLADES[o.w === 10 ? 0 : bladeOf(g, o)].guard ?? WIND));
+/** Blade on blade: nobody is hurt, both are thrown back, and both have to wait as long before they swing again. */
+function parry(g, e, o) {
+  e.blow = o.blow = null;
+  for (const [a, b] of [[e, o], [o, e]]) {
+    a.swung = -9;
+    a.slapped = a.bot ? 0.3 + random(g) * 0.45 : PARRIED;
+    a.met = { id: b.id, t: g.t };
+    if (a.remote) g.events.push({ type: 'knock', id: a.id, x: r2(b.x), z: r2(b.z), n: 0.5 }); else shove(b, a, 0.5, 0.35);
+  }
+  g.events.push({ type: 'parry', id: e.id, o: o.id, x: r2((e.x + o.x) / 2), y: r2((e.y + o.y) / 2 + 0.8), z: r2((e.z + o.z) / 2), ...(sawing(g, e) || sawing(g, o) ? { saw: 1 } : {}) });
+}
+export const PARRIED = 0.45;
+/** What was swung arrives, unless they have swung too. */
+export function land(g, e) {
+  const { to, n, look, blade, behind, from } = e.blow, best = g.ents[to], q0 = BLADES[n];
+  e.blow = null;
+  if (!best || best.dead || best.off || best.tank || best.shield > 0 || spared(g, best, e.id)) return;
+  if (!behind && meets(g, e, best)) return parry(g, e, best);
+  g.events.push({ type: 'splat', x: best.x, y: best.y + middle(best), z: best.z, id: best.id, by: e.id, shot: -1, hurt: hurts(g, best, e.id) });
+  if (!best.remote) shove(e, best, q0.push, Math.min(0.9, q0.push)); else if (q0.push > 1 && hurts(g, best, e.id)) g.events.push({ type: 'knock', id: best.id, x: r2(e.x), z: r2(e.z), n: q0.push });
+  wound(g, best, e.id, (behind && (blade || q0.back)) || blade ? MAX_HP * hide(g, best) : q0.hurt * heft(g, e), from, blade ? 'codonet' : 'slap', look ? { blade: look } : {});
+  if (q0.once) { e.broken = true; g.events.push({ type: 'shatter', id: e.id }); }
 }
 
 // ---------- barrels ----------
@@ -1156,6 +1190,10 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   if (e.zombie && BREEDS[e.score]?.shell && Math.cos(from - e.yaw) > 0.35 && ['shot', 'smg', 'mini', 'shell', 'both', 'plate', 'slap', 'saw', 'copter', 'snipe'].includes(how)) { // on its shell
     amount *= 0.2;
     g.events.push({ type: 'clink', x: r2(e.x), y: r2(e.y + 1), z: r2(e.z), last: false });
+  }
+  if (GUNSHOT.includes(how) && g.t - (e.swung ?? -9) < 0.3 && BLADES[bladeOf(g, e)].guard && e.w !== 10 && Math.cos(from - e.yaw) > 0.5) { // off the codsaber
+    g.events.push({ type: 'parry', id: e.id, o: e.id, x: r2(e.x), y: r2(e.y + middle(e)), z: r2(e.z) });
+    return;
   }
   if (sawing(g, e) && Math.cos(from - e.yaw) > 0.5 && !['rail', 'deep', 'zap', 'snipe', 'rocket', 'lob', 'nade', 'keg', 'salvo'].includes(how)) amount *= 0.35; // the chain catches two thirds of what comes at it
   const ward = e.armor > 0 ? { ward: r2(e.yaw) } : {}; // it dies behind its shield: what comes out of it stays in there
@@ -2675,6 +2713,7 @@ export function step(g, input, dt) {
   for (const e of g.ents) {
     if (e.off) continue;
     tick(e, dt);
+    if (e.blow && (e.dead || g.t >= e.blow.at)) { if (e.dead) e.blow = null; else land(g, e); }
     if (e.dead) {
       if (g.bomb || g.wave || (six(g) && !e.team)) { e.dead = Math.max(0.01, e.dead - dt); continue; } // one life a round, or a wave
       if (school(g) && learning(g, e, dt)) continue;

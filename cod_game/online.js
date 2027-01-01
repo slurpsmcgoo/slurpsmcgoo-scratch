@@ -22,9 +22,9 @@ import { extra, OUTED } from './murk.js';
 import { boardable, board, cannon, change, climb, leave, liftOf, mount, outside, perch, reload, ride, rideOf, seat as roost, seatOf, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
 import { NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
-import { carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { PARRIED, carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 68; // raise when the messages change
+export const VERSION = 69; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -86,7 +86,7 @@ export function pace(me, o) {
 }
 /** Would somebody at `me`, in seat `seat`, notice this? Everything that changes the match goes to everyone. */
 function notices(me, seat, e) {
-  const loud = { shot: 115, splat: 75, reload: 30, slap: 42, saw: 45, clink: 50, charge: 60, break: 34 }[e.type];
+  const loud = { parry: 60, shot: 115, splat: 75, reload: 30, slap: 42, saw: 45, clink: 50, charge: 60, break: 34 }[e.type];
   if (!loud || e.id === seat || e.by === seat || me.off || me.dead || e.pop) return true;
   const s = e.shot, at = e.x === undefined ? s : e;
   if (!at || at.x === undefined) return true;
@@ -564,6 +564,7 @@ export class Guest {
     if (e.type === 'sector') return ['take', 'lose'].includes(e.what) && Number.isInteger(e.team) && e.team >= 0 && e.team < this.g.teams.length && !!this.g.sectors[e.s] && (e.id === -1 || seat(e.id)) && Array.isArray(e.ids) && e.ids.every(seat);
     if (e.type === 'food' || e.type === 'king') return ['eat', 'new'].includes(e.what) && seat(e.id) && (e.who === undefined || seat(e.who)) && (e.mass === undefined || Number.isFinite(e.mass));
     if (e.type === 'shoal') return ['join', 'cut', 'bank', 'move'].includes(e.what) && (e.id === -1 || seat(e.id)) && (e.who === undefined || seat(e.who)) && ['n', 'x', 'z', 'points'].every((k) => e[k] === undefined || Number.isFinite(e[k]));
+    if (e.type === 'parry') return at(e) && Number.isFinite(e.y) && seat(e.id) && seat(e.o) && [undefined, 1].includes(e.saw);
     if (e.type === 'knock') return seat(e.id) && [e.x, e.z, e.n].every(Number.isFinite) && e.n < 4;
     if (e.type === 'rally') return ['go', 'gate', 'home', 'spun', 'fuel'].includes(e.what) && (!['spun', 'fuel'].includes(e.what) || !!this.g.tanks[e.tank]) && (e.by === undefined || seat(e.by)) && (e.team === undefined || [0, 1, 2, 3].includes(e.team)) && ['n', 'place', 'gate', 'side'].every((k) => e[k] === undefined || Number.isFinite(e[k]));
     if (e.type === 'haul') return ['soon', 'down', 'load', 'taken', 'spilt', 'home', 'gone'].includes(e.what) && [0, 1, 2].includes(e.load) && Number.isFinite(e.x) && Number.isFinite(e.z) && (e.team === undefined || e.team === 0 || e.team === 1) && (e.ids === undefined || (Array.isArray(e.ids) && e.ids.every(seat)));
@@ -747,6 +748,7 @@ export class Guest {
     if (e.type === 'cod') who.tank = who.ride = who.aboard = 0;
     if (e.type === 'cod' && e.by !== e.id && extra(g, who)) g.ents[e.by].outed = g.t + OUTED;
     if (e.type === 'knock' && mine && !who.dead) shove(e, who, e.n, Math.min(0.9, e.n));
+    if (e.type === 'parry' && e.id !== e.o && [e.id, e.o].includes(this.seat)) g.ents[this.seat].slapped = PARRIED;
     if (e.type === 'shatter') who.broken = true;
     if (!mine) { // so that others can be seen to load
       if (e.type === 'reload') who.reload = 1.1;

@@ -200,6 +200,7 @@ export const modern = gunfire((kind, near, hush) => {
     if (kind === 'smg') return smg(near * 1.25);
     if (kind === 'rifle') { wet(4300, 0.022, 0.5 * near); wet(720, 0.07, 0.8 * near); tone(170, 62, 0.07, 0.26 * near, 'triangle'); setTimeout(() => wet(2700, 0.015, 0.2 * near), 34); return; } // faster than sound, so there is a crack left
     if (kind === 'lmg') { wet(3600, 0.026, 0.55 * near); wet(560, 0.09, 0.95 * near); tone(140, 50, 0.08, 0.32 * near, 'triangle'); return; }
+    if (kind === 'cannon') { quiet(8, near * 1.15); tone(150, 48, 0.12, 0.4 * near, 'triangle'); return; }
     return quiet({ pistol: 0, shotgun: 3, dmr: 8, sniper: 8 }[kind], near);
   }
   const any = 0.96 + Math.random() * 0.08;
@@ -210,6 +211,7 @@ export const modern = gunfire((kind, near, hush) => {
   if (kind === 'fifty') { clip('boom', 0.8 * near, 1.05); clip('gun1', 0.9 * near, 0.4); boom(0.7 * near, 0.8); wet(5200, 0.05, 0.9 * near); roll(700, 45, 1.9, 0.7 * near, 0.12); }
   if (kind === 'dmr') { clip('gun1', 0.85 * near, 0.62 * any); wet(3600, 0.05, 0.7 * near); tone(130, 36, 0.24, 0.5 * near); roll(420, 60, 0.7, 0.4 * near, 0.09); }
   if (kind === 'shotgun') { clip('one', 1.1 * near, 0.86 * any); tone(110, 34, 0.26, 0.5 * near); }
+  if (kind === 'cannon') { clip('gun3', 1 * near, 0.62 * any); clip('gun1', 0.95 * near, 0.58 * any); clip('boom', 0.34 * near, 1.5); wet(3900, 0.06, 1.1 * near); tone(150, 34, 0.3, 0.75 * near, 'triangle'); roll(520, 55, 0.9, 0.5 * near, 0.08); }
   if (kind === 'pistol') { clip('gun3', 0.8 * near, 0.95 * any); tone(200, 66, 0.07, 0.25 * near, 'triangle'); }
 });
 /** Smoke pouring out, or something that burns by itself. */
@@ -565,6 +567,34 @@ export function slap(near) {
   s.connect(v).connect(out);
   s.start();
 }
+/** Each blade through the air, by its number in BLADES. A wet fish is a slap already. */
+export const swish = gunfire((n, near) => {
+  if (!n) return slap(near);
+  if (n === 1) { wet(5200, 0.1, 0.9 * near); tone(3200, 2700, 0.16, 0.06 * near); }
+  if (n === 2) { wet(420, 0.2, 1.1 * near); tone(130, 70, 0.14, 0.2 * near, 'triangle'); }
+  if (n === 3) for (const t of [0, 70, 140]) setTimeout(() => wet(1700 + t * 8, 0.045, 0.8 * near), t);
+  if (n === 4) { wet(2600, 0.13, 0.8 * near); tone(2100, 2100, 0.1, 0.05 * near); }
+  if (n === 5) { wet(6400, 0.06, 1 * near); setTimeout(() => wet(3800, 0.05, 0.6 * near), 40); }
+  if (n === 6) for (const [f, v, kind] of [[92, 0.3, 'sawtooth'], [139, 0.16, 'sawtooth'], [185, 0.2, 'triangle']]) { tone(f, f * 2.1, 0.17, v * near, kind); tone(f * 2.1, f, 0.26, v * 0.8 * near, kind, 0.14); }
+});
+/** And into somebody. */
+export const thwack = gunfire((n, near) => {
+  if (!n) return;
+  if (n === 1 || n === 5) { wet(3400, 0.05, 1.1 * near); wet(700, 0.12, 0.9 * near); tone(2400, 1900, 0.18, 0.07 * near); return; }
+  if (n === 2) { tone(160, 48, 0.16, 0.7 * near, 'triangle'); wet(300, 0.14, 1.2 * near); return; }
+  if (n === 3) { tone(900, 420, 0.05, 0.25 * near, 'square'); wet(1300, 0.06, 0.9 * near); return; }
+  if (n === 4) { clink(near, true); wet(500, 0.12, 0.9 * near); return; }
+  tone(240, 70, 0.22, 0.3 * near, 'sawtooth'); wet(5600, 0.22, 0.9 * near);
+});
+/** Blade on blade. saw: a chain in it. */
+export const parry = gunfire((near, saw, light) => {
+  if (light) { tone(190, 90, 0.3, 0.32 * near, 'sawtooth'); wet(6200, 0.2, 1.1 * near); tone(1500, 500, 0.12, 0.12 * near, 'square'); return; }
+  for (const [f, v, len] of [[1870, 0.2, 0.45], [2790, 0.15, 0.36], [4130, 0.1, 0.25]]) tone(f, f * 0.99, len, v * near);
+  wet(5200, 0.05, 1.3 * near);
+  if (saw) for (const t of [0, 45, 90, 135]) setTimeout(() => { wet(4300 + t * 9, 0.05, 0.9 * near); tone(620, 480, 0.05, 0.14 * near, 'sawtooth'); }, t);
+});
+/** A codsaber, just being held. Called over and over. */
+export const saber = gunfire((near) => { tone(94, 94, 0.5, 0.05 * near, 'sawtooth'); tone(141, 140, 0.5, 0.025 * near, 'sawtooth'); });
 export const slide = gunfire(() => { wet(800, 0.4, 0.55); wet(350, 0.45, 0.4); });
 /** A cod shield taking a hit. */
 export const guard = gunfire((near) => { tone(1250, 520, 0.16, 0.35 * near, 'triangle'); wet(1800, 0.08, 0.6 * near); });

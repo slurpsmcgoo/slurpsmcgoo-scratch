@@ -670,3 +670,19 @@ test('the small games are the same for a guest: who is how big, dinner, the jugg
     if (mode === 'murk') assert.ok(G.murk && !G.teams);
   }
 });
+test('a guest’s blade and the host’s meet, and both hear of it', () => {
+  const { host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'flats', cleanRules({ mode: 'solo', cods: 2, arms: 0, tour: 0 }));
+  calm(host);
+  const heard = [], go = (s, c = {}, h = {}) => pass(s, () => { host.step({ ...idle, ...h }, DT); heard.push(...host.g.events.filter((e) => e.type === 'parry').map(() => 'host'), ...a.step({ ...idle, ...c }, DT)); });
+  go(1);
+  const H = host.g, [me, them] = [H.ents[0], H.ents[a.seat]], own = a.g.ents[a.seat];
+  H.map.boxes = []; a.g.map.boxes = [];
+  const y = me.y, face = () => { Object.assign(me, { x: 0, z: 0, yaw: 0, shield: 0, vx: 0, vz: 0 }); for (const e of [them, own]) Object.assign(e, { x: 0, y, z: -1.8, yaw: Math.PI, vx: 0, vz: 0, shield: 0 }); };
+  face(); go(0.4, { yaw: Math.PI }); face();
+  const before = [me.hp, them.hp];
+  go(DT, { yaw: Math.PI, slap: true }); go(0.06, { yaw: Math.PI }); go(DT, { yaw: Math.PI }, { slap: true }); go(0.05, { yaw: Math.PI });
+  go(0.5, { yaw: Math.PI });
+  assert.ok(heard.some((e) => e.type === 'parry' && [e.id, e.o].includes(a.seat)), 'heard');
+  assert.deepEqual([me.hp, them.hp], before);
+});

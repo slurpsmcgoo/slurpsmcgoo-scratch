@@ -4,6 +4,7 @@ import { cleanRules } from './rules.js';
 import { HALLS, WILDS } from './maps.js';
 
 const SMALL = ['arena', 'quarry', 'market', 'sewer', 'caves', 'roofs', 'maze', 'house', 'wreck'], CROWDED = ['market', 'quarry', 'harbour', 'terraces', 'forest', 'atlantis'];
+const BLADED = ['arena', 'quarry', 'roofs', 'market', 'light', 'wreck', 'house', 'maze', 'cannery'];
 const TIGHT = ['light', 'arena', 'wreck', 'roofs', 'quarry', 'sewer', 'caves', 'reef', 'cannery', 'market', 'maze', 'house'];
 const MIDDLING = ['harbour', 'trench', 'atlantis', 'terraces', 'highlands', 'caldera', 'forest', 'trenches', 'rig', 'seamount'];
 const STREETS = ['city', 'fort', 'canyon'], WIDE = ['metro', 'farm'];
@@ -19,6 +20,7 @@ export const LISTS = {
   six: { name: 'Cod Team Six', says: 'Six of you, by night, against 58 Codskets', most: 64, dark: 1, of: [[{ mode: 'six', cods: 64, time: 20 }, ['codworth']]] },
   gilled: { name: 'All Gilled Up', says: 'Ghillie suits, silencers, and a lot of weed', most: 16, dark: 0, of: [[{ mode: 'stash', cods: 16, caps: 5, time: 15, kits: 2 }, WILDS], [{ mode: 'teams', cods: 16, goal: 50, time: 12, kits: 2 }, WILDS], [{ mode: 'sectors', cods: 16, time: 12, kits: 2 }, WILDS], [{ mode: 'solo', cods: 12, time: 10, kits: 2 }, WILDS]] },
   small: { name: 'Small Fry', says: 'Five odd games for 2 to 8', most: 8, dark: 0, of: [[{ mode: 'shoal', cods: 7 }, SMALL], [{ mode: 'food', cods: 7 }, SMALL], [{ mode: 'murk', cods: 7 }, SMALL], [{ mode: 'king', cods: 7 }, SMALL], [{ mode: 'crowd', cods: 8 }, CROWDED]] },
+  melee: { name: 'Cold Cod Steel', says: 'Blades only, and they block each other', most: 12, dark: DARK, of: [[{ mode: 'solo', cods: 8, arms: 0, nades: 0, speed: 1.3, time: 10 }, BLADED], [{ mode: 'teams', cods: 12, arms: 0, nades: 0, speed: 1.3, goal: 50, time: 10 }, BLADED], [{ mode: 'solo', cods: 8, arms: 512, nades: 0, speed: 1.3, time: 10 }, BLADED]] }, // the last has Codsaws lying about
   rally: { name: 'Codmarsh Rally', says: 'Four codvees, four crews, mostly sideways', most: 16, dark: 0, of: [[{ mode: 'rally', cods: 20, sides: 4, caps: 3 }, ['codmarsh']]] },
   haul: { name: 'The Haul', says: 'Load fish, drive it home, wreck theirs', most: 16, dark: 0, of: [[{ mode: 'haul', cods: 32, caps: 10, time: 15 }, ['farm']]] },
   indoors: { name: 'Indoors', says: 'A mall, a church, a power station, a fish factory', most: 16, dark: 0, of: [[{ mode: 'teams', cods: 16, goal: 60, time: 10 }, HALLS], [{ mode: 'flag', cods: 16, time: 10 }, HALLS], [{ mode: 'sectors', cods: 16, time: 10 }, HALLS], [{ mode: 'stash', cods: 16, caps: 5, time: 10 }, HALLS], [{ mode: 'solo', cods: 12, time: 10 }, HALLS]] },
