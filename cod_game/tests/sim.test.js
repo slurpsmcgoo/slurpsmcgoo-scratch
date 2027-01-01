@@ -727,7 +727,7 @@ test('bots play a whole match with nobody in our seat', () => {
 
 // ---------- choosing the weapons ----------
 test('only the ticked weapons are in the match', () => {
-  const g = createGame({ map: 'harbour', rules: { arms: 1 | 8 } }); // cod gun and shotgun
+  const g = createGame({ map: 'harbour', rules: { arms: 1 | 8, copter: 1, salvo: 1 } }); // cod gun and shotgun
   assert.deepEqual([...new Set(g.picks.map((p) => p.kind))].sort(), ['armor', 'copter', 'salvo', 'shell']);
   const all = createGame({ rules: { guns: 'all', arms: 1 | 4 | 32 } }).ents[0];
   assert.deepEqual([all.rails, all.rockets > 0, all.shells, all.plates, all.watts > 0, all.w], [0, true, 0, 0, true, 0]);
