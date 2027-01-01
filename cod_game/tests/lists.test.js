@@ -159,18 +159,12 @@ test('the first page: every kind of match is on one shelf, and only one', () => 
   assert.deepEqual([...all].sort(), ['assault', ...Object.keys(LISTS).filter((k) => !choices.includes(k) && !/^(gilled|small|lights)-/.test(k))].sort());
   for (const s of SHELVES) assert.ok(s.says.length < 37 && s.of.length <= 7);
 });
-<<<<<<< HEAD
 test('every rule on every list is one that exists, or it would quietly be the usual one', () => {
   for (const [k, l] of Object.entries(LISTS)) for (const [r] of l.of) { const full = cleanRules(r); for (const [q, v] of Object.entries(r)) assert.deepEqual(full[q], v, `${k}: ${q}`); }
 });
-test('every list on a shelf has its colours, or the first page would not open', () => {
-  const looks = readFileSync(new URL('../main.js', import.meta.url), 'utf8').split('\n').find((l) => l.startsWith('const LOOKS = '));
-  for (const k of SHELVES.flatMap((s) => s.of).filter((q) => LISTS[q])) assert.ok(looks.includes(` ${k}: [`), k);
-=======
 test('every list has its colours, its own or those of the page it is on, or the home page could not show it as what was played last', () => {
   const main = readFileSync(new URL('../main.js', import.meta.url), 'utf8').split('\n'), looks = main.find((l) => l.startsWith('const LOOKS = ')), families = [...main.find((l) => l.startsWith('const family = ')).matchAll(/'(\w+)'/g)].map((m) => m[1]).filter((f) => LISTS[f]);
   const has = (k) => looks.includes(` ${k}: [`);
   for (const k of Object.keys(LISTS)) assert.ok(has(k) || families.some((f) => k.startsWith(f) && has(f)), k);
   for (const k of SHELVES.flatMap((s) => s.of).filter((q) => LISTS[q])) assert.ok(has(k), k);
->>>>>>> cod-unstick
 });
