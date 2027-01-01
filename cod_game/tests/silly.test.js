@@ -13,7 +13,7 @@ const match = (...on) => { const g = createGame({ map: 'flats', bots: 3, seats: 
 test('they are rules like any other: one number, off unless asked for, and in words', () => {
   assert.equal(cleanRules().silly, 0); assert.equal(cleanRules({ silly: 1 << SILLY.length }).silly, 0); assert.equal(cleanRules({ silly: -1 }).silly, 0);
   const r = cleanRules({ silly: sillies('eyes', 'ice') }); assert.ok(silly(r, 'eyes') && silly(r, 'ice') && !silly(r, 'flat'));
-  assert.ok(describeRules(r).some((s) => /big eyes, ice everywhere/.test(s)));
+  assert.ok(describeRules(r).some((s) => /big eyes, icy floor/.test(s)));
   assert.ok(standard(cleanRules({ silly: sillies('eyes', 'film') })) && !standard(cleanRules({ silly: sillies('ice') })), 'looks don’t stop a match counting');
   for (const k of Object.values(RANKED)) assert.equal(cleanRules(k.rules).silly, 0);
   assert.equal(new Set(SILLY.map((s) => s.id)).size, SILLY.length); assert.ok(PRESETS.some(([, p]) => p.silly === 'some'));

@@ -2,9 +2,9 @@
 // order, so new ones go at the end. looks: only how it looks or sounds, so that what you do still counts for records.
 export const SILLY = [
   { id: 'eyes', name: 'Big eyes', looks: 1 }, { id: 'flat', name: 'Flat as paper', looks: 1 }, { id: 'long', name: 'Long cod', looks: 1 }, { id: 'belly', name: 'Belly up', looks: 1 },
-  { id: 'guns', name: 'Huge guns', looks: 1 }, { id: 'hats', name: 'A hat for everybody', looks: 1 }, { id: 'confetti', name: 'Confetti', looks: 1 }, { id: 'squeak', name: 'Squeaky sounds', looks: 1 }, { id: 'film', name: 'Old film', looks: 1 },
-  { id: 'tiny', name: 'Tiny cod' }, { id: 'giant', name: 'Giant cod' }, { id: 'feast', name: 'Grow with every kill' }, { id: 'ice', name: 'Ice everywhere' }, { id: 'hop', name: 'Can’t stop hopping' },
-  { id: 'bang', name: 'Cod go off with a bang' }, { id: 'shove', name: 'Hits send you flying' }, { id: 'leech', name: 'Hits heal whoever lands them' },
+  { id: 'guns', name: 'Huge guns', looks: 1 }, { id: 'hats', name: 'Hats for all', looks: 1 }, { id: 'confetti', name: 'Confetti', looks: 1 }, { id: 'squeak', name: 'Squeaky sounds', looks: 1 }, { id: 'film', name: 'Old film', looks: 1 },
+  { id: 'tiny', name: 'Tiny cod' }, { id: 'giant', name: 'Giant cod' }, { id: 'feast', name: 'Grow with kills' }, { id: 'ice', name: 'Icy floor' }, { id: 'hop', name: 'Nonstop hopping' },
+  { id: 'bang', name: 'Exploding cod' }, { id: 'shove', name: 'Big knockback' }, { id: 'leech', name: 'Hits heal you' },
 ];
 const BIT = Object.fromEntries(SILLY.map((s, i) => [s.id, 1 << i])), LOOKS = SILLY.reduce((t, s, i) => t | (s.looks ? 1 << i : 0), 0);
 /** Is this one on? */
