@@ -18,8 +18,9 @@ import { SIGHTED, drawChute, drawCraft, drawLights, drawPlanes, drawSalvo, drawS
 import { FEATS, featFor, wonBy } from './feats.js';
 import { around, floorAt, ownMap } from './dig.js';
 import { FELL, inside as beneath, storeysOf } from './fall.js';
-import { AMMO, createGore } from './gore.js';
-import { actionOf, AMMO as LOADS, CODOTOV, KINDS_OF, SHOT, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
+import { AMMO, bursts, createGore, manner } from './gore.js';
+import { bore } from './harm.js';
+import { actionOf, AMMO as LOADS, CODMORE, FRAG, HOPPER, CODOTOV, KINDS_OF, SHOT, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
 import { inkPicture } from './ink.js';
 import { ragsOf, tuft } from './ghillie.js';
 import { OPENING, REACH, beside, falling as dropFalls } from './deaddrop.js';
@@ -593,7 +594,7 @@ function enter(game, mine, watching = false) {
   spots.length = 0;
   holes.length = punches.length = beams.length = pinned.length = fried.length = pellets.length = 0;
   slaps.clear(); streaks.length = 0;
-  blasts.length = craters.length = 0;
+  blasts.length = craters.length = slivers.length = 0;
   scars.clear();
   noises.clear();
   gore.clear();
@@ -2372,7 +2373,7 @@ async function visitMade(id) {
 // ---------- gore ----------
 function setGore(on) {
   gory = on;
-  sound.gory(on);
+  sound.gory(on && gore.level > 0);
   $('gore').textContent = `Gore: ${on ? 'on' : 'off'}`;
   $('gore').setAttribute('aria-checked', on);
   $('gorecam').textContent = '';
@@ -2387,6 +2388,7 @@ function setLook(v) {
   finest();
 }
 $('look').addEventListener('click', () => { setLook((lookOf() + 1) % STEPS.length); store('cod-look', String(lookOf())); tell(STEPS[lookOf()][1]); });
+flip('harm', 'Body damage', () => gore.marking, (v) => { gore.marking = v; store('cod-harm', v ? '' : 'off'); });
 $('gore').addEventListener('click', () => { setGore(!gory); store('cod-gore', gory ? '1' : ''); });
 
 // ---------- controls ----------
@@ -3179,12 +3181,31 @@ function barrel(list, k) {
 }
 const craters = []; // the latest, which still smoke
 const SMOKE = 14; // seconds they do
-function explosion({ x, y, z, keg, big, huge, tank: shell }) {
+/** Is it one that kills with splinters? The grenade everybody starts with, a frag, and the two mines. */
+const splinters = ({ kind, keg, big, huge, tank, rocket }) => (kind === undefined ? keg === undefined && !big && !huge && !tank && !rocket : [FRAG, CODMORE, HOPPER].includes(kind));
+const slivers = []; // splinters on their way: { from, way, far, t, v }
+/** A frag: a small white flash, a ring of dust along the ground, and dark splinters going out in straight lines. */
+function shatter({ x, y, z, kind, yaw = 0 }) {
+  const aimed = kind === CODMORE, hopped = kind === HOPPER, up = y + (hopped ? 0.1 : 0.35), [fx, , fz] = aimed ? heading(yaw) : [0, 0, 0], n = aimed ? 54 : 38; // a Codmore all goes one way, and a Bouncing codty goes off at the height of your middle, all round and level
+  heatUp(x, y, z, 2.2, 14);
+  blasts.push({ x: x + fx * 0.5, y: y + (hopped ? 0 : 0.3), z: z + fz * 0.5, t: clock, k: 0.4, sharp: true });
+  for (let i = 0; i < n; i++) {
+    const a = aimed ? yaw + (Math.random() + Math.random() - 1) * 1.1 : i * 2.4 + Math.random(), u = aimed ? Math.random() * 0.4 - 0.08 : hopped ? Math.random() * 0.3 - 0.13 : Math.random() ** 1.6 * 0.95 - 0.06, k = Math.sqrt(1 - u * u), way = [-Math.sin(a) * k, u, -Math.cos(a) * k], far = rayWorld(g.map, x, up, z, ...way, (aimed ? 9 : 6) + Math.random() * 5);
+    slivers.push({ from: [x, up, z], way, far, t: clock + Math.random() * 0.015, v: 42 + Math.random() * 26 });
+    if (scarred && i % 3 === 0) scars.hole(g.map, x + way[0] * far, up + way[1] * far, z + way[2] * far, 0.6);
+  }
+  if (slivers.length > 160) slivers.splice(0, slivers.length - 160);
+  for (let i = 0; i < 16; i++) { const a = aimed ? yaw + (i / 15 - 0.5) * 2 : i * 0.393, u = 7.5 + Math.random() * 2; bits.push({ x: x - Math.sin(a) * 0.4, y: y + 0.15, z: z - Math.cos(a) * 0.4, vx: -Math.sin(a) * u, vy: hopped ? -1 : 0.5, vz: -Math.cos(a) * u, lift: 12, spin: a, life: 0.34, tint: [0.62, 0.59, 0.54], size: 0.55, clear: true, plain: 1 }); }
+  burst(x, y + 0.2, z, 7, 5, [0.2, 0.17, 0.15]);
+}
+function explosion(e) {
+  const { x, y, z, keg, big, huge, tank: shell } = e;
   if (sunk(x, y, z)) { // a column of water, and a ring of it
     const k = huge ? 1.6 : big || shell ? 1.25 : 0.9;
     for (let i = 0; i < 46; i++) { const a = i * 2.4, u = (i % 3 ? 0.9 + Math.random() * 1.4 : 4 + Math.random() * 2.5) * k, white = i % 4 !== 1; bits.push({ x: x + Math.cos(a) * 0.5, y: 0.3, z: z + Math.sin(a) * 0.5, vx: Math.cos(a) * u, vy: (i % 3 ? 9 + Math.random() * 8 : 3.5 + Math.random() * 2) * k, vz: Math.sin(a) * u, spin: a, life: 1.3 + Math.random() * 0.9, tint: white ? [0.9, 0.95, 0.97] : [0.5, 0.66, 0.74], size: (0.45 + Math.random() * 0.4) * k }); }
     return;
   }
+  if (splinters(e)) return shatter(e);
   heatUp(x, y, z, huge ? 7 : big ? 5.5 : 3.8, 14);
   if (keg !== undefined) for (let i = 0; i < 14; i++) { const a = i * 2.4, u = 3 + Math.random() * 6; bits.push({ x, y: y + 0.3, z, vx: Math.cos(a) * u, vy: 5 + Math.random() * 6, vz: Math.sin(a) * u, spin: Math.random() * TAU, life: 2.5 + Math.random() * 2, tint: i % 4 ? [0.8, 0.15, 0.12] : [1, 0.8, 0.2], size: 0.75, shape: [0.24, 0.3], lasting: true }); }
   blasts.push({ x, y: y + 0.4, z, t: clock, k: huge ? 4 : big ? BIG * 1.25 : shell ? 1.7 : 1 });
@@ -3208,7 +3229,7 @@ const slaps = new Map(); // who is slapping → when they started
 function pin(e, { at, dir }) {
   const flat = Math.hypot(dir[0], dir[2]) || 1;
   const back = 0.3;
-  pinned.push({ id: e.id, t: clock, from: [e.x, e.y + 0.8, e.z], at: at.map((v, i) => v - dir[i] * back), dir, yaw: Math.atan2(-dir[0] / flat, -dir[2] / flat), side: Math.random() < 0.5 ? 1 : -1, hang: 0.25 + Math.random() * 0.5, wet: 0 });
+  pinned.push({ id: e.id, row: gory ? gore.harm.row(e.id) : 0, t: clock, from: [e.x, e.y + 0.8, e.z], at: at.map((v, i) => v - dir[i] * back), dir, yaw: Math.atan2(-dir[0] / flat, -dir[2] / flat), side: Math.random() < 0.5 ? 1 : -1, hang: 0.25 + Math.random() * 0.5, wet: 0 });
   if (pinned.length > 8) pinned.shift();
 }
 /** Someone took, dropped, returned or captured a team's cod. */
@@ -3378,6 +3399,9 @@ function banner(big, small) {
 }
 for (const id of ['shout', 'killed']) $(id).addEventListener('animationend', () => $(id).classList.remove('on')); // else it runs again whenever the screen comes back
 /** Blood on the visor: small red cod, sliding down. */
+const spill = (n) => Math.floor(n * [0.3, 1, 1.5][gore.level]);
+const spiker = { id: -1, t: 0 }; // who last fired a railcod, and when
+let sharp = false; // was the last blast one with splinters?
 function splashScreen(n) {
   for (let i = 0; i < n; i++) {
     const d = document.createElement('i');
@@ -3750,6 +3774,7 @@ function react(events, playing) {
     } else if (e.type === 'charge') sound.charge(e.id === seat ? +playing : near(who.x, who.z), e.deep);
     else if (e.type === 'empty') { if (e.id === seat) input.w = self().w; } else if (e.type === 'rail') {
       beams.push({ ...e, t: clock });
+      Object.assign(spiker, { id: e.id, t: clock });
       if (scarred) scars.hole(g.map, e.tx, e.ty, e.tz, 1.8);
       if (e.id === seat) recoil(e.deep ? 5 : 3.4, e.deep ? 0.2 : 0.12, 0.9, e.deep ? 'shake' : 'jolt');
       sound.rail(e.id === seat ? +playing : Math.max(afar(who.x, who.z), near(e.tx, e.tz)), e.deep);
@@ -3843,29 +3868,32 @@ function react(events, playing) {
       heatUp(e.x, e.y + 0.4, e.z, 7, 5); for (let k = 0; k < 22; k++) { const a = k * 2.4, u = 3 + Math.random() * 7; bits.push({ x: e.x, y: e.y + 0.3, z: e.z, vx: Math.cos(a) * u, vy: 1 + Math.random() * 5, vz: Math.sin(a) * u, spin: a, life: 0.3, tint: [1, 1, 0.95], size: 0.24, flash: 0.8 }); }
     } else if (e.type === 'hop') { if (playing) sound.spring(Math.max(0, 1 - Math.hypot(e.x - me.x, e.z - me.z) / 30)); } else if (e.type === 'cloud' && e.kind === DUST) { /* the blast has said it all */ } else if (e.type === 'cloud') { sound.fizz(playing ? Math.max(0, 1 - Math.hypot(e.x - me.x, e.z - me.z) / 45) : 0, e.kind === PHOSPHOR || e.kind === CODOTOV); if (e.kind === CODOTOV) { sound.clink(playing ? near(e.x, e.z) : 0, true); heatUp(e.x, e.y + 0.5, e.z, 3.5, 6); for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 1 + Math.random() * 5; bits.push({ x: e.x, y: e.y + 0.3, z: e.z, vx: Math.cos(a) * u, vy: 2 + Math.random() * 4, vz: Math.sin(a) * u, spin: a, life: 0.5 + Math.random() * 0.5, tint: i % 2 ? [1, 0.55, 0.12] : [1, 0.85, 0.35], size: 0.28, flash: 0.5 }); } } if (e.kind === PHOSPHOR) { heatUp(e.x, e.y + 1, e.z, 4.5, 8); for (let i = 0; i < 40; i++) { const a = i * 2.4, u = 2 + Math.random() * 5; bits.push({ x: e.x, y: e.y + 0.3, z: e.z, vx: Math.cos(a) * u, vy: 4 + Math.random() * 6, vz: Math.sin(a) * u, spin: a, life: 1 + Math.random(), tint: [1, 1, 0.92], size: 0.3, flash: 0.4 }); } } } else if (e.type === 'boom') {
       explosion(e);
-      if (scarred && !sunk(e.x, e.y, e.z)) scars.scorch(g.map, e.x, e.y, e.z, e.huge ? 2.3 : e.big || e.tank ? 1.35 : e.rocket ? 0.95 : 0.85);
+      sharp = splinters(e);
+      if (scarred && !sunk(e.x, e.y, e.z)) scars.scorch(g.map, e.x, e.y, e.z, e.huge ? 2.3 : e.big || e.tank ? 1.35 : e.rocket ? 0.95 : splinters(e) ? 0.5 : 0.85);
       if (sunk(e.x, e.y, e.z)) sound.splash(Math.max(0.12, near(e.x, e.z)));
       else if (g.rules.dig) { // cooked flakes, and any blood there has gone
-        spray(e.big ? 34 : 12, e.x, e.y + 0.4, e.z, e.big ? 9.5 : 6.5, FLAKE, 0.34, { shape: [0.36, 0.3], life: 6, lasting: true });
+        spray(e.big ? 34 : splinters(e) ? 4 : 12, e.x, e.y + 0.4, e.z, e.big ? 9.5 : 6.5, FLAKE, 0.34, { shape: [0.36, 0.3], life: 6, lasting: true });
         gore.clean(e.x, e.z, e.big ? 3.3 : 2.3);
         sound.sizzle(near(e.x, e.z));
       }
       const off = Math.hypot(e.x - me.x, e.z - me.z), close = playing ? Math.max(0, 1 - off / (e.huge ? 90 : e.big ? 60 : 40)) ** 1.3 : 0, loud = playing ? Math.max(e.huge ? 0.21 : 0, Math.max(0, 1 - off / (e.huge ? 190 : e.big ? 150 : 110)) ** 2.4) : 0; // close: near enough to be shaken
-      sound.blast(e.huge ? Math.min(1, loud * 1.1) : loud, e.huge ? 2 : e.big);
-      if (close > (e.huge ? 0.5 : e.big ? 0.45 : 0.7) && !calm) { canvas.classList.remove('shake'); void canvas.offsetWidth; canvas.classList.add('shake'); }
+      if (splinters(e)) sound.frag(loud, close); else sound.blast(e.huge ? Math.min(1, loud * 1.1) : loud, e.huge ? 2 : e.big);
+      if (close > (e.huge ? 0.5 : e.big ? 0.45 : splinters(e) ? 0.55 : 0.7) && !calm) { canvas.classList.remove('shake'); void canvas.offsetWidth; canvas.classList.add('shake'); }
     } else if (e.type === 'splat') {
       if (scarred && !who && !e.pop) scars.hole(g.map, e.x, e.y, e.z, e.shot === -5 ? 1.7 : 1);
       if (e.shot === -1 && e.id >= 0 && g.ents[e.by]?.w !== 10) sound.thwack(swung?.get(e.by) ?? 0, [e.by, e.id].includes(seat) ? +playing : near(e.x, e.z));
       if (gory && who && e.hurt) {
         const by = g.ents[e.by], d = Math.hypot(who.x - by.x, who.z - by.z) || 1;
-        gore.hit(who, e.blast ? 'blast' : e.shot === -1 ? 'slap' : e.shot === -2 ? 'shell' : e.shot === -3 ? 'slap' : 'shot', e.x, e.y, e.z, (who.x - by.x) / d, (who.z - by.z) / d, tint(e.id), tint(e.by), Math.min(18, e.n > 0 ? e.n : 1), e.pop ? [0.1, 0.12, 0.4] : by.zombie ? AMMO.spit : { 6: AMMO.mini, 7: AMMO.smg }[by.w] ?? AMMO.shot); // what is stuck in them is what hit them
+const gun = gunOf(by), cuts = e.shot === -3 || (e.shot === -4 && by.w === 9) || (e.shot === -1 && by.w !== 10 && !!BLADES[swung?.get(e.by) ?? 0]?.cuts), stab = e.shot === -1 && (by.w === 10 || (spiker.id === e.by && spiker.t === clock));
+        gore.hit(who, e.blast ? 'blast' : stab ? 'shot' : cuts || e.shot === -1 ? 'slap' : e.shot === -2 ? 'shell' : 'shot', e.x, e.y, e.z, (who.x - by.x) / d, (who.z - by.z) / d, tint(e.id), tint(e.by), Math.min(18, e.n > 0 ? e.n : 1), e.pop ? [0.1, 0.12, 0.4] : by.zombie ? AMMO.spit : { 6: AMMO.mini, 7: AMMO.smg }[by.w] ?? AMMO.shot, // what is stuck in them is what hit them
+          { dims: shape(e.id), mid: middle(who), bore: bore(spiker.id === e.by && spiker.t === clock ? 1 : by.w, gun), near: d, cuts, lodge: by.zombie || by.w === 0, frag: sharp });
         if (e.eye && e.hurt && !who.zombie) gore.eye(who, e.eye, [(who.x - by.x) / d, (who.z - by.z) / d]);
-        if (playing && e.id !== seat && Math.hypot(who.x - me.x, who.z - me.z) < 3) splashScreen(2);
+        if (playing && e.id !== seat && Math.hypot(who.x - me.x, who.z - me.z) < 3) splashScreen(spill(2));
       } else if (!e.pop) burst(e.x, e.y, e.z, who ? 5 : 3, 2.4, tint(e.by));
       if (e.pop) pops(e, e.id === seat && playing ? 1 : near(e.x, e.z), !!who);
       if (!e.pop) sound.splat(near(e.x, e.z) * 0.7);
       if (playing && e.by === seat && (who || g.tanks.some((t) => runs(t) && t.by !== seat && Math.hypot(t.x - e.x, t.z - e.z) < LONG + 0.6))) { if (!e.pop) sound.land(); $('cross').classList.add('bump'); setTimeout(() => $('cross').classList.remove('bump'), 90); }
-      if (playing && e.id === seat && e.hurt) { if (!e.pop) { sound.hurt(); rumble(0.7, 0.5, 130); } if (gory) splashScreen(5); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
+      if (playing && e.id === seat && e.hurt) { if (!e.pop) { sound.hurt(); rumble(0.7, 0.5, 130); } if (gory) splashScreen(spill(5)); $('sting').style.opacity = 0.75; setTimeout(() => { $('sting').style.opacity = 0; }, 90); }
     } else if (e.type === 'cod') {
       const feedCod = () => { if (playing) { if (!who.zombie || e.by === seat) feed(by, who, e.how); if (e.by === seat) { sound.codded(); if (e.head && e.id !== seat) { sound.head(); tell('Right in the eye!'); } if (e.id !== seat && !allies(g, who, me)) confirmed(); } } };
       const clean = e.how === 'slap' && BLADES[e.blade]?.cuts; // a codtana
@@ -3879,14 +3907,14 @@ function react(events, playing) {
       if (e.how === 'rail') { pin(who, e); sound.spike(e.id === seat ? +playing : near(...[e.at[0], e.at[2]])); }
       if (gory) {
         if (e.ward !== undefined && e.how !== 'zap' && !six(g)) gore.ward(who, e.ward);
-        const b = blasts.at(-1), from = ['rocket', 'lob', 'nade', 'keg', 'salvo', 'tank'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : d;
-        if (clean || ['plate', 'saw', 'dart'].includes(e.how)) gore.kill(who, 'plate', Number(e.dx) || dx / d, Number(e.dz) || dz / d, tint(e.id), e.edge || ((clean || e.how === 'saw') && who.id % 2) ? 1 : 0, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
-        else gore.kill(who, ['keg', 'lob', 'salvo', 'tank', 'squash'].includes(e.how) ? 'rocket' : ['mini', 'smg', 'mg', 'copter', 'bite', 'spit', 'snipe', 'musket', 'codonet', 'slam', 'sting', 'garand', 'tommy', 'karbine', 'mp'].includes(e.how) ? 'shot' : e.how === 'pop' ? 'rocket' : e.how, e.how === 'rail' ? e.dir[0] : dx / d, e.how === 'rail' ? e.dir[2] : dz / d, tint(e.id), e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
+        const b = blasts.at(-1), from = ['rocket', 'lob', 'nade', 'keg', 'salvo', 'tank', 'codmore', 'codty', 'charge', 'teller'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : d;
+const end = manner(e.how, ARMS[e.arm], clean), reach = end === 'plate' ? (e.edge || ((clean || e.how === 'saw') && who.id % 2) ? 1 : 0) : e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, way = e.how === 'rail' ? [e.dir[0], e.dir[2]] : end === 'plate' ? [Number(e.dx) || dx / d, Number(e.dz) || dz / d] : [dx / d, dz / d];
+        gore.kill(who, end, ...way, tint(e.id), reach, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
         if (e.how === 'rail') gore.smear(g.map, e.at, e.dir);
         if (e.how === 'zap') { feedCod(); continue; } // cooked: nothing wet about it
-        if (e.how !== 'codonet') sound.gore(e.id === seat ? +playing : near(who.x, who.z)); // that has a sound of its own
-        if (playing && e.id === seat) splashScreen(20);
-        else if (playing && Math.hypot(who.x - me.x, who.z - me.z) < 6) splashScreen(9);
+        if (e.how !== 'codonet' && (gore.level || end === 'plate' || end === 'squash' || bursts(end, reach))) sound.gore(e.id === seat ? +playing : near(who.x, who.z)); // that has a sound of its own
+        if (playing && e.id === seat) splashScreen(spill(20));
+        else if (playing && Math.hypot(who.x - me.x, who.z - me.z) < 6) splashScreen(spill(9));
       } else if (!['plate', 'zap'].includes(e.how)) burst(who.x, who.y + 0.8, who.z, 16, 4.6, tint(e.id));
       feedCod();
     } else if (e.type === 'spawn') {
@@ -3962,8 +3990,10 @@ function update(dt) {
   }
   bits = bits.filter((b) => b.life > 0);
   windows();
+  const much = silly(g.rules, 'gush') ? 2 : +silly(g.rules, 'gore');
+  if (much !== gore.level) { gore.level = much; sound.gory(gory && much > 0); }
   if (gory && (mode !== 'paused' || net)) {
-    for (const e of g.ents) if (!e.dead && !e.off && !e.zombie && e.hp <= 3 && Math.random() < dt * [30, 22, 11, 4][Math.floor(e.hp)]) gore.leak(e.x, e.y + 0.6, e.z);
+    for (const e of g.ents) if (!e.dead && !e.off && !e.zombie && e.hp <= 3 && Math.random() < dt * [30, 22, 11, 4][Math.floor(e.hp)] * (gore.level ? 1 : 0.35)) gore.leak(e.x, e.y + 0.6, e.z);
     for (const p of pinned) if (clock - p.t < 7 && (p.wet -= dt) < 0) { p.wet = 0.09; gore.leak(p.at[0], p.at[1] - 0.2, p.at[2]); }
     gore.step(Math.min(dt, 0.04), g.map, g.ents.filter((e) => warded(e) && !e.dead && !e.off).map((e) => ({ x: e.x, y: e.y + middle(e), z: e.z, yaw: e.yaw })));
   }
@@ -4308,11 +4338,12 @@ function draw() {
     if (e.zombie) { // up out of the ground, lurching, torn, with its fins held out, and jaws first when it bites
       const born = Math.min(1, (clock - (risen.get(e.id) ?? -9)) / RISE), snap = Math.max(0, 1 - (clock - (bites.get(e.id) ?? -9)) / 0.35), t = clock * (2.6 + (e.id % 3) * 0.5) + e.id * 2, k = e.big, [fx, , fz] = heading(e.yaw);
       const at = [x + fx * snap * 0.7, y - (1 - born) * 1.9 * k, z + fz * snap * 0.7], turn = [e.yaw + Math.sin(t) * 0.22, 0.14 + Math.sin(t * 0.7) * 0.12 - snap * 0.5, Math.sin(t * 0.9) * 0.3];
-      if (creature(list, e.score, { x: at[0], y: at[1], z: at[2], yaw: e.yaw + Math.sin(t) * 0.08 }, k, c, paint(e.id), t, { snap, swell: Math.min(1, Math.max(0, (clock - (swells.get(e.id) ?? -9)) / 0.75)) * +(clock - (swells.get(e.id) ?? -9) < 1.2), wind: Math.max(0, 1 - Math.abs(clock - (rears.get(e.id) ?? -9) - 0.75) / 0.75), flash: aloftNow ? 1 : e.hurt > 0 ? (e.score === BOSS ? 0.15 : 0.5) : 0, wounds: (e.hurt > 0 && e.score !== BOSS) || aloftNow ? 0 : gory ? 0.4 : 0.1 })) continue;
-      put(list, at, turn, shape(e.id), c, { skin: paint(e.id), wiggle: 0.6, phase: e.id * 2, speed: 5, flash: aloftNow ? 1 : e.hurt > 0 ? 0.5 : 0, wounds: e.hurt > 0 || aloftNow ? 0 : gory ? 0.72 : 0.22 });
+      if (creature(list, e.score, { x: at[0], y: at[1], z: at[2], yaw: e.yaw + Math.sin(t) * 0.08 }, k, c, paint(e.id), t, { row: gory ? gore.harm.row(e.id) : 0, snap, swell: Math.min(1, Math.max(0, (clock - (swells.get(e.id) ?? -9)) / 0.75)) * +(clock - (swells.get(e.id) ?? -9) < 1.2), wind: Math.max(0, 1 - Math.abs(clock - (rears.get(e.id) ?? -9) - 0.75) / 0.75), flash: aloftNow ? 1 : e.hurt > 0 ? (e.score === BOSS ? 0.15 : 0.5) : 0, wounds: (e.hurt > 0 && e.score !== BOSS) || aloftNow ? 0 : gory ? (gore.marking ? 0.26 : 0.4) : 0.1 })) continue;
+      put(list, at, turn, shape(e.id), c, { skin: paint(e.id), wiggle: 0.6, phase: e.id * 2, speed: 5, row: gory ? gore.harm.row(e.id) : 0, flash: aloftNow ? 1 : e.hurt > 0 ? 0.5 : 0, wounds: e.hurt > 0 || aloftNow ? 0 : gory ? (gore.marking ? 0.5 : 0.72) : 0.22 });
       for (const s of [-1, 1]) put(list, [at[0] + (fx * 0.95 - fz * s * 0.42) * k, at[1] + (0.05 + Math.sin(t * 1.3 + s) * 0.1) * k, at[2] + (fz * 0.95 + fx * s * 0.42) * k], [e.yaw + Math.PI + s * 0.12, -0.15, 0], [0.17 * k, 0.24 * k, 0.8 * k], c.map((v) => v * 0.8), { wiggle: 0.3, phase: s + e.id, flash: +aloftNow });
       continue;
     }
+    if (gory && e.hp >= MAX_HP) gore.mend(e.id);
     const pop = touring(g) ? 1 : 1 - Math.max(0, e.shield - 1.05) * 3; // they grow as they come back, but not while everything waits for the look round
     const hot = e.heat ?? 0; // swelling, browning and steaming
     if (hot > 0.05) { for (let i = 0; i < 3; i++) c[i] += ([0.95, 0.5, 0.15][i] - c[i]) * hot * 0.6; if (Math.random() < hot * 0.4) bits.push({ x: x + Math.random() - 0.5, y: y + 0.4, z: z + Math.random() - 0.5, vx: 0, vy: 2.5, vz: 0, spin: Math.random() * TAU, life: 0.5, tint: [0.95, 0.95, 0.93], size: 0.3 }); }
@@ -4322,7 +4353,7 @@ function draw() {
       const low = Math.max(e.low, e.grounded ? 0 : 0.2), foot = mix(e.py, e.y), flat = Math.abs(foot - groundAt(g.map, x, z)) < 0.5;
       put(list, [x, y - 0.12, z], pose[1], shape(e.id, 0.86), weeds.suit, { plain: 0.94, wiggle: 0.35, phase: e.id * 2, speed: 9, flash: aloftNow ? 1 : e.hurt > 0 ? 0.35 : 0 });
       tuft(list, x, z, (a, b) => groundAt(g.map, a, b), e.id + 1, { turn: e.yaw, low, over: flat ? null : foot, weed: weeds });
-    } else put(list, ...pose, c, { blind: gory ? gore.blind(e.id) : 0, skin: paint(e.id), wiggle: 0.35, phase: e.id * 2, speed: 9 + (hot > 0.05 ? 20 : 0), flash: aloftNow ? 1 : e.hurt > 0 ? 0.5 : hot > 0.05 ? hot * 0.3 * (1 + Math.sin(clock * 30)) : 0, wounds: gory && !aloftNow ? (MAX_HP - e.hp) / MAX_HP : 0 });
+    } else put(list, ...pose, c, { row: gory ? gore.harm.row(e.id) : 0, blind: gory ? gore.blind(e.id) : 0, skin: paint(e.id), wiggle: 0.35, phase: e.id * 2, speed: 9 + (hot > 0.05 ? 20 : 0), flash: aloftNow ? 1 : e.hurt > 0 ? 0.5 : hot > 0.05 ? hot * 0.3 * (1 + Math.sin(clock * 30)) : 0, wounds: gory && !aloftNow ? ((MAX_HP - e.hp) / MAX_HP) * (gore.level ? 1 : gore.marking ? 0.45 : 0.8) : 0 });
     const [fx, , fz] = heading(e.yaw);
     const cutting = clock - (saws.get(e.id) ?? -9) < 0.2;
     if (e.w === 8 && e.deep) put(list, [x + fx * 1.2 - fz * 0.42, y + 0.12, z + fz * 1.2 + fx * 0.42], [clock * 2, 0, 0], [0.16, 0.16, 0.2], [1, 1, 1], { flash: 1, plain: 1 }); // the scope catches the light
@@ -4470,7 +4501,7 @@ function draw() {
     const at = p.from.map((v, i) => v + (p.at[i] - v) * t);
     const shake = Math.max(0, 1 - (clock - p.t) * 1.6);
     outfit(list, p.id, at, [p.yaw + 1.57 * p.side, -p.hang * t, 0], shape(p.id, gone), { bare: gory });
-    put(list, at, [p.yaw + 1.57 * p.side, -p.hang * t, 0], shape(p.id, gone), tint(p.id), { skin: paint(p.id), wiggle: shake * 1.6, speed: 34, wounds: gory ? 0.75 : 0 });
+    put(list, at, [p.yaw + 1.57 * p.side, -p.hang * t, 0], shape(p.id, gone), tint(p.id), { skin: paint(p.id), wiggle: shake * 1.6, speed: 34, row: p.row, wounds: gory ? (gore.level ? 0.75 : 0.3) : 0 });
     // The spike: a long thin cod, right through the middle.
     put(list, at.map((v, i) => v - p.dir[i] * 0.45), [Math.atan2(-p.dir[0], -p.dir[2]), Math.asin(Math.max(-1, Math.min(1, p.dir[1]))), 0], [0.12 * gone, 0.16 * gone, 1.9 * gone], [0.45, 0.95, 1], { flash: 0.25 + shake * 0.6, wiggle: shake, speed: 40 });
   }
@@ -4635,7 +4666,13 @@ function draw() {
     put(list, [at[0], at[1] + 6.2, at[2]], [clock, HALF_PI, 0], [0.24, 0.3, 8], c, { flash: 0.5, wiggle: 0.12, speed: 5 });
   }
   while (blasts.length && clock - blasts[0].t > 0.95) blasts.shift();
+  while (slivers.length && clock - slivers[0].t > 0.4) slivers.shift();
+  for (const s of slivers) { // a dark line that runs out, and its end after it
+    const gone = clock - s.t, head = Math.min(s.far, gone * s.v), tail = Math.max(0, Math.min(s.far, (gone - 0.035) * s.v)), mid = (head + tail) / 2; if (gone <= 0 || head - tail < 0.05) continue;
+    put(list, s.from.map((v, i) => v + s.way[i] * mid), [Math.atan2(-s.way[0], -s.way[2]), Math.asin(s.way[1]), 0], [0.042, 0.05, head - tail], [0.05, 0.045, 0.045], { plain: 1 });
+  }
   for (const b of blasts) {
+    if (b.sharp) { const t = (clock - b.t) / 0.11; if (t < 1) for (let i = 0; i < 7; i++) { const a = i * 2.4, k = 0.45 + t * 0.9; put(list, [b.x + Math.cos(a) * k * 0.4, b.y + 0.1 + Math.sin(a * 1.7) * k * 0.3, b.z + Math.sin(a) * k * 0.4], [a, a * 0.6, a], [k * 0.6, k * 0.6, k * 0.9].map((v) => v * (1 - t * t)), [1, 0.96, 0.82], { flash: 0.8, plain: 1 }); } continue; }
     const t = Math.min(1, (clock - b.t) / (0.5 * b.k)), k = 3.4 * b.k * Math.sqrt(t), thin = 1 - t * t;
     if (t === 1) continue;
     for (let i = 0; i < 12; i++) { const a = i * 2.4, up = 1 - (i + 0.5) / 6, r = Math.sqrt(Math.max(0, 1 - up * up)); put(list, [b.x + Math.cos(a) * r * k * 0.6, b.y + Math.max(-0.2, up * k * 0.6), b.z + Math.sin(a) * r * k * 0.6], [a, up * 1.4, a], [k * 0.5 * thin, k * 0.55 * thin, k * 0.95 * thin], t < 0.45 ? [1, 0.75, 0.25] : [1, 0.5, 0.25], { flash: t < 0.45 ? (0.45) : 0, plain: 1 }); }
@@ -4647,6 +4684,7 @@ function draw() {
   if (g.map.night) drawDJ(list, menu ? null : g.song, g.t, clock, calm);
   crowd.set(list, false, eye);
   outfits.set(worn, false, eye);
+  gfx.harmed(gore.harm.data, gore.harm.fresh());
   const spilt = gore.floor(g.map);
   if (spilt) pools.set(spilt);
 
@@ -4926,6 +4964,7 @@ if (gfx) {
   master = store('cod-master') !== 'off';
   if (store('cod-flak') === 'off') $('flak').click();
   if (store('cod-scars') === 'off') $('scars').click();
+  if (store('cod-harm') === 'off') $('harm').click();
   if (store('cod-mates') === 'off') $('mates').click();
   if (touch && store('cod-finger') === 'on') $('finger').click();
   setGore((store('cod-gore') ?? '1') === '1');
@@ -4947,4 +4986,4 @@ if (gfx) {
   watch();
   showMenu('This browser can’t show 3D', 'Cod needs WebGL 2. Try a newer browser.');
 }
-window.__cod = { scars, show: (game) => enter(game, 0, true), get ocean() { return ocean; }, get fly() { return fly; }, get rig() { return rig; }, game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality, editor }; // for automated checks
+window.__cod = { scars, slivers, show: (game) => enter(game, 0, true), get ocean() { return ocean; }, get fly() { return fly; }, get rig() { return rig; }, game: () => g, net: () => net, seat: () => seat, input, react, pinned, gore, mode: () => mode, quality: () => quality, editor }; // for automated checks

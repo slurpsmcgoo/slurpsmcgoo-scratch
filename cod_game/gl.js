@@ -2,6 +2,7 @@
 import { codMesh } from './cod.js';
 import { inkSheet } from './ink.js';
 import { INKS, rgb } from './skin.js';
+import { EACH, ROWS } from './harm.js';
 
 const FLOATS = 24; // per cod: 4x4 matrix, colour + wiggle, phase + flash + speed + kind (0..1 hides eyes and marks,
 // 4 to 8 are parts of a body: head, chest, belly, tail, all but the head; 9 is a lump of meat; 11 to 13 fill the cuts;
@@ -12,7 +13,7 @@ layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=
 layout(location=3) in mat4 raw; layout(location=7) in vec4 tint; layout(location=8) in vec4 misc;
 uniform mat4 vp, look; uniform vec2 wide; uniform float line, aspect; uniform highp float time; uniform vec3 eye; uniform float goggle;
 out vec3 local, n, world; out float vpart, dist; out vec3 colour; out float flash, plain, cut, wounds, blind; out vec3 seed;
-flat out vec3 belly, marks, fins, eyes; flat out float pattern, ink, badge;
+flat out vec3 belly, marks, fins, eyes; flat out float pattern, ink, badge, row;
 vec3 open(float v) { return vec3(floor(v / 65536.0), floor(mod(v, 65536.0) / 256.0), mod(v, 256.0)) / 255.0; }
 float z_tall(float z) { return max(0.012, z < -0.12 ? mix(0.012, 0.158, smoothstep(-0.52, -0.16, z)) : mix(0.158, 0.036, clamp((z + 0.12) / 0.48, 0.0, 1.0))); }
 void main() {
@@ -36,7 +37,8 @@ void main() {
   } else if (shut && form > 0.955 && part < 1.5) p.xy *= vec2(0.7, 0.62);
   if (misc.w < -0.5 && part > 0.5 && part < 1.5) p.xy *= 0.45; // clothes: its fins folded in
   if (form > 0.935 && form < 0.945 && part > 0.5 && part < 1.5) p = vec3(0.0); // the ground: none at all
-  float bend = (p.z + 0.45) * (p.z + 0.45) * tint.w;
+  row = max(0.0, floor(tint.w / 8.0)); // its wounds: see harm.js
+  float bend = (p.z + 0.45) * (p.z + 0.45) * (tint.w - row * 8.0);
   p.x += sin(time * mod(misc.z, 1000.0) + misc.x - p.z * 5.0) * bend; // swim
   vec4 w = m * vec4(p, 1.0);
   vec3 s = vec3(dot(m[0].xyz, m[0].xyz), dot(m[1].xyz, m[1].xyz), dot(m[2].xyz, m[2].xyz));
@@ -59,8 +61,9 @@ void main() {
 }`;
 const FRAG = `#version 300 es
 precision highp float;
+const int EACH = ${EACH};
 in vec3 local, n, world; in float vpart, dist; in vec3 colour; in float flash, plain, cut, wounds, blind; in vec3 seed;
-flat in vec3 belly, marks, fins, eyes; flat in float pattern, ink, badge; uniform sampler2D sheet; uniform vec3 inks[8];
+flat in vec3 belly, marks, fins, eyes; flat in float pattern, ink, badge, row; uniform highp sampler2D harm; uniform sampler2D sheet; uniform vec3 inks[8];
 uniform float line, fog, solid; uniform highp float time; uniform highp vec3 eye; uniform vec3 haze; uniform vec4 hot[16]; // infrared: where it is hot, and how far round
 uniform vec4 beam[12]; // flashlights, two for each: where it is and how far it goes, and which way and the cosine of how wide it is
 uniform float grit; // Hard Cod: 1
@@ -289,6 +292,40 @@ void main() {
   bool crumbs = cut > 23.5 && cut < 24.5; // done in a microwave: skin like a cod stick, and a hole blown in one side
   float burst = crumbs && vpart < 0.5 && local.x > 0.0 ? length(vec2(local.z + 0.03, local.y * 1.55 - 0.01)) + 0.09 * (noise(local.zy * 24.0 + seed.xy * 5.0) - 0.5) : 9.0;
   if (burst < 0.19) discard;
+  float hurt = 0.0, black = 0.0; vec3 gash = vec3(0.0); // what has been done to it, just here
+  if (row > 0.5 && vpart < 1.5) {
+    bool fin = vpart > 0.5;
+    for (int i = 0; i < EACH; i++) {
+      vec4 w = texelFetch(harm, ivec2(i, int(row + 0.5)), 0);
+      if (w.w < 0.5) break;
+      float kind = floor(w.w), f = fract(w.w), r = abs(w.z);
+      if (kind > 6.5) { // a slice off its back, or its belly
+        float a = (f - 0.5) * 0.9, o = w.y < 0.0 ? -1.0 : 1.0; vec2 q = vec2(local.z - w.x, (local.y - w.y) * 1.43); float u = q.x * cos(a) + q.y * sin(a), v = o * (q.y * cos(a) - q.x * sin(a)) - 0.45 * u * u / r;
+        if (v > 0.0) discard;
+        if (!fin && v > -0.016) { hurt = 1.0; gash = v > -0.009 ? vec3(1.0, 0.88, 0.80) : vec3(0.62, 0.05, 0.07); }
+        continue;
+      }
+      if (kind > 5.5) { if (local.z > w.x + 0.05 * (noise(vec2(local.y * 30.0 + f * 9.0, local.x * 34.0)) - 0.5)) discard; if (!fin && local.z > w.x - 0.022) { hurt = 1.0; gash = vec3(0.62, 0.05, 0.07); } continue; }
+      if (kind < 2.5 || kind > 3.5) if (!fin && local.x * w.z < 0.0) continue; // on its other side
+      vec2 q = vec2(local.z - w.x, (local.y - w.y) * 1.43); // as round on a cod as on the page
+      if (kind > 3.5 && kind < 4.5) { // a cut, wide in the middle
+        float a = f * 3.1416; vec2 d = vec2(cos(a), sin(a)); float u = dot(q, d), v = abs(dot(q, vec2(-d.y, d.x)) + r * 0.075 * (noise(q * (8.0 / r) + f * 40.0) - 0.5)), wide = r * 0.13 * (1.0 - u * u / (r * r));
+        if (v > wide * 1.7 || abs(u) > r) continue;
+        if (fin) discard;
+        hurt = 1.0; gash = v < wide * 0.45 ? vec3(0.22, 0.01, 0.02) : v < wide ? vec3(0.84, 0.22, 0.22) : vec3(0.45, 0.02, 0.04);
+        continue;
+      }
+      float d = length(q) * (1.0 + 0.55 * (noise(q * (1.3 / max(0.02, r)) + f * 50.0) - 0.5));
+      if (kind > 4.5) { black = max(black, (1.0 - smoothstep(r * 0.35, r, d)) * 0.85); continue; }
+      if (fin) { if (d < r * 1.5) discard; continue; } // a bite out of a fin
+      if (kind > 1.5) {
+        if (d < r) discard;
+        if (d < r * 1.45) { hurt = 1.0; gash = d < r * 1.22 ? raw(local.zy * 9.0) : vec3(0.42, 0.01, 0.03); }
+      } else if (d < r * 1.25) { hurt = 1.0; gash = d < r * 0.62 ? vec3(0.10, 0.005, 0.01) : d < r ? vec3(0.62, 0.05, 0.07) : vec3(0.40, 0.01, 0.03); }
+      float drop = min(0.2, r * (1.7 + 3.6 * f)), down = w.y - local.y; // and what runs out of it
+      if (hurt < 0.5 && down > 0.0 && down < drop && abs(local.z - w.x - r * 0.22 * sin(down / r * 1.6 + f * 30.0)) < r * (r < 0.04 ? 0.34 : 0.2) * (1.0 - 0.6 * down / drop)) { hurt = 1.0; gash = vec3(0.64, 0.02, 0.03); }
+    }
+  }
   vec3 c;
   if (line > 0.0) c = vec3(0.10, 0.07, 0.09);
   else if (cut > 15.5 && cut < 16.5) c = split(local.zy);
@@ -305,6 +342,7 @@ void main() {
   else if (cut > 22.5) c = split(vec2(local.z, local.x * 1.3 + 0.004));
   else if (cut > 10.5 && cut < 13.5) c = face(vec3(local.xy * 1.25, end));
   else if ((side || hull) && !gl_FrontFacing && vpart < 0.5) c = abs(fract(local.z * 19.0) - 0.5) < 0.12 && hull ? vec3(0.95, 0.88, 0.78) : vec3(0.45, 0.02, 0.04);
+  else if (row > 0.5 && !gl_FrontFacing && vpart < 0.5) c = split(local.zy) * 0.72; // through a hole in it: the far side, from within
   else if ((part || (cut > 20.5 && cut < 22.5)) && !gl_FrontFacing) c = vec3(0.45, 0.02, 0.04); // the inside of the skin
   else if (vpart > 2.5) c = mix(vec3(0.07), colour * 0.55, plain);
   else if (vpart > 1.5) c = mix(pattern < 0.0 ? vec3(1.0) : eyes, colour * 1.06, plain);
@@ -343,6 +381,8 @@ void main() {
         if (deep > 0.1 && abs(fract(local.z * 19.0) - 0.5) < 0.17) c = vec3(0.98, 0.94, 0.83);
       }
       if (part && min(abs(local.z - lo), abs(local.z - hi)) < 0.032) c = min(abs(local.z - lo), abs(local.z - hi)) < 0.016 ? vec3(0.80, 0.12, 0.13) : vec3(0.42, 0.01, 0.03); // the ragged edge
+      if (hurt > 0.5) { c = gash; glow = 0.0; }
+      if (black > 0.0) { c = mix(c, vec3(0.07, 0.055, 0.05), black * (hurt > 0.5 ? 0.35 : 1.0)); glow *= 1.0 - black; }
     }
     float l = dot(normalize(sand ? n * 0.35 + vec3(0.0, 1.0, 0.0) : n), normalize(vec3(0.35, 0.9, 0.3)));
     c *= grit > 0.5 || sea.x > 0.0 ? 0.50 + 0.62 * smoothstep(-0.7, 1.0, l) : l > 0.45 ? 1.0 : l > -0.05 ? 0.84 : 0.66; // three flat tones, or in Hard Cod, rounded
@@ -432,6 +472,11 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, inkSheet());
   gl.generateMipmap(gl.TEXTURE_2D);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const harm = gl.createTexture(); // what has been done to whom: a row each, from harm.js
+  gl.bindTexture(gl.TEXTURE_2D, harm);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, EACH, ROWS, 0, gl.RGBA, gl.FLOAT, new Float32Array(EACH * ROWS * 4));
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, harm); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sheet);
   const dyes = new Float32Array(INKS.flatMap(([, c]) => rgb(c)));
   const empty = gl.createVertexArray();
   const meshes = [[12], [6], [6, false], [4, true, true], [4, false, true]].map((d) => {
@@ -538,6 +583,13 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.enable(gl.DEPTH_TEST);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     },
+    /** Send these rows of the table in harm.js. */
+    harmed(data, rows) {
+      if (!rows.length) return;
+      gl.activeTexture(gl.TEXTURE1);
+      for (const r of rows) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, r, EACH, 1, gl.RGBA, gl.FLOAT, data.subarray(r * EACH * 4, (r + 1) * EACH * 4));
+      gl.activeTexture(gl.TEXTURE0);
+    },
     /** Hard Cod's colours, or the usual ones. */
     set gritty(on) { grit = on ? 1 : 0; },
     /** How much bigger than usual everybody's eyes are: 0, as they are. */
@@ -549,7 +601,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID
       gl.useProgram(cod.p);
       gl.uniformMatrix4fv(cod.u.vp, false, vp);
       gl.uniform3fv(cod.u.eye, eye);
-      gl.uniform1i(cod.u.sheet, 0); gl.uniform3fv(cod.u['inks[0]'], dyes);
+      gl.uniform1i(cod.u.sheet, 0); gl.uniform1i(cod.u.harm, 1); gl.uniform3fv(cod.u['inks[0]'], dyes);
       gl.uniform3f(cod.u.haze, ...(fog > 1.5 ? MURK : club?.[0] > 2.4 && club[0] < 2.5 ? [0.1, 0.1, 0.1] : club?.[0] > 2.1 && club[0] < 2.5 ? (club[1] ? [0.005, 0.008, 0.018] : [0.07, 0.12, 0.25]) : club ? [0.16, 0.09, 0.28] : grit ? (snow ? [0.74, 0.76, 0.79] : [0.56, 0.59, 0.60]) : snow ? [0.86, 0.91, 0.95] : [0.62, 0.86, 0.92]));
       gl.uniform1f(cod.u.grit, grit && snow ? 2 : grit);
       gl.uniform4f(cod.u.sea, sea?.light ?? 0, sea?.sight ?? 1, ...(sea?.at ?? [0, 0]));
@@ -634,9 +686,9 @@ export function inView(m, { x, y, z, r }) {
   return w > -r;
 }
 const BARE = [0, 0, 0, 1];
-/** Append one cod to a list. skin: from packSkin, for a cod with one of its own. rot is [yaw, pitch, roll]; size is [width, height, length]
+/** Append one cod to a list. skin: from packSkin, for a cod with one of its own. row: its wounds, in harm.js. rot is [yaw, pitch, roll]; size is [width, height, length]
  *  in metres. A cod with yaw 0 faces -z, like a player. */
-export function put(list, [x, y, z], [yaw, pitch, roll], [w, h, l], [r, g, b], { wiggle = 0, phase = 0, speed = 8, flash = 0, wounds = 0, plain = 0, cut = 0, mid = 0, skin = null, blind = 0 } = {}) {
+export function put(list, [x, y, z], [yaw, pitch, roll], [w, h, l], [r, g, b], { wiggle = 0, phase = 0, speed = 8, flash = 0, wounds = 0, plain = 0, cut = 0, mid = 0, skin = null, blind = 0, row = 0 } = {}) {
   const sx = w / 0.236, sy = h / 0.316;
   const cy = Math.cos(yaw), sY = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
   // yaw * pitch * roll
@@ -645,7 +697,7 @@ export function put(list, [x, y, z], [yaw, pitch, roll], [w, h, l], [r, g, b], {
   const Z = [sY * cp, -sp, cy * cp];
   if (mid) { x -= Z[0] * l * mid; y -= Z[1] * l * mid; z -= Z[2] * l * mid; } // turn about the middle of a part
   const [a, c, d, e] = skin ?? BARE;
-  list.push(X[0] * sx, X[1] * sx, X[2] * sx, a, Y[0] * sy, Y[1] * sy, Y[2] * sy, c, Z[0] * l, Z[1] * l, Z[2] * l, d, x, y, z, e, r, g, b, wiggle, phase, flash || -wounds, (speed % 1000) + blind * 1000 + (skin?.ink ?? 0) * 4000, cut || plain);
+  list.push(X[0] * sx, X[1] * sx, X[2] * sx, a, Y[0] * sy, Y[1] * sy, Y[2] * sy, c, Z[0] * l, Z[1] * l, Z[2] * l, d, x, y, z, e, r, g, b, wiggle + row * 8, phase, flash || -wounds, (speed % 1000) + blind * 1000 + (skin?.ink ?? 0) * 4000, cut || plain);
 }
 
 /** What turns the world to face the way we look, without any perspective. */

@@ -465,6 +465,8 @@ export const spring = (near) => { if (near > 0.02) { tone(150, 640, 0.34, 0.3 * 
 export const gold = () => { for (const [i, f] of [659, 880, 1319].entries()) tone(f, f, 0.18, 0.18, 'sine', i * 0.07); };
 /** A grenade going off. */
 export const blast = gunfire((near, big) => { clip('boom', 1.05 * near, big ? 0.5 : 0.74 + Math.random() * 0.1); boom(near, big === 2 ? 1.9 : big ? 1.35 : 1); }); // slower is deeper, and longer
+/** A frag: a crack and a thump in the chest, and no roll after it. close: 0 to 1, and right beside you it leaves your ears ringing. */
+export const frag = gunfire((near, close) => { clip('boom', 0.8 * near, 1.4 + Math.random() * 0.1); wet(3600, 0.045, 1.7 * near); wet(900, 0.09, 1.1 * near); tone(125, 26, 0.24, 0.95 * near, 'sine'); if (close > 0.8) tone(3900, 3860, 0.9, 0.02 * close); });
 /** The big guns, beyond the horizon: a thud you feel, and it rolling about the hills. */
 export const farGun = gunfire(() => { boom(0.62, 1.5); roll(170, 40, 2.2, 0.5, 0.35); roll(110, 38, 1.8, 0.28, 0.95); }); // and the hills giving it back, twice
 /** A shell on its way: seconds until it lands. */
