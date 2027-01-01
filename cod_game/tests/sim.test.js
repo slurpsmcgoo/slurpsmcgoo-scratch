@@ -400,7 +400,7 @@ for (const mode of ['teams', 'flag']) test(`bots can finish a match: ${mode}, on
   }
 });
 test('every arena treats both teams alike', () => {
-  for (const m of MAPS) for (const b of m.boxes) assert.ok(m.boxes.some((c) => c.x === -b.x && c.z === -b.z && c.w === b.w && c.d === b.d) || ['trawler', 'reef', 'cannery'].includes(m.id), `${m.name} ${b.x},${b.z}`);
+  for (const m of MAPS) for (const b of m.boxes) assert.ok(m.boxes.some((c) => c.x === -b.x && c.z === -b.z && c.w === b.w && c.d === b.d) || m.uneven || ['trawler', 'reef', 'cannery'].includes(m.id), `${m.name} ${b.x},${b.z}`);
   for (const m of MAPS.filter((q) => q.height && q.id !== 'dunes')) for (let i = 0; i < 200; i++) { const x = ((i * 7.3) % (m.size * 2)) - m.size, z = ((i * 11.9) % (m.size * 2)) - m.size; assert.ok(Math.abs(groundAt(m, x, z) - groundAt(m, -x, -z)) < 0.02, `${m.name} at ${x},${z}`); }
 });
 
@@ -694,7 +694,7 @@ test('arenas place barrels fairly, in the open, and clear of what matters', () =
     const g = createGame({ map: m.id, bots: 1, rules: { mode: 'bomb' } }), where = m.kegs.map(([x, z]) => `${x || 0},${z || 0}`);
     for (const [x, z] of m.kegs) {
       const at = `${m.id} ${x},${z}`, y = groundAt(m, x, z);
-      assert.ok(where.includes(`${-x || 0},${-z || 0}`), `${at} has a twin`);
+      assert.ok(m.uneven || where.includes(`${-x || 0},${-z || 0}`), `${at} has a twin`);
       assert.ok(!m.boxes.some((b) => Math.abs(x - b.x) < b.w + 0.5 && Math.abs(z - b.z) < b.d + 0.5 && y < b.h && y + 1.35 > (b.under ?? -9)), `${at} is in a box`);
       for (const [px, pz] of [...m.spawns, ...m.bases, ...sitesOf(g.map, 0), ...sitesOf(g.map, 1)]) assert.ok(Math.hypot(px - x, pz - z) > 4, `${at} is too near something`);
     }

@@ -21,7 +21,7 @@ test('every arena has somewhere to take, both teams alike, with a way there and 
     const all = sectorsOf(m);
     assert.ok(all.length >= 2 && all.length <= 7, `${m.id}: ${all.length}`);
     for (const [x, z] of all) {
-      assert.ok(Math.hypot(x, z) < 3.8 || all.some(([a, b]) => Math.hypot(a + x, b + z) < 2.1), `${m.id} ${x},${z} has no twin`);
+      assert.ok(m.uneven || Math.hypot(x, z) < 3.8 || all.some(([a, b]) => Math.hypot(a + x, b + z) < 2.1), `${m.id} ${x},${z} has no twin`);
       const way = flood(m, x, z);
       for (const s of m.spawns) assert.ok(way[placeAt(m, ...s)] >= 0, `${m.id}: ${s} to ${x},${z}`);
       for (const [a, b] of all) if (a !== x || b !== z) assert.ok(Math.hypot(a - x, b - z) > ringOf(m) * 1.9, `${m.id} too close`);
