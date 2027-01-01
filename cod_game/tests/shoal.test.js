@@ -3,15 +3,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FEATS, wonBy } from '../feats.js';
 import { groundAt } from '../maps.js';
-import { BLADES, bladeOf } from '../melee.js';
+import { BLADES, EDGES, WIND, bladeOf, lookOf } from '../melee.js';
 import { RANKED, cleanRules, played } from '../rules.js';
-import { createGame, move, slap, step, wound } from '../sim.js';
+import { createGame, fire, heading, land, move, slap as swing, step, wound } from '../sim.js';
 import { GAP, MOST, chop, cut, drag, schoolOf, shoalOrders, trail, worth } from '../shoal.js';
 import { cleanSkin, mayUse, THEMES } from '../skin.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 const still = (mode, more = {}, cods = 6, map = 'flats') => { const g = createGame({ map, bots: cods - 1, seats: cods, seed: 4, rules: cleanRules({ mode, cods, tour: 0, ...more }) }); g.map.boxes = []; g.ents.forEach((e, i) => { e.bot = false; e.remote = i > 0; e.shield = 0; at(g, e, -12 + i * 4, 14); }); return g; };
 const at = (g, e, x, z, yaw = 0) => Object.assign(e, { x, z, y: groundAt(g.map, x, z), px: x, pz: z, vx: 0, vy: 0, vz: 0, yaw, nx: undefined });
+/** A swing, and what comes of it without waiting. */
+const slap = (g, e) => { const did = swing(g, e); if (e.blow) land(g, e); return did; };
 const run = (g, s, input = idle) => { const news = []; for (let i = 0; i < s * 60; i++) { step(g, input, DT); news.push(...g.events.splice(0)); } return news; };
 /** Slap until somebody in front, d metres off, is dead: how long it took, or null. */
 const fight = (n, d = 1.8, behind = false) => { const g = still('solo'), [a, b] = g.ents; a.skin = { blade: n }; at(g, a, 0, 0); let t = 0; for (; t < 5 && !b.dead; t += DT) { at(g, b, 0, -d, behind ? 0 : Math.PI); a.vx = a.vz = a.x = a.z = 0; slap(g, a); a.slapped -= DT; } return b.dead ? t : null; };
@@ -37,13 +39,47 @@ test('a codgel throws them, and a frozen fillet is in pieces after one blow', ()
   a.hp = 0.1; wound(g, a, b.id, 9, 0); run(g, 3);
   assert.ok(!a.dead && !a.broken && bladeOf(g, a) === 4, 'whole again');
 });
-test('they are won by slapping, kept in the skin, and stay out of ranked matches', () => {
+test('they are won by slapping, kept in the skin, and are only looks in ranked matches', () => {
   for (const [i, b] of BLADES.entries()) if (i) { assert.ok(FEATS.some((f) => f.prize.join() === `blade,${i}`)); assert.ok(!wonBy({ 'with.slap': b.at - 1 }).has(`blade:${i}`) && wonBy({ 'with.slap': b.at }).has(`blade:${i}`)); assert.ok(!mayUse(99, { blade: i }, 99) && mayUse(0, { blade: i }, 1, new Set([`blade:${i}`]))); }
   assert.equal(cleanSkin({ ...THEMES[0][1], blade: 2 }).blade, 2);
   assert.equal(cleanSkin({ ...THEMES[0][1], blade: 99 }).blade, undefined);
   const g = createGame({ map: 'arena', bots: 1, rules: cleanRules({ ...RANKED.duel.rules }) });
   g.ents[0].skin = { blade: 1 };
-  assert.equal(bladeOf(g, g.ents[0]), 0);
+  assert.deepEqual([bladeOf(g, g.ents[0]), lookOf(g, g.ents[0])], [0, 1]);
+  g.ents[0].skin = { blade: 4 }; g.ents[0].shield = 0;
+  const [a, b] = g.ents; g.map.boxes = []; Object.assign(b, { bot: false, remote: true, shield: 0 }); at(g, a, 0, 0); at(g, b, 0, -1.5, Math.PI); g.events.length = 0;
+  slap(g, a);
+  assert.ok(b.hp === 2 && !a.broken && a.slapped === BLADES[0].every && g.events.find((e) => e.type === 'slap').blade === 4, 'looks like ice, hits like a fish');
+  for (const [i, c] of EDGES.entries()) if (i) assert.ok(wonBy({ 'with.slap': c.at }).has(`edge:${i}`) && cleanSkin({ ...THEMES[0][1], edge: i }).edge === i);
+  assert.equal(cleanSkin({ ...THEMES[0][1], edge: 99 }).edge, undefined);
+});
+const pair = (n = 0, m = 0, more = {}) => { const g = still('solo', { arms: 0, ...more }), [a, b] = g.ents; a.skin = { blade: n }; b.skin = { blade: m }; at(g, a, 0, 0); at(g, b, 0, -1.8, Math.PI); g.events.length = 0; return [g, a, b]; };
+test('two blades swung at once meet, and nobody is hurt', () => {
+  for (const late of [0, WIND * 0.6]) for (const [n, m] of [[0, 0], [1, 3], [5, 2]]) {
+    const [g, a, b] = pair(n, m);
+    swing(g, a); const news = run(g, late || 0); swing(g, b); news.push(...g.events.splice(0), ...run(g, 0.3));
+    assert.ok(a.hp === 5 && b.hp === 5, `${n} on ${m}, ${late} s apart`);
+    assert.equal(news.filter((e) => e.type === 'parry').length, 1);
+  }
+  const [g, a, b] = pair();
+  swing(g, a); assert.equal(b.hp, 5, 'not there yet'); run(g, WIND + 0.05); assert.equal(b.hp, 2);
+  swing(g, b); run(g, 0.3); assert.equal(a.hp, 2, 'too late to stop it, but not to answer');
+  const [h, c, d] = pair(); d.yaw = 0; swing(h, d); swing(h, c); assert.ok(d.dead, 'no blocking what is behind you');
+  const [k, e, f] = pair(0, 6); swing(k, f); f.slapped = 9; f.blow = null; run(k, 0.2); swing(k, e); run(k, 0.3); assert.equal(f.hp, 5, 'a codsaber blocks for longer');
+});
+test('a chain is stopped by a blade or by another chain, for a moment, and only from the front', () => {
+  const both = (m, yaw = Math.PI, t = 0.5) => { const [g, a, b] = pair(0, 0, { arms: 512, guns: 'all' }), news = []; a.w = 9; b.w = m; b.yaw = yaw;
+    for (let i = 0; i < t * 60; i++) { at(g, a, 0, 0); at(g, b, 0, -1.6, yaw); a.ammo = 1; if (a.cool <= 0) fire(g, a, heading(0, 0)); if (m === 9 && b.cool <= 0) fire(g, b, heading(yaw, 0)); if (m !== 9 && i === 25) { b.hp = 5; swing(g, b); } step(g, { ...idle, w: 9 }, DT); news.push(...g.events.splice(0)); } return [a, b, news]; };
+  const [a, b, news] = both(9); assert.ok(a.hp >= 4 && b.hp >= 4 && news.some((e) => e.type === 'parry' && e.saw), `${a.hp} ${b.hp}`);
+  const [, c] = both(9, 0, 0.9); assert.ok(c.dead || c.hp < 2, 'not from behind');
+  const [, d, more] = both(0, Math.PI, 0.7); assert.ok(d.hp === 5 && more.some((e) => e.type === 'parry'), `${d.hp} ${more.map((e) => e.type)}`);
+  const [, e] = both(0, Math.PI, 1.2); assert.ok(e.hp < 5, 'once is not for ever');
+});
+test('a codsaber turns bullets away while it is swung, and not otherwise', () => {
+  const [g, a, b] = pair(6, 0); g.ents[0].slapped = 0;
+  wound(g, a, b.id, 1, Math.PI, 'shot'); assert.equal(a.hp, 4);
+  swing(g, a); wound(g, a, b.id, 1, 0, 'shot'); wound(g, a, b.id, 1, Math.PI, 'snipe');
+  assert.equal(a.hp, 3, 'only what it can, and only from the front');
 });
 test('School Run: whoever you cod swims behind you, along the way you came', () => {
   const g = still('shoal'), [a, b, c] = g.ents;

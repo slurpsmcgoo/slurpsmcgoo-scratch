@@ -80,7 +80,7 @@ test('every gun fires its clip and changes it, with anything on it', () => {
     let n = 0;
     while (me.cool <= mine.every && n < 199) { me.cool = 0; assert.equal(fire(g, me, [0, 0.5, -0.8]), 'fire'); n++; }
     assert.deepEqual([n, me[special], inClip(me, w), me.cool], [gun.clip, all - gun.clip, gun.clip, gun.load]);
-    assert.equal(me.loud > 0, !(m & 1) || !!gun.pierce, 'heard, but for a silencer');
+    assert.equal(me.loud > 0, !mine.quiet, 'heard, but for a silencer');
     for (const e of g.events.splice(0)) if (e.type === 'shot') { const sent = packShot(e), back = unpackShot(JSON.parse(JSON.stringify(sent))); assert.ok(back.shot.arm === mine.code && e.shot.arm === mine.code); }
     g.shots.length = 0;
   }
@@ -98,7 +98,7 @@ test('what goes on a gun does what it says', () => {
     assert.ok(dot.aim < bare.aim && dot.zoom > bare.zoom && scope.aim < dot.aim && scope.hip > bare.hip && scope.raise < bare.raise);
     assert.ok(laser.hip < bare.hip * 0.6 && gunWith(i, fitted(0, 0, 2)).light && bars(bare).every(([, v]) => v >= 4 && v <= 100));
   }
-  for (const bad of [null, 'x', [], [99, 99, 99, 99, 99, 99], [9, 0, 0, 0, -1, 1.5], [7, fitted(1, 2, 3), 9, 5, 0, 0]]) { const l = cleanLoadout(bad); assert.ok(PRIMARY.includes(l[0]) && SIDEARM.includes(l[2]) && isGun(l[0] * 32 + l[1]) && isGun(l[2] * 32 + l[3]) && NADES[l[4]] && NADES[l[5]]); }
+  for (const bad of [null, 'x', [], [99, 99, 99, 99, 99, 99], [9, 0, 0, 0, -1, 1.5], [7, fitted(1, 2, 3), 9, 5, 0, 0]]) { const l = cleanLoadout(bad); assert.ok(PRIMARY.includes(l[0]) && SIDEARM.includes(l[2]) && isGun(l[0] * 128 + l[1]) && isGun(l[2] * 128 + l[3]) && NADES[l[4]] && NADES[l[5]]); }
 });
 test('four grenades: smoke hides, phosphorus burns, and high explosive does for a gun', () => {
   const g = still(), [me] = g.ents, foe = g.ents.find((e) => e.team), throwOne = (kind, x, z) => { me.came = g.t; Object.assign(me, { boat: 0, shield: 9 }); equip(g, me, [2, 0, 9, 0, kind, 3]); Object.assign(me, { tossed: 0, second: 0 }); const n = toss(g, me, [0, 1, 0]); assert.equal(n.kind, kind); Object.assign(n, { x, y: groundAt(g.map, x, z) + 0.3, z, fuse: 0.01, vx: 0, vy: 0, vz: 0 }); return run(g, 0.05); };

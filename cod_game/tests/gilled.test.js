@@ -51,13 +51,13 @@ test('some bullets go through one wall of a building: from rifles and bigger, an
   const [g] = pair('city');
   for (const e of g.ents) e.dead = 9;
   const wall = g.map.boxes.find((b) => !b.rock && b.w <= 0.3 && b.d > 1 && b.h - (b.under ?? 0) > 2);
-  const rate = (arm) => { let n = 0; for (let id = 1; id <= 1000; id++) { const s = { id, by: 0, x: wall.x - 1, y: wall.h - 0.6, z: wall.z, vx: 700, vy: 0, vz: 0, life: 0.05, spin: 0, arm: arm * 32, x0: 0, z0: 0 }; g.shots = [s]; for (let k = 0; k < 4 && g.shots.length; k++) flyShots(g, 1 / 200, () => {}); n += !!s.thru; g.events.length = 0; } return n / 1000; };
+  const rate = (arm) => { let n = 0; for (let id = 1; id <= 1000; id++) { const s = { id, by: 0, x: wall.x - 1, y: wall.h - 0.6, z: wall.z, vx: 700, vy: 0, vz: 0, life: 0.05, spin: 0, arm: arm * 128, x0: 0, z0: 0 }; g.shots = [s]; for (let k = 0; k < 4 && g.shots.length; k++) flyShots(g, 1 / 200, () => {}); n += !!s.thru; g.events.length = 0; } return n / 1000; };
   for (const [i, a] of ARMS.entries()) {
-    const most = punch({ arm: i * 32 }), got = a.pierce ? 0 : rate(i);
+    const most = punch({ arm: i * 128 }), got = a.pierce ? 0 : rate(i);
     if (['smg', 'pistol', 'shotgun'].includes(a.kind)) assert.equal(most + got, 0, a.name); else if (!a.pierce) assert.ok(got > 0.05 && got <= most + 0.01, `${a.name} ${got}`);
   }
-  assert.equal(punch({ arm: 65 }), punch({ arm: 64 }) / 2, 'half as often with a silencer');
-  assert.equal(punch({ arm: 64, thru: 1 }), 0, 'never a second one');
+  assert.equal(punch({ arm: 257 }), punch({ arm: 256 }) / 2, 'half as often with a silencer');
+  assert.equal(punch({ arm: 256, thru: 1 }), 0, 'never a second one');
   assert.ok(punch({}) === 0 && punch({ rocket: true }) === 0 && punch({ garand: true }) > 0);
 });
 test('the big one goes through every wall and whoever is behind it, and slows you down', () => {
@@ -69,7 +69,7 @@ test('the big one goes through every wall and whoever is behind it, and slows yo
   for (let i = 0; i < 20; i++) flyShots(g, 1 / 60, () => assert.fail('it does not stop at anybody'));
   assert.ok(it.dead > 0 && g.events.some((e) => e.type === 'cod' && e.arm === big));
   assert.ok(gunWith(big, 0).weight < 0.75 && gunWith(big, 0).kick > 2 * gunWith(2, 0).kick);
-  assert.equal(ARMS.filter((a) => a.bolt).length, 2);
+  assert.equal(ARMS.filter((a) => a.bolt && !a.old).length, 2);
 });
 test('mines: laid instead of thrown, theirs to walk into, not ours', () => {
   for (const kind of [CODMORE, HOPPER]) for (const friend of [false, true]) {

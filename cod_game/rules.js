@@ -16,7 +16,7 @@ export const OPTIONS = [
   { id: 'cods', name: 'Cod in the match', normal: 7, choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8'], [10, '10'], [12, '12'], [16, '16'], [20, '20'], [24, '24'], [32, '32'], [48, '48'], [64, '64']] },
   { id: 'squad', name: 'Cod in Cod Team Six', normal: 6, choices: [[1, 'One'], [2, 'Two'], [3, 'Three'], [4, 'Four'], [5, 'Five'], [6, 'Six']] },
   { id: 'foes', name: 'Against them', normal: 0, choices: [[0, 'Suits the squad'], [10, '10'], [20, '20'], [30, '30'], [45, '45'], [63, 'As many as there is room for']] },
-  { id: 'arms', name: 'Weapons in the match', normal: 2047, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG', 'Sniper', 'Chainsaw', 'Codsket', 'Cod Garand', 'Tommy cod', 'Codabiner', 'MP cod'] }, // one bit each, in the order of WEAPONS. None: slaps only
+  { id: 'arms', name: 'Weapons in the match', normal: 2047, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG', 'Sniper', 'Chainsaw', 'Codsket', 'Cod Garand', 'Tommy cod', 'Codabiner', 'MP cod'] }, // one bit each, in the order of WEAPONS. None: nothing but blades
   { id: 'guns', name: 'Getting weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['streaks', 'Earn them with kills'], ['all', 'Start with all']] },
   { id: 'hands', name: 'Guns you can carry', normal: 2, choices: [[2, 'Two'], [0, 'All you find']] }, // means nothing if you start with all
   { id: 'ammo', name: 'Ammo', normal: 'normal', choices: [['normal', 'Normal'], ['bottomless', 'Bottomless clip'], ['endless', 'Endless everything']] },
@@ -36,7 +36,7 @@ export const OPTIONS = [
   { id: 'copter', name: 'Cod copter for whoever is behind', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'salvo', name: 'Artillery for seven in one life', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'tanks', name: 'Tanks, where there are any', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
-  { id: 'dark', name: 'Time of day', normal: 0, choices: [[0, 'Day'], [1, 'Night']] },
+  { id: 'dark', name: 'Time of day', normal: 0, choices: [[0, 'Day'], [1, 'Night'], [2, 'Lights out']] }, // the last: as good as black, and everybody has a flashlight
   { id: 'tour', name: 'Look round the arena first', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'hard', name: 'Hard Cod', normal: 0, choices: [[0, 'Off'], [1, 'On'], [2, 'Codterloo: codskets only']] }, // see HARD
@@ -59,7 +59,7 @@ export const PRESETS = [
   ['Dinner time', { arms: 16, guns: 'all', nades: 0, respawn: 1 }],
   ['Sharpshooters', { arms: 256, guns: 'all', nades: 0, armor: 0 }],
   ['Codsaw massacre', { arms: 512, guns: 'all', nades: 0, speed: 1.3, respawn: 1 }],
-  ['Slapfest', { arms: 0, nades: 0, speed: 1.3 }],
+  ['Melee only', { arms: 0, nades: 0, speed: 1.3 }],
   ['Big battle', { cods: 64 }],
   ['Big Hard Cod', { cods: 64, hard: 1, friendly: 1 }],
   ['1944', { kits: 1, hard: 1, friendly: 1 }],
@@ -80,7 +80,7 @@ export function keptRules(from) {
 export const toKeep = (rules) => ({ ...rules, crowd: 1, weapons: OPTIONS.find((o) => o.flags).flags.length });
 /** Only what differs from normal: shorter to send, and cleanRules puts the rest back. */
 export const briefRules = (rules) => Object.fromEntries(OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => [o.id, rules[o.id]]));
-const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'slaps only' : o.choices.find(([c]) => c === v)?.[1] ?? String(v)).toLowerCase();
+const said = (o, v) => (o.flags ? o.flags.filter((_, i) => (v >> i) & 1).join(', ') || 'melee only' : o.choices.find(([c]) => c === v)?.[1] ?? String(v)).toLowerCase();
 // In a party the song decides these, whatever was picked for other modes. No rockets, and no barrels.
 const PARTY = { dark: 0, tour: 0, arms: 127 - 4, copter: 0, salvo: 0, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
 // A microwave dinner: tanks, sniper rifles and microwaves, which never run out. Nothing else.

@@ -6,7 +6,7 @@ import { DEEPEST } from '../dig.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules, keptRules, toKeep } from '../rules.js';
 import { dig, floorAt, ownMap } from '../dig.js';
 import { MAPS, groundAt, mapById } from '../maps.js';
-import { ARMOR, BELT, BOUNCES, CHARGE, COOK, DEEP, FUSE, MAG, MAX_HP, PLATES, RADIUS, ROUND, SHELLS, SPECIALS, SPIN, STREAKS, WATTS, blastOn, blow, createGame, createRange, fire, flood, heading, hidden, levels, openWater, placeAt, rail, rayWorld, sees, sitesOf, slap, step, target } from '../sim.js';
+import { ARMOR, BELT, BOUNCES, CHARGE, COOK, DEEP, FUSE, MAG, MAX_HP, PLATES, RADIUS, ROUND, SHELLS, SPECIALS, SPIN, STREAKS, WATTS, blastOn, blow, createGame, createRange, fire, flood, heading, hidden, levels, openWater, placeAt, rail, rayWorld, sees, sitesOf, land, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
 const ALL = { guns: 'all' };
@@ -220,6 +220,7 @@ test('a slap hurts from the front and is fatal from behind', () => {
     const g = duel(1.8);
     g.ents[1].yaw = yaw;
     slap(g, g.ents[0]);
+    if (hp) { assert.equal(g.ents[1].hp, MAX_HP, 'it takes a moment'); land(g, g.ents[0]); }
     assert.equal(g.ents[1].hp, hp);
     assert.equal(slap(g, g.ents[0]), null, 'no slapping twice at once');
   }

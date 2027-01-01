@@ -24,7 +24,7 @@ const BACK = 40, SOON = 15, LEFT = 45; // seconds until a wrecked one is replace
 export const FRESH = 6; // the same on the test range
 const HOLDOFF = 12; // seconds a free one is kept for people before a bot takes it
 /** What each weapon does to it. A shot from the cod gun does 1 to a cod; one from a rocket, 5. */
-const DENT = { shot: 0.25, smg: 0.12, mini: 0.16, mg: 0.16, shell: 0.12, both: 0.12, plate: 1.5, snipe: 2.5, musket: 2.5, garand: 0.3, tommy: 0.12, karbine: 0.5, mp: 0.12, codonet: 0.6, rail: 8, deep: 14, copter: 0.12, saw: 0.5, slap: 0.3, rocket: 10, lob: 18, nade: 8, keg: 8, salvo: 20, tank: 8.5, dart: 14, fifty: 3, lmg: 0.16, rifle: 0.2, dmr: 0.4, sniper: 1, shotgun: 0.12, pistol: 0.1 }; // five of one, three of the other
+const DENT = { shot: 0.25, smg: 0.12, mini: 0.16, mg: 0.16, shell: 0.12, both: 0.12, plate: 1.5, snipe: 2.5, musket: 2.5, garand: 0.3, tommy: 0.12, karbine: 0.5, mp: 0.12, codonet: 0.6, rail: 8, deep: 14, copter: 0.12, saw: 0.5, slap: 0.3, rocket: 10, lob: 18, nade: 8, teller: 18, charge: 13, codotov: 0.35, rubble: 13, keg: 8, salvo: 20, tank: 8.5, dart: 14, fifty: 3, lmg: 0.16, rifle: 0.2, dmr: 0.4, sniper: 1, shotgun: 0.12, pistol: 0.1 }; // five of one, three of the other
 /** Everything somebody can get into or behind. tough: what it can take. long, wide: half its size. fast: metres a second, 0 for what stands
  *  still. wheel: is there a place inside, and top: one at a machine gun, which can be hit? shell: does whoever is inside have a cannon?
  *  soft: how much more bullets do to it. seats: how many more can ride in it (SEATS says where), with their own guns. field: how much slower it is off the
@@ -454,6 +454,7 @@ function crush(g, t, e, dt) {
     t.crunch = 0.16;
     const at = [x, Math.max(t.y + 0.7, (b.under ?? -9) + 0.2), z].map(r2);
     g.events.push({ type: 'chip', id: e.id, x: at[0], y: at[1], z: at[2] });
+    g.blame = t.by >= 0 ? t.by : g.blame;
     blow(g, ...at, false, CHUNK);
     break;
   }

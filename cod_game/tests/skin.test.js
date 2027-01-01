@@ -2,7 +2,7 @@ import './plain.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FEATS, featFor, wonBy } from '../feats.js';
-import { BLADES } from '../melee.js';
+import { BLADES, EDGES } from '../melee.js';
 import { REWARDS, nextReward } from '../levels.js';
 import { MAPS } from '../maps.js';
 import { reckon, triedIn } from '../stats.js';
@@ -79,14 +79,14 @@ test('the halo is the owner’s alone: nobody can win it, and the server takes i
 });
 
 test('hats for trying things: each has one way to win it, that can be done, and nothing else brings it', () => {
-  const all = Object.fromEntries([...MAPS.map((m) => [`on.${m.id}`, 1]), ...['solo', 'teams', 'flag', 'sectors', 'bomb', 'party', 'zombies', 'ranked'].map((m) => [`in.${m}`, 3]), ...'shot rail rocket shell plate zap mini smg snipe saw nade slap copter garand tommy'.split(' ').map((w) => [`with.${w}`, 60]), ['made.own', 1], ['best.perfect', 1], ['best.shared', 1], ['sectors', 10], ['best.streak', 10]]);
+  const all = Object.fromEntries([...MAPS.map((m) => [`on.${m.id}`, 1]), ...['solo', 'teams', 'flag', 'sectors', 'bomb', 'party', 'zombies', 'ranked'].map((m) => [`in.${m}`, 3]), ...'shot rail rocket shell plate zap mini smg snipe saw nade slap copter garand tommy'.split(' ').map((w) => [`with.${w}`, 60]), ['with.slap', 400], ['made.own', 1], ['best.perfect', 1], ['best.shared', 1], ['sectors', 10], ['best.streak', 10]]);
   assert.equal(wonBy(all).size, FEATS.length);
   assert.equal(wonBy({}).size, 0);
   assert.equal(wonBy(null).size, 0);
   assert.equal(new Set(FEATS.map((f) => f.prize.join())).size, FEATS.length);
   for (const f of FEATS) {
     const [part, i] = f.prize;
-    assert.ok({ gear: GEAR, face: FACES, blade: BLADES }[part][i] && f.how.length > 8 && featFor(part, i) === f);
+    assert.ok({ gear: GEAR, face: FACES, blade: BLADES, edge: EDGES }[part][i] && f.how.length > 8 && featFor(part, i) === f);
     assert.ok(!mayUse(100, { [part]: i }, 100) && mayUse(0, { [part]: i }, 1, new Set([f.prize.join(':')])));
     assert.ok(f.at({})[0] === 0 && f.at(all)[0] === f.at(all)[1] && !f.left?.(all).length);
   }

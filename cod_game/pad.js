@@ -2,7 +2,7 @@
 /** What can be done with a button: [id, what it is called, the button it is on at first]. Buttons go by the numbers of the standard layout. */
 export const ACTIONS = [
   ['fire', 'Fire', 7], ['sights', 'Sights, or the other way to fire', 6], ['jump', 'Jump', 0], ['slide', 'Slide', 1], ['use', 'Reload, pick up, get in or out', 2],
-  ['next', 'Next weapon', 3], ['prev', 'Last weapon', 4], ['toss', 'Grenade', 5], ['slap', 'Slap or stab', 11], ['call', 'Cod copter', 12], ['strike', 'Artillery', 13], ['pause', 'Pause', 9],
+  ['next', 'Next weapon', 3], ['prev', 'Last weapon', 4], ['toss', 'Grenade', 5], ['slap', 'Slap or stab', 11], ['call', 'Cod copter', 12], ['strike', 'Artillery', 13], ['blast', 'Detonator', 14], ['torch', 'Flashlight', 15], ['pause', 'Pause', 9],
 ];
 const XBOX = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Xbox button'];
 const SONY = ['Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'PS button', 'Touchpad'];

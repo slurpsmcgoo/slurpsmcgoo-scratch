@@ -1,10 +1,12 @@
 import './plain.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { cleanLoadout } from '../arsenal.js';
 import { cleanRules } from '../rules.js';
 import { BOUNCES, createGame, empty, equip, SPEEDS, wound } from '../sim.js';
 import { groundAt } from '../maps.js';
 import { Guest, Host, VERSION, cleanName, SEATS, pace, packAll, packCod, packShot, unpackAll, unpackShot } from '../online.js';
+import { storeysOf } from '../fall.js';
 import { target } from '../sim.js';
 import { fromWire, toWire } from '../wire.js';
 import { fuel, rallyBot } from '../rally.js';
@@ -544,7 +546,7 @@ test('what a guest picks to carry reaches everybody, with its shots, its clips a
   assert.deepEqual([there.lo, me.lo, seen.lo, there.prime], [mine, mine, mine, 60]);
   const heard = [];
   pass(9, () => { both(); a.step({ ...idle, w: 15, fire: true, pitch: 0.4 }, DT); heard.push(...b.step(idle, DT)); });
-  assert.ok(heard.filter((e) => e.type === 'shot' && e.shot.arm === 6 * 32 + 5).length > 8);
+  assert.ok(heard.filter((e) => e.type === 'shot' && e.shot.arm === 6 * 128 + 5).length > 8);
   assert.ok(there.prime < 52 && Math.abs(there.prime - me.prime) <= 2, `${there.prime} ${me.prime}`);
   pass(3, (i) => { both(); a.step({ ...idle, w: 16, toss: i === 5 }, DT); b.step(idle, DT); });
   assert.equal(there.w, 16);
@@ -564,7 +566,7 @@ test('mines, the big one and whoever gives themselves away look the same to ever
   for (const g of [host.g, a.g, b.g]) { const ours = g.mines.filter((m) => m.by === a.seat); assert.ok(ours.length === 1 && ours[0].kind === 4, JSON.stringify(g.mines)); }
   const heard = [];
   pass(1, (i) => { both(); a.step({ ...idle, w: 15, fire: i < 3, pitch: 0.4 }, DT); heard.push(...b.step(idle, DT)); });
-  assert.ok(heard.some((e) => e.type === 'shot' && e.shot.dart && e.shot.arm === 19 * 32));
+  assert.ok(heard.some((e) => e.type === 'shot' && e.shot.dart && e.shot.arm === 19 * 128));
   for (const g of [host.g, b.g]) assert.ok(g.t - g.ents[a.seat].loud < 1.5, 'heard');
   assert.deepEqual(b.g.ents[a.seat].lo, mine);
 });
@@ -669,4 +671,66 @@ test('the small games are the same for a guest: who is how big, dinner, the jugg
     if (mode === 'crowd') { const e = H.ents[20]; e.shield = 0; wound(H, e, a.seat, 99, 0); go(0.5); assert.ok(outed(G, G.ents[a.seat]) && extra(G, G.ents[20]) && !extra(G, G.ents[0])); }
     if (mode === 'murk') assert.ok(G.murk && !G.teams);
   }
+});
+test('a guest’s blade and the host’s meet, and both hear of it', () => {
+  const { host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'flats', cleanRules({ mode: 'solo', cods: 2, arms: 0, tour: 0 }));
+  calm(host);
+  const heard = [], go = (s, c = {}, h = {}) => pass(s, () => { host.step({ ...idle, ...h }, DT); heard.push(...host.g.events.filter((e) => e.type === 'parry').map(() => 'host'), ...a.step({ ...idle, ...c }, DT)); });
+  go(1);
+  const H = host.g, [me, them] = [H.ents[0], H.ents[a.seat]], own = a.g.ents[a.seat];
+  H.map.boxes = []; a.g.map.boxes = [];
+  const y = me.y, face = () => { Object.assign(me, { x: 0, z: 0, yaw: 0, shield: 0, vx: 0, vz: 0 }); for (const e of [them, own]) Object.assign(e, { x: 0, y, z: -1.8, yaw: Math.PI, vx: 0, vz: 0, shield: 0 }); };
+  face(); go(0.4, { yaw: Math.PI }); face();
+  const before = [me.hp, them.hp];
+  go(DT, { yaw: Math.PI, slap: true }); go(0.06, { yaw: Math.PI }); go(DT, { yaw: Math.PI }, { slap: true }); go(0.05, { yaw: Math.PI });
+  go(0.5, { yaw: Math.PI });
+  assert.ok(heard.some((e) => e.type === 'parry' && [e.id, e.o].includes(a.seat)), 'heard');
+  assert.deepEqual([me.hp, them.hp], before);
+});
+test('a guest throws a charge, sees where it is stuck, and sets it off; and is blinded like anybody else', () => {
+  const { host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'flats', cleanRules({ mode: 'solo', cods: 4, kits: 2, tour: 0 }));
+  calm(host);
+  const heard = [], go = (s, c = {}) => pass(s, () => { host.step(idle, DT); heard.push(...a.step({ ...idle, w: 15, ...c }, DT)); });
+  go(1);
+  const H = host.g, me = H.ents[a.seat], own = a.g.ents[a.seat], foe = H.ents[a.seat === 2 ? 3 : 2];
+  for (const e of H.ents) e.shield = 0; own.shield = 0;
+  for (const e of [me, own]) { e.lo = cleanLoadout([2, 32 * 3, 9, 0, 8, 6]); Object.assign(e, { nades: 3, nades2: 3, second: 0 }); }
+  H.map.boxes = []; a.g.map.boxes = [];
+  const stay = (d) => Object.assign(foe, { x: own.x, z: own.z - d, y: own.y, yaw: Math.PI, vx: 0, vz: 0, dead: 0, off: false });
+  stay(5); go(0.5); stay(5);
+  go(DT, { toss: true, pitch: 0.05 }); go(1.2);
+  const [m] = a.g.mines; assert.ok(m && m.kind === 8 && m.by === a.seat, 'there it is');
+  if (m.on >= 0) { foe.x += 3; go(0.4); const [now] = a.g.mines; assert.ok(Math.hypot(now.x - a.g.ents[m.on].x, now.z - a.g.ents[m.on].z) < 1.2); }
+  go(DT, { blast: true }); go(0.6);
+  assert.ok(!a.g.mines.length && !H.mines.length && heard.some((e) => e.type === 'boom' && e.kind === 8) && heard.filter((e) => e.type === 'press').length === 1);
+  H.events.push({ type: 'flash', id: 0, x: own.x, y: own.y + 1, z: own.z - 3, nade: 1, hit: [a.seat, 2.5] }); go(0.3);
+  assert.ok(own.dazed > 1.8 && own.dazed < 2.5);
+});
+test('Lights Out for a guest: whose light is on, its own switch, and the host hears of it', () => {
+  const { host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'flats', cleanRules({ mode: 'solo', cods: 4, kits: 2, dark: 2, tour: 0 }));
+  calm(host);
+  const go = (s, c = {}) => pass(s, () => { host.step(idle, DT); a.step({ ...idle, w: 15, ...c }, DT); });
+  go(1);
+  const own = a.g.ents[a.seat], me = host.g.ents[a.seat], other = host.g.ents.find((e) => e.id !== a.seat);
+  assert.ok(a.g.rules.dark === 2 && typeof own.torch === 'boolean' && own.torch === me.torch);
+  const was = own.torch; go(DT, { torch: true }); assert.equal(own.torch, !was, 'at once'); go(0.4);
+  assert.ok(own.torch === !was && me.torch === !was);
+  other.torch = false; go(0.3); assert.equal(a.g.ents[other.id].torch, false); other.torch = true; go(0.3); assert.equal(a.g.ents[other.id].torch, true);
+});
+test('a building falls for a guest as it does for the host, and for whoever comes after', () => {
+  const r = room({ lag: 0.03 }), { host, all: [a], pass } = r;
+  host.start('medium', true, 'codchester', cleanRules({ mode: 'solo', cods: 5, tour: 0 }));
+  calm(host);
+  const heard = [], go = (s) => pass(s, () => { host.step(idle, DT); heard.push(...a.step(idle, DT)); });
+  go(1);
+  const H = host.g, s = storeysOf(H.map).filter((q) => q.ground).sort((p, q) => q.above.length - p.above.length)[0];
+  H.falls.push({ n: s.n, at: H.t + 0.3, by: 0 }); H.events.push({ type: 'groan', id: 0, n: s.n, s: 0.3 });
+  go(1.5);
+  assert.ok(heard.some((e) => e.type === 'groan') && heard.some((e) => e.type === 'fall' && e.n === s.n));
+  const shape = (m) => JSON.stringify(m.boxes.map((q) => [q.of, q.x, q.z, q.h, q.under]));
+  assert.ok(a.g.map.down.has(s.n) && shape(a.g.map) === shape(H.map) && a.g.map.dents.every((v, i) => v === H.map.dents[i]));
+  assert.ok(Math.abs(H.map.digs.at(-1)[1] + 1000 + s.n) < 1e-9);
 });
