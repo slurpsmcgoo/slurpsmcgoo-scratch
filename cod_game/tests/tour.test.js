@@ -38,7 +38,7 @@ test('the views: a few, all sound, on every arena in every mode, ending with you
     assert.ok(list.length >= 2 && list.length <= 6, `${m.name} ${mode}: ${list.length}`);
     assert.equal(list[0].say, m.name);
     assert.match(list.at(-1).say, /^You/);
-    if (g.tanks.length && !(mode === 'bomb')) assert.ok(list.some((s) => /tank/.test(s.say)), `${m.name} ${mode}`);
+    if (g.tanks.length && !(mode === 'bomb')) assert.ok(list.some((s) => /tank|vehicle/.test(s.say)), `${m.name} ${mode}`);
     for (let t = 0; t <= TOUR; t += 0.5) { const { eye, yaw, pitch, i } = tourAt(list, t); assert.ok([...eye, yaw, pitch].every(Number.isFinite) && list[i] && Math.abs(pitch) < 1.4 && Math.abs(eye[0]) < m.size + 40 && Math.abs(eye[2]) < m.size + 40, `${m.name} ${mode} ${list[i].say} ${eye}`); }
   }
 });

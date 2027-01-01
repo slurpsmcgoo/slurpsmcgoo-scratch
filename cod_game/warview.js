@@ -98,6 +98,13 @@ export function vehicle(list, t, at, flat, { aim, hot, gone, own, glow, crew, mi
     if (!mine) gunner(list, (r, u, a) => at(r, 2.3 + u, a + 0.35), aim[0], aim[1], hot);
     return;
   }
+  if (t.kind === 'codvee') { // the same as up close, in far fewer pieces
+    for (const q of [-0.45, 0.45]) { board(q, 0.95, 0, [0.95, 0.72, 4.1], dull(q > 0 ? 1 : 0.95)); board(q, 1.74, -0.4, [0.95, 0.16, 2.3], dull(0.92)); }
+    for (const s of [-1, 1]) { for (const a of [1.38, -1.32]) wheelAt(s * 0.98, a, 0.44, s + a); for (const a of [0.75, -0.34, -1.5]) board(s * 0.88, 1.38, a, [0.12, 0.72, 0.16], dull(0.85)); board(s * 0.6, 1.0, 2.1, [0.24, 0.24, 0.16], [0.96, 0.93, 0.74]); }
+    board(0, 1.38, 0.84, [1.6, 0.08, 0.7], [0.36, 0.5, 0.56], 0, 0.98);
+    if (!mine) gunner(list, (r, u, a) => at(r, 2.2 + u, a + 0.35), aim[0], aim[1], hot);
+    return;
+  }
   const long = 2.1;
   for (const q of [-0.5, 0, 0.5]) piece(q, 1.02, 0, [0.9, 0.8, 3.9], dull(q ? 0.92 : 1));
   piece(0, 1.02, long - 0.75, [1.25, 0.72, 1.9], dull(1.08)); // the nose

@@ -50,6 +50,10 @@ export function drawPlan(c, g, me, { big = false, want, team = me.team, watching
     p.fillText(letter(i), x, y + unit);
   });
   if (g.stash?.n && g.stash.due < Infinity) { const [x, y] = at(g.stash.x, g.stash.z), r = 6.5 * unit; dot(x, y, r, g.stash.work && g.stash.by >= 0 ? TEAM[g.stash.by] : '#e8a21c', '#fff', 1.4); p.fillStyle = '#fff'; p.font = `800 ${9 * unit}px 'Baloo 2',system-ui,sans-serif`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText('!', x, y + unit); }
+  if (g.haul) {
+    for (const t of [0, 1]) for (const [a, b] of map.haul.depots) { const [x, y] = at(...(t ? [-a, -b] : [a, b])), r = (big ? 9 : 5.5) * unit; p.strokeStyle = TEAM[t]; p.lineWidth = 3 * unit; p.strokeRect(x - r, y - r, r * 2, r * 2); }
+    for (const s of g.haul.loads) { const [x, y] = at(s.x, s.z), t = g.tanks[s.on], who = t && [t.by, t.gun, ...(t.crew ?? [])].find((i) => i >= 0); dot(x, y, (s.worth > 1 ? 7 : 5.5) * unit, who !== undefined ? TEAM[g.ents[who].team] : g.t < s.due ? '#8a7a52' : '#e8a21c', '#fff', 1.6); }
+  }
   if (map.six && g.ops && !me.team) { const [x, y] = at(...map.six.out), r = 7 * unit; dot(x, y, r, g.ops.phase ? '#35a853' : '#5b6672', '#fff', 1.4); p.fillStyle = '#fff'; p.font = `800 ${9 * unit}px 'Baloo 2',system-ui,sans-serif`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText('H', x, y + unit); }
   for (const [x, z] of foes) dot(...at(x, z), 3.6 * unit, '#ff5a3d', '#2a0b06', 1);
   if (strike) {
