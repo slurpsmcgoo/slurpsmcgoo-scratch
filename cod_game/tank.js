@@ -28,11 +28,11 @@ const DENT = { shot: 0.25, smg: 0.12, mini: 0.16, mg: 0.16, shell: 0.12, both: 0
 /** Everything somebody can get into or behind. tough: what it can take. long, wide: half its size. fast: metres a second, 0 for what stands
  *  still. wheel: is there a place inside, and top: one at a machine gun, which can be hit? shell: does whoever is inside have a cannon?
  *  soft: how much more bullets do to it. seats: how many more can ride in it (SEATS says where), with their own guns. field: how much slower it is off the
- *  road. laden: and with a crate on it. C-Day has its own (`kit` in maps.js), and other arenas what `cars` says. */
+ *  road. laden: and with a crate on it. open: bullets go in at the windows (`part`). C-Day has its own (`kit` in maps.js), and other arenas what `cars` says. */
 export const MODELS = {
   tank: { name: 'Tank', tough: TOUGH, long: LONG, wide: WIDE, high: HIGH, fast: FAST, wheel: true, top: true, shell: true, load: LOAD, mouth: MOUTH, rise: RISE },
   track: { name: 'Codtrack', tough: 15, long: 2.5, wide: 1.25, high: 1.95, fast: 9.2, wheel: true, top: true, seats: 6, laden: 0.8 },
-  codvee: { name: 'Codvee', tough: 16, long: 2.15, wide: 1.1, high: 1.85, fast: 16, wheel: true, top: true, seats: 3, field: 0.78, laden: 0.64, soft: 1.5 },
+  codvee: { name: 'Codvee', tough: 16, long: 2.15, wide: 1.1, high: 1.85, fast: 16, wheel: true, top: true, seats: 3, field: 0.78, laden: 0.64, soft: 1.5, open: true },
   car: { name: 'Armoured car', tough: 17, long: 2.1, wide: 1.15, high: 2.1, fast: 10.5, wheel: true, shell: true, load: 1.15, weak: 0.45, mouth: 2.5, rise: 1.7 },
   cannon: { name: 'Cannon', tough: 14, long: 1.3, wide: 0.85, high: 1.2, fast: 0, soft: 0.2 }, // nobody gets on it: it is what Cod Team Six come for
   nest: { name: 'MG cod 42', tough: 7, long: 0.4, wide: 0.4, high: 0.62, fast: 0, top: true },
@@ -84,8 +84,23 @@ export const offTank = (t, x, z) => { const [r, a] = local(t, x, z); return Math
 export const within = (t, x, y, z, more = 0) => usable(t) && y > t.y - 0.1 - more && y < t.y + modelOf(t).high + more && offTank(t, x, z) <= more;
 /** Would shots of `by` go through it? Their own does, and their team's. */
 const ours = (g, t, by) => { if (t.by === by || t.gun === by || t.crew?.includes(by)) return true; const [who] = crewOf(g, t); return !!who && !g.rules.friendly && allies(g, who, g.ents[by]); };
-/** The first tank a line meets: [how far, which, how far to the other side], or [max, null]. been: numbers of tanks to leave out. */
-export function rayTank(g, x, y, z, d, max, by, been = []) {
+/** What of an open vehicle is at a place: its engine, which nothing gets through; a door, its roof or its windscreen, which armour-piercing bullets do; or null, for a window or the air over the bonnet. */
+export function part(t, x, y, z) {
+  const [r, a] = local(t, x, z), u = y - t.y, { long, wide, high } = modelOf(t);
+  if (Math.abs(r) > wide + 0.12 || Math.abs(a) > long + 0.12 || u < -0.1 || u > high + 0.05) return null;
+  if (u < 0.98) return a > 1.05 ? 'engine' : 'door';
+  if (a > 1.05 && u < 1.12) return 'engine';
+  if (u > 1.68) return a > -1.55 && a < 0.85 ? 'roof' : null;
+  return a > 0.62 && a < 1.2 && Math.abs(r) < 0.88 ? 'glass' : null;
+}
+/** Does that stop a bullet? */
+export const halts = (t, x, y, z, ap) => { const p = part(t, x, y, z); return !!p && !(ap && p !== 'engine'); };
+/** Is somebody at the wheel of one whose windows are open? */
+export const cabbed = (g, e) => !!e.tank && !g.rally && !!tankOf(g, e) && !!modelOf(tankOf(g, e)).open;
+/** And where they are behind it, as somebody to be hit. q: where the vehicle was taken to be. */
+export function atWheel(g, e, q = e) { const { hull } = tankOf(g, e), s = Math.sin(hull), c = Math.cos(hull), r = -0.42, a = 0.1; return { x: q.x + c * r - s * a, y: q.y + 0.6, z: q.z - s * r - c * a, yaw: hull, big: 0.8, low: 0 }; }
+/** The first tank a line meets: [how far, which, how far to the other side], or [max, null]. been: numbers of tanks to leave out. shot: { ap } for a bullet, which an open one may let through. */
+export function rayTank(g, x, y, z, d, max, by, been = [], shot = null) {
   let best = [max, null];
   for (const t of g.tanks) {
     if (!usable(t) || ours(g, t, by) || been.includes(t.i)) continue;
@@ -96,6 +111,7 @@ export function rayTank(g, x, y, z, d, max, by, been = []) {
       const p = (-half[k] - o[k]) / w[k], q = (half[k] - o[k]) / w[k];
       near = Math.max(near, Math.min(p, q)); far = Math.min(far, Math.max(p, q));
     }
+    if (shot && modelOf(t).open && near <= far) { let k = near; while (k <= far && !halts(t, x + d[0] * k, y + d[1] * k, z + d[2] * k, shot.ap)) k += 0.06; if (k > far) continue; near = k; }
     if (near <= far && near < best[0]) best = [near, t, far];
   }
   return best;
@@ -414,7 +430,7 @@ export function runTanks(g, dt) {
       else if (g.ents.some((e) => !e.off && !e.dead && Math.hypot(e.x - t.home[0], e.z - t.home[1]) < 4)) t.wait = 1; else { fresh(g, t); g.events.push({ type: 'tank', what: 'back', id: 0, tank: t.i }); }
       continue;
     }
-    const e = g.ents[t.by];
+    let e = g.ents[t.by];
     if (e && (e.dead || e.off || e.tank !== t.i + 1)) out(g, t, e.tank === t.i + 1 ? e : null);
     const up = g.ents[t.gun];
     if (up && (up.dead || up.off || up.ride !== t.i + 1)) { t.gun = -1; if (up.ride === t.i + 1) up.ride = 0; }
@@ -431,6 +447,7 @@ export function runTanks(g, dt) {
       if (!t.cargo && t.home && g.t - t.free > LEFT && Math.hypot(t.x - t.home[0], t.z - t.home[1]) > 6 && !g.ents.some((o) => !o.off && !o.dead && Math.hypot(o.x - t.x, o.z - t.z) < 14)) fresh(g, t);
       continue;
     }
+    e = g.ents[t.by]; // somebody may have slid over to the wheel just now
     if (e.remote) Object.assign(t, { x: e.x, y: e.y, z: e.z, hull: e.hull ?? t.hull, v: -e.vx * Math.sin(e.hull ?? t.hull) - e.vz * Math.cos(e.hull ?? t.hull), ...(g.rally ? { u: -e.vx * Math.cos(e.hull ?? t.hull) + e.vz * Math.sin(e.hull ?? t.hull) } : {}) });
     crush(g, t, e, dt);
     settled();

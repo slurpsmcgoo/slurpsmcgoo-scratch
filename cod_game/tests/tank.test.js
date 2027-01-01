@@ -20,7 +20,7 @@ const run = (g, secs, input = {}) => { const news = []; for (let i = 0; i < secs
 const beside = (g, e, t = g.tanks[0]) => Object.assign(e, { x: t.x + WIDE + 0.8, z: t.z, y: 0, shield: 0 });
 
 test('tanks: only where an arena has them, in the modes that suit them, and not when they are off', () => {
-  assert.equal(city().tanks.length, 2);
+  assert.equal(city().tanks.filter((t) => !t.kind).length, 2);
   const feast = (map) => createGame({ map, rules: { mode: 'dinner', cods: 8 } });
   assert.deepEqual(['metro', 'farm', 'city', 'fort', 'canyon', 'reef'].map((m) => [feast(m).tanks.length, feast(m).map.id]), [[8, 'metro'], [8, 'farm'], [4, 'city'], [4, 'fort'], [4, 'canyon'], [4, 'city']]);
   for (const [rules, map] of [[{ tanks: 0 }, 'metro'], [{ mode: 'bomb' }, 'metro'], [{ mode: 'zombies' }, 'metro'], [{ mode: 'party' }, 'metro'], [{}, 'reef']]) assert.equal(createGame({ map, rules: { cods: 4, ...rules } }).tanks.length, 0);

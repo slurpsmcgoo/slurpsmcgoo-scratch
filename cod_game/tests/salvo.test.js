@@ -5,7 +5,9 @@ import { MAPS } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules } from '../rules.js';
 import { BARRAGE, DONE, WIDE, shellOf } from '../salvo.js';
-import { MAX_HP, createGame, createRange, flood, placeAt, spotted, step, topAt } from '../sim.js';
+import { MAX_HP, createGame as make, createRange, flood, placeAt, spotted, step, topAt } from '../sim.js';
+/** With both everywhere, unless a test says otherwise: by themselves they are only on big arenas. */
+const createGame = (o = {}) => make({ ...o, rules: { copter: 1, salvo: 1, ...o.rules } });
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
 const run = (g, s, input = {}, each = () => {}) => { const seen = []; for (let i = 0; i < s * 60; i++) { each(); step(g, { ...idle, ...input, strike: i ? null : input.strike }, DT); seen.push(...g.events.splice(0)); } return seen; };

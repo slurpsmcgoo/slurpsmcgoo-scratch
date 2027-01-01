@@ -20,7 +20,7 @@ import { ALONE, HARDER, cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
-import { beside, board, boardable, botAlong, botDrive, botGun, leave, man, circle, dent, dodge, drive, metTank, offTank, usable as drivable, park, rayGround, rayTank, rideOf, riding, rock, runTanks, skewer, spare, walled } from './tank.js';
+import { atWheel, cabbed, halts, modelOf as kindOfTank, part, beside, board, boardable, botAlong, botDrive, botGun, leave, man, circle, dent, dodge, drive, metTank, offTank, usable as drivable, park, rayGround, rayTank, rideOf, riding, rock, runTanks, skewer, spare, walled } from './tank.js';
 import { CHARGE as STICKY, CODOTOV, FLASH, TELLER, BLAST as HE, CODMORE, DUST, FRAG, HOPPER, NADES as KNACKS, LASTS, PHOSPHOR, PRIME, SIDE, SMOKE, botTackle, byCode, cleanLoadout, cleanParts, cloudSize, gunOf, hurtAt, smoked, stock, holds as sprays } from './arsenal.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
 import { CLASSES, armsOf, classOf, ferry, front, sheltering, landAt, seatFor, stray as strayShell, SHARE, inbound } from './landing.js';
@@ -257,6 +257,12 @@ export function eyeHit(e, from, dir, wide = 0.17) {
 }
 /** The same for a shot that somebody is about to feel: { eye } for the news, or nothing. A shield in the way saves it. */
 const inTheEye = (g, e, ago, from, dir, wide) => { const eye = e.armor > 0 && covered(e, Math.atan2(dir[0], dir[2])) ? 0 : eyeHit(seenAs(g, e, ago), from, dir, wide); return eye ? { eye } : {}; };
+/** Is o out of reach of bullets, inside something? Not at the wheel of a codvee. */
+const shut = (g, o) => !!o.tank && !cabbed(g, o);
+/** Where o is to be hit, as whoever fired so long ago saw it. */
+const hitAt = (g, o, ago) => (o.tank ? atWheel(g, o, seenAs(g, o, ago)) : seenAs(g, o, ago));
+/** Does a shot go through steel? */
+const piercing = (s) => { const q = s.arm === undefined ? null : byCode(s.arm); return !!q && !!(q.pierces || q.pierce); };
 /** Squared distance from a point to a cod, treated as a line along its body. */
 function bodyDistance(e, x, y, z) {
   const [fx, , fz] = heading(e.yaw);
@@ -703,8 +709,8 @@ function launch(g, e, dir, ago, speed, more) {
   const mx = e.x + fx * on - fz * side, my = top - (e.ride ? 0.2 : mid ? 0.12 : 0.24), mz = e.z + fz * on + fx * side;
   let reach = more.dart ? rayGround(g.map, e.x, top, e.z, dir, 90) : rayWorld(g.map, e.x, top, e.z, ...dir, 90); // one that goes through walls keeps to the crosshair beyond them
   for (const o of g.ents) {
-    if (o === e || o.dead || o.tank || spared(g, o, e.id)) continue;
-    const q = seenAs(g, o, ago);
+    if (o === e || o.dead || shut(g, o) || spared(g, o, e.id)) continue;
+    const q = hitAt(g, o, ago);
     const along = (q.x - e.x) * dir[0] + (q.y + middle(q) - top) * dir[1] + (q.z - e.z) * dir[2];
     if (along > 1 && along < reach && bodyDistance(q, e.x + dir[0] * along, top + dir[1] * along, e.z + dir[2] * along) < 0.5) reach = along;
   }
@@ -927,13 +933,13 @@ function scatter(g, e, dir, ago, both, gun = null) { // gun: one of the modern o
     for (let k = 0; k < 3; k++) d[k] /= len;
     let reach = rayWorld(g.map, e.x, top, e.z, ...d, RANGE), who = null;
     for (const o of g.ents) {
-      if (o === e || o.dead || o.off || o.tank || spared(g, o, e.id)) continue;
-      const q = seenAs(g, o, ago), along = (q.x - e.x) * d[0] + (q.y + middle(q) - top) * d[1] + (q.z - e.z) * d[2];
+      if (o === e || o.dead || o.off || shut(g, o) || spared(g, o, e.id)) continue;
+      const q = hitAt(g, o, ago), along = (q.x - e.x) * d[0] + (q.y + middle(q) - top) * d[1] + (q.z - e.z) * d[2];
       if (along > 0 && along < reach && bodyDistance(q, e.x + d[0] * along, top + d[1] * along, e.z + d[2] * along) < 0.4) [reach, who] = [along, o];
     }
     const [near, keg] = rayKeg(g, e.x, top, e.z, d, reach);
     if (keg) { [reach, who] = [near, null]; barrels.set(keg, (barrels.get(keg) ?? 0) + 1); }
-    if (g.tanks.length) { const [far, t] = rayTank(g, e.x, top, e.z, d, reach, e.id); if (t) { [reach, who] = [far, null]; dent(g, t, e.id, 'shell'); } }
+    if (g.tanks.length) { const [far, t] = rayTank(g, e.x, top, e.z, d, reach, e.id, [], { ap: !!gun?.pierces }); if (t) { [reach, who] = [far, null]; dent(g, t, e.id, 'shell'); } }
     const at = [e.x + d[0] * reach, top + d[1] * reach, e.z + d[2] * reach];
     to.push(...at.map(r2));
     if (g.mines.length) tap(g, [e.x, top, e.z], d, reach, e.id);
@@ -968,8 +974,8 @@ function snipe(g, e, dir, ago, ball = false) { // ball: a Codsket's, which is al
   let far = rayWalls(g.map, ...from, ...dir);
   const struck = [];
   for (const o of g.ents) {
-    if (o === e || o.dead || o.off || o.tank || spared(g, o, e.id)) continue;
-    const q = seenAs(g, o, ago), along = (q.x - from[0]) * dir[0] + (q.y + middle(q) - from[1]) * dir[1] + (q.z - from[2]) * dir[2];
+    if (o === e || o.dead || o.off || shut(g, o) || spared(g, o, e.id)) continue;
+    const q = hitAt(g, o, ago), along = (q.x - from[0]) * dir[0] + (q.y + middle(q) - from[1]) * dir[1] + (q.z - from[2]) * dir[2];
     if (along < 0 || along > far) continue;
     const p = from.map((v, i) => v + dir[i] * along);
     const eye = eyeHit(q, from, dir, 0.15);
@@ -981,7 +987,7 @@ function snipe(g, e, dir, ago, ball = false) { // ball: a Codsket's, which is al
   if (last >= 0) { struck.length = last + 1; far = struck[last].along; }
   const [near, keg] = rayKeg(g, ...from, dir, far);
   if (keg) far = near;
-  const [until, tank] = rayTank(g, ...from, dir, far, e.id);
+  const [until, tank] = rayTank(g, ...from, dir, far, e.id, [], {});
   if (tank) far = until;
   g.events.push({ type: 'snipe', id: e.id, x: r2(from[0]), y: r2(from[1]), z: r2(from[2]), tx: r2(from[0] + dir[0] * far), ty: r2(from[1] + dir[1] * far), tz: r2(from[2] + dir[2] * far), ...(ball ? { ball } : {}) });
   if (g.rules.hard) pinDown(g, e, { x: from[0], y: from[1], z: from[2], vx: dir[0], vy: dir[1], vz: dir[2] }, 0.6);
@@ -995,6 +1001,7 @@ function snipe(g, e, dir, ago, ball = false) { // ball: a Codsket's, which is al
     wound(g, o, e.id, (eye || ball ? MAX_HP : MAX_HP - 1) * (o.zombie ? 3 : 1), Math.atan2(dir[0], dir[2]), ball ? 'musket' : 'snipe', eye ? { head: true } : {});
   }
 }
+const AIMED = new Set(['shot', 'smg', 'mini', 'mg', 'pistol', 'rifle', 'lmg', 'dmr', 'sniper', 'shotgun', 'shell', 'both', 'snipe', 'musket', 'garand', 'tommy', 'karbine', 'mp', 'copter', 'rail', 'deep']); // what can find somebody at the wheel
 const GUNSHOT = ['shot', 'smg', 'mini', 'mg', 'pistol', 'rifle', 'lmg', 'dmr', 'garand', 'tommy', 'karbine', 'mp', 'copter']; // what a codsaber stops
 const sawing = (g, e) => e.w === 9 && g.t - (e.loud ?? -9) < 0.25;
 /** One bite of the chain: everyone just in front, or else the wall. */
@@ -1047,8 +1054,8 @@ export function rail(g, e, dir, ago = 0) {
   if (!g.guest) for (const c of [...g.copters]) { const up = copterNow(g, c), t = Math.max(0, Math.min(far, (up.x - from[0]) * dir[0] + (up.y - from[1]) * dir[1] + (up.z - from[2]) * dir[2])); if (Math.hypot(...[up.x, up.y, up.z].map((v, i) => v - from[i] - dir[i] * t)) < 2) clip(g, c, e.id, TOUGH * 0.75); }
   for (const t of g.tanks) if (rayTank({ ...g, tanks: [t] }, ...from, dir, far, e.id)[1]) dent(g, t, e.id, deep ? 'deep' : 'rail');
   for (const o of g.ents) {
-    if (o === e || o.dead || o.off || o.tank || spared(g, o, e.id)) continue;
-    const q = seenAs(g, o, ago);
+    if (o === e || o.dead || o.off || shut(g, o) || spared(g, o, e.id)) continue;
+    const q = hitAt(g, o, ago);
     const along = Math.max(0, Math.min(far, (q.x - from[0]) * dir[0] + (q.y + middle(q) - from[1]) * dir[1] + (q.z - from[2]) * dir[2]));
     const p = from.map((v, i) => v + dir[i] * along);
     if (bodyDistance(q, ...p) > 0.4) continue;
@@ -1184,7 +1191,7 @@ function hit(g, e, s) {
 }
 /** how: what did it, for the news. A guest's copy of the match never hurts anyone. */
 export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
-  if (e.tank && how !== 'zap') return; // it is the tank that takes it
+  if (e.tank && how !== 'zap' && !(cabbed(g, e) && AIMED.has(how))) return; // it is the tank that takes it, or a codvee, but for what comes in at the window
   if (e.shield > 0 || e.dead || g.guest || spared(g, e, by)) return;
   if (party(g)) { // nobody chooses when to fire, so nobody hurts themselves
     if (by === e.id) return;
@@ -3075,17 +3082,20 @@ export function flyShots(g, tick, onHit) {
     const v = Math.hypot(s.vx, s.vy, s.vz);
     const far = v * dt;
     const free = rayWorld(g.map, s.x, s.y, s.z, s.vx / v, s.vy / v, s.vz / v, far);
-    const k = free / v, was = [s.x, s.y, s.z];
+    const k = free / v, was = [s.x, s.y, s.z], ap = piercing(s);
     // Test all along the move, so that nothing passes through anybody. A fast one takes more looking at, but is gone sooner.
     const n = s.copter ? 2 : Math.max(2, Math.ceil(free / 0.45));
     for (let i = 1; i <= n; i++) {
       const f = i / n;
       const x = s.x + s.vx * k * f, y = s.y + s.vy * k * f, z = s.z + s.vz * k * f;
-      const e = g.ents.find((o) => o.id !== s.by && !o.dead && !o.tank && !spared(g, o, s.by) && !(o.aboard && walled(g, o, y)) && bodyDistance(seenAs(g, o, s.ago), x, y, z) < (s.big || s.tank ? 0.95 : 0.62) ** 2);
+      const met = g.tanks.length ? metTank(g, x, y, z, s.by) : null, open = !!met && !s.rocket && !s.big && !s.tank && !!kindOfTank(met).open, steel = open ? part(met, x, y, z) : null;
+      if (steel && ap && steel !== 'engine') { if (!(s.holes ??= []).includes(met.i)) { s.holes.push(met.i); s.thru = 1; g.events.push({ type: 'splat', x, y, z, id: -1, by: s.by, shot: s.id }); dent(g, met, s.by, 'shot'); } }
+      const halted = open && halts(met, x, y, z, ap); // by a door, before it gets to whoever is behind it
+      const e = !halted && g.ents.find((o) => o.id !== s.by && !o.dead && !shut(g, o) && !spared(g, o, s.by) && !(o.aboard && !ap && walled(g, o, y)) && bodyDistance(hitAt(g, o, s.ago), x, y, z) < (s.big || s.tank ? 0.95 : 0.62) ** 2);
       if (e) { Object.assign(s, { x, y, z, life: 0 }); onHit(e, s); break; }
       const up = !s.copter && ups.find(([p, c]) => g.copters.includes(c) && Math.hypot(p.x - x, p.y - y, p.z - z) < 2.1);
       if (up) { Object.assign(s, { x, y, z, life: 0 }); if (!g.guest) { if (s.rocket) onHit(null, s); if (g.copters.includes(up[1])) clip(g, up[1], s.by, s.rocket ? TOUGH / 2 : s.mini || s.smg ? 0.5 : 1); } break; }
-      const tank = g.tanks.length && metTank(g, x, y, z, s.by);
+      const tank = open && !halted ? null : met;
       if (tank) {
         Object.assign(s, { x, y, z, life: 0 });
         if (s.rocket) onHit(null, s); else { g.events.push({ type: 'splat', x, y, z, id: -1, by: s.by, shot: s.id, ...(s.copter ? { pop: true } : {}) }); dent(g, tank, s.by, s.mg ? 'mg' : s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot'); }

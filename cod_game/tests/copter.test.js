@@ -5,7 +5,9 @@ import { STAY, TOUGH, copterAt, room, sway, volley } from '../copter.js';
 import { MAPS } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules } from '../rules.js';
-import { MAX_HP, SLUGS, call, copterNow, LEVELS, copterOf, createGame, gunning, hidden, step, wound } from '../sim.js';
+import { MAX_HP, SLUGS, call, copterNow, LEVELS, copterOf, createGame as make, gunning, hidden, step, wound } from '../sim.js';
+/** With both everywhere, unless a test says otherwise: by themselves they are only on big arenas. */
+const createGame = (o = {}) => make({ ...o, rules: { copter: 1, salvo: 1, ...o.rules } });
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0, fire: false, jump: false };
 const quiet = (g) => { for (const e of g.ents) if (e.bot) Object.assign(e, { think: 9, aim: null, field: null }); };
@@ -78,7 +80,7 @@ test('online, a guest gets one, calls it, and sees it where the host has it', ()
   const guest = new Guest(b, 'Guest', { joined() {}, go() {}, who() {}, gone() {}, ranked() {} }), seen = [];
   const pass = (s, input = idle) => { for (let i = 0; i < s * 60; i++) { now += DT; while (air[0]?.at <= now) air.shift().go(); if (host.playing) host.step(idle, DT); if (guest.playing) { seen.push(...guest.step({ ...input, call: input.call && !i }, DT)); } } };
   pass(0.4);
-  host.start('easy', false, 'harbour', cleanRules({}));
+  host.start('easy', false, 'harbour', cleanRules({ copter: 1 }));
   pass(1);
   host.g.ents[1].slump = 4; host.g.ents[1].dead = 0.01;
   pass(1);
