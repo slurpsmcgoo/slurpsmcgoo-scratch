@@ -9,8 +9,12 @@ import { lurk, stalk } from './stalk.js';
 import { newStash, runStash, stashOrders } from './deaddrop.js';
 import { haulOrders, newHaul, runHaul } from './haul.js';
 import { newRally, runRally } from './rally.js';
+import { BLADES, bladeOf } from './melee.js';
+import { fell as eaten, foodOrders, heft, hide, newFood, newKing, pace as gait, runFood, together as sided } from './food.js';
+import { extra, fell as mistaken, lostIn, HUNTERS, PULSE, FELT, suspects } from './murk.js';
+import { chop, drag, fell, newShoal, runShoal, schoolOf, shoalOrders } from './shoal.js';
 import { RANGE as YARD, groundAt, mapById, placeFor, slopeAt } from './maps.js';
-import { HARDER, cleanRules, played } from './rules.js';
+import { ALONE, HARDER, cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
@@ -228,7 +232,7 @@ export const helps = (g, o, d) => !suited(g, o) || !!o.tank || Math.hypot(o.vx |
 const weedy = (g, e) => g.map.beds.some(([x, z, r]) => Math.hypot(e.x - x, e.z - z) < r);
 export const hidden = (g, e) => !(e.cool > 0 && e.w !== 7 && !silenced(g, e)) && !(e.charge > 0) && g.map.beds.some(([x, z, r]) => Math.abs(e.x - x) < r && Math.abs(e.z - z) < r && Math.hypot(e.x - x, e.z - z) < r) && e.y - groundAt(g.map, e.x, e.z) < 0.8 && !dug(g.map, e.x, e.z);
 /** Are these two cod on the same side? */
-export const allies = (g, a, b) => (g.wave ? !a.zombie === !b.zombie : !!g.teams && a.team === b.team);
+export const allies = (g, a, b) => (g.wave ? !a.zombie === !b.zombie : g.king ? sided(g, a, b) : !!g.teams && a.team === b.team);
 /** Is e safe from by, a teammate? Their shots pass straight through. */
 const spared = (g, e, by) => !g.rules.friendly && by !== e.id && allies(g, e, g.ents[by]);
 const hurts = (g, e, by) => !(e.shield > 0) && !spared(g, e, by);
@@ -261,11 +265,12 @@ function bodyDistance(e, x, y, z) {
  *  in all; those beyond the bots stay empty. sides: { id: team } for those who have chosen. */
 export function createGame({ level = 'medium', rules, bots = played(cleanRules(rules)).cods - 1, seats = rules?.mode === 'zombies' ? 32 : bots + 1, seed = 1, open = false, map = 'flats', sides = {}, ghost = false, tour = false } = {}) { // ghost: seat 0 is nobody, for watching
   rules = played(cleanRules(rules));
+  if (rules.mode === 'crowd') [bots, seats] = [rules.cods - 1, Math.max(seats, rules.cods)]; // those who are only swimming about
   if (['six', 'rally'].includes(rules.mode)) bots = Math.min(bots, rules.cods - 1); // fewer of them against a smaller squad
   const place = ownMap(mapById(placeFor(rules.mode, map)));
   place.pads = rules.pads ? (place.jumps ?? []).map(([x, z, tx, tz, time]) => ({ x, z, y: groundAt(place, x, z), tx, tz, ty: groundAt(place, tx, tz), time })) : [];
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], drops: [], copters: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], clouds: [], mines: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies', 'school'].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, stash: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, seed, shotId: 0, past: [], nades: [], drops: [], copters: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], clouds: [], mines: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies', 'school', ...ALONE].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, stash: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
@@ -283,6 +288,11 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   if (six(g)) muster(g);
   if (rules.mode === 'bomb') g.bomb = { round: 0, attack: 0, over: 0, by: -1, x: 0, y: -50, z: 0, planted: -1, fuse: 0, left: ROUND, who: -1, work: 0, aim: 0, idle: true };
   if (rules.mode === 'stash') g.stash = newStash();
+  g.shoal = rules.mode === 'shoal' ? newShoal() : null;
+  g.food = rules.mode === 'food' ? newFood() : null;
+  g.king = rules.mode === 'king' ? newKing() : null;
+  g.murk = rules.mode === 'murk';
+  g.crowd = rules.mode === 'crowd' ? { n: rules.hunters } : null;
   if (allows(g, KINDS.musket) && rules.guns === 'pickups' && !rules.few && !six(g) && map !== YARD.id) for (const [x, z] of oldGuns(g.map)) g.picks.push({ kind: 'musket', x, z, y: groundAt(place, x, z), wait: 0 });
   if (g.wave) { // the seats nobody defends from are where they come from
     g.home = g.map.spawns[seed % g.map.spawns.length];
@@ -374,7 +384,7 @@ export const usable = (g, e, w) => (w ? e[WEAPONS[w].special] > 0 : hasGun(g, e)
 const KINDS = { gun: 0, rail: 1, rocket: 2, shell: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9, musket: 10, garand: 11, tommy: 12, karbine: 13, mp: 14, ammo: 15 }; // and what the fallen drop in 1944, which is nobody's weapon
 export const endless = (g) => g.rules.ammo === 'endless' || single(g) > 0;
 /** What a cod starts a life with. */
-const all = (g) => ({ mag: MAG, gun: allows(g, 0), nades: g.rules.nades, rails: g.rules.guns === 'all' && allows(g, 1) ? SPECIALS : 0, rockets: g.rules.guns === 'all' && allows(g, 2) ? SPECIALS : 0, shells: g.rules.guns === 'all' && allows(g, 3) ? SHELLS : 0, barrels: 2, plates: g.rules.guns === 'all' && allows(g, 4) ? PLATES : 0, watts: g.rules.guns === 'all' && allows(g, 5) ? WATTS : 0, belt: g.rules.guns === 'all' && allows(g, 6) ? BELT : 0, slugs: g.rules.guns === 'all' && allows(g, 7) ? SLUGS : 0, rounds: g.rules.guns === 'all' && allows(g, 8) ? ROUNDS : 0, fuel: g.rules.guns === 'all' && allows(g, 9) ? FUEL : 0, flint: +(g.rules.guns === 'all' && allows(g, 10)), ram: 0, spin: 0, heat: 0, warm: 0, bloom: 0, burst: 0, fired: 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: g.rules.guns === 'all' && !allows(g, 0) && g.rules.arms ? Math.log2(g.rules.arms & -g.rules.arms) : 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false, ...Object.fromEntries(Object.entries(WAR).map(([w, { how }]) => [how, g.rules.guns === 'all' && allows(g, +w) ? LOADS[how] : 0])) });
+const all = (g) => ({ mag: MAG, gun: allows(g, 0), nades: g.rules.nades, rails: g.rules.guns === 'all' && allows(g, 1) ? SPECIALS : 0, rockets: g.rules.guns === 'all' && allows(g, 2) ? SPECIALS : 0, shells: g.rules.guns === 'all' && allows(g, 3) ? SHELLS : 0, barrels: 2, plates: g.rules.guns === 'all' && allows(g, 4) ? PLATES : g.shoal && allows(g, 4) ? 2 : 0, watts: g.rules.guns === 'all' && allows(g, 5) ? WATTS : 0, belt: g.rules.guns === 'all' && allows(g, 6) ? BELT : 0, slugs: g.rules.guns === 'all' && allows(g, 7) ? SLUGS : 0, rounds: g.rules.guns === 'all' && allows(g, 8) ? ROUNDS : 0, fuel: g.rules.guns === 'all' && allows(g, 9) ? FUEL : 0, flint: +(g.rules.guns === 'all' && allows(g, 10)), ram: 0, spin: 0, heat: 0, warm: 0, bloom: 0, burst: 0, fired: 0, armor: 0, tossed: 0, cool: 0.4, reload: 0, w: g.rules.guns === 'all' && !allows(g, 0) && g.rules.arms ? Math.log2(g.rules.arms & -g.rules.arms) : 0, charge: 0, slapped: 0, slide: 0, slideCool: 0, low: 0, streak: 0, launch: false, grounded: true, deep: false, ...Object.fromEntries(Object.entries(WAR).map(([w, { how }]) => [how, g.rules.guns === 'all' && allows(g, +w) ? LOADS[how] : 0])) });
 /** Somebody picks a class. It counts from their next life, or at once while everybody waits for the match to begin. */
 export function pickClass(g, e, k) {
   if (g.rules.kits !== 1 || !CLASSES[k]) return false;
@@ -589,7 +599,7 @@ export function spawn(g, e) {
   const up = best[2]; // on a path or a floor, not on the ground
   if (g.teams) best = best.map((v) => v + (random(g) - 0.5) * (up === undefined ? 1.4 : 0.6));
   const y = up === undefined ? groundAt(g.map, best[0], best[1]) : floorAt(g.map, best[0], best[1], up + 0.4);
-  Object.assign(e, { ...kit(g, e), boat: 0, x: best[0], y, z: best[1], px: best[0], py: y, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
+  Object.assign(e, { ...kit(g, e), broken: false, mass: 0, ...(g.food || g.king ? { big: 1 } : {}), hunger: undefined, boat: 0, x: best[0], y, z: best[1], px: best[0], py: y, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
   if (e.dummy) Object.assign(e, { yaw: Math.PI, shield: 0, armor: e.dummy.armor ?? 0, y: e.dummy.at[2] ?? y });
   e.off = false;
   e.came = g.t;
@@ -1040,28 +1050,31 @@ export function rail(g, e, dir, ago = 0) {
 /** A slap with a wet fish. From behind it is fatal. With a Codsket in hand it is a stab with the codonet, which always is. */
 export function slap(g, e, ago = 0) {
   if (party(g) || e.slapped > 0 || e.charge > 0) return null;
-  const blade = e.w === 10;
-  e.slapped = blade ? 1.2 : 0.55;
+  const blade = e.w === 10, n = blade ? 0 : bladeOf(g, e), q0 = BLADES[n];
+  e.slapped = blade ? 1.2 : q0.every;
   e.shield = 0;
-  g.events.push({ type: 'slap', id: e.id });
+  g.events.push({ type: 'slap', id: e.id, ...(n ? { blade: n } : {}) });
   const [fx, , fz] = heading(e.yaw);
-  e.vx += fx * (blade ? 6 : 4);
-  e.vz += fz * (blade ? 6 : 4);
+  e.vx += fx * (blade ? 6 : q0.lunge);
+  e.vz += fz * (blade ? 6 : q0.lunge);
   let best = null;
-  let near = blade ? CODONET : SLAP_REACH;
+  const reach = (blade ? CODONET : q0.reach) + ((e.big || 1) - 1) * 1.1;
+  let near = reach;
   for (const o of g.ents) {
     if (o === e || o.dead || o.off || o.tank || spared(g, o, e.id)) continue;
     const q = seenAs(g, o, ago);
     const dx = q.x - e.x, dz = q.z - e.z, d = Math.hypot(dx, dz) || 1;
-    if (d < near && Math.abs(q.y - e.y) < 1.5 && (dx * fx + dz * fz) / d > 0.68 && sees(g.map, e, q)) [near, best] = [d, o];
+    if (d < near && Math.abs(q.y - e.y) < 1.5 * Math.max(1, e.big || 1) && (dx * fx + dz * fz) / d > 0.68 && sees(g.map, e, q)) [near, best] = [d, o];
   }
   if (!best) { const [, t] = rayTank(g, e.x, e.y + 0.8, e.z, [fx, 0, fz], SLAP_REACH - 0.5, e.id); if (t) dent(g, t, e.id, 'slap'); }
+  if (g.shoal && !best && !g.guest) chop(g, e, reach);
   if (best) {
     const [vx, , vz] = heading(best.yaw);
     const behind = vx * fx + vz * fz > 0.6;
     g.events.push({ type: 'splat', x: best.x, y: best.y + middle(best), z: best.z, id: best.id, by: e.id, shot: -1, hurt: hurts(g, best, e.id) });
-    if (!best.remote) shove(e, best, 0.7);
-    wound(g, best, e.id, behind || blade ? MAX_HP : 3, Math.atan2(best.x - e.x, best.z - e.z), blade ? 'codonet' : 'slap');
+    if (!best.remote) shove(e, best, q0.push); else if (q0.push > 1 && !g.guest && hurts(g, best, e.id)) g.events.push({ type: 'knock', id: best.id, x: r2(e.x), z: r2(e.z), n: q0.push });
+    wound(g, best, e.id, (behind && (blade || q0.back)) || blade ? MAX_HP * hide(g, best) : q0.hurt * heft(g, e), Math.atan2(best.x - e.x, best.z - e.z), blade ? 'codonet' : 'slap', n ? { blade: n } : {});
+    if (q0.once && !g.guest) { e.broken = true; g.events.push({ type: 'shatter', id: e.id }); }
   }
   return 'slap';
 }
@@ -1139,6 +1152,7 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   if (amount < MAX_HP && by !== e.id) amount *= g.rules.damage;
   if (g.rules.hard && !e.zombie) amount *= HARDER;
   if (six(g)) amount = softened(g, e, by, amount, how);
+  if (by !== e.id) amount /= hide(g, e);
   if (e.zombie && BREEDS[e.score]?.shell && Math.cos(from - e.yaw) > 0.35 && ['shot', 'smg', 'mini', 'shell', 'both', 'plate', 'slap', 'saw', 'copter', 'snipe'].includes(how)) { // on its shell
     amount *= 0.2;
     g.events.push({ type: 'clink', x: r2(e.x), y: r2(e.y + 1), z: r2(e.z), last: false });
@@ -1168,6 +1182,7 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   e.killer = who === e ? 'You' : who.name;
   e.armor = 0;
   g.events.push({ type: 'cod', id: e.id, by, how, ...ward, ...more });
+  if (g.shoal) fell(g, e, who); else if (g.food || g.king) eaten(g, e, who); else if (g.crowd) mistaken(g, e, who);
   if (e.zombie && e.score === PUFFER && !(e.fuse > 9)) (g.pops ??= []).push({ x: e.x, y: e.y + 0.8, z: e.z, by });
   if (g.rules.kits && !e.boat && !(e.zombie && random(g) > 0.18)) { // what they had on them
     g.drops.push({ id: ++g.shotId, kind: 'ammo', n: 1, x: r2(e.x), y: r2(e.y), z: r2(e.z), t: g.t });
@@ -1180,7 +1195,7 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   e.streak = 0;
   if (ended >= 3 && g.rules.streaks && who !== e) g.events.push({ type: 'ended', id: by, who: e.id, n: ended });
   if (g.winner || who === e || allies(g, who, e)) return; // no points for that, or once it is over
-  who.score++;
+  if (!g.shoal && !g.food && !g.king && !extra(g, e)) who.score++; // in those something else counts
   who.slump = Math.max(0, (who.slump ?? 0) - 1);
   who.streak++;
   earn(g, who);
@@ -1194,7 +1209,7 @@ export function wound(g, e, by, amount, from, how = 'shot', more = {}) {
   }
   if (rush) g.events.push({ type: 'rush', id: by });
   if (['teams', 'dinner'].includes(g.rules.mode)) g.teams[who.team]++;
-  if (['solo', 'teams', 'dinner', 'school'].includes(g.rules.mode) && (g.teams ? g.teams[who.team] : who.score) >= g.rules.goal) win(g, who);
+  if (['solo', 'teams', 'dinner', 'school', 'murk', 'crowd'].includes(g.rules.mode) && (g.teams ? g.teams[who.team] : who.score) >= g.rules.goal) win(g, who);
 }
 /** Somebody has given up, and only e is left. */
 export const conclude = (g, e) => win(g, e);
@@ -1378,6 +1393,8 @@ function orders(g, e) {
   if (g.sectors.length) return sectorOrders(g, e);
   if (g.stash) return stashOrders(g, e);
   if (g.haul) return haulOrders(g, e);
+  if (g.shoal) return shoalOrders(g, e);
+  if (g.food) return foodOrders(g, e);
   if (!g.flags.length) return null;
   const mine = g.flags[e.team], theirs = g.flags[1 - e.team], H = habits(g, e);
   if (theirs.by === e.id) return mine.home;
@@ -1599,7 +1616,7 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   const len = Math.hypot(mx, mz);
   const [sx, sz] = slopeAt(map, e.x, e.z);
   const climb = len ? (mx * sx + mz * sz) / len : 0; // hills slow you down going up
-  const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (gunOf(e)?.weight ?? 1) * (gunOf(e) && e.deep ? 0.7 : 1) * (carrying(g, e) ? 0.9 : 1) * (e.charge > 0 || (e.w === 8 && (e.deep || (e.bot && e.aim))) ? 0.5 : rules.hard && e.deep ? 0.65 : e.w === 9 ? 1.4 : e.w === 5 ? 1.15 : 1) * (e.w === 6 ? 0.75 - 0.2 * Math.min(1, e.spin) : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
+  const k = (len > 1 ? 1 / len : 1) * SPEED * rules.speed * (gunOf(e)?.weight ?? 1) * (gunOf(e) && e.deep ? 0.7 : 1) * (carrying(g, e) ? 0.9 : 1) * drag(g, e) * gait(g, e) * (e.charge > 0 || (e.w === 8 && (e.deep || (e.bot && e.aim))) ? 0.5 : rules.hard && e.deep ? 0.65 : e.w === 9 ? 1.4 : e.w === 5 ? 1.15 : 1) * (e.w === 6 ? 0.75 - 0.2 * Math.min(1, e.spin) : 1) * Math.max(0.6, Math.min(1.15, 1 - climb * 0.45));
   const pace = Math.hypot(e.vx, e.vz);
   const pad = e.grounded && padAt(map, e);
   if (pad) spring(g, e, pad);
@@ -1629,7 +1646,8 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
   e.x += e.vx * dt;
   e.z += e.vz * dt;
   if (map.steep && !(e.fly > 0)) cling(map, e, fromX, fromZ, dt);
-  const lim = map.size - RADIUS;
+  const wide = RADIUS * (e.zombie ? 1 : Math.min(1.75, e.big || 1)); // too wide for the narrow ways, when it has eaten
+  const lim = map.size - wide;
   e.x = Math.max(-lim, Math.min(lim, e.x));
   e.z = Math.max(-lim, Math.min(lim, e.z));
   let floor = groundAt(map, e.x, e.z), roof = Infinity;
@@ -1641,13 +1659,13 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
     const cx = Math.max(b.x - b.w, Math.min(b.x + b.w, e.x)), cz = Math.max(b.z - b.d, Math.min(b.z + b.d, e.z));
     const dx = e.x - cx, dz = e.z - cz;
     const d = Math.hypot(dx, dz);
-    if (d >= RADIUS) continue;
+    if (d >= wide) continue;
     if (e.y >= b.h - 0.12 || (e.grounded && b.h - e.y <= STEP)) { floor = Math.max(floor, b.h); continue; }
     if (d > 1e-6) {
-      e.x = cx + (dx / d) * RADIUS;
-      e.z = cz + (dz / d) * RADIUS;
+      e.x = cx + (dx / d) * wide;
+      e.z = cz + (dz / d) * wide;
     } else { // centre is inside: leave by the nearest side
-      const sides = [[b.x - b.w - RADIUS, e.z], [b.x + b.w + RADIUS, e.z], [e.x, b.z - b.d - RADIUS], [e.x, b.z + b.d + RADIUS]];
+      const sides = [[b.x - b.w - wide, e.z], [b.x + b.w + wide, e.z], [e.x, b.z - b.d - wide], [e.x, b.z + b.d + wide]];
       sides.sort((p, q) => Math.hypot(p[0] - e.x, p[1] - e.z) - Math.hypot(q[0] - e.x, q[1] - e.z));
       [e.x, e.z] = sides[0];
     }
@@ -1980,6 +1998,7 @@ function runBot(g, e, dt) {
   if (e.ride) return botGun(g, e, dt, () => random(g));
   if (e.aboard) return botAlong(g, e, dt, () => random(g));
   if (g.rally) return; // they are put in a seat in a moment
+  if (extra(g, e)) Object.assign(e, { aim: null, mem: null }); // after nobody, whatever is done to it
   if (g.tanks.length && e.only === undefined && random(g) < dt * (g.haul ? 4 : 0.8)) { const t = boardable(g, e, 2.4); if (t && t.by >= 0) return board(g, e, t); } // a lift, and a gun
   const L = e.level ?? g.level, H = habits(g, e), N = g.map.size * 2, wits = L.wits ?? 0;
   if (e.rockets > 0 && g.copters.length && e.cool <= 0 && !(e.shield > 0) && random(g) < dt * L.fancy * 1.5) { // a rocket for the copter overhead
@@ -2001,11 +2020,15 @@ function runBot(g, e, dt) {
     let near = six(g) && e.team && !g.ops.alarm ? DULL : (g.rules.dark ? 32 : 45) + (front(g) ? 15 : 0); // nor can they see as far at night
     for (const o of g.ents) {
       if (o === e || o.dead || allies(g, o, e) || (!o.bot && crowd(o.id) >= L.onPlayer)) continue;
+      if (g.crowd && !suspects(g, e, o, Math.hypot(o.x - e.x, o.z - e.z), random(g))) continue;
+      if (g.murk && lostIn(g, Math.hypot(o.x - e.x, o.z - e.z), o)) continue;
       let d = Math.hypot(o.x - e.x, o.z - e.z) - (e.aim?.id === o.id ? 4 : 0);
       if (staring(g, e)) d -= shown(o); // a laser or a light in the dark
       if (g.clouds.length && smoked(g.clouds, g.t, eyesAt(e), eyesAt(o))) continue;
       if (o.tank && !heavy(e)) d += 15; // somebody else's problem, if there is anybody else
       if (H.weak && o.hp <= 2) d -= H.weak;
+      if (g.food) d -= (o.mass || 0) * 1.2;
+      if (g.shoal) d -= Math.min(14, schoolOf(g, o).length * 2.5); // worth robbing
       if (H.gang && g.teams && g.ents.some((m) => m !== e && m.aim?.id === o.id && !m.dead && allies(g, m, e))) d -= H.gang;
       if (d < near && !(d > 6 && hidden(g, o)) && !unheard(g, e, o) && spots(g, e, o, Math.hypot(o.x - e.x, o.z - e.z)) && sees(g.map, e, o)) [near, best] = [d, o];
     }
@@ -2022,7 +2045,8 @@ function runBot(g, e, dt) {
       const o = g.ents.filter((q) => q !== e && !q.dead && !allies(g, q, e) && (g.t - (q.loud ?? -9) < 1.2 ? Math.hypot(q.x - e.x, q.z - e.z) < 34 : g.t - (q.soft ?? -9) < 1.2 && Math.hypot(q.x - e.x, q.z - e.z) < COUGH)).sort((p, q) => Math.hypot(p.x - e.x, p.z - e.z) - Math.hypot(q.x - e.x, q.z - e.z))[0];
       if (o) e.mem = { id: o.id, x: o.x + (random(g) - 0.5) * 5, y: o.y, z: o.z + (random(g) - 0.5) * 5, t: g.t };
     }
-    if (wits && !best && !e.mem) { // somebody is swimming about, round the corner
+    if (g.murk && !best && !e.mem && random(g) < 0.12) { const o = g.ents.filter((q) => q !== e && !q.dead && !q.off && Math.hypot(q.x - e.x, q.z - e.z) < FELT)[Math.floor(random(g) * 3)]; if (o) e.mem = { id: o.id, x: o.x + (random(g) - 0.5) * 6, y: o.y, z: o.z + (random(g) - 0.5) * 6, t: g.t }; } // a ring, from over there
+    if (wits && !best && !e.mem && !g.crowd) { // somebody is swimming about, round the corner
       const o = g.ents.find((q) => q !== e && !allies(g, q, e) && Math.hypot(q.x - e.x, q.z - e.z) < EARSHOT * swish(q));
       if (o) e.mem = { id: o.id, x: o.x + (random(g) - 0.5) * 3, y: o.y, z: o.z + (random(g) - 0.5) * 3, t: g.t };
     }
@@ -2270,7 +2294,7 @@ export function bury(e) {
   Object.assign(e, { off: false, bot: true, zombie: true, name: BREEDS[0].name, team: 1, big: 1, copter: false, salvo: 0 });
 }
 /** Who defends: everyone who isn't one. */
-export const folk = (g) => g.ents.filter((e) => !e.off && !e.zombie);
+export const folk = (g) => g.ents.filter((e) => !e.off && !e.zombie && !extra(g, e));
 /** How many the waves reckon with: a bot is half a person, so that it is easier alone than with friends. */
 export const might = (g) => folk(g).reduce((n, e) => n + (e.bot ? 0.5 : 1), 0);
 /** What comes up next: on every tenth wave, the big one first. */
@@ -2723,6 +2747,8 @@ export function step(g, input, dt) {
   flyShots(g, dt, (e, s) => (s.rocket ? explode(g, { id: s.id, by: s.by, x: s.x, y: s.y, z: s.z, rocket: true, big: s.big, tank: s.tank }) : hit(g, e, s)));
   flyNades(g, dt, (n) => explode(g, n));
   if (g.rally) runRally(g, dt, (e) => win(g, e));
+  if (g.food || g.king) runFood(g, dt, (e) => win(g, e));
+  if (g.shoal) runShoal(g, { places: () => clearings(g.map), random: () => random(g), ray: (x, y, z, d, far) => rayWorld(g.map, x, y, z, ...d, far), win: (e) => win(g, e) });
   const limit = timeOf(g);
   if (limit && (front(g) || six(g)) && !g.winner && !(g.ops?.phase === 2) && g.t >= limit) win(g, g.ents.filter((e) => !e.off && e.team === 1).sort((p, q) => q.score - p.score)[0] ?? g.ents[0]); // they held out
   else if (limit && !six(g) && !g.bomb && !g.winner && g.t >= limit) { // out of time: the leader wins, or the next to lead

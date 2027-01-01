@@ -50,6 +50,7 @@ export function drawPlan(c, g, me, { big = false, want, team = me.team, watching
     p.fillText(letter(i), x, y + unit);
   });
   if (g.stash?.n && g.stash.due < Infinity) { const [x, y] = at(g.stash.x, g.stash.z), r = 6.5 * unit; dot(x, y, r, g.stash.work && g.stash.by >= 0 ? TEAM[g.stash.by] : '#e8a21c', '#fff', 1.4); p.fillStyle = '#fff'; p.font = `800 ${9 * unit}px 'Baloo 2',system-ui,sans-serif`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText('!', x, y + unit); }
+  if (g.shoal?.until > 0) dot(...at(g.shoal.x, g.shoal.z), 6 * unit, '#e8a21c', '#fff', 1.6);
   if (g.rally) {
     p.beginPath(); map.course.at.forEach(([a, b], i) => { if (i % 4 === 0) { const q = at(a, b); if (i) p.lineTo(...q); else p.moveTo(...q); } }); p.closePath(); p.strokeStyle = '#fff'; p.lineWidth = 2.4 * unit; p.stroke();
     g.tanks.forEach((t, i) => dot(...at(t.x, t.z), (i === me.team ? 6 : 4.6) * unit, TEAM[i], '#fff', i === me.team ? 2 : 1));
