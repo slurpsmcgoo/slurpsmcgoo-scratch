@@ -1,5 +1,6 @@
 import './plain.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { BREATHER, LISTS, SHELVES, fullest, isList, upNext } from '../lists.js';
 import { hasMap, placeFor } from '../maps.js';
@@ -160,4 +161,9 @@ test('the first page: every kind of match is on one shelf, and only one', () => 
 });
 test('every rule on every list is one that exists, or it would quietly be the usual one', () => {
   for (const [k, l] of Object.entries(LISTS)) for (const [r] of l.of) { const full = cleanRules(r); for (const [q, v] of Object.entries(r)) assert.deepEqual(full[q], v, `${k}: ${q}`); }
+test('every list has its colours, its own or those of the page it is on, or the home page could not show it as what was played last', () => {
+  const main = readFileSync(new URL('../main.js', import.meta.url), 'utf8').split('\n'), looks = main.find((l) => l.startsWith('const LOOKS = ')), families = [...main.find((l) => l.startsWith('const family = ')).matchAll(/'(\w+)'/g)].map((m) => m[1]).filter((f) => LISTS[f]);
+  const has = (k) => looks.includes(` ${k}: [`);
+  for (const k of Object.keys(LISTS)) assert.ok(has(k) || families.some((f) => k.startsWith(f) && has(f)), k);
+  for (const k of SHELVES.flatMap((s) => s.of).filter((q) => LISTS[q])) assert.ok(has(k), k);
 });

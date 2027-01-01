@@ -320,16 +320,10 @@ const goHome = (note = '') => {
   seat = 0;
   watch();
   shelf = null;
-  showLatest();
   showMenu('Everything is a cod', '', 'nav');
   $('note').textContent = note || levelNews;
   levelNews = '';
-  checkVersion();
-  seePals();
-  showLevel();
-  lookRanked();
-  lookWorld();
-  findLive();
+  for (const part of [showLatest, checkVersion, seePals, showLevel, lookRanked, lookWorld, findLive]) try { part(); } catch (e) { console.error(e); } // one of them going wrong must never keep anybody from the home page
 };
 /** Everything about a match against bots. */
 function openSolo() {
@@ -440,7 +434,9 @@ $('lists').addEventListener('click', (e) => { const b = e.target.closest('[data-
 function showLatest() {
   const k = store('cod-latest');
   $('latest').hidden = !isList(k);
-  if (isList(k)) Object.assign($('latest'), { innerHTML: `<i style="--c:${LOOKS[k][0]}">${LOOKS[k][2]}</i><span>${LISTS[k].name}<small>What you played last</small></span>` }).dataset.q = k;
+  if (!isList(k)) return;
+  const [c, , icon] = LOOKS[k] ?? LOOKS[family(k)] ?? LOOKS.quick, { name, kind } = LISTS[k]; // one kind of All Gilled Up looks like the rest of it
+  Object.assign($('latest'), { innerHTML: `<i style="--c:${c}">${icon}</i><span>${name}${kind && kind !== name ? `: ${kind.toLowerCase()}` : ''}<small>What you played last</small></span>` }).dataset.q = k;
 }
 $('lists-too').innerHTML = `<button type="button" id="realistic" style="--c:#5f8f8c"><i>${codIcon('#6b5c36')}</i><span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4"><i>${codIcon('#3b5fa8')}</i><span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
