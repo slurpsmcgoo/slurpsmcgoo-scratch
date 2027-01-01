@@ -160,6 +160,8 @@ Rules:
 - Which guns fire once a pull is `holds` in `arsenal.js`, and `once` in `sim.js`. `input.itself` is auto-fire.
 - What the specials wear has names, not numbers, in `OUTFITS` (`gear.js`), so that `GEAR` can grow.
 - Anything on the home page that fails is caught in `goHome`. Every list needs colours in `LOOKS`, its own or its page's: a test checks.
+- Text in the game: say what it does, in one short plain sentence. A number beats a comparison. No clever asides, no sayings, no list of three for the rhythm of it. Cod puns in names are fine.
+- My cod (`dressing` in `draw`) shows the blade by itself while one is being picked, and beside the gun otherwise.
 - Level rewards: `REWARDS` in `levels.js` says which level brings what; the things themselves are in `skin.js` (`FINISHES`, `BURSTS`, `GEAR`, `PATTERNS`). Looks only, never a better weapon.
 - Arenas people make: `made.js` turns a plain document (land heights, rock, a list of things) into an arena like those in `maps.js`. `cleanMade` is the only way in and believes nothing; `openMade` builds one and gives it a number worked out from what is in it (`idOf`), which `mapById` then knows for as long as somebody holds on to the arena. Ask `map.doc` whether an arena is one of these: they are left out of zombie records, trophies, saved settings and fight totals. Limits (`BOXES`, `MOST`, `STRIPS`) keep what a stranger sends quick to build, since the server builds it too.
 - To add a kind of thing, add it to `KINDS` in `made.js` (its numbers, `make`, and `wide`); the editor, the checks and `tests/made.test.js` pick it up. Lists only grow at the end, and a number's meaning never changes: shared arenas hold them. A change to what is built from the same document needs a new `VERSION`.

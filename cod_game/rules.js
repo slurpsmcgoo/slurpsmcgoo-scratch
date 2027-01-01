@@ -19,12 +19,12 @@ export const OPTIONS = [
   { id: 'squad', name: 'Cod in Cod Team Six', normal: 6, choices: [[1, 'One'], [2, 'Two'], [3, 'Three'], [4, 'Four'], [5, 'Five'], [6, 'Six']] },
   { id: 'foes', name: 'Against them', normal: 0, choices: [[0, 'Suits the squad'], [10, '10'], [20, '20'], [30, '30'], [45, '45'], [63, 'As many as there is room for']] },
   { id: 'arms', name: 'Weapons in the match', normal: 2047, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG', 'Sniper', 'Chainsaw', 'Codsket', 'Cod Garand', 'Tommy cod', 'Codabiner', 'MP cod'] }, // one bit each, in the order of WEAPONS. None: nothing but blades
-  { id: 'guns', name: 'Getting weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['streaks', 'Earn them with kills'], ['all', 'Start with all']] },
+  { id: 'guns', name: 'How you get weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['streaks', 'Earn them with kills'], ['all', 'Start with all']] },
   { id: 'hands', name: 'Guns you can carry', normal: 2, choices: [[2, 'Two'], [0, 'All you find']] }, // means nothing if you start with all
   { id: 'ammo', name: 'Ammo', normal: 'normal', choices: [['normal', 'Normal'], ['bottomless', 'Bottomless clip'], ['endless', 'Endless everything']] },
   { id: 'nades', name: 'Grenades', normal: 2, choices: [[0, 'None'], [2, '2'], [5, '5']] },
-  { id: 'back', name: 'Pickups return in', normal: 20, choices: [[8, '8 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds']] },
-  { id: 'few', name: 'Weapons lying about', normal: 0, choices: [[0, 'Plenty'], [1, 'One of each, moving round']] },
+  { id: 'back', name: 'Pickups come back in', normal: 20, choices: [[8, '8 seconds'], [20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds']] },
+  { id: 'few', name: 'Weapons on the map', normal: 0, choices: [[0, 'Plenty'], [1, 'One of each, moving around']] },
   { id: 'armor', name: 'Cod shields', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'gold', name: 'Golden cod', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'dig', name: 'Destruction', normal: 1, choices: [[0, 'Off'], [1, 'On'], [1.6, 'Massive']] },
@@ -35,23 +35,23 @@ export const OPTIONS = [
   { id: 'slide', name: 'Sliding', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'damage', name: 'Damage', normal: 1, choices: [[0.5, 'Half'], [1, 'Normal'], [2, 'Double'], [5, 'One hit']] },
   { id: 'respawn', name: 'Respawn after', normal: 2.2, choices: [[1, '1 second'], [2.2, '2 seconds'], [5, '5 seconds'], [8, '8 seconds']] },
-  { id: 'copter', name: 'Cod copter for whoever is behind', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
-  { id: 'salvo', name: 'Artillery for seven in one life', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
+  { id: 'copter', name: 'Cod copter for whoever is losing', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
+  { id: 'salvo', name: 'Artillery for 7 kills in one life', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'tanks', name: 'Tanks, where there are any', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'dark', name: 'Time of day', normal: 0, choices: [[0, 'Day'], [1, 'Night'], [2, 'Lights out']] }, // the last: as good as black, and the only flashlights are those on guns
-  { id: 'tour', name: 'Look round the arena first', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
+  { id: 'tour', name: 'Show the arena first', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'hard', name: 'Hard Cod', normal: 0, choices: [[0, 'Off'], [1, 'On'], [2, 'Codterloo: codskets only']] }, // see HARD
   { id: 'kits', name: 'Loadouts', normal: 0, choices: [[0, 'Normal'], [1, '1944: pick a class'], [2, 'Tackle box: pick your guns']] }, // what everybody has on C-Day, in other modes
-  { id: 'silly', name: 'Silly stuff', normal: 0, flags: SILLY.map((s) => s.name) }, // one bit each: silly.js
-  { id: 'heavy', name: 'In Hard Cod, let there be', normal: 0, choices: [[0, 'No cod copters or tanks'], [1, 'Cod copters'], [2, 'Tanks'], [3, 'Cod copters and tanks']] },
+  { id: 'silly', name: 'Silly modifiers', normal: 0, flags: SILLY.map((s) => s.name) }, // one bit each: silly.js
+  { id: 'heavy', name: 'Allow in Hard Cod', normal: 0, choices: [[0, 'No cod copters or tanks'], [1, 'Cod copters'], [2, 'Tanks'], [3, 'Cod copters and tanks']] },
 ];
 /** Ranked matches: the same for everyone, nothing for whoever is behind, and nothing left to luck but where you start.
  *  Small arenas that treat all sides alike, most of them made for this (`tight` in maps.js). least and most: how many people. */
 const TIGHT = { mode: 'solo', arms: 1 | 2 | 4 | 8 | 16 | 128, few: 1, back: 30, copter: 0, salvo: 0, kegs: 0, dig: 0, streaks: 0 };
 export const RANKED = {
   duel: { name: 'Duel', least: 2, most: 2, says: 'First to 10, one on one', rules: { ...TIGHT, goal: 10, time: 5, cods: 2 }, maps: ['light', 'wreck', 'roofs', 'quarry', 'arena', 'caves', 'sewer', 'market', 'cannery', 'reef'] },
-  school: { name: 'Cod School', least: 2, most: 8, says: 'Know your cod. First to 10', rules: { mode: 'school', kegs: 0, dig: 0, goal: 10, time: 15, cods: 7 }, maps: ['sewer', 'caves', 'arena', 'quarry', 'light', 'wreck', 'roofs', 'market', 'cannery', 'reef'] },
+  school: { name: 'Cod School', least: 2, most: 8, says: 'Cod trivia and guns. First to 10', rules: { mode: 'school', kegs: 0, dig: 0, goal: 10, time: 15, cods: 7 }, maps: ['sewer', 'caves', 'arena', 'quarry', 'light', 'wreck', 'roofs', 'market', 'cannery', 'reef'] },
   dm: { name: 'Deathmatch', least: 3, most: 8, says: 'Every cod for itself, first to 15', rules: { ...TIGHT, goal: 15, time: 10, cods: 7 }, maps: ['sewer', 'caves', 'arena', 'quarry', 'light', 'wreck', 'roofs', 'rig', 'terraces', 'trenches'] },
 };
 export const PRESETS = [

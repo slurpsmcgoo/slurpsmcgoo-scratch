@@ -359,7 +359,7 @@ function askLevel(list) {
     const rule = LISTS[list].of[0][0];
     setRules({ ...cleanRules(), ...rule, dark: rule.dark ?? +(LISTS[list].dark === 1), ...(LISTS[list].some ? { silly: someSilly(LISTS[list].some) } : {}), ...saved(ownKey()), ...(plain ? {} : tackle ? { kits: 2, ...(rule.hard ? { hard: 1 } : {}) } : { mode: rule.mode }) });
   }
-  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'lights' ? 'It’s dark. Nobody has a light unless there’s one on their gun, and a light can be seen from far off. ' : list === 'gilled' ? 'Everybody wears a ghillie suit. Keep still and nobody sees you. ' : tackle ? `Two guns, two kinds of grenade, and only ammunition to find.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Online, with whoever is there. ' :  kin === 'small' ? `${kind === list ? 'One after another.' : `${LISTS[kind].says}.`} ` : ''}${tackle ? '' : 'How good should the bots be?'}`, ...(list !== 'any' ? ['cday'] : []), ...(alone && !sides ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
+  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'lights' ? 'Pitch dark. You only have a light if it’s on your gun, and everyone can see it. ' : list === 'gilled' ? 'Everyone wears a ghillie suit. Stay still to stay hidden. ' : tackle ? `Pick two guns and two kinds of grenade.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Join any online match. ' :  kin === 'small' ? `${kind === list ? 'A different one each match.' : `${LISTS[kind].says}.`} ` : ''}${tackle ? '' : 'Pick how good the bots are.'}`, ...(list !== 'any' ? ['cday'] : []), ...(alone && !sides ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
   viewing = watching; // nobody to wait for, and nobody to be
   $('cday-alone').hidden = watching;
   showCrew(alone && !watching);
@@ -425,7 +425,7 @@ $('cday-field').innerHTML = FIELDS.map((k) => `<button type="button" role="radio
 $('cday-field').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v && v !== field) { sound.change(); askLevel(v); } });
 /** Every battle in one: which of them, and on which side, is asked on its page. */
 const row = (data, c, icon, name, says) => `<button type="button" ${data} style="--c:${c}"><i>${icon}</i><span>${name}<small>${says}</small></span></button>`;
-const listCard = (k) => (k === 'assault' ? row('data-q="assault"', '#c9b98a', tankIcon, 'Assault', 'Three battles of 1944') : row(`data-q="${k}"`, LOOKS[k][0], LOOKS[k][2], LISTS[k].name, LISTS[k].says));
+const listCard = (k) => (k === 'assault' ? row('data-q="assault"', '#c9b98a', tankIcon, 'Assault', 'Three 1944 battles') : row(`data-q="${k}"`, LOOKS[k][0], LOOKS[k][2], LISTS[k].name, LISTS[k].says));
 $('lists').innerHTML = SHELVES.map((s) => row(`data-shelf="${s.id}"`, s.of[0] === 'assault' ? '#c9b98a' : LOOKS[s.of[0]][0], s.of[0] === 'assault' ? tankIcon : LOOKS[s.of[0]][2], s.name, s.says)).join('') + row('data-shelf="more"', '#8fa1b3', codIcon('#dfe8ee'), 'More', 'Friends, own rules, arenas');
 $('shelf').innerHTML = SHELVES.flatMap((s) => s.of.map((k) => listCard(k).replace('<button', `<button data-on="${s.id}"`))).join('');
 let shelf = null; // which one was opened last, to go back to
@@ -447,7 +447,7 @@ function showLatest() {
   const [c, , icon] = LOOKS[k] ?? LOOKS[family(k)] ?? LOOKS.quick, { name, kind } = LISTS[k]; // one kind of All Gilled Up looks like the rest of it
   Object.assign($('latest'), { innerHTML: `<i style="--c:${c}">${icon}</i><span>${name}${kind && kind !== name ? `: ${kind.toLowerCase()}` : ''}<small>What you played last</small></span>` }).dataset.q = k;
 }
-$('lists-too').innerHTML = `<button type="button" id="realistic" style="--c:#5f8f8c"><i>${codIcon('#6b5c36')}</i><span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4"><i>${codIcon('#3b5fa8')}</i><span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
+$('lists-too').innerHTML = `<button type="button" id="realistic" style="--c:#5f8f8c"><i>${codIcon('#6b5c36')}</i><span>Cod Life<small>Live as a real cod</small></span></button><button type="button" id="curious" style="--c:#86b5a4"><i>${codIcon('#3b5fa8')}</i><span>Cod Life Trivia<small>Cod Life with quiz questions</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
 /** trivia: with bottles on the bottom, and questions in them. */
 function codLife(trivia = false) {
@@ -890,7 +890,7 @@ function lookFeats() {
   for (const w of fresh) prized.add(w);
   store('cod-feats', JSON.stringify([...prized].filter((w) => w !== `face:${GOGGLES}` || founder())));
   const names = fresh.map((w) => w.split(':')).map(([part, i]) => rewardName([0, part, +i]).toLowerCase());
-  const says = fresh.includes(`face:${GOGGLES}`) ? `You were here from the start, so you get ski goggles nobody else can have.${names.length > 1 ? ` Also new: ${names.filter((n) => n !== 'ski goggles').join(', ')}.` : ''} Put them on in My cod.` : `You won ${names.length > 1 ? names.join(', ') : `the ${names[0]}`}. Put it on in My cod.`;
+  const says = fresh.includes(`face:${GOGGLES}`) ? `You had an account early on, so you get ski goggles nobody else can have.${names.length > 1 ? ` Also new: ${names.filter((n) => n !== 'ski goggles').join(', ')}.` : ''} Put them on in My cod.` : `You won ${names.length > 1 ? names.join(', ') : `the ${names[0]}`}. Put it on in My cod.`;
   levelNews = [levelNews, says].filter(Boolean).join(' ');
   sound.trophy();
   if (['over', 'menu'].includes(mode) && !$('menu').hidden && ($('nav').hidden === false || mode === 'over')) { $('note').textContent = [rankNews, levelNews].filter(Boolean).join(' '); if (mode === 'menu') levelNews = ''; }
@@ -900,7 +900,7 @@ function lookLaude() {
   if (!theirs() || laude() === (store('cod-laude') === account.id)) return;
   store('cod-laude', laude() ? account.id : '');
   if (!laude() && skin?.gear === LAUDE) wear(skin);
-  levelNews = [levelNews, laude() ? 'You’re top of the world at Cod School: summa cod laude! It goes with your name, and the gown is yours in My cod until somebody passes you.' : 'Somebody has passed you at Cod School. The gown and summa cod laude are theirs now, until you win them back.'].filter(Boolean).join(' ');
+  levelNews = [levelNews, laude() ? 'You’re top of the world at Cod School: summa cod laude! You can wear the gown in My cod until somebody passes you.' : 'Somebody has passed you at Cod School. They have the gown and title now.'].filter(Boolean).join(' ');
   if (laude()) sound.trophy();
 }
 const showLevel = () => { $('dress').innerHTML = `My cod<small>Level ${levelOf(allPoints()).level}</small>`; };
@@ -971,7 +971,7 @@ $('resume').addEventListener('click', play);
 function pause() {
   if (mode !== 'play') return;
   mode = 'paused';
-  showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice waits while you’re here, but we’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP()}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING() : HELP(), 'resume', ...(line && !line.found ? ['elsewhere'] : []), ...(g.range ? ['try', ...(carries(g, self()) ? ['every'] : []), 'reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row', ...(touch || fly ? [] : ['keys']), 'feel', 'sizes');
+  showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice is paused. We’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP()}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING() : HELP(), 'resume', ...(line && !line.found ? ['elsewhere'] : []), ...(g.range ? ['try', ...(carries(g, self()) ? ['every'] : []), 'reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row', ...(touch || fly ? [] : ['keys']), 'feel', 'sizes');
   showKeys(false);
   showCrew(counts(g.rules) && !fly && !g.range && !line && !contest && !trying && !quickly && (!net || (leading() && !net.list)));
   sizes();
@@ -1478,7 +1478,7 @@ function contestOver() {
   showMenu(won ? 'You win!' : verdict(), '', 'board', 'again', 'leave');
   if (g.winner) crown(g.winner);
   $('leave').textContent = 'Main menu';
-  $('help').innerHTML = r ? `<span id="gains">${r.rating}</span><br>${r.change < 0 ? '−' : '+'}${Math.abs(r.change)} in ranked ${rankedName(contest.kind)}, ${touch ? 'phones' : 'mice'}${r.games <= 10 ? `. It moves fast for your first ten (${r.games} so far)` : ''}` : 'Working out the ratings…';
+  $('help').innerHTML = r ? `<span id="gains">${r.rating}</span><br>${r.change < 0 ? '−' : '+'}${Math.abs(r.change)} in ranked ${rankedName(contest.kind)}, ${touch ? 'phones' : 'mice'}${r.games <= 10 ? `. It changes quickly in your first ten (${r.games} so far)` : ''}` : 'Working out the ratings…';
   $('note').textContent = levelNews;
 }
 /** The line at the top while we look. */
@@ -1909,7 +1909,7 @@ function showSetups() {
   const now = [`${OPTIONS[0].choices.find(([v]) => v === rules.mode)[1]}, ${mapById(arenaId()).name}`, ...describeRules(rules, false)].join(' · ');
   $('setups').innerHTML = `<details${saving ? ' open' : ''}><summary>Save what you have now</summary><small>${safe(now)}</small>${account ? `<form><input name="name" minlength="3" maxlength="24" placeholder="Name it" aria-label="Name" autocomplete="off" required><button class="big">Save</button><label><input type="checkbox" name="shared"${closed ? '' : ' checked'}>Share it with everyone</label></form>` : net ? '<small>Sign in from the main menu to save and rate settings.</small>' : '<button type="button" data-in>Sign in to save and rate settings</button>'}</details>
     <div id="orders" role="radiogroup" aria-label="Order">${Object.entries(ORDERS).filter(([k]) => k !== 'mine' || account).map(([k, [n]]) => `<button type="button" role="radio" data-o="${k}" aria-checked="${k === order}">${n}</button>`).join('')}</div>
-    ${!list ? '<p>Fetching…</p>' : list.length ? `<ul>${list.map((s) => `<li><b>${safe(s.name)}</b><small>by ${safe(s.by)}${s.mine && !s.shared ? ', only you see this' : ''} · ${liked(s)} · played ${+s.plays}×</small><p>${safe([`${OPTIONS[0].choices.find(([v]) => v === cleanRules(s.rules).mode)[1]}, ${mapById(s.map).name}`, ...describeRules(cleanRules(s.rules), false)].join(' · '))}</p><div><button type="button" class="yes" data-use="${safe(s.id)}">Use</button>${account && !s.mine ? thumbs(s) : ''}${s.mine || setups.owner ? `<button type="button" data-rid="${safe(s.id)}" aria-label="Remove ${safe(s.name)}">✕</button>` : ''}</div></li>`).join('')}</ul>` : `<p>${order === 'mine' ? 'You haven’t saved any yet.' : 'Nobody has shared any yet. Be the first.'}</p>`}`;
+    ${!list ? '<p>Fetching…</p>' : list.length ? `<ul>${list.map((s) => `<li><b>${safe(s.name)}</b><small>by ${safe(s.by)}${s.mine && !s.shared ? ', only you see this' : ''} · ${liked(s)} · played ${+s.plays}×</small><p>${safe([`${OPTIONS[0].choices.find(([v]) => v === cleanRules(s.rules).mode)[1]}, ${mapById(s.map).name}`, ...describeRules(cleanRules(s.rules), false)].join(' · '))}</p><div><button type="button" class="yes" data-use="${safe(s.id)}">Use</button>${account && !s.mine ? thumbs(s) : ''}${s.mine || setups.owner ? `<button type="button" data-rid="${safe(s.id)}" aria-label="Remove ${safe(s.name)}">✕</button>` : ''}</div></li>`).join('')}</ul>` : `<p>${order === 'mine' ? 'You haven’t saved any yet.' : 'Nobody has shared any yet.'}</p>`}`;
   const form = $('setups').querySelector('form');
   if (form) form.elements.name.value = typed;
 }
@@ -2027,10 +2027,10 @@ function showSkin() {
   const s = skin ?? THEMES[0][1], level = rank(), next = nextReward(level);
   const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => (id === 'build' || i === at || may({ [id]: i }, level) ? `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>` : '')).join('')}</select></label>`;
   $('skin').innerHTML = `${levelCard()}${owner() ? `<button type="button" class="alt" id="master" role="switch" aria-checked="${master}">Owner: everything unlocked, ${master ? 'on' : 'off'}</button>` : ''}<div id="themes"><button type="button" data-t="-1" aria-pressed="${!skin}">${codIcon(css(TINTS[0]))}Default</button>${THEMES.map(([n, t], i) => `<button type="button" data-t="${i}" aria-pressed="${wearing(t)}">${codIcon(t.body)}${n}</button>`).join('')}</div>
-    <p class="prizes">${next ? `Next, at level ${next[0]}: ${rewardName(next)}.` : 'You have everything levels bring. Good cod.'}</p>
+    <p class="prizes">${next ? `Next, at level ${next[0]}: ${rewardName(next)}.` : 'You’ve unlocked everything levels give.'}</p>
     <div id="slots" role="group" aria-label="What goes with it">${SLOTS.map(([part, name, list]) => `<button type="button" data-slot="${part}" aria-expanded="${slot === part}">${codIcon(swatch(part, s[part] ?? 0))}<span><small>${name}</small>${nameOf(list[s[part] ?? 0])}</span></button>`).join('')}</div>
     <div class="shelf" id="rewards" role="radiogroup" aria-label="${SLOTS.find(([p]) => p === slot)[1]}">${choices(level).map(([i, need]) => `<button type="button" role="radio" data-r="${slot}:${i}" ${need ? 'disabled ' : ''}aria-checked="${(s[slot] ?? 0) === i}">${codIcon(need ? '#4a5560' : swatch(slot, i))}${nameOf(SLOTS.find(([p]) => p === slot)[2][i])}${need ? `<small>${need}</small>` : ''}</button>`).join('')}</div>
-    ${slot === 'blade' ? `<p class="prizes">${BLADES[s.blade ?? 0].name}: ${BLADES[s.blade ?? 0].says}. In ranked matches it only looks and sounds different, and hits like a wet fish.</p>` : ''}
+    ${slot === 'blade' ? `<p class="prizes">${BLADES[s.blade ?? 0].name}: ${BLADES[s.blade ?? 0].says}. In ranked matches every blade hits the same as the wet fish.</p>` : ''}
     <h2>Tattoo</h2>
     <div class="shelf inks" id="tattoos" role="radiogroup" aria-label="Tattoo">${TATTOOS.map((n, i) => `<button type="button" role="radio" data-ink="tattoo:${i}" aria-checked="${(s.tattoo ?? 0) === i}">${i ? `<img alt="" src="${inkPicture(i, INKS[s.ink ?? 0][1])}">` : '<i></i>'}${n}</button>`).join('')}</div>
     ${s.tattoo ? `<div class="pick dots" role="radiogroup" aria-label="Ink">${INKS.map(([n, c], i) => `<button type="button" role="radio" data-ink="ink:${i}" aria-checked="${(s.ink ?? 0) === i}" aria-label="${n}" style="--c:${c}"></button>`).join('')}</div><div class="pick" role="radiogroup" aria-label="Where">${SPOTS.map((n, i) => `<button type="button" role="radio" data-ink="spot:${i}" aria-checked="${(s.spot ?? 0) === i}">${n}</button>`).join('')}</div>` : ''}
@@ -2267,7 +2267,7 @@ function showMades() {
   box.innerHTML = `${net ? '' : '<button type="button" class="big" data-m="new">Make an arena</button>'}
     ${s ? `<form><b>${s.sid ? 'Update' : 'Share'} your arena</b>${ALPHA ? '<small>This is a test build, so it can’t share. It is safe on this device.</small>' : account ? `<input name="name" minlength="3" maxlength="24" aria-label="Name" autocomplete="off" required><label><input type="checkbox" name="open"${s.shared === false ? '' : ' checked'}>Everyone can find and play it</label><button class="big">${s.sid ? 'Update it' : 'Share it'}</button>` : '<small>An account keeps your arenas, and lets others find them. It is free, and needs no email.</small><button type="button" class="big" data-m="in">Sign in or sign up</button>'}<button type="button" data-m="later">Not now</button></form>` : ''}
     <div class="orders" role="radiogroup" aria-label="Which">${Object.entries(ORDERS).map(([k, [n]]) => `<button type="button" role="radio" data-o="${k}" aria-checked="${k === madeBy}">${n}</button>`).join('')}</div>
-    ${!mades && !list.length ? '<p>Fetching…</p>' : list.length ? `<ul>${list.slice(0, many).map(card).join('')}</ul>${list.length > many ? '<button type="button" data-m="more">Show more</button>' : ''}` : `<p>${mine ? 'You haven’t made any yet.' : 'Nobody has shared one yet. Yours could be the first.'}</p>`}`;
+    ${!mades && !list.length ? '<p>Fetching…</p>' : list.length ? `<ul>${list.slice(0, many).map(card).join('')}</ul>${list.length > many ? '<button type="button" data-m="more">Show more</button>' : ''}` : `<p>${mine ? 'You haven’t made any yet.' : 'Nobody has shared one yet.'}</p>`}`;
   if (s && account && !ALPHA) box.querySelector('[name=name]').value = s.doc.name;
   showMades.list = list;
   wanting.length = 0;
@@ -2769,21 +2769,21 @@ function hudWatch() {
 const sectorRow = () => `<span class="sectors">${g.sectors.map((s, i) => openNow(g, i) || !front(g) ? `<i class="team${s.own}" style="--to:${Math.round(s.lean * 100)}%;--by:${PALE[s.lead] ?? '#fff'}">${letter(i)}</i>` : '').join('')}</span>`;
 /** The other small games: what there is to do. */
 function smallSays(me) {
-  if (g.food) { const n = Math.round(me.mass ?? 0); return n >= 7 ? 'You are enormous. Everybody can see you' : n ? `Size ${n} of 10. ${n > 3 ? 'Strong and slow' : 'Eat to grow'}` : 'Cod somebody, and eat what is left'; }
-  if (g.king) return g.king.id < 0 ? 'The next to cod somebody is the juggernaut' : isKing(g, me) ? 'You are the juggernaut. One for each' : `Bring ${label(g.ents[g.king.id])} down together: 2, and its place`;
+  if (g.food) { const n = Math.round(me.mass ?? 0); return n >= 7 ? 'You are enormous. Everybody can see you' : n ? `Size ${n} of 10. ${n > 3 ? 'Strong and slow' : 'Eat to grow'}` : 'Cod somebody, then eat them to grow'; }
+  if (g.king) return g.king.id < 0 ? 'The next kill becomes the juggernaut' : isKing(g, me) ? 'You’re the juggernaut. 1 point a kill' : `Bring ${label(g.ents[g.king.id])} down together: 2, and its place`;
   if (g.crowd) return outed(g, me) ? 'That was an innocent cod. Everybody knows where you are' : 'Seven others are playing. The rest only swim about';
   return 'Feel for the rings. Keep still, and you give fewer';
 }
 function smallNews(e, who) {
   const mine = !fly && e.id === seat;
-  if (e.type === 'king') { if (mine) { banner('You’re the juggernaut!', 'Everybody is after you'); sound.horn(true); } else { banner(`${label(who)} is the juggernaut`, 'Bring it down together'); sound.horn(false); } return; }
-  if (mine) { sound.pick(); if (e.mass === 7) banner('Enormous!', 'Everybody can see you now'); }
+  if (e.type === 'king') { if (mine) { banner('You’re the juggernaut!', 'Everyone is hunting you'); sound.horn(true); } else { banner(`${label(who)} is the juggernaut`, 'Bring it down together'); sound.horn(false); } return; }
+  if (mine) { sound.pick(); if (e.mass === 7) banner('Enormous!', 'Everyone can see where you are'); }
 }
 /** School Run: what there is to do. */
 const longest = () => { const [e, n] = g.ents.filter((o) => !o.off).map((o) => [o, schoolOf(g, o).length]).sort((a, b) => b[1] - a[1])[0]; return n > 1 ? `${e.name} has ${n} behind, worth ${comesTo(n)}` : ''; };
 function shoalSays(me) {
   const n = schoolOf(g, me).length, most = Math.max(0, ...g.ents.filter((e) => e !== me && !e.off).map((e) => schoolOf(g, e).length));
-  return n ? `${n} behind you, worth ${comesTo(n)}${n < 15 ? `. One more makes ${comesTo(n + 1)}` : ''}` : most > 2 ? `Somebody has ${most} behind them. Cut them off` : 'Cod somebody, and take them to the ring';
+  return n ? `${n} behind you, worth ${comesTo(n)}${n < 15 ? `. One more makes ${comesTo(n + 1)}` : ''}` : most > 2 ? `Somebody is carrying ${most}. Stop them` : 'Cod somebody, and take them to the ring';
 }
 function shoalNews(e, who) {
   const mine = !fly && e.id === seat;
@@ -2812,7 +2812,7 @@ function rallyNews(e, who) {
   if (e.what === 'go') { banner('Go!', self().tank && !fly ? 'Lift off or brake to turn in, then power through the slide' : ''); sound.horn(true); }
   if (e.what === 'gate' && mine) { tell(`${NTH[e.place]} through the gate${[4, 3, 2, 1][e.place] ? `: +${[4, 3, 2, 1][e.place]}` : ''}`); if (!e.place) sound.gold(); else sound.pick(); }
   if (e.what === 'spun') { const t = g.tanks[e.tank]; if (ours) { banner('Spun out!', `${label(g.ents[e.by])} got you`); sound.locked(); } else if (!fly && e.by === seat) { banner('Spun them out!', '+3, and a boost for your driver'); sound.trophy(); } else tell(`${label(g.ents[e.by])} spun ${teamName(t.i)} out`); spray(18, t.x, t.y + 0.6, t.z, 7, [0.6, 0.5, 0.36], 0.5); }
-  if (e.what === 'home') { if (mine) { banner(`Home, ${NTH[e.place]}`, `+${[10, 6, 3, 1][e.place]}`); sound.trophy(); } else tell(`${teamName(e.team)} ${e.place ? 'is home' : 'is home first. 25 seconds left'}`); }
+  if (e.what === 'home') { if (mine) { banner(`Home, ${NTH[e.place]}`, `+${[10, 6, 3, 1][e.place]}`); sound.trophy(); } else tell(`${teamName(e.team)} ${e.place ? 'is home' : 'finished first. 25 seconds left'}`); }
   void who;
 }
 /** The Haul: what there is to do. me: who for, or null for whoever is watching. */
@@ -2821,7 +2821,7 @@ function haulSays(me) {
   if (!me) return g.teams.map((_, i) => [i, held(i)]).filter(([, n]) => n).map(([i, n]) => `${teamName(i)} have ${n === 1 ? 'a crate' : `${n} crates`}`).join(' · ') || (lying.length ? 'A crate is down' : 'Waiting for the next crate');
   if (mine) return me.tank ? `You have ${mine.worth > 1 ? 'the big crate' : 'a crate'}. Get it to one of your depots` : 'There is a crate on board. Keep them off it';
   const here = lying.find((s) => Math.hypot(s.x - me.x, s.z - me.z) < BESIDE);
-  if (here) return here.work ? (here.by === me.team ? `Loading: ${Math.floor((here.work / LOADING) * 100)}%` : 'They are loading it!') : me.tank && t.crew ? 'Stop here to load it' : 'Too heavy to swim with. Bring a codvee or a half-track';
+  if (here) return here.work ? (here.by === me.team ? `Loading: ${Math.floor((here.work / LOADING) * 100)}%` : 'They are loading it!') : me.tank && t.crew ? 'Stop here to load it' : 'Too heavy to carry. Bring a codvee or half-track';
   return [held(me.team) && 'We have a crate: escort it', held(1 - me.team) && 'They have a crate: wreck them', !held(0) && !held(1) && (lying.length ? 'Load a crate and drive it home' : 'Waiting for the next crate')].filter(Boolean).join(' · ');
 }
 /** Dead drop: what there is to do about the canister. me: who for, or null for whoever is watching. */
@@ -2830,7 +2830,7 @@ function stashSays(me) {
   if (s.due === Infinity || !s.n) return 'Waiting for the next drop';
   if (g.t < s.due) return `Next drop lands in ${Math.ceil(s.due - g.t)}`;
   if (!me) return s.work ? `${teamName(s.by)} are opening it: ${done}%` : 'The canister is down';
-  if (beside(g, me)) return s.who[1 - me.team] ? 'They are here too. Clear them out!' : s.by === me.team || !s.work ? `Opening. Stay beside it: ${done}%` : 'Undoing what they did';
+  if (beside(g, me)) return s.who[1 - me.team] ? 'Enemies are here too. Clear them out!' : s.by === me.team || !s.work ? `Opening. Stay beside it: ${done}%` : 'Undoing their progress';
   return s.work ? (s.by === me.team ? `Yours are opening it: ${done}%` : `They are opening it: ${done}%`) : 'The canister is down. Get to it';
 }
 /** What to say to somebody in a sector's ring. */
@@ -3001,14 +3001,14 @@ function sixSays(me) {
 }
 function sixNews({ what }) {
   const ours = fly || !self().team;
-  if (what === 'alarm') { sound.horn(false); banner('The alarm is up', ours ? 'Their guns can see you now, and every rank comes with a fife' : 'Six of them. After them!'); }
-  if (what === 'clear') { sound.horn(true); banner('The guns are silent', ours ? 'Get to the jetty. The copter is coming for you there' : 'They are making for the jetty. Cut them off'); }
+  if (what === 'alarm') { sound.horn(false); banner('The alarm is up', ours ? 'They know where you are, and more are coming' : 'There are six of them. Stop them!'); }
+  if (what === 'clear') { sound.horn(true); banner('The guns are silent', ours ? 'Get to the jetty for your copter out' : 'They’re heading for the jetty. Stop them'); }
   if (what === 'away') { sound.horn(!!ours); banner(ours ? 'We’re out of here' : 'They got away', ''); }
-  if (what === 'lift') { sound.horn(true); banner(ours ? 'Hold the jetty' : 'They are at the jetty', ours ? `${LIFT} seconds. The copter is on its way` : `${LIFT} seconds, or they are gone`); }
+  if (what === 'lift') { sound.horn(true); banner(ours ? 'Hold the jetty' : 'They are at the jetty', ours ? `${LIFT} seconds. The copter is on its way` : `${LIFT} seconds until they escape`); }
 }
 /** What to do now, in a few words. */
 function bombSays(b, me) {
-  if (b.idle) return 'Waiting for someone on the other side';
+  if (b.idle) return 'Waiting for the other team';
   if (b.over) return '';
   const attacking = me.team === b.attack, share = `${Math.min(99, Math.floor(b.work * 100))}%`, mate = g.ents[b.by];
   if (b.who === me.id) return b.planted >= 0 ? `Defusing: ${share}. Stay on it` : `Planting: ${share}. Stay in the ring`;
@@ -3228,21 +3228,21 @@ function sectorNews(e, who) {
 /** The Haul: a crate on its way, down, on somebody's wheels, in the road, or home. */
 function haulNews(e) {
   const ours = !fly && e.team === self().team, off = Math.hypot(e.x - self().x, e.z - self().z), me = !fly && e.ids?.includes(seat), big = g.haul.loads.find((s) => s.i === e.load)?.worth > 1 || e.worth > 1;
-  if (e.what === 'soon' && big) { banner('The big one', 'It comes down in the middle, and counts twice'); sound.fuss('whip'); }
+  if (e.what === 'soon' && big) { banner('The big one', 'Lands in the middle and counts double'); sound.fuss('whip'); }
   if (e.what === 'down') { tell(big ? 'The big crate is down' : 'A crate is down'); sound.crumble(Math.max(0.1, 1 - off / 90)); }
   if (e.what === 'load' && !fly && !ours && off < 60) tell('They are loading a crate');
   if (e.what === 'taken') { if (me) { banner('Loaded!', 'Get it to one of your depots'); sound.gold(); } else { tell(fly || !ours ? `${fly ? teamName(e.team) : 'They'} have a crate. Wreck them` : 'We have a crate. Look after it'); if (!fly && !ours) sound.locked(); } }
   if (e.what === 'spilt') { tell('A crate is lying in the road'); sound.crumble(Math.max(0.15, 1 - off / 90)); }
-  if (e.what === 'gone') tell('Nobody wanted it. Another is on its way');
-  if (e.what === 'home') { if (me) { banner(big ? 'Home, and it counts twice!' : 'Home!', 'Another is on its way'); sound.trophy(); } else { tell(fly || !ours ? `${teamName(e.team)} got a crate home` : 'We got a crate home'); if (ours) sound.gold(); else sound.horn(false); } }
+  if (e.what === 'gone') tell('Nobody took it. Another is coming');
+  if (e.what === 'home') { if (me) { banner(big ? 'Home, and it counts twice!' : 'Home!', 'Another is coming'); sound.trophy(); } else { tell(fly || !ours ? `${teamName(e.team)} got a crate home` : 'We got a crate home'); if (ours) sound.gold(); else sound.horn(false); } }
 }
 /** Dead drop: another on its way, down, or open. */
 function stashNews(e) {
   const ours = !fly && e.team === self().team, off = Math.hypot(e.x - self().x, e.z - self().z);
   if (e.what === 'soon') { banner(g.stash.n > 1 ? 'Another drop' : 'Dead drop', fly ? '' : `${Math.round(off)} m away. Stay beside the canister until it is open`); sound.fuss('whip'); }
   if (e.what === 'down') { tell('The canister is down'); sound.crumble(Math.max(0.15, 1 - off / 90)); }
-  if (e.what === 'open' && !fly && !ours) { tell('They have got to the canister'); sound.locked(); }
-  if (e.what === 'gone') tell('Nobody opened it. It has gone');
+  if (e.what === 'open' && !fly && !ours) { tell('The other team is at the canister'); sound.locked(); }
+  if (e.what === 'gone') tell('Nobody opened it in time');
   if (e.what === 'took') { if (!fly && e.ids.includes(seat)) { banner('Caviar!', 'You opened it'); sound.trophy(); } else { tell(fly || !ours ? `${teamName(e.team)} opened it` : 'We opened it'); if (ours) sound.gold(); else sound.horn(false); } }
 }
 const SIDES = ['Site A', 'Site B'];
@@ -3420,7 +3420,7 @@ let refilled = -9;
 /** The big guns: somebody can call them, or has. */
 function salvoNews({ what }, who) {
   const mine = who.id === seat, ours = mine || allies(g, who, self()), how = touch ? 'Tap the red badge' : `Press ${keyOf('strike')}`;
-  if (what === 'lies') { sound.gold(); return tell('An artillery strike is up for grabs, off to one side'); }
+  if (what === 'lies') { sound.gold(); return tell('There’s an artillery strike to pick up at the side'); }
   if (what === 'give' && mine) { sound.gold(); banner('Artillery ready!', `${how}, then pick a spot on the map`); }
   if (what === 'call') banner('Artillery!', mine ? 'The guns have it. Keep your distance' : ours ? `${label(who)} called it. Keep off the red ring` : `${label(who)} called it. Get away from the red ring`);
 }
@@ -3662,8 +3662,8 @@ const bites = new Map(), risen = new Map(), swells = new Map(), rears = new Map(
 function copterNews({ what, by, x, y, z }, who) {
   const mine = who.id === seat, ours = mine || allies(g, who, self());
   if (what === 'give' && mine) { sound.gold(); banner('Cod copter ready!', `${touch ? 'Tap the gold badge' : `Press ${keyOf('call')}`} to call it`); }
-  if (what === 'call') { sound.pick(); banner('Cod copter!', mine ? `It fires by itself. ${touch ? 'Tap the gold badge' : `Press ${keyOf('call')}`} to aim it` : ours ? `${label(who)}’s, on our side` : `${label(who)}’s. Get under something, or shoot it down`); }
-  if (what === 'lies') { sound.gold(); return tell('A cod copter is up for grabs in the middle'); }
+  if (what === 'call') { sound.pick(); banner('Cod copter!', mine ? `It fires by itself. ${touch ? 'Tap the gold badge' : `Press ${keyOf('call')}`} to aim it` : ours ? `${label(who)}’s, on our side` : `${label(who)}’s. Take cover or shoot it down`); }
+  if (what === 'lies') { sound.gold(); return tell('There’s a cod copter to pick up in the middle'); }
   if (what === 'gone' && mine) tell('Your cod copter has gone home');
   if (what !== 'down') return;
   tell(`${label(g.ents[by] ?? who)} shot down the cod copter`);
@@ -3820,10 +3820,10 @@ function react(events, playing) {
       const s = storeysOf(g.map)[e.n], close = Math.max(0, 1 - Math.hypot(ear.x - s.x, ear.z - s.z) / 45);
       groans.push({ s, t: clock, wait: e.s ?? 1.3 });
       if (playing) sound.groan(close);
-      if (playing && !me.dead && beneath(s, me, 0.5) > 0 && me.y < s.h + 4) banner('It is coming down!', 'Get out');
+      if (playing && !me.dead && beneath(s, me, 0.5) > 0 && me.y < s.h + 4) banner('It is coming down!', 'Get out!');
     } else if (e.type === 'stuck') {
       if (playing) sound.fuss('clunk');
-      if (playing && e.on === seat && e.id !== seat) tell('There is a charge stuck to you');
+      if (playing && e.on === seat && e.id !== seat) tell('There’s a charge stuck to you!');
     } else if (e.type === 'torch') { if (playing && e.id === seat) sound.fuss('click'); } else if (e.type === 'press') { if (playing && e.id === seat) sound.press(1); } else if (e.type === 'flash') {
       const i = e.hit.findIndex((v, k) => k % 2 === 0 && v === seat);
       sound.flashbang(playing ? Math.max(near(e.x, e.z, 70), i >= 0 ? 0.9 : 0) : 0, playing && i >= 0 ? e.hit[i + 1] : 0);
@@ -4672,7 +4672,10 @@ function draw() {
     const pose = [[0, 0, 0], [champion ? 2 + (calm ? 0 : Math.sin(clock * 0.7) * 0.5) : 1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
     if (s?.gear || s?.face) dress(one, s.gear, ...pose, { face: s.face, bend: [0.5, 6, 0, clock] });
     put(one, ...pose, s ? rgb(s.body) : champion?.tint ?? TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
-    if (s?.gun || champion) { const [c, glow] = finish({ skin: s }) ?? [[0.96, 0.78, 0.38], 0]; rifle(one, [0.62, -0.78, 0.45], 1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 0.4), 0.1, 0.85, c, { flash: glow }); } // and its gun
+    const blades = !champion && ['blade', 'edge'].includes(slot), sway = calm ? 0 : Math.sin(clock * 0.7) * 0.4;
+    if (blades) drawBlade(put, one, s?.blade ?? 0, [0.05, -0.82, 0.5], [1.57 + sway, 0.08, 0], 0.92, clock, { coat: coatOf({ skin: s }) }); // while picking one, the blade alone under it
+    else if (s?.blade || s?.edge) drawBlade(put, one, s.blade ?? 0, [-0.74, -0.8, 0.45], [1.57 + sway, 0.08, 0], 0.5, clock, { coat: coatOf({ skin: s }) });
+    if (!blades && (s?.gun || champion)) { const [c, glow] = finish({ skin: s }) ?? [[0.96, 0.78, 0.38], 0]; rifle(one, [0.62, -0.78, 0.45], 1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 0.4), 0.1, 0.85, c, { flash: glow }); } // and its gun
     const since = champion ? (calm ? 9 : clock % 3) : clock - popped, [, hues, how] = BURSTS[s?.burst ?? 0];
     if (hues && since < 1.5) for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 0.5 + ((i * 7) % 10) / 20, up = how.power * (0.25 + ((i * 3) % 8) / 10); put(one, [Math.cos(a) * how.power * u * since * 0.5, (up * since - (13 - (how.lift ?? 0)) * since * since / 2) * 0.5, Math.sin(a) * how.power * u * since * 0.3], [i + since * 6, i, 0], [0.09, 0.12, 0.27].map((v) => v * Math.min(1, (1.5 - since) * 3)), rgb(hues[i % hues.length]), { plain: 1, flash: how.flash ? 0.5 : 0 }); }
     title.set(one);

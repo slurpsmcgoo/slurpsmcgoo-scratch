@@ -10,11 +10,11 @@ export const RISE = 1.1; // seconds they take to climb out of the ground
 export const KINDS = [
   { name: 'Zombie cod', big: 1, tough: 1, pace: 1, bite: 1, reach: 1.5 },
   { name: 'Runner', big: 0.82, tough: 0.55, pace: 1.9, bite: 1, reach: 1.4, from: 3, share: 0.24, says: 'Runners. You can’t outswim them' },
-  { name: 'Brute', big: 1.7, tough: 5, pace: 0.75, bite: 2, reach: 2.3, from: 5, share: 0.12, says: 'Brutes. They take a lot of cod' },
-  { name: 'Puffer', big: 1.1, tough: 0.9, pace: 1.1, bite: 0, reach: 2, from: 8, share: 0.13, says: 'Puffers. They go bang: shoot them among their friends' },
-  { name: 'Spitter', big: 1, tough: 0.9, pace: 0.95, bite: 1, reach: 1.4, from: 6, share: 0.12, says: 'Spitters. They keep their distance' },
-  { name: 'Eel', big: 0.8, tough: 0.7, pace: 1.65, bite: 1, reach: 1.5, low: 0.9, from: 10, share: 0.14, says: 'Eels. Low, quick, and never in a straight line' },
-  { name: 'Crab', big: 1.25, tough: 1.7, pace: 0.85, bite: 1.5, reach: 1.8, shell: true, from: 13, share: 0.11, says: 'Crabs. Hard from the front: get round them, or blow them up' },
+  { name: 'Brute', big: 1.7, tough: 5, pace: 0.75, bite: 2, reach: 2.3, from: 5, share: 0.12, says: 'Brutes. They take a lot of hits' },
+  { name: 'Puffer', big: 1.1, tough: 0.9, pace: 1.1, bite: 0, reach: 2, from: 8, share: 0.13, says: 'Puffers. They explode, so shoot them in a crowd' },
+  { name: 'Spitter', big: 1, tough: 0.9, pace: 0.95, bite: 1, reach: 1.4, from: 6, share: 0.12, says: 'Spitters. They attack from far off' },
+  { name: 'Eel', big: 0.8, tough: 0.7, pace: 1.65, bite: 1, reach: 1.5, low: 0.9, from: 10, share: 0.14, says: 'Eels. Low, fast and hard to hit' },
+  { name: 'Crab', big: 1.25, tough: 1.7, pace: 0.85, bite: 1.5, reach: 1.8, shell: true, from: 13, share: 0.11, says: 'Crabs. Armoured in front, so get behind them or blow them up' },
   { name: 'Jelly', big: 1.05, tough: 0.8, pace: 0.95, bite: 1, reach: 1.9, lift: 1.1, from: 16, share: 0.11, says: 'Jellies. They come over the walls' },
   { name: 'Codthulhu', big: 3, tough: 45, pace: 0.8, bite: 2, reach: 3.4 }, // one, every tenth wave
 ];
