@@ -68,7 +68,6 @@ export const PRESETS = [
   ['1944', { kits: 1, hard: 1, friendly: 1 }],
   ['Bobbleheads', { silly: sillies('eyes', 'tiny', 'squeak', 'hop') }],
   ['Curling', { arms: 0, nades: 0, silly: sillies('ice', 'shove', 'hats') }],
-  ['Surprise me', { silly: 'some' }],
 ];
 const OLD = { gun: 1, rails: 2, rockets: 4, shells: 8, plates: 16, watts: 32, slaps: 0 }; // how these were once saved
 const fits = (o, v) => (o.flags ? Number.isInteger(v) && v >= 0 && v < 1 << o.flags.length : o.choices.some(([c]) => c === v));

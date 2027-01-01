@@ -16,7 +16,7 @@ test('they are rules like any other: one number, off unless asked for, and in wo
   assert.ok(describeRules(r).some((s) => /big eyes, icy floor/.test(s)));
   assert.ok(standard(cleanRules({ silly: sillies('eyes', 'film') })) && !standard(cleanRules({ silly: sillies('ice') })), 'looks don’t stop a match counting');
   for (const k of Object.values(RANKED)) assert.equal(cleanRules(k.rules).silly, 0);
-  assert.equal(new Set(SILLY.map((s) => s.id)).size, SILLY.length); assert.ok(PRESETS.some(([, p]) => p.silly === 'some'));
+  assert.equal(new Set(SILLY.map((s) => s.id)).size, SILLY.length); assert.ok(PRESETS.some(([, p]) => p.silly));
 });
 test('some by chance: as many as asked for, one to see and one to feel, and none that cancel out', () => {
   for (let i = 0; i < 400; i++) {

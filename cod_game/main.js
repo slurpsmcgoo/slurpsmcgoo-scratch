@@ -1846,7 +1846,7 @@ addEventListener('pagehide', () => { if (net) { net.close(); room?.close(); } })
 // ---------- match settings ----------
 const showTune = () => { const n = describeRules(rules, false).length; $('tune').textContent = `Match rules${n ? `: ${n} changed` : ''}`; };
 function showRules() {
-  $('rules').innerHTML = `<div id="presets"${['party', 'dinner'].includes(rules.mode) ? ' hidden' : ''}>${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}</div>${OPTIONS.slice(1).filter((o) => !settled(rules, o.id) && o.id !== 'song').map((o) => (o.flags ? `<fieldset class="arms"><legend>${o.name}</legend>${o.flags.map((n, i) => `<label><input type="checkbox" data-f="${o.id}" value="${i}"${(rules[o.id] >> i) & 1 ? ' checked' : ''}>${n}</label>`).join('')}${o.id === 'arms' ? '<small>Untick them all for slaps only.</small>' : ''}</fieldset>` : `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`)).join('')}<button type="button" class="big" id="done">Done</button>${SERVER ? '<button type="button" id="keep">Save these settings under a name</button>' : ''}`;
+  $('rules').innerHTML = `<div id="presets"${['party', 'dinner'].includes(rules.mode) ? ' hidden' : ''}>${PRESETS.map(([n], i) => `<button type="button" data-p="${i}">${n}</button>`).join('')}<button type="button" data-p="some">Surprise me</button></div>${OPTIONS.slice(1).filter((o) => !settled(rules, o.id) && o.id !== 'song').map((o) => (o.flags ? `<fieldset class="arms"><legend>${o.name}</legend>${o.flags.map((n, i) => `<label><input type="checkbox" data-f="${o.id}" value="${i}"${(rules[o.id] >> i) & 1 ? ' checked' : ''}>${n}</label>`).join('')}${o.id === 'arms' ? '<small>Untick them all for slaps only.</small>' : ''}</fieldset>` : `<label class="${rules[o.id] === o.normal ? '' : 'changed'}"><span>${o.name}</span><select data-o="${o.id}">${o.choices.map(([v, n], i) => `<option value="${i}"${v === rules[o.id] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`)).join('')}<button type="button" class="big" id="done">Done</button>${SERVER ? '<button type="button" id="keep">Save these settings under a name</button>' : ''}`;
 }
 function setRules(r, from = null) {
   if (r.hard && !rules.hard && !r.friendly && r.mode !== 'landing') r = { ...r, friendly: 1 }; // Hard Cod starts with it on, and it can be turned off again
@@ -1890,7 +1890,7 @@ $('rules').addEventListener('change', (e) => {
 });
 $('rules').addEventListener('click', (e) => {
   const p = e.target.closest('[data-p]');
-  if (p) { const preset = PRESETS[+p.dataset.p][1]; setRules({ ...preset, ...(preset.silly === 'some' ? { ...rules, silly: someSilly(3) } : {}), mode: rules.mode, song: rules.song }); showRules(); }
+  if (p) { setRules(p.dataset.p === 'some' ? { ...rules, silly: someSilly(3) } : { ...PRESETS[+p.dataset.p][1], mode: rules.mode, song: rules.song }); showRules(); }
   if (e.target.id === 'done') backTo();
   if (e.target.id === 'keep') openSetups(true);
 });
