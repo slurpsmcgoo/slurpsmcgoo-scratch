@@ -6,6 +6,8 @@ import { PASSAGE, bySea, front, lands, open, sheltering } from './landing.js';
 import { groundAt, slopeAt } from './maps.js';
 import { six } from './six.js';
 import { haulDrive } from './haul.js';
+import { moving } from './car.js';
+import { fuel, grid, race, rallyBot, slotOf, spinOut, trade, waiting } from './rally.js';
 import { CHUNK, EYE, MAX_HP, allies, blow, carrying, fire, heading, hurtKeg, kegs, middle, rayWorld, roofGun, sees, usable as ready, wound } from './sim.js';
 
 export const TOUGH = 40; // what one can take
@@ -56,7 +58,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** The tanks of a match, each at home. */
-export const park = (g) => (six(g) ? g.map.six.guns.map((home, i) => begin(g, { i, kind: 'cannon', side: 1, home })) : front(g) ? g.map.front.kit.map(([kind, side, ...homes], i) => fresh(g, { i, kind, side, homes })) : g.haul ? g.map.haul.cars.map(([x, z, hull, kind], i) => fresh(g, { i, kind, home: [x, z, hull] })) : g.rules.tanks && ['solo', 'teams', 'flag', 'sectors', 'dinner'].includes(g.rules.mode) ? [...(g.map.tanks ?? []), ...(g.rules.mode === 'dinner' ? g.map.feast ?? [] : g.map.cars ?? [])].map(([x, z, hull, kind], i) => fresh(g, { i, ...(kind ? { kind } : {}), home: [x, z, hull] })) : []);
+export const park = (g) => (six(g) ? g.map.six.guns.map((home, i) => begin(g, { i, kind: 'cannon', side: 1, home })) : front(g) ? g.map.front.kit.map(([kind, side, ...homes], i) => fresh(g, { i, kind, side, homes })) : g.rally ? g.teams.map((_, i) => fresh(g, { i, kind: 'codvee', sport: true, boost: 0.3, home: grid(g.map, slotOf(g, i)) })) : g.haul ? g.map.haul.cars.map(([x, z, hull, kind], i) => fresh(g, { i, kind, home: [x, z, hull] })) : g.rules.tanks && ['solo', 'teams', 'flag', 'sectors', 'dinner'].includes(g.rules.mode) ? [...(g.map.tanks ?? []), ...(g.rules.mode === 'dinner' ? g.map.feast ?? [] : g.map.cars ?? [])].map(([x, z, hull, kind], i) => fresh(g, { i, ...(kind ? { kind } : {}), home: [x, z, hull] })) : []);
 const fresh = (g, t) => {
   if (t.homes) t.home = !g.rules.tanks && modelOf(t).fast ? null : t.homes[g.line ?? 0]; // without vehicles there are still guns to get on
   if (t.home) return bySea(g, t) ? Object.assign(begin(g, t), t.sailed ? { wait: PASSAGE } : { wait: lands(t), first: true, sailed: true }) : begin(g, t); // out at sea, to begin with
@@ -158,7 +160,7 @@ export function seat(t, e) {
 /** And where a rider is. */
 export function perch(t, e) {
   const [r, u, a] = SEATS[t.kind].at[Math.max(0, seatOf(t, e))], s = Math.sin(t.hull), c = Math.cos(t.hull);
-  Object.assign(e, { x: t.x + c * r - s * a, y: t.y + u, z: t.z - s * r - c * a, vx: -s * t.v, vy: 0, vz: -c * t.v, nx: undefined, grounded: true, low: 0, slide: 0 });
+  Object.assign(e, { x: t.x + c * r - s * a, y: t.y + u, z: t.z - s * r - c * a, vx: moving(t)[0], vy: 0, vz: moving(t)[1], nx: undefined, grounded: true, low: 0, slide: 0 });
 }
 /** Into seat n. */
 export function ride(g, t, e, n) {
@@ -199,6 +201,7 @@ export function man(g, e, input, dt, told) {
   const t = rideOf(g, e);
   Object.assign(e, { yaw: input.yaw, pitch: input.pitch });
   seat(t, e);
+  if (waiting(g)) input = { ...input, fire: false };
   if (input.fire && roofGun(g, e, heading(e.yaw, e.pitch))) told('fire');
   if (input.grab) { if (!g.guest) climb(g, e); told('grab'); } else if (input.jump && t.crew && g.t > (e.moved ?? 0)) { e.moved = g.t + 0.5; if (!g.guest) change(g, e); told('shift'); }
 }
@@ -208,7 +211,7 @@ export function riding(g, e, input, dt, told) {
   perch(t, e);
   if (input.grab) { if (!g.guest) climb(g, e); told('grab'); return null; }
   if (input.jump && g.t > (e.moved ?? 0)) { e.moved = g.t + 0.5; if (!g.guest) change(g, e); told('shift'); }
-  const free = outside(t, seatOf(t, e), input.yaw);
+  const free = !waiting(g) && outside(t, seatOf(t, e), input.yaw);
   return { ...input, x: 0, z: 0, jump: false, slide: false, call: false, strike: null, ...(free ? {} : { fire: false, toss: false, slap: false }) };
 }
 /** To the next place that is free: round the seats, and then the gun. */
@@ -222,7 +225,7 @@ export function change(g, e) {
   if (first >= 0) take(g, e, t, first);
 }
 /** From the gun or a seat: to the wheel, or out. */
-export function climb(g, e) { const t = rideOf(g, e) ?? liftOf(g, e); if (e.ride ? job(g, e, t) === 'wheel' : t.by < 0 && modelOf(t).wheel) board(g, e, t); else leave(g, e); }
+export function climb(g, e) { if (g.rally) return trade(g, e); const t = rideOf(g, e) ?? liftOf(g, e); if (e.ride ? job(g, e, t) === 'wheel' : t.by < 0 && modelOf(t).wheel) board(g, e, t); else leave(g, e); }
 /** Out, beside it, wherever there is room. */
 export function leave(g, e) {
   const t = tankOf(g, e) ?? rideOf(g, e) ?? liftOf(g, e), s = Math.sin(t.hull), c = Math.cos(t.hull), lim = g.map.size - 0.6, { wide, long, high, wheel } = modelOf(t);
@@ -261,6 +264,14 @@ export function roll(g, t, wx, wz, dt) {
   const s = Math.sin(t.hull), c = Math.cos(t.hull), was = [t.x, t.z];
   t.x -= s * t.v * dt;
   t.z -= c * t.v * dt;
+  bump(g, t);
+  if (Math.hypot(t.x - was[0], t.z - was[1]) < Math.abs(t.v) * dt * 0.4) t.v *= Math.exp(-3 * dt); // up against something, and pushing
+  const floor = bed(g.map, t);
+  t.y = floor > t.y ? Math.min(floor, t.y + 3 * dt) : Math.max(floor, t.y - 8 * dt);
+}
+/** Out of whatever it is in: how far, along x and z. */
+function bump(g, t) {
+  const { long, wide } = modelOf(t), from = [t.x, t.z], s = Math.sin(t.hull), c = Math.cos(t.hull);
   for (let k = 0; k < 2; k++) for (const a of [long - wide + 0.05, 0, wide - long - 0.05]) { // three circles along it
     const x = t.x - s * a, z = t.z - c * a;
     let px = 0, pz = 0;
@@ -273,9 +284,7 @@ export function roll(g, t, wx, wz, dt) {
   const lim = g.map.size - long;
   t.x = Math.max(-lim, Math.min(lim, t.x));
   t.z = Math.max(-lim, Math.min(lim, t.z));
-  if (Math.hypot(t.x - was[0], t.z - was[1]) < Math.abs(t.v) * dt * 0.4) t.v *= Math.exp(-3 * dt); // up against something, and pushing
-  const floor = bed(g.map, t);
-  t.y = floor > t.y ? Math.min(floor, t.y + 3 * dt) : Math.max(floor, t.y - 8 * dt);
+  return [t.x - from[0], t.z - from[1]];
 }
 /** How the ground under it slopes, from end to end and side to side: how much it rises along x and along z. */
 export function lean(map, t) {
@@ -287,10 +296,10 @@ export function lean(map, t) {
 /** How high it stands: over a hump on the hump, over a dip on its two ends. */
 const bed = (map, t) => { const mid = floorAt(map, t.x, t.z, t.y + 0.3); if (!map.height) return mid; const s = Math.sin(t.hull) * LONG * 0.8, c = Math.cos(t.hull) * LONG * 0.8; return Math.max(mid, (groundAt(map, t.x - s, t.z - c) + groundAt(map, t.x + s, t.z + c)) / 2); };
 /** Put its driver where it is. */
-export function carry(t, e) { Object.assign(e, { x: t.x, y: t.y, z: t.z, vx: -Math.sin(t.hull) * t.v, vy: 0, vz: -Math.cos(t.hull) * t.v, hull: t.hull, grounded: true }); }
+export function carry(t, e) { Object.assign(e, { x: t.x, y: t.y, z: t.z, vx: moving(t)[0], vy: 0, vz: moving(t)[1], hull: t.hull, grounded: true }); }
 /** Where its driver looks from: above and behind, nearer if something is in the way. */
 export function lookout(map, t, yaw, pitch) {
-  const { high, wheel } = modelOf(t), k = high / HIGH, d = heading(yaw, pitch), to = [-d[0] * 7.8, 2.7 - d[1] * 5.5, -d[2] * 7.8].map((v) => v * (0.35 + 0.65 * k)), far = Math.hypot(...to), at = [t.x, t.y + 2.4 * (wheel ? 0.3 + 0.7 * k : 1), t.z];
+  const { high, wheel } = modelOf(t), k = high / HIGH, d = heading(yaw, pitch), high2 = map.course ? 1.6 : 0, to = [-d[0] * (7.8 + high2), 2.7 + high2 - d[1] * 5.5, -d[2] * (7.8 + high2)].map((v) => v * (0.35 + 0.65 * k)), far = Math.hypot(...to), at = [t.x, t.y + 2.4 * (wheel ? 0.3 + 0.7 * k : 1), t.z];
   const free = Math.max(1.2, rayWorld(map, ...at, ...to.map((v) => v / far), far) - 0.35);
   return at.map((v, i) => v + (to[i] / far) * Math.min(far, free));
 }
@@ -355,11 +364,12 @@ export function sighted(g, e, cone) {
 export function drive(g, e, input, dt, told) {
   const t = tankOf(g, e), [fx, , fz] = heading(input.yaw);
   Object.assign(e, { yaw: input.yaw, pitch: input.pitch, deep: !!input.deep });
-  roll(g, t, fx * input.z - fz * input.x, fz * input.z + fx * input.x, dt);
+  if (g.rally) race(g, t, { steer: -input.x, gas: input.z, hand: !!input.jump, nitro: !!(input.fire || input.slide), again: !!input.load }, dt, bump);
+  else roll(g, t, fx * input.z - fz * input.x, fz * input.z + fx * input.x, dt);
   carry(t, e);
   if (input.load && reload(g, e)) told('load', { ap: t.ap });
   if (input.fire && cannon(g, e, heading(e.yaw, e.pitch))) told('fire');
-  if (input.grab) { if (!g.guest) leave(g, e); told('grab'); }
+  if (input.grab) { if (!g.guest) { if (g.rally) trade(g, e); else leave(g, e); } told('grab'); }
 }
 
 // ---------- what it does to others, and they to it ----------
@@ -367,11 +377,13 @@ const BULLETS = new Set(['shot', 'smg', 'mini', 'mg', 'shell', 'garand', 'tommy'
 /** Something has hit it. amount: how many shots, bites or pellets, or how much of the blast. */
 export function dent(g, t, by, how, amount = 1) {
   if (g.guest || !usable(t) || ours(g, t, by) || (six(g) && g.ents[by]?.team)) return;
+  if (g.rally && g.t < (t.safe ?? 0)) return;
   const driver = g.ents[t.by];
   const was = t.hp;
   t.hp -= amount * (DENT[how] ?? 0.2) * (BULLETS.has(how) ? modelOf(t).soft ?? 1 : 1) * g.rules.damage;
   if (g.range && by === 0) g.events.push({ type: 'dent', id: 0, tank: t.i, amount: was - Math.max(0, t.hp), left: Math.max(0, t.hp) });
   t.hurt = g.t;
+  if (g.rally) { const from = g.tanks[g.ents[by]?.team]; if (from && from !== t) fuel(g, from, (was - Math.max(0, t.hp)) * 0.028); if (t.hp <= 0) spinOut(g, t, by); return; }
   for (const e of [driver, g.ents[t.gun]]) if (e?.bot && !e.aim) e.aim = { id: by, wait: 0.6 };
   if (t.hp > 0) return;
   Object.assign(t, { hp: 0, wait: six(g) ? Infinity : g.range ? FRESH : g.rules.mode === 'dinner' ? SOON : t.homes && !t.home ? Infinity : BACK });
@@ -419,7 +431,7 @@ export function runTanks(g, dt) {
       if (!t.cargo && t.home && g.t - t.free > LEFT && Math.hypot(t.x - t.home[0], t.z - t.home[1]) > 6 && !g.ents.some((o) => !o.off && !o.dead && Math.hypot(o.x - t.x, o.z - t.z) < 14)) fresh(g, t);
       continue;
     }
-    if (e.remote) Object.assign(t, { x: e.x, y: e.y, z: e.z, hull: e.hull ?? t.hull, v: -e.vx * Math.sin(e.hull ?? t.hull) - e.vz * Math.cos(e.hull ?? t.hull) });
+    if (e.remote) Object.assign(t, { x: e.x, y: e.y, z: e.z, hull: e.hull ?? t.hull, v: -e.vx * Math.sin(e.hull ?? t.hull) - e.vz * Math.cos(e.hull ?? t.hull), ...(g.rally ? { u: -e.vx * Math.cos(e.hull ?? t.hull) + e.vz * Math.sin(e.hull ?? t.hull) } : {}) });
     crush(g, t, e, dt);
     settled();
   }
@@ -486,6 +498,7 @@ export function spare(g, e) {
   return t;
 }
 export function botDrive(g, e, dt, random) {
+  if (g.rally) { const q = tankOf(g, e); race(g, q, rallyBot(g, e, q), dt, bump); carry(q, e); e.yaw = q.hull; return; }
   const t = tankOf(g, e), { fast, shell, rise = 1.6 } = modelOf(t), L = e.level ?? g.level, net = netOf(g.map), p = (t.plan ??= { at: nearest(net, t.x, t.z + (g.map.front?.craft && t.z < -60 ? 15 : 0)), to: -1, side: 0, look: 0, stuck: [t.x, t.z, g.t], back: 0 });
   if ((p.look -= dt) <= 0) {
     p.look = 0.4 + random() * 0.3;
@@ -554,6 +567,7 @@ function open2(g, t, to) {
 export function botAlong(g, e, dt, random) {
   const t = liftOf(g, e), L = e.level ?? g.level, n = seatOf(t, e);
   perch(t, e);
+  if (waiting(g)) return;
   if ((e.think -= dt) <= 0) {
     e.think = 0.35 + random() * 0.3;
     let best = null, near = g.rules.dark ? 34 : 48;
@@ -564,7 +578,7 @@ export function botAlong(g, e, dt, random) {
     }
     if (!best) e.aim = null; else if (e.aim?.id !== best.id) e.aim = { id: best.id, wait: L.reaction + random() * 0.4 };
     if (!ready(g, e, e.w)) e.w = 0;
-    if (!g.haul && !e.aim && Math.abs(t.v) < 0.5 && random() < 0.15) return void leave(g, e); // it isn't going anywhere
+    if (!g.haul && !g.rally && !e.aim && Math.abs(t.v) < 0.5 && random() < 0.15) return void leave(g, e); // it isn't going anywhere
   }
   const foe = e.aim && g.ents[e.aim.id];
   if (!foe || foe.dead || foe.tank) { e.yaw += turnTo(e.yaw, t.hull - (Math.sign(SEATS[t.kind].at[Math.max(0, n)][0]) * Math.PI) / 2) * Math.min(1, dt * 3); e.pitch *= 0.95; return; }
@@ -578,6 +592,7 @@ export function botAlong(g, e, dt, random) {
 export function botGun(g, e, dt, random) {
   const t = rideOf(g, e), L = e.level ?? g.level;
   seat(t, e);
+  if (waiting(g)) return;
   const nest = !modelOf(t).wheel, warm = nest && g.t - (t.shot ?? -99) < 3;
   if ((e.think -= dt) <= 0) {
     e.think = nest ? 0.2 + random() * 0.15 : 0.35 + random() * 0.3;

@@ -1,3 +1,4 @@
+import { course } from './course.js';
 // The arenas: square, `size` metres from the middle to a wall. Boxes are centre, half sizes and height; a jump
 // clears 1.2 m, so stacks that rise in steps of 1.1 can be climbed. Bots stay on the ground.
 const box = (x, z, w, d, h) => ({ x, z, w, d, h });
@@ -1620,7 +1621,45 @@ export function finish(m, step) {
   }
   return m;
 }
-for (const m of [...MAPS, RANGE, ...ASSAULTS, ...RAIDS]) {
+// ---------- the rally ----------
+// A figure of eight through fields and woods: round the lake to the north, down over the jump and across the other road, round the farm to the south, and back
+// across. x and z of some places on it, in order; course.js draws the line through them.
+const ROUND = course([[44, -96], [4, -104], [-36, -96], [-50, -70], [-34, -46], [-16, -22], [0, 0], [18, 24], [44, 40], [62, 66], [50, 98], [16, 106], [-20, 92], [-46, 102], [-86, 96], [-108, 64], [-92, 34], [-54, 22], [-24, 12], [0, 0], [24, -12], [56, -22], [84, -8], [108, -26], [106, -62], [82, -92]]);
+const WIDE_ROAD = 6.2, RAMPS = [[86, 1.9], [150, 1.5], [448, 1.7]], MUD = [[196, 226], [322, 352]], TARRED = [[540, 589], [0, 62], [262, 300], [392, 440]]; // half how wide the road is; where it has a jump, and how high; and what it is made of, by numbers of places on it
+const rampAt = (x, z) => RAMPS.reduce((h, [i, high]) => { const [a, b, ax, az] = ROUND.at[i], on = (x - a) * ax + (z - b) * az, by = Math.abs((x - a) * az - (z - b) * ax); return h + (on < -13 || on > 9 || by > 12 ? 0 : high * (on < 0 ? ease(1 + on / 13) : ease(1 - on / 9)) * ease(Math.min(1, (12 - by) / 4))); }, 0);
+const MOUNDS = (x, z) => 2.2 + 1.5 * Math.cos(x * 0.041 + 1) * Math.cos(z * 0.036) + 1.1 * Math.sin(x * 0.023 - z * 0.03) ;
+const inRange = (list, i) => list.some(([a, b]) => i >= a && i <= b);
+const roadside = (i, by) => { const [x, z, ax, az] = ROUND.at[i % ROUND.at.length]; return [x + az * by, z - ax * by]; }; // by: to the left is more than 0
+const clearOfRoad = (x, z, r) => ROUND.near(x, z)[1] > WIDE_ROAD + r;
+export const RALLY = {
+  id: 'codmarsh', name: 'Codmarsh Rally', levels: true, size: 128, rim: 2.4, tile: 2.6, grain: 1.5, course: ROUND, uneven: true,
+  ...outline(128, (x, z) => Math.abs(x) + Math.abs(z) < 214),
+  height: (x, z) => Math.max(0, MOUNDS(x, z) + rampAt(x, z) - 1.3 * ease(Math.max(0, 1 - Math.hypot(x - 2, (z + 62) * 0.9) / 24))),
+  /** What is underfoot: a name from SURFACES in car.js. */
+  surface: (x, z) => { const [i, off] = ROUND.near(x, z); return off > WIDE_ROAD ? 'grass' : inRange(TARRED, i) ? 'tarmac' : inRange(MUD, i) ? 'mud' : 'gravel'; },
+  paint: (x, z) => {
+    const [i, off] = ROUND.near(x, z);
+    if (off < WIDE_ROAD) {
+      if (i < 2 || i > ROUND.at.length - 2) return (Math.floor(x / 1.6) + Math.floor(z / 1.6)) % 2 ? [0.95, 0.95, 0.93] : [0.12, 0.12, 0.13]; // the line
+      if (inRange(TARRED, i)) return off > WIDE_ROAD - 0.7 ? [0.86, 0.84, 0.78] : off < 0.35 && i % 8 < 4 ? [0.9, 0.86, 0.6] : [0.33, 0.34, 0.37];
+      if (inRange(MUD, i)) return Math.sin(x * 1.3) * Math.cos(z * 1.1) > 0.2 ? [0.3, 0.21, 0.13] : [0.37, 0.27, 0.17];
+      return off > WIDE_ROAD - 0.8 ? [0.6, 0.5, 0.36] : Math.abs(off - 1.6) < 0.7 ? [0.72, 0.6, 0.43] : [0.78, 0.67, 0.49]; // with two ruts
+    }
+    return Math.sin(x * 0.09) * Math.cos(z * 0.08) > 0.35 ? [0.46, 0.62, 0.3] : Math.sin(x * 0.05 + 2) * Math.sin(z * 0.06) > 0.4 ? [0.74, 0.68, 0.36] : [0.42, 0.6, 0.28];
+  },
+  boxes: [
+    ...barn(-66, 62, true), ...house(-40, 64, 7, 6, 2, 1), ...silo(-80, 62), ...silo(-80, 67), ...bale(-52, 74), ...bale(-54.5, 74, true), ...tractor(-58, 50, true), // the farm in the southern loop
+    ...house(20, 70, 7, 6, 2, 1), ...house(36, 72, 6, 5, 1, 0), crate(28, 64, 0.8, 1.6, 1.3), ...barn(70, -52, false, 1), ...bale(58, -46), ...bale(58, -43.5, true), ...waterTower(78, -34),
+    ...house(16, -72, 7, 6, 2, 0), ...waterTower(-14, -80), ...bale(0, -62), ...bale(-2.5, -62, true),
+    // straw where people go off
+    ...[[60, 1], [66, 1], [72, 1], [78, 1], [204, 1], [212, 1], [220, 1], [228, 1], [236, 1], [312, 1], [320, 1], [330, 1], [340, 1], [486, 1], [494, -1], [502, -1], [510, -1], [518, -1], [526, -1], [552, -1], [562, -1], [572, -1]].flatMap(([i, s], k) => { const bend = Math.sign(ROUND.at[i][4]) || s, [x, z] = roadside(i, -bend * 8.6); return clearOfRoad(x, z, 1.3) ? bale(x, z, k % 3 === 0) : []; }),
+    ...Array.from({ length: 150 }, (_, i) => [-122 + chance(7100 + i) * 244, -122 + chance(7100.5 + i) * 244]).filter(([x, z]) => Math.abs(x) + Math.abs(z) < 200 && clearOfRoad(x, z, 4.2) && ![[-66, 62], [-40, 64], [-80, 64], [20, 70], [36, 72], [70, -52], [78, -34], [16, -72], [-14, -80]].some(([a, b]) => Math.hypot(a - x, b - z) < 15)).slice(0, 84).flatMap(([x, z], i) => tree(x, z, 3.1 + (i % 3) * 0.5, 1.9 + (i % 4) * 0.3, 2.8, 0.42)),
+  ],
+  spawns: [[44, -92]], bases: [[44, -92], [-44, 92]], golds: [], picks: [], kegs: [], roads: 24, road: () => true,
+  floor: [0.42, 0.6, 0.28], wall: [0.4, 0.46, 0.34], leaves: [[0.32, 0.56, 0.24], [0.42, 0.62, 0.24], [0.62, 0.56, 0.2], [0.3, 0.5, 0.28]], crates: HUGE.find((m) => m.id === 'farm').crates,
+};
+RALLY.boxes.push(...RALLY.rock);
+for (const m of [...MAPS, RANGE, ...ASSAULTS, ...RAIDS, RALLY]) {
   m.jumps = (JUMPS[m.id] ?? []).flatMap(([x, z, tx, tz, time]) => [[x, z, tx, tz, time], [-x, -z, -tx, -tz, time]]);
   finish(m);
 }
@@ -1634,8 +1673,8 @@ export function keepMap(map) {
   return map;
 }
 /** Where a mode is played, when an arena has been picked: parties at the club, microwave dinners where there are tanks, and the Haul where there are farms. */
-export const placeFor = (mode, id) => (mode === 'six' ? (RAIDS.find((m) => m.id === id) ?? STAR).id : mode === 'landing' ? (ASSAULTS.find((m) => m.id === id) ?? BEACH).id : mode === 'party' ? 'club' : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : mode === 'haul' && !mapById(id).haul ? 'farm' : id);
-export const mapById = (id) => MAPS.find((m) => m.id === id) ?? [RANGE, ...ASSAULTS, ...RAIDS].find((m) => m.id === id) ?? made.get(id)?.deref() ?? MAPS[0];
+export const placeFor = (mode, id) => (mode === 'six' ? (RAIDS.find((m) => m.id === id) ?? STAR).id : mode === 'landing' ? (ASSAULTS.find((m) => m.id === id) ?? BEACH).id : mode === 'party' ? 'club' : mode === 'rally' ? RALLY.id : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : mode === 'haul' && !mapById(id).haul ? 'farm' : id);
+export const mapById = (id) => MAPS.find((m) => m.id === id) ?? [RANGE, ...ASSAULTS, ...RAIDS, RALLY].find((m) => m.id === id) ?? made.get(id)?.deref() ?? MAPS[0];
 /** Is there an arena of that name here? */
 export const hasMap = (id) => typeof id === 'string' && mapById(id).id === id;
 /** For made.js. */

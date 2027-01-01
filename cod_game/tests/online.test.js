@@ -7,7 +7,8 @@ import { groundAt } from '../maps.js';
 import { Guest, Host, VERSION, cleanName, SEATS, pace, packAll, packCod, packShot, unpackAll, unpackShot } from '../online.js';
 import { target } from '../sim.js';
 import { fromWire, toWire } from '../wire.js';
-import { mount, ride, sit } from '../tank.js';
+import { fuel, rallyBot } from '../rally.js';
+import { dent, mount, ride, sit } from '../tank.js';
 const NADES = 2;
 
 const DT = 1 / 60;
@@ -607,4 +608,25 @@ test('a guest can ride in a codvee, fire from it, change seats and get out, and 
   go(0.5);
   go(0.5, (i) => ({ grab: i === 1 }));
   for (const g of [H, a.g, b.g]) assert.ok(!g.ents[a.seat].aboard && g.tanks[t.i].crew.every((i) => i < 0), 'out');
+});
+test('a guest races: it drives its own, sees the others, hears of the off, a spin and its boost', () => {
+  const { host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'codmarsh', cleanRules({ mode: 'rally', cods: 20, caps: 1, tour: 0 }));
+  const heard = [], go = (s, c = {}) => pass(s, () => { host.step(idle, DT); heard.push(...a.step({ ...idle, ...(typeof c === 'function' ? c() : c) }, DT).filter((e) => e.type === 'rally')); });
+  go(2);
+  const H = host.g, me = a.g.ents[a.seat], t = H.tanks[H.ents[a.seat].team], mine = a.g.tanks[t.i];
+  assert.ok(t.by === a.seat && mine.by === a.seat && me.tank === t.i + 1, 'at the wheel');
+  assert.ok(Math.abs(a.g.rally.go - H.rally.go) < 0.01);
+  go(9, () => { const c = rallyBot(a.g, me, mine); return { x: -c.steer, z: c.gas, jump: c.hand, fire: c.nitro }; });
+  assert.ok(heard.some((e) => e.what === 'go'));
+  assert.ok(a.g.rally.cars[t.i].far > 25 && Math.abs(a.g.rally.cars[t.i].far - H.rally.cars[t.i].far) < 14, `${a.g.rally.cars[t.i].far} ${H.rally.cars[t.i].far}`);
+  assert.ok(Math.hypot(t.x - mine.x, t.z - mine.z) < 8, 'and the host has it nearly there');
+  for (const q of H.tanks) if (q !== t) assert.ok(Math.hypot(q.x - a.g.tanks[q.i].x, q.z - a.g.tanks[q.i].z) < 9, 'the others too');
+  const foe = H.ents.find((e) => e.team !== H.ents[a.seat].team && !e.off);
+  t.safe = 0; mine.boost = 0;
+  dent(H, t, foe.id, 'mg', 900);
+  fuel(H, t, 0.5);
+  go(0.5);
+  assert.ok(mine.lost > a.g.t && Math.abs(mine.spin) + Math.abs(mine.slip) > 0.3 && mine.boost > 0.4, `${mine.lost} ${mine.boost}`);
+  assert.ok(heard.some((e) => e.what === 'spun' && e.tank === t.i));
 });

@@ -285,7 +285,7 @@ export const saw = gunfire((near, hit) => { if (hit) { wet(420, 0.12, 0.9 * near
  *  thump of each round, and when it stops the noise rolls away over the arena. */
 /** A tank's engine and its tracks, for as long as this keeps being called. pace: 0 standing, 1 at full speed. */
 const motors = new Map();
-export function tracks(id, near, pace) {
+export function tracks(id, near, pace, wheels = null) { // wheels: { skid: 0 to 1 } for something on tyres: an engine that revs, no iron, and gravel flying
   if (!ctx || ctx.state !== 'running' || dancing) return;
   let m = motors.get(id);
   const t = ctx.currentTime;
@@ -314,6 +314,12 @@ export function tracks(id, near, pace) {
   m.low.frequency.setTargetAtTime(220 + pace * 260, t, 0.15);
   m.clack.frequency.setTargetAtTime(2 + pace * 13, t, 0.1);
   m.beat.gain.setTargetAtTime(pace * 0.16, t, 0.1);
+  if (wheels) {
+    const rev = 0.25 + ((pace * 3.2) % 1) * 0.55 + pace * 0.35; // three gears
+    m.a.frequency.setTargetAtTime(48 + rev * 92, t, 0.05); m.b.frequency.setTargetAtTime(72.4 + rev * 139, t, 0.05); m.low.frequency.setTargetAtTime(420 + rev * 900, t, 0.06);
+    m.beat.gain.setTargetAtTime(0, t, 0.05); m.rattle.gain.setTargetAtTime(Math.min(1, pace * 0.12 + wheels.skid * 0.9), t, 0.06);
+    return;
+  }
   if (pace < 0.04) m.next = t;
   for (m.next = Math.max(m.next ?? t, t - 0.05); pace >= 0.04 && m.next < t + 0.05; m.next += (0.75 + Math.random() * 0.5) / (2.5 + pace * 7.5)) clank(m.all, m.next, m.link = ((m.link ?? 0) + 1) % 4, 0.5 + pace * 0.5);
 }

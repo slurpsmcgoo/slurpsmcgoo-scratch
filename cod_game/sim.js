@@ -8,6 +8,7 @@ import { EACH, LESSON, QUESTIONS, mark } from './trivia.js';
 import { lurk, stalk } from './stalk.js';
 import { newStash, runStash, stashOrders } from './deaddrop.js';
 import { haulOrders, newHaul, runHaul } from './haul.js';
+import { newRally, runRally } from './rally.js';
 import { RANGE as YARD, groundAt, mapById, placeFor, slopeAt } from './maps.js';
 import { HARDER, cleanRules, played } from './rules.js';
 import { songOf } from './party.js';
@@ -260,7 +261,7 @@ function bodyDistance(e, x, y, z) {
  *  in all; those beyond the bots stay empty. sides: { id: team } for those who have chosen. */
 export function createGame({ level = 'medium', rules, bots = played(cleanRules(rules)).cods - 1, seats = rules?.mode === 'zombies' ? 32 : bots + 1, seed = 1, open = false, map = 'flats', sides = {}, ghost = false, tour = false } = {}) { // ghost: seat 0 is nobody, for watching
   rules = played(cleanRules(rules));
-  if (rules.mode === 'six') bots = Math.min(bots, rules.cods - 1); // fewer of them against a smaller squad
+  if (['six', 'rally'].includes(rules.mode)) bots = Math.min(bots, rules.cods - 1); // fewer of them against a smaller squad
   const place = ownMap(mapById(placeFor(rules.mode, map)));
   place.pads = rules.pads ? (place.jumps ?? []).map(([x, z, tx, tz, time]) => ({ x, z, y: groundAt(place, x, z), tx, tz, ty: groundAt(place, tx, tz), time })) : [];
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
@@ -276,6 +277,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   if (g.teams) g.homes = settleIn(g.teams.length, () => random(g));
   g.sectors = [];
   g.haul = rules.mode === 'haul' ? newHaul() : null;
+  g.rally = rules.mode === 'rally' ? newRally(g) : null;
   g.tanks = park(g);
   if (rules.mode === 'sectors' || front(g)) layOut(g);
   if (six(g)) muster(g);
@@ -556,6 +558,7 @@ export function clearings(map) {
 const CROWD = 12; // with more than this, the eight usual places aren't enough
 export function spawn(g, e) {
   let best = g.map.spawns[0];
+  if (g.rally) best = [g.tanks[e.team].x, g.tanks[e.team].z];
   let far = -1;
   // With flags, or at the start, a team appears on its own side.
   const near = e.dummy ? [e.dummy.at] : g.teams?.length === 2 && (g.flags.length || g.bomb || g.t < 1) ? g.map.spawns.filter(([x, z]) => (e.team ? z > 0 : z < 0) && (x || g.t < 1 || g.bomb)) // later, not right beside their cod
@@ -573,7 +576,7 @@ export function spawn(g, e) {
     const mine = near.length === g.map.spawns.length ? all : all.filter(([, z]) => (e.team ? z > (early ? edge : 0) : z < (early ? -edge : 0)));
     for (let i = 0; i < 16 && mine.length; i++) near.push(mine[Math.floor(random(g) * mine.length)]);
   }
-  for (const s of near) {
+  if (!g.rally) for (const s of near) {
     let d = 99;
     for (const o of g.ents) if (o !== e && o.hp > 0) {
       const far = Math.hypot(o.x - s[0], o.z - s[1]);
@@ -1976,6 +1979,7 @@ function runBot(g, e, dt) {
   if (e.tank) return botDrive(g, e, dt, () => random(g));
   if (e.ride) return botGun(g, e, dt, () => random(g));
   if (e.aboard) return botAlong(g, e, dt, () => random(g));
+  if (g.rally) return; // they are put in a seat in a moment
   if (g.tanks.length && e.only === undefined && random(g) < dt * (g.haul ? 4 : 0.8)) { const t = boardable(g, e, 2.4); if (t && t.by >= 0) return board(g, e, t); } // a lift, and a gun
   const L = e.level ?? g.level, H = habits(g, e), N = g.map.size * 2, wits = L.wits ?? 0;
   if (e.rockets > 0 && g.copters.length && e.cool <= 0 && !(e.shield > 0) && random(g) < dt * L.fancy * 1.5) { // a rocket for the copter overhead
@@ -2718,6 +2722,7 @@ export function step(g, input, dt) {
   remember(g);
   flyShots(g, dt, (e, s) => (s.rocket ? explode(g, { id: s.id, by: s.by, x: s.x, y: s.y, z: s.z, rocket: true, big: s.big, tank: s.tank }) : hit(g, e, s)));
   flyNades(g, dt, (n) => explode(g, n));
+  if (g.rally) runRally(g, dt, (e) => win(g, e));
   const limit = timeOf(g);
   if (limit && (front(g) || six(g)) && !g.winner && !(g.ops?.phase === 2) && g.t >= limit) win(g, g.ents.filter((e) => !e.off && e.team === 1).sort((p, q) => q.score - p.score)[0] ?? g.ents[0]); // they held out
   else if (limit && !six(g) && !g.bomb && !g.winner && g.t >= limit) { // out of time: the leader wins, or the next to lead
