@@ -42,13 +42,13 @@ import { MAPS, groundAt, mapById, placeFor, slopeAt } from './maps.js';
 import { cleanBoard, isId, mergeBoards, newId, standings, titleOf } from './rank.js';
 import { ALPHA, SERVER, ask, askPatiently, dial, serverVersion } from './live.js';
 import { checkNetwork, joinRoom, openRoom, tidyCode } from './net.js';
-import { Guest, Host, VERSION, cleanName } from './online.js';
+import { crewUp, Guest, Host, VERSION, cleanName } from './online.js';
 import { openReal } from './realview.js';
 import { KEYS, bindKey, cleanKeys, free, meant, nameOn, namesOn, walking } from './keys.js';
 import { ACTIONS, bind, cleanPad, nameOf as buttonName, nextBox, readPad, wants } from './pad.js';
 import { STEPS, chip, crack, growth, shards, sheets, level as lookOf, setLevel, slab } from './looks.js';
 import { LISTS, SHELVES, fullest, isList, upNext } from './lists.js';
-import { ALONE, OPTIONS, PRESETS, cleanRules, tackled, played as playedRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
+import { counts, seated, ALONE, OPTIONS, PRESETS, cleanRules, tackled, played as playedRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
 import { sight as gunSight, HIGH, LONG, loadOf, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs, liftOf as seatIn, crewOf, outside, seatOf } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
@@ -116,7 +116,9 @@ const isAssault = (list) => LISTS[list]?.of[0][0].mode === 'landing';
 const gilled = (list) => typeof list === 'string' && list.startsWith('gilled');
 const family = (list) => ['gilled', 'small', 'lights'].find((f) => typeof list === 'string' && list.startsWith(f)); // pages with a game type to pick
 const isBox = (list) => ['tackle', 'hardbox'].includes(list) || gilled(list) || family(list) === 'lights'; // those where everybody brings their own guns, which can be played by one's own rules too
-const picksSide = (list) => isAssault(list) || list === 'six', ownRules = () => ['landing', 'six'].includes(rules.mode) || (isBox(own) && rules.kits === 2);
+const picksSide = (list) => isAssault(list) || list === 'six', ownRules = () => ['landing', 'six'].includes(rules.mode) || (isBox(own) && rules.kits === 2) || plainly(own);
+/** Any other kind of match on the pages: that can be played by one's own rules too, and those are kept apart. */
+const plainly = (list) => isList(list) && !picksSide(list) && !isBox(list), aloneKey = (list) => (plainly(list) ? 'cod-alone-too' : 'cod-alone'), byOwn = (list) => list !== 'any' && store(aloneKey(list)) === '1';
 /** Is this a party, and not just the menu's view of the club? */
 const partying = () => !!g.song;
 let rules = cleanRules(); // the match settings picked in the menu
@@ -277,7 +279,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['arms', 'cday', 'going', 'setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'shelf', 'more', 'levels', 'spy', 'try', 'every', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'keys', 'pads', 'leave', 'back'];
+const PARTS = ['arms', 'cday', 'going', 'setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'shelf', 'more', 'levels', 'spy', 'try', 'every', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'crew', 'extras', 'row', 'feel', 'sizes', 'account-too', 'keys', 'pads', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   unpeek();
@@ -331,8 +333,9 @@ const goHome = (note = '') => {
 function openSolo() {
   mode = 'menu';
   showMenu('Your own rules', 'Against bots. Pick a difficulty to start.', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave');
+  showCrew(true);
 }
-$('solo').addEventListener('click', () => { if (ownRules() && others) setRules(others); openSolo(); });
+$('solo').addEventListener('click', () => { if (ownRules() && others) { const before = others; own = ''; setRules(before); } openSolo(); });
 let own = ''; // the battle whose settings are in use
 const ownKey = () => (own === 'landing' ? 'cod-landing' : `cod-landing-${own}`);
 let others = null; // the rules you had for other matches, while C-Day's are in use
@@ -340,23 +343,26 @@ let asking = null; // which kind of match to go into, once we know how good its 
 /** Before any match with bots: how good should they be? Online too, where matches of different levels are kept apart. */
 function askLevel(list) {
   mode = 'menu';
+  onPage = list;
   const kin = family(list), kind = list === kin && isList(store(`cod-${kin}`)) && family(store(`cod-${kin}`)) === kin ? store(`cod-${kin}`) : list;
   if (kin) fillKinds(kin); // which game type of it, online
-  const landing = isAssault(list), sides = picksSide(list), side = store(sideKey(list)) ?? '0', watching = sides && side === '2', alone = (sides || isBox(list)) && (watching || store('cod-alone') === '1');
+  const landing = isAssault(list), sides = picksSide(list), side = store(sideKey(list)) ?? '0', watching = sides && side === '2', alone = watching || byOwn(list), plain = alone && plainly(list);
   if (landing) store('cod-field', field = list);
   const tackle = isBox(list);
   if (tackle && !kin) store('cod-box', list);
   if (list === 'lights' && alone && !store('cod-landing-lights') && /* the first time: somewhere that suits it */ !LISTS.lights.of[0][1].includes(mapId)) { mapId = LISTS.lights.of[0][1][0]; showMap(); if (demo() && !net) watch(); }
   if (list === 'gilled' && alone && !mapById(mapId).ghillie) { mapId = 'gilled'; showMap(); if (demo() && !net) watch(); }
-  if ((sides || tackle) && (!ownRules() || own !== list)) { // each battle keeps settings of its own
+  if (plain && !store(`cod-landing-${list}`) && !LISTS[list].of.some(([, maps]) => maps.includes(mapId))) { mapId = LISTS[list].of[0][1][0]; showMap(); if (demo() && !net) watch(); }
+  if ((sides || tackle || plain) && (!ownRules() || own !== list)) { // each battle keeps settings of its own
     if (!ownRules()) others = rules;
     own = list;
     const rule = LISTS[list].of[0][0];
-    setRules({ ...cleanRules(), ...rule, dark: rule.dark ?? +(LISTS[list].dark === 1), ...saved(ownKey()), ...(tackle ? { kits: 2, ...(rule.hard ? { hard: 1 } : {}) } : { mode: rule.mode }) });
+    setRules({ ...cleanRules(), ...rule, dark: rule.dark ?? +(LISTS[list].dark === 1), ...(LISTS[list].some ? { silly: someSilly(LISTS[list].some) } : {}), ...saved(ownKey()), ...(plain ? {} : tackle ? { kits: 2, ...(rule.hard ? { hard: 1 } : {}) } : { mode: rule.mode }) });
   }
-  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'lights' ? 'It’s dark. Nobody has a light unless there’s one on their gun, and a light can be seen from far off. ' : list === 'gilled' ? 'Everybody wears a ghillie suit. Keep still and nobody sees you. ' : tackle ? `Two guns, two kinds of grenade, and only ammunition to find.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Online, with whoever is there. ' :  kin === 'small' ? `${kind === list ? 'One after another.' : `${LISTS[kind].says}.`} ` : ''}${tackle ? '' : 'How good should the bots be?'}`, ...(sides || tackle || kin ? ['cday'] : []), ...(alone && tackle ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
+  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'lights' ? 'It’s dark. Nobody has a light unless there’s one on their gun, and a light can be seen from far off. ' : list === 'gilled' ? 'Everybody wears a ghillie suit. Keep still and nobody sees you. ' : tackle ? `Two guns, two kinds of grenade, and only ammunition to find.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Online, with whoever is there. ' :  kin === 'small' ? `${kind === list ? 'One after another.' : `${LISTS[kind].says}.`} ` : ''}${tackle ? '' : 'How good should the bots be?'}`, ...(list !== 'any' ? ['cday'] : []), ...(alone && !sides ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
   viewing = watching; // nobody to wait for, and nobody to be
-  $('cday-alone').hidden = watching || kin === 'small';
+  $('cday-alone').hidden = watching;
+  showCrew(alone && !watching);
   $('cday-field').hidden = !landing;
   $('cday-side').hidden = !sides;
   $('cday-box').hidden = !tackle || !!kin;
@@ -382,7 +388,7 @@ $('cday-mode').addEventListener('click', (e) => {
   const v = e.target.closest('[data-v]')?.dataset.v, kin = family(v);
   if (!v) return;
   sound.change();
-  if (isBox(kin) && store('cod-alone') === '1') { // ours to change: start from what that kind is, on an arena that suits it
+  if (byOwn(kin)) { // ours to change: start from what that kind is, on an arena that suits it
     const [r, maps] = LISTS[v].of[0];
     setRules({ ...cleanRules(), ...r }); store(ownKey(), JSON.stringify(rules));
     if (!!mapById(mapId).ghillie !== !!mapById(maps[0]).ghillie) { mapId = maps[0]; store('cod-map', mapId); showMap(); }
@@ -391,7 +397,8 @@ $('cday-mode').addEventListener('click', (e) => {
   askLevel(kin);
 });
 $('cday-box').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v && v !== own) { sound.change(); askLevel(v); } });
-for (const id of ['cday-side', 'cday-alone']) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; store(id === 'cday-side' ? sideKey(own) : 'cod-alone', v); sound.change(); askLevel(own); });
+for (const id of ['cday-side', 'cday-alone']) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; if (id === 'cday-side') { store(sideKey(own), v); sound.change(); return askLevel(own); } store(aloneKey(onPage), v); sound.change(); askLevel(onPage); });
+let onPage = ''; // the list whose page is open
 for (const [id, k] of [['cday-squad', 'squad'], ['cday-foes', 'foes']]) $(id).addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined) return; setRules({ ...rules, [k]: +v }); store(ownKey(), JSON.stringify(rules)); sound.change(); askLevel(own); });
 const sideKey = (list) => (list === 'six' ? 'cod-six-side' : 'cod-side');
 /** People already playing this kind of match, at whatever level: they can be joined instead. */
@@ -611,7 +618,51 @@ const flown = () => (fly?.on >= COPTER ? g.copters.find((c) => c.by === fly.on -
 /** Whose copter we are behind the gun of, or watching from inside. */
 const inside = () => (fly ? (fly.eyes ? flown() : undefined) : gunning(g, self()) ? copterOf(g, self()) : undefined);
 let level = 'medium'; // the last one picked
-const against = (l) => { quickly = null; level = l; store('cod-level', l); const game = createGame({ level: l, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules, tour: true }); game.ents[0].skin = skin; enter(game, 0); };
+const against = (l) => {
+  quickly = null; level = l; store('cod-level', l);
+  if (joinable()) return hostNow(l);
+  soloNow(l);
+};
+const soloNow = (l) => {
+  const game = createGame({ level: l, seed: (Date.now() % 1e9) | 0, map: arenaId(), rules: seated(rules), tour: true, ...(counts(rules) && rules.mode !== 'zombies' ? { seats: 64 } : {}) }); // with room for more bots
+  game.ents[0].skin = skin; enter(game, 0);
+};
+// ---------- how many bots, and friends ----------
+/** May friends join a match against bots? Then it runs where they can get to it. */
+const canJoin = () => !!SERVER && !ALPHA && !trying, joinable = () => canJoin() && store('cod-friendly') === '1';
+const people1 = () => g.ents.filter((e) => !e.off && !e.bot && !e.zombie).length;
+/** The number of bots: as the match is now, or as it will be. */
+const botsNow = () => (mode === 'paused' ? g.ents.filter((e) => !e.off && e.bot && !e.zombie).length : rules.bots >= 0 ? rules.bots : Math.max(0, playedRules(rules).cods - (net ? people1() : 1)));
+function showCrew(on) {
+  const live = mode === 'paused', code = net && matchCode();
+  $('crew').hidden = !on || !(counts(rules) || live);
+  if ($('crew').hidden) return;
+  if (document.activeElement !== $('crew-n')) $('crew-n').value = botsNow();
+  $('friendly').hidden = live || !!net || !canJoin();
+  $('friendly').setAttribute('aria-checked', joinable());
+  $('friendly').textContent = `Friends can join while you play: ${joinable() ? 'on' : 'off'}`;
+  $('invite').hidden = !live || !code;
+}
+function setCrew(n) {
+  n = Math.max(0, Math.min((rules.mode === 'zombies' ? 8 : rules.mode === 'party' ? 12 : 64) - 1, Math.round(Number(n)) || 0));
+  if (mode === 'paused') {
+    if (net instanceof Host) net.setBots(n); else if (net) net.link.send({ k: 'bots', n }); else { g.rules.bots = n; crewUp(g, n, (i) => !i); }
+    if (rules.mode === g.rules.mode) rules = { ...rules, bots: n }; // and next time
+    $('crew-n').value = n;
+  } else { setRules({ ...rules, bots: n }, setup); $('crew-n').value = n; }
+}
+$('crew').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  sound.change();
+  if (b.dataset.d) setCrew((Number($('crew-n').value) || 0) + +b.dataset.d);
+  if (b.id === 'friendly') { store('cod-friendly', joinable() ? '0' : '1'); showCrew(true); }
+  if (b.id === 'invite') share();
+});
+$('crew-n').addEventListener('change', (e) => setCrew(e.target.value));
+/** Against bots, in a match that friends can join: it begins at once, and isn't listed for strangers. */
+let atOnce = null;
+function hostNow(l) { atOnce = l; botLevel = l; showMenu('Opening the match…', 'Friends can join once it has begun. The code is in the pause menu.', 'leave'); mode = 'menu'; $('host').click(); }
+const startAtOnce = () => { if (!atOnce || !leading()) return; atOnce = null; if (!(net instanceof Host)) net.link.send({ k: 'open', open: false, pals: true }); $('start').click(); };
 let viewing = false; // is a difficulty being picked for watching, not for playing?
 $('watch').addEventListener('click', () => {
   backTo = openSolo;
@@ -922,6 +973,7 @@ function pause() {
   mode = 'paused';
   showMenu(net ? 'The match goes on' : 'Paused', line ? 'Practice waits while you’re here, but we’re still looking for a match.' : contest ? `Ranked ${RANKED[contest.kind].name.toLowerCase()}. ${HELP()}` : matchCode() ? `Match code ${matchCode()}` : fly ? FLYING() : HELP(), 'resume', ...(line && !line.found ? ['elsewhere'] : []), ...(g.range ? ['try', ...(carries(g, self()) ? ['every'] : []), 'reset'] : []), ...(fly ? ['levels'] : []), 'leave', 'row', ...(touch || fly ? [] : ['keys']), 'feel', 'sizes');
   showKeys(false);
+  showCrew(counts(g.rules) && !fly && !g.range && !line && !contest && !trying && !quickly && (!net || (leading() && !net.list)));
   sizes();
   if (line) sayElsewhere(g.map.id);
   if (fly) markLevel();
@@ -1461,6 +1513,7 @@ function meet(code = '') {
 }
 function leave(note = '') {
   attempt++;
+  atOnce = null;
   const old = net;
   room?.close();
   goHome(note);
@@ -1483,6 +1536,7 @@ function lobby(board = false) {
   $('map').hidden = $('tune').hidden = !hosting;
   $('find').hidden = !hosting || !SERVER;
   if (board) showRate(net?.setup ?? (net ? null : setup ?? made));
+  showCrew(hosting);
   $('mycode').textContent = matchCode();
   $('open').hidden = !hosting || !net.code;
   $('open').textContent = `Listed for anyone to join: ${net.open === false ? 'off' : 'on'}`;
@@ -1526,7 +1580,7 @@ $('leave').addEventListener('click', () => (shelf && !$('levels').hidden && mode
 function sitDown(link, mine, me, otherwise = null) { // otherwise: what to do if we never get in
   let inside = false;
   const guest = new Guest(link, me.name, {
-    joined: (playing) => { inside = true; net = guest; busy(false); if (contest) return; if (playing) enter(guest.g, guest.seat); else { lobby(); plan(); } },
+    joined: (playing) => { inside = true; net = guest; busy(false); if (contest) return; if (playing) enter(guest.g, guest.seat); else { lobby(); plan(); startAtOnce(); } },
     go: () => enter(guest.g, guest.seat),
     who: () => {
       people();
@@ -1570,8 +1624,9 @@ $('host').addEventListener('click', async () => {
     [net, room] = [host, opened];
     host.plan(rules, arenaId());
     lobby();
+    startAtOnce();
     if (server === 'behind') rankNews = 'The server is still updating, so this match runs on your phone and isn’t ranked.';
-  } catch { if (mine === attempt) busy(false, WHY.offline); return; }
+  } catch { if (mine === attempt) { busy(false, WHY.offline); if (atOnce) { const l = atOnce; atOnce = null; soloNow(l); tell('No connection, so friends can’t join this one'); } } return; }
   busy(false, rankNews);
 });
 $('join').addEventListener('submit', (e) => { e.preventDefault(); joinMatch($('code').value); });
@@ -1778,13 +1833,14 @@ $('start').addEventListener('click', () => {
   bring();
   if (net instanceof Host) { net.start(botLevel || 'medium', !!botLevel, arenaId(), rules); enter(net.g, 0); } else net.link.send({ k: 'start', level: botLevel || 'medium', bots: !!botLevel, map: arenaId(), rules, setup: setup?.id });
 });
-$('share').addEventListener('click', async () => {
+async function share() {
   const url = `${location.origin}${location.pathname}#${matchCode()}`;
   try {
     if (navigator.share && touch) await navigator.share({ title: 'Cod', text: `Play Cod with me. Code: ${matchCode()}`, url });
     else { await navigator.clipboard.writeText(url); $('note').textContent = 'Link copied.'; }
   } catch (err) { if (err.name !== 'AbortError') $('note').textContent = url; }
-});
+}
+$('share').addEventListener('click', share);
 addEventListener('pagehide', () => { if (net) { net.close(); room?.close(); } });
 
 // ---------- match settings ----------
@@ -1800,6 +1856,7 @@ function setRules(r, from = null) {
   if (ownRules() && own) store(ownKey(), JSON.stringify(rules)); // for next time
   showTune();
   showMap();
+  if (!$('crew').hidden && mode !== 'paused') showCrew(true);
   if (leading()) { plan(); people(); }
 }
 // The biggest arenas and sector capture need a crowd. Unless you have picked a number yourself, it goes with the arena: fewer
@@ -1828,6 +1885,7 @@ $('rules').addEventListener('change', (e) => {
   if (!o) return;
   setRules({ ...rules, [o.id]: o.choices[+e.target.value][0] });
   e.target.closest('label').classList.toggle('changed', rules[o.id] !== o.normal);
+  if (o.id === 'bots') { showRules(); $('rules').querySelector('[data-o=bots]')?.focus(); }
   if (o.id === 'hard') { showRules(); $('rules').querySelector('[data-o=hard]')?.focus(); } // it changes what else there is to choose
 });
 $('rules').addEventListener('click', (e) => {
@@ -4862,7 +4920,7 @@ if (gfx) {
   if (assault) askLevel(field); // from /assault
   else if (!life && !shown && !invited) resumed();
   if (tuneful && !sound.isMuted()) sound.unlock(); // most browsers wait for a tap, but not all, and it can be fetched meanwhile
-  requestAnimationFrame((t) => { frame(t); document.body.classList.remove('loading'); }); // with something behind it
+  requestAnimationFrame((t) => { try { frame(t); } finally { document.body.classList.remove('loading'); } }); // with something behind it
 } else {
   document.body.classList.remove('loading');
   watch();

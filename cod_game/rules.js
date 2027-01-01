@@ -14,7 +14,8 @@ export const OPTIONS = [
   { id: 'friendly', name: 'Friendly fire', normal: 0, choices: [[0, 'Off'], [1, 'On']] },
   { id: 'goal', name: 'Win at', normal: 0, choices: [[0, 'Suits the number of cod'], [5, '5'], [10, '10'], [15, '15'], [25, '25'], [50, '50'], [100, '100'], [200, '200'], [300, '300'], [500, '500']] },
   { id: 'time', name: 'Time limit', normal: 0, choices: [[0, 'None'], [3, '3 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [20, '20 minutes'], [30, '30 minutes']] },
-  { id: 'cods', name: 'Cod in the match', normal: 7, choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8'], [10, '10'], [12, '12'], [16, '16'], [20, '20'], [24, '24'], [32, '32'], [48, '48'], [64, '64']] },
+  { id: 'bots', name: 'Bots', normal: -1, choices: [[-1, 'Fill the empty places'], [0, 'None'], ...Array.from({ length: 63 }, (_, i) => [i + 1, String(i + 1)])] }, // a number: always that many, however many people there are. See `seated`
+  { id: 'cods', name: 'Cod in the match', normal: 7, choices: Array.from({ length: 64 }, (_, i) => [i + 1, String(i + 1)]) }, // people and bots together
   { id: 'squad', name: 'Cod in Cod Team Six', normal: 6, choices: [[1, 'One'], [2, 'Two'], [3, 'Three'], [4, 'Four'], [5, 'Five'], [6, 'Six']] },
   { id: 'foes', name: 'Against them', normal: 0, choices: [[0, 'Suits the squad'], [10, '10'], [20, '20'], [30, '30'], [45, '45'], [63, 'As many as there is room for']] },
   { id: 'arms', name: 'Weapons in the match', normal: 2047, flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG', 'Sniper', 'Chainsaw', 'Codsket', 'Cod Garand', 'Tommy cod', 'Codabiner', 'MP cod'] }, // one bit each, in the order of WEAPONS. None: nothing but blades
@@ -113,6 +114,11 @@ const SIX = { arms: 0b11000010000000000, guns: 'pickups', ammo: 'normal', hands:
 // The rally: four crews of five, with something to fire out of a window. Nobody chooses how many, or what lies about.
 const RALLYING = { sides: 4, cods: 20, tanks: 1, copter: 0, salvo: 0, streaks: 0, pads: 0, dig: 1, friendly: 0, nades: 2 }, FOUR = { arms: 1 | 8 | 128, guns: 'all', ammo: 'normal', hands: 0 };
 const FIXED = ['party', 'dinner', 'school', 'six'];
+/** Can somebody say how many bots there are? Not where the sides are made up in some other way. */
+export const counts = (rules) => !['six', 'rally', 'crowd', 'landing'].includes(rules.mode);
+const MOST = { party: 12, zombies: 8 };
+/** How many cod the match is for, with so many people in it when it begins and as many bots as were asked for. */
+export const seated = (rules, people = 1) => (rules.bots >= 0 && counts(rules) ? { ...rules, cods: Math.max(1, Math.min(MOST[rules.mode] ?? 64, rules.bots + people)) } : rules);
 export const hardly = (rules) => !!rules.hard && !FIXED.includes(rules.mode);
 const UNUSED = ['goal', 'caps', 'rounds', 'tickets', 'back', 'few']; // and these mean nothing there
 const SIDED = ['teams', 'sectors']; // what more than two teams can play
@@ -132,6 +138,8 @@ const OWN = {
 export function settled(rules, id) {
   const { mode } = rules;
   if (id === 'squad' || id === 'foes') return mode !== 'six';
+  if (id === 'bots') return !counts(rules);
+  if (id === 'cods' && rules.bots >= 0 && counts(rules)) return true;
   if (id === 'kits') return !(KITTING.includes(mode) || mode === 'zombies') || rules.hard === 2;
   if (mode === 'landing') return OWN.landing.includes(id);
   if (kitted(rules) && (id in KITTED || ['nades', 'few'].includes(id))) return true;
@@ -151,12 +159,12 @@ const LIVES = 8.3; // attackers' tickets on C-Day, for each cod in the match
 const filled = (rules) => ({ ...rules, goal: rules.goal || neat(((GOALS[rules.mode] ?? GOALS.solo)(rules.cods) * (rules.mode === 'teams' ? 2 : rules.sides)) / rules.sides), tickets: rules.tickets || (rules.mode === 'landing' ? neat(rules.cods * LIVES) : 0) || Math.max(60, neat((rules.cods * TICKETS * 2) / rules.sides)), respawn: ['sectors', 'landing'].includes(rules.mode) && rules.respawn === 2.2 ? 5 : rules.respawn });
 /** The rules as they are played. */
 export const played = (rules) => (rules.mode === 'landing' ? { ...stern(filled(teamed(rules))), ...LANDING, kits: 1, tanks: rules.tanks, hard: rules.hard ? 1 : 0 } : { ...usually(rules), ...(kitted(rules) ? KITTED : {}), ...(tackled(rules) ? { ...(rules.respawn === 2.2 ? { respawn: CHANGE } : {}), arms: TACKLE } : {}), kits: kitted(rules) ? rules.kits : 0, ...(rules.mode === 'murk' ? { copter: 0, salvo: 0, dark: 0 } : rules.mode === 'crowd' ? { hunters: Math.min(8, rules.cods), cods: 40, copter: 0, salvo: 0, tanks: 0, arms: 1, guns: 'pickups', streaks: 0, nades: 0, kegs: 0 } : rules.mode === 'haul' ? { tanks: 1 } : rules.mode === 'rally' ? { ...RALLYING, ...(kitted(rules) ? {} : FOUR), respawn: rules.respawn === 2.2 ? 3 : rules.respawn } : {}) }); // no Haul without anything to haul in
-const usually = (rules) => stern(filled(teamed(rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'school' ? { ...rules, ...SCHOOL } : rules.mode === 'dinner' ? { ...rules, ...DINNER } : rules.mode === 'six' ? { ...rules, ...SIX, time: rules.time || 20, cods: Math.min(64, rules.squad + (rules.foes || 16 + 7 * rules.squad)) } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: HELPERS } : rules)));
+const usually = (rules) => stern(filled(teamed(rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'school' ? { ...rules, ...SCHOOL } : rules.mode === 'dinner' ? { ...rules, ...DINNER } : rules.mode === 'six' ? { ...rules, ...SIX, time: rules.time || 20, cods: Math.min(64, rules.squad + (rules.foes || 16 + 7 * rules.squad)) } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: rules.bots >= 0 ? Math.min(MOST.zombies, rules.cods) : HELPERS } : rules)));
 const stern = (rules) => (hardly(rules) ? { ...rules, ...harsh(rules), ...(rules.hard === 1 ? { copter: rules.heavy & 1, tanks: rules.heavy >> 1 } : {}) } : { ...rules, hard: 0 });
 const teamed = (rules) => ({ ...rules, sides: SIDED.includes(rules.mode) ? Math.max(2, Math.min(rules.sides, rules.cods)) : 2 });
 /** Is this what it is when nobody touches it? What goes with the number of cod may have been worked out already. */
 const usual = (rules, o) => rules[o.id] === o.normal || (!['cods', 'sides'].includes(o.id) && rules[o.id] === filled({ ...cleanRules(), mode: rules.mode, cods: rules.cods, sides: rules.sides })[o.id]);
 /** Is nothing that matters in this mode changed? Records are only for those. */
-export const standard = (rules) => OPTIONS.every((o) => (o.id === 'silly' ? !gamey(rules.silly) : false) || ['mode', 'sides', 'tour', 'dark'].includes(o.id) || usual(rules, o) || settled(rules, o.id));
+export const standard = (rules) => OPTIONS.every((o) => (o.id === 'silly' ? !gamey(rules.silly) : false) || ['mode', 'sides', 'tour', 'dark', 'bots'].includes(o.id) || usual(rules, o) || settled(rules, o.id));
 /** What differs from normal, in words. */
 export const describeRules = (rules, mode = true) => OPTIONS.filter((o) => (o.id === 'mode' ? rules.mode !== o.normal : !usual(rules, o)) && !settled(rules, o.id) && (mode || o.id !== 'mode')).map((o) => `${o.name}: ${said(o, rules[o.id])}`);

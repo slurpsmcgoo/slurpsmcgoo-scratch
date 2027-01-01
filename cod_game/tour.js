@@ -5,7 +5,7 @@ import { battle, homeward, letter } from './sectors.js';
 import { TOUR, allies, rayWorld, sitesOf, topAt } from './sim.js';
 import { usable } from './tank.js';
 
-const NAMES = { rocket: 'Rockets', rail: 'Railcod', snipe: 'Sniper rifle', mini: 'Minigun', shell: 'Shotgun', zap: 'Microwave', smg: 'Silenced SMG', plate: 'Plates', saw: 'Chainsaw', armor: 'Shield', gun: 'Cod gun', copter: 'Cod copter', salvo: 'Artillery' };
+export const NAMES = { rocket: 'Rockets', rail: 'Railcod', snipe: 'Sniper rifle', mini: 'Minigun', shell: 'Shotgun', zap: 'Microwave', smg: 'Silenced SMG', plate: 'Plates', saw: 'Chainsaw', armor: 'Shield', gun: 'Cod gun', copter: 'Cod copter', salvo: 'Artillery', musket: 'Codsket', garand: 'Cod Garand', tommy: 'Tommy cod', karbine: 'Codabiner', mp: 'MP cod', ammo: 'Ammunition' };
 const DRIFT = 0.32; // how far round a camera swings while we look, in radians
 const MOST = 6; // more than that goes by too quickly to take in
 /** Somewhere to look at a place from: round it, from the first side that nothing is in the way of. */

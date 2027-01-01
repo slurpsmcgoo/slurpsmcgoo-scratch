@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sillies } from '../silly.js';
 import { cleanLoadout } from '../arsenal.js';
-import { cleanRules } from '../rules.js';
+import { cleanRules, seated, settled } from '../rules.js';
 import { BOUNCES, createGame, empty, equip, SPEEDS, wound } from '../sim.js';
 import { groundAt } from '../maps.js';
 import { Guest, Host, VERSION, cleanName, SEATS, pace, packAll, packCod, packShot, unpackAll, unpackShot } from '../online.js';
@@ -742,4 +742,28 @@ test('a building falls for a guest as it does for the host, and for whoever come
   const shape = (m) => JSON.stringify(m.boxes.map((q) => [q.of, q.x, q.z, q.h, q.under]));
   assert.ok(a.g.map.down.has(s.n) && shape(a.g.map) === shape(H.map) && a.g.map.dents.every((v, i) => v === H.map.dents[i]));
   assert.ok(Math.abs(H.map.digs.at(-1)[1] + 1000 + s.n) < 1e-9);
+});
+test('as many bots as were asked for, whoever comes and goes, and more or fewer in the middle of it', () => {
+  for (const [mode, map] of [['solo', 'flats'], ['teams', 'flats'], ['flag', 'market'], ['bomb', 'market'], ['zombies', 'market']]) for (const headless of [false, true]) {
+    const net = network(0.02), host = new Host({ name: 'Host', headless, bots: true, seed: 3 }), join = () => { const [x, y] = net.pair(); host.accept(x); return [new Guest(y, 'Pal', { ...quiet }), y]; };
+    const pass = (s) => { for (let i = 0; i < s * 60; i++) { net.run(DT); if (host.playing) host.step(idle, DT); for (const p of pals) if (p[0].playing) p[0].step(idle, DT); } };
+    const pals = [join()]; pass(0.3);
+    const bots = (g = host.g) => g.ents.filter((e) => !e.off && e.bot && !e.zombie).length, people = () => host.g.ents.filter((e) => !e.off && !e.bot && !e.zombie).length, here = headless ? 0 : 1, why = `${mode} ${headless}`;
+    host.start('easy', true, map, cleanRules({ mode, bots: 5, tour: 0, kegs: 0, damage: 0.5 })); pass(0.6);
+    assert.deepEqual([bots(), people()], [5, 1 + here], why);
+    pals.push(join()); pass(0.6); assert.deepEqual([bots(), people(), bots(pals[1][0].g), bots(pals[0][0].g)], [5, 2 + here, 5, 5], `${why}: one more came`);
+    if (host.g.teams) { const size = [0, 1].map((t) => host.g.ents.filter((e) => !e.off && e.team === t).length); assert.ok(Math.abs(size[0] - size[1]) <= 2, `${why} ${size}`); }
+    pals.pop()[1].close(); pass(0.6); assert.deepEqual([bots(), people()], [5, 1 + here], `${why}: and left`);
+    const many = mode === 'zombies' ? 7 - here : 12; // eight defend, and no more
+    host.setBots(12); pass(0.6); assert.deepEqual([bots(), bots(pals[0][0].g)], [many, many], why);
+    host.setBots(0); pass(0.6); assert.deepEqual([bots(), people(), bots(pals[0][0].g)], [0, 1 + here, 0], why);
+    for (const n of [-1, 64, 2.5, 'x', NaN, undefined]) host.setBots(n); assert.equal(bots(), 0);
+    host.setBots(3); pass(2); assert.equal(bots(), 3);
+  }
+});
+test('as it was: without a number, bots fill the places that are empty, and a friend takes one of them', () => {
+  const { host, pass } = room(); host.start('easy', true, 'flats', cleanRules({ mode: 'solo', cods: 6, tour: 0 })); pass(0.3, () => host.step(idle, DT));
+  assert.deepEqual([host.g.ents.filter((e) => !e.off && e.bot).length, host.g.ents.filter((e) => !e.off).length], [4, 6]);
+  const r = cleanRules({ bots: 63, cods: 5 }); assert.deepEqual([seated(r, 1).cods, seated(r, 4).cods, seated(cleanRules({ cods: 5 }), 3).cods, seated(cleanRules({ mode: 'six', bots: 2 }), 1).cods], [64, 64, 5, 7]);
+  assert.ok(settled(r, 'cods') && !settled(cleanRules(), 'cods') && settled(cleanRules({ mode: 'six' }), 'bots'));
 });

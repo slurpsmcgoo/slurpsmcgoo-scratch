@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { MAPS } from '../maps.js';
 import { Guest, Host } from '../online.js';
 import { cleanRules, standard } from '../rules.js';
-import { TOUR, alone, createGame, cutShort, step, touring } from '../sim.js';
-import { tourAt, tourOf } from '../tour.js';
+import { PICKS, TOUR, alone, createGame, cutShort, step, touring } from '../sim.js';
+import { NAMES, tourAt, tourOf } from '../tour.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 const run = (g, s, input = {}) => { for (let i = 0; i < s * 60; i++) step(g, { ...idle, ...input }, DT); return g; };
@@ -78,3 +78,4 @@ test('online: they all look round together, a second person stops it being skipp
   one.pass(0.6);
   assert.ok(!touring(one.host.g) && !touring(one.guests[0].g));
 });
+test('everything that lies about has a name to show', () => { for (const k of Object.keys(PICKS)) assert.ok(NAMES[k], k); });

@@ -16,7 +16,7 @@ const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0 };
 const NEVER_USED = 10e3; // how long a room nobody has sat down in is kept
 const EMPTY_FOR = 120e3; // an empty room is kept this long, so people can come back
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ23456789';
-const CHATTY = ['wear', 'swap', 'plan', 'open', 'start', 'map'];
+const CHATTY = ['wear', 'swap', 'plan', 'open', 'start', 'map', 'bots'];
 const FASTEST = 40; // metres a second: more than any slide or rocket gives
 
 export class Room extends Host {
@@ -55,7 +55,8 @@ export class Room extends Host {
       if (p.say < 1) return;
       p.say--;
     }
-    if (m.k === 'open' && seat === this.boss) { this.open = !!m.open; return this.tell(this.everyone()); }
+    if (m.k === 'bots') { if (seat === this.boss) this.setBots(m.n); return; }
+    if (m.k === 'open' && seat === this.boss) { this.open = !!m.open; this.pals = m.pals === true; /* not on the list, but friends may come */ return this.tell(this.everyone()); }
     if (seat === this.boss && (!this.playing || this.g.winner)) {
       const map = MAPS.some((q) => q.id === m.map) || (this.brought && this.brought.id === m.map) ? m.map : 'flats';
       if (m.k === 'start') return this.begin(m.setup, typeof m.level === 'string' && Object.hasOwn(LEVELS, m.level) ? m.level : 'medium', !!m.bots, map, m.rules);
@@ -189,7 +190,7 @@ export class RankedRoom extends Room {
   }
   hear(seat, m) {
     if (m.k === 'ready') { if (this.met && !this.playing) this.eager.add(seat); return; }
-    if (!['swap', 'plan', 'open', 'start', 'map'].includes(m.k)) super.hear(seat, m);
+    if (!['swap', 'plan', 'open', 'start', 'map', 'bots'].includes(m.k)) super.hear(seat, m);
   }
   /** Everyone sees who else is here, and says when they are ready. Then it starts. Leaving before that costs nothing. Returns false once the room has done its work. */
   tend(now = Date.now()) {
@@ -279,7 +280,7 @@ export function openRooms(accounts, { most = 30, setups = null, records = null, 
     listed() { return [...rooms.values()].filter((r) => r.open && r.guests.size).map((r) => r.about()).sort((a, b) => b.people - a.people); },
     /** What an account is doing, if it is in a match. The code only if anyone may join. */
     where(id) {
-      for (const r of rooms.values()) if ([...r.guests.values()].some((p) => p.id === id)) { const { code, ...rest } = r.about(); return { doing: rest.playing ? 'playing' : 'lobby', ...rest, ...(r.open ? { code } : {}) }; }
+      for (const r of rooms.values()) if ([...r.guests.values()].some((p) => p.id === id)) { const { code, ...rest } = r.about(); return { doing: rest.playing ? 'playing' : 'lobby', ...rest, ...(r.open || r.pals ? { code } : {}) }; }
       return null;
     },
     /** A match that runs by itself: the one of this kind with the most people that has room, or a new one. 'any': of any kind,
