@@ -546,7 +546,7 @@ test('what a guest picks to carry reaches everybody, with its shots, its clips a
   const there = host.g.ents[a.seat], seen = b.g.ents[a.seat];
   assert.deepEqual([there.lo, me.lo, seen.lo, there.prime], [mine, mine, mine, 60]);
   const heard = [];
-  pass(9, () => { both(); a.step({ ...idle, w: 15, fire: true, pitch: 0.4 }, DT); heard.push(...b.step(idle, DT)); });
+  pass(9, (i) => { both(); a.step({ ...idle, w: 15, fire: i % 2 === 0, pitch: 0.4 }, DT); heard.push(...b.step(idle, DT)); }); // one shot a pull
   assert.ok(heard.filter((e) => e.type === 'shot' && e.shot.arm === 6 * 128 + 5).length > 8);
   assert.ok(there.prime < 52 && Math.abs(there.prime - me.prime) <= 2, `${there.prime} ${me.prime}`);
   pass(3, (i) => { both(); a.step({ ...idle, w: 16, toss: i === 5 }, DT); b.step(idle, DT); });
