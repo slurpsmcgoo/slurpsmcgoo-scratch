@@ -195,7 +195,7 @@ test('everybody in a codvee can be shot: at a window by anything, through a door
     for (const e of us.slice(0, alone ? 2 : 5)) { at(g, e, 2, -90); board(g, e, t); }
     if (who === 'rider') ride(g, t, us[1], 0);
     step(g, idle, DT);
-    const driver = us.find((e) => e.tank), other = who === 'gunner' ? us.find((e) => e.ride) : us.find((e) => e.aboard), q = who === 'driver' ? atWheel(g, driver) : other, aim = who === 'door' ? [t.x - 0.42, t.y + 0.7, t.z - 0.1] : who === 'engine' ? [t.x, t.y + 0.8, t.z - 1.8] : [q.x, q.y + (who === 'driver' ? 0.69 : 0.8), q.z], hit = {};
+    const driver = us.find((e) => e.tank), other = who === 'gunner' ? us.find((e) => e.ride) : us.find((e) => e.aboard), q = who === 'driver' ? atWheel(g, driver) : other, aim = who === 'door' ? [t.x - 0.42, t.y + 0.9, t.z - 0.1] : who === 'engine' ? [t.x, t.y + 0.8, t.z - 1.8] : [q.x, q.y + (who === 'driver' ? 0.69 : 0.8), q.z], hit = {};
     at(g, foe, t.x + dx, t.z + dz); foe.lo = cleanLoadout([...arm, 9, 0, 0, 3]); foe.w = 15; foe[WEAPONS[15].special] = 90;
     for (let i = 0; i < 6; i++) {
       const v = [aim[0] - foe.x, aim[1] - foe.y - eyes(foe), aim[2] - foe.z], yaw = Math.atan2(-v[0], -v[2]), pitch = Math.atan2(v[1], Math.hypot(v[0], v[2]));
