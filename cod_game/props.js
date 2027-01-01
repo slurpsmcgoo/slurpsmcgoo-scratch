@@ -61,6 +61,11 @@ export const SHAPES = [
   { long: 0.44, barrel: 0.7, fat: 0.05, stock: 3, mag: [0.12, 0.16, 0.02, 0.07], own: WALNUT, guard: [0.5, 0.46, 0.115, WALNUT], high: 0.16, bolt: true }, // Codington 700
   { long: 0.5, barrel: 0.76, fat: 0.058, stock: 1, mag: [0.12, 0.2, 0.02, 0.09], own: OLIVE, guard: [0.56, 0.44, 0.14, OLIVE], high: 0.18, bolt: true, legs: true }, // AWCod
   { long: 0.62, barrel: 0.92, fat: 0.075, stock: 1, mag: [0.16, 0.34, 0.03, 0.13], own: SAND.map((v) => v * 0.8), guard: [0.72, 0.5, 0.16, SLATE], high: 0.2, legs: true, brake: true }, // Codrett
+  { long: 0.44, barrel: 0.52, fat: 0.045, stock: 3, mag: [0.1, 0.1, 0.02, 0.07], own: WALNUT, guard: [0.5, 0.52, 0.12, WALNUT], high: 0.16 }, // Cod Garand
+  { long: 0.4, barrel: 0.4, fat: 0.055, stock: 3, mag: [0.16, 0.44, 0.02, 0.06], own: COAL, guard: [0.5, 0.26, 0.11, WALNUT], high: 0.16 }, // Tommy cod
+  { long: 0.44, barrel: 0.72, fat: 0.045, stock: 3, mag: [0.1, 0.12, 0.02, 0.07], own: [0.38, 0.21, 0.11], guard: [0.56, 0.6, 0.11, [0.38, 0.21, 0.11]], high: 0.16, bolt: true }, // Codabiner
+  { long: 0.36, barrel: 0.34, fat: 0.05, stock: 2, mag: [0.2, 0.52, 0, 0.06], own: SLATE, guard: [0.36, 0.2, 0.12, [0.25, 0.17, 0.12]], high: 0.15 }, // MP Cod 40
+  { long: 0.48, barrel: 0.92, fat: 0.05, stock: 3, mag: null, own: [0.5, 0.31, 0.17], guard: [0.7, 0.9, 0.1, [0.5, 0.31, 0.17]], high: 0.15, bayonet: true }, // Codsket
 ];
 const BELTED = [0.86, 0.66, 0.26];
 /** One of them at x, y, z, every piece a cod. on: [muzzle, optic, rail]. load: 0 to 1 how far through changing the clip, kick: 0 to 1 how lately it fired. */
@@ -85,6 +90,7 @@ export function modernGun(list, n, [x, y, z], yaw, pitch, k, on = [0, 0, 0], { l
     if (S.tube) piece(S.guard[0], 0.1, 0, [0.05, 0.05, 0.4], dark, { plain: 1 });
     if (S.top) piece(0.02, 0.15 + out * 0.5, out * 0.4, [0.13, 0.08, 0.78], [0.5, 0.42, 0.24], { wiggle: 0.04 + out, speed: 20 });
     if (S.legs) for (const q of [-1, 1]) piece(S.long + S.barrel * 0.52, -0.1, 0.12 + 0.02 * q, [0.035, 0.04, 0.36], dark, { plain: 1 }, q * 0.05); // two legs, folded
+    if (S.bayonet) piece(mouth + 0.24, 0.0, 0, [0.03, 0.05, 0.56], [0.88, 0.92, 0.97], { plain: 1, flash: 0.08 });
     if (S.brake) { piece(mouth + 0.02, 0.035, 0, [0.15, 0.13, 0.14], dark, { plain: 1 }); piece(mouth + 0.12, 0.035, 0, [0.12, 0.1, 0.1], dark, { plain: 1 }); }
     if (S.bolt) piece(-0.14 - bolt * 0.2, 0.09 + 0.06 * Math.min(1, bolt * 3), 0, [0.045, 0.05, 0.17], CHROME, { plain: 1 }, 0.1);
     if (S.belt) { // open the lid, the empty box drops, a full one goes up, its belt is laid across, the lid shuts, and back with the handle
@@ -182,6 +188,18 @@ export function launcher(list, [x, y, z], yaw, pitch, k, { load = 1, armed = tru
 /** One on its way. */
 export const flyingRocket = (list, at, yaw, pitch, spin, how) => { const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, -Math.sin(yaw)]; rocketOn(list, (d, lift = 0, side = 0) => [at[0] + f[0] * d * 1.6 + r[0] * side, at[1] + f[1] * d * 1.6 + lift, at[2] + f[2] * d * 1.6 + r[2] * side], [yaw, pitch, 0], 1.6, { ...how, spin, open: 1, wiggle: 0.6, speed: 40 }); };
 
+/** A sticky charge: two blocks of pale cod taped together, and a light that blinks slowly. */
+export function charge(list, [x, y, z], yaw, time, k = 1) {
+  for (const q of [-0.07, 0.07]) put(list, [x + Math.cos(yaw) * q * k, y, z - Math.sin(yaw) * q * k], [yaw, 0, 0], [0.16 * k, 0.17 * k, 0.4 * k], [0.86, 0.82, 0.68], { plain: 0.7 });
+  put(list, [x, y, z], [yaw + HALF, 0, 0], [0.1 * k, 0.2 * k, 0.34 * k], [0.14, 0.15, 0.17], { plain: 1 });
+  put(list, [x, y + 0.12 * k, z], [time, 0, 0], [0.06 * k, 0.06 * k, 0.07 * k], [1, 0.14, 0.1], { plain: 1, flash: time % 1 < 0.5 ? 0.8 : 0.05 });
+}
+/** A bottle with a tail of cod burning in its neck. */
+export function bottle(list, [x, y, z], [yaw, pitch], time, k = 1) {
+  const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], at = (d) => [x + f[0] * d * k, y + f[1] * d * k, z + f[2] * d * k];
+  put(list, at(-0.05), [yaw, pitch, 0], [0.2 * k, 0.2 * k, 0.42 * k], [0.25, 0.42, 0.2], { plain: 0.6, flash: 0.1 }); put(list, at(0.22), [yaw, pitch, 0], [0.08 * k, 0.08 * k, 0.26 * k], [0.25, 0.42, 0.2], { plain: 1 });
+  for (let i = 0; i < 3; i++) put(list, at(0.38 + i * 0.06), [yaw + Math.sin(time * 6 + i) * 0.4, pitch + 0.5, 0], [0.13 * k, 0.15 * k, 0.3 * k], i % 2 ? [1, 0.82, 0.3] : [1, 0.45, 0.1], { plain: 1, flash: 0.5, wiggle: 1, speed: 14, phase: i });
+}
 /** A mine where it lies: a Codmore on two little legs, or a bouncing one with only its prongs out of the ground. hop: how high it has jumped. ours: ours to know about. */
 export function drawMine(list, { kind, x, y, z, yaw }, { hop = 0, ours = false, time = 0 } = {}) {
   const [s, c] = [Math.sin(yaw), Math.cos(yaw)], at = (r, u, a) => [x + r * c - a * s, y + u, z - r * s - a * c], green = [0.32, 0.38, 0.22];
@@ -189,7 +207,12 @@ export function drawMine(list, { kind, x, y, z, yaw }, { hop = 0, ours = false, 
     for (const q of [-1, 0, 1]) put(list, at(q * 0.13, 0.27, 0.03 - Math.abs(q) * 0.05), [yaw - q * 0.35 + HALF, 0, 0], [0.09, 0.3, 0.24], green, { plain: 0.6 });
     for (const q of [-0.14, 0.14]) for (const d of [-1, 1]) put(list, at(q, 0.09, d * 0.05), [yaw, d * 0.9 + HALF, 0], [0.025, 0.03, 0.22], [0.16, 0.17, 0.14], { plain: 1 });
     if (ours) for (const q of [-0.55, 0.55]) put(list, at(q * 0.6, 0.3, 0.75), [yaw - q, 0, 0], [0.012, 0.012, 1.2], [1, 0.16, 0.1], { plain: 1, flash: 0.2 });
-  } else {
+  } else if (kind === 7) { // a wide flat one, with a plate on it to be driven over
+    for (const t of [0, HALF, HALF / 2, -HALF / 2]) put(list, [x, y + 0.07, z], [t, 0, 0], [0.5, 0.14, 0.62], green.map((v) => v * 0.9), { plain: 0.8 });
+    for (const t of [0, HALF]) put(list, [x, y + 0.15, z], [t, 0, 0], [0.26, 0.07, 0.3], [0.2, 0.22, 0.16], { plain: 1 });
+    if (ours) put(list, [x, y + 0.26, z], [time, 0, 0], [0.06, 0.06, 0.06], [1, 0.16, 0.1], { plain: 1, flash: 0.4 });
+  } else if (kind === 8) charge(list, [x, y, z], yaw, time);
+  else {
     put(list, [x, y + 0.05 + hop, z], [time * hop * 12, HALF, 0], [0.24, 0.24, 0.26], [0.3, 0.3, 0.24], { plain: 0.6 });
     for (let i = 0; i < 3; i++) put(list, [x + Math.cos(i * 2.1) * 0.05, y + 0.22 + hop, z + Math.sin(i * 2.1) * 0.05], [i * 2.1, HALF - 0.4, 0], [0.018, 0.02, 0.14], [0.5, 0.5, 0.44], { plain: 1 });
     if (ours) put(list, [x, y + 0.3 + hop, z], [time, 0, 0], [0.05, 0.05, 0.05], [1, 0.16, 0.1], { plain: 1, flash: 0.4 });

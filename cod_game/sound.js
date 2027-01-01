@@ -203,6 +203,8 @@ export const modern = gunfire((kind, near, hush) => {
     if (kind === 'cannon') { quiet(8, near * 1.15); tone(150, 48, 0.12, 0.4 * near, 'triangle'); return; }
     return quiet({ pistol: 0, shotgun: 3, dmr: 8, sniper: 8 }[kind], near);
   }
+  if (kind === 'musket') return musket(near);
+  if (['garand', 'tommy', 'karbine', 'mp'].includes(kind)) return war(kind, near);
   const any = 0.96 + Math.random() * 0.08;
   if (kind === 'smg') { clip('gun2', 0.6 * near, 1.18 * any); wet(1700, 0.04, 0.3 * near); }
   if (kind === 'rifle') { clip('gun1', 0.72 * near, 0.86 * any); wet(2700, 0.05, 0.45 * near); tone(150, 46, 0.12, 0.4 * near); }
@@ -567,6 +569,10 @@ export function slap(near) {
   s.connect(v).connect(out);
   s.start();
 }
+/** A flashbang: a hard crack, and if it got you, the ring in your ears. secs: for how long. */
+export const flashbang = gunfire((near, secs) => { clip('gun1', 1.1 * near, 1.25); clip('boom', 0.5 * near, 2.1); wet(6000, 0.08, 1.3 * near); if (secs > 0.3) { tone(4180, 4130, 0.5 + secs, 0.05); tone(2960, 2940, 0.4 + secs * 0.8, 0.025); } });
+/** The detonator. */
+export const press = gunfire((near) => { tone(1900, 1500, 0.03, 0.2 * near, 'square'); setTimeout(() => tone(900, 700, 0.04, 0.2 * near, 'square'), 60); });
 /** Each blade through the air, by its number in BLADES. A wet fish is a slap already. */
 export const swish = gunfire((n, near) => {
   if (!n) return slap(near);
