@@ -66,7 +66,7 @@ export const SHAPES = [
   { long: 0.44, barrel: 0.72, fat: 0.045, stock: 3, mag: [0.1, 0.12, 0.02, 0.07], own: [0.38, 0.21, 0.11], guard: [0.56, 0.6, 0.11, [0.38, 0.21, 0.11]], high: 0.16, bolt: true }, // Codabiner
   { long: 0.36, barrel: 0.34, fat: 0.05, stock: 2, mag: [0.2, 0.52, 0, 0.06], own: SLATE, guard: [0.36, 0.2, 0.12, [0.25, 0.17, 0.12]], high: 0.15 }, // MP Cod 40
   { long: 0.48, barrel: 0.92, fat: 0.05, stock: 3, mag: null, own: [0.5, 0.31, 0.17], guard: [0.7, 0.9, 0.1, [0.5, 0.31, 0.17]], high: 0.15, bayonet: true }, // Codsket
-  { long: 0.24, barrel: 0.3, fat: 0.062, stock: 0, mag: null, own: SLATE, high: 0.13, slide: SLATE, grip: WALNUT, drum: true }, // Codvolver
+  { long: 0.24, barrel: 0.3, fat: 0.062, stock: 0, mag: null, own: [0.6, 0.63, 0.68], high: 0.13, slide: CHROME, grip: WALNUT, drum: true }, // Codvolver
 ];
 const BELTED = [0.86, 0.66, 0.26];
 /** Everything put on the list since `from`, k times as big, about one point. */
@@ -84,7 +84,7 @@ export function modernGun(list, n, [x, y, z], yaw, pitch, k, on = [0, 0, 0], { l
     piece(0, 0, 0, [0.13, 0.15, S.long * 1.9], S.own, eyes); // the frame, which has the face
     if (S.drum) { // six little cod in a ring that turns, and swings out to the side to be filled. The hammer comes back with each shot
       const turn2 = (kick > 0 ? kick * 1.05 : 0) + out * 5;
-      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + turn2; piece(0.05, 0.03 + Math.sin(a) * 0.062 - out * 0.05, 0, [0.07, 0.075, 0.24], i % 2 ? S.slide : dark, { plain: 1 }, Math.cos(a) * 0.062 - out * 0.17); }
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + turn2; piece(0.05, 0.03 + Math.sin(a) * 0.062 - out * 0.05, 0, [0.07, 0.075, 0.24], i % 2 ? [0.3, 0.32, 0.36] : SLATE, { plain: 1 }, Math.cos(a) * 0.062 - out * 0.17); }
       piece(0, 0.125, 0, [0.06, 0.05, S.long * 1.9], S.slide, { plain: 1 }); // over the wheel
       piece(-S.long * 0.95, 0.12 - back, 0.9, [0.035, 0.05, 0.11], dark, { plain: 1 });
       if (out > 0.3) for (let i = 0; i < 3; i++) piece(-0.06 - i * 0.03, -0.2 - out * 0.3 - i * 0.07, 1.2, [0.03, 0.035, 0.1], SHELL, { wiggle: 0.6, speed: 24, phase: i }, -0.14);
