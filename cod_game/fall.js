@@ -23,7 +23,7 @@ export function storeysOf(map) {
     for (const p of mine) { const key = Math.min(nx - 1, Math.floor(((p.b.x - x0) / (x1 - x0)) * nx)) + nx * Math.min(nz - 1, Math.floor(((p.b.z - z0) / (z1 - z0)) * nz)); if (bays.has(key)) bays.get(key).push(p); else bays.set(key, [p]); }
     for (const bay of bays.values()) {
       const a = Math.min(...bay.map(({ b }) => b.x - b.w)), b0 = Math.max(...bay.map(({ b }) => b.x + b.w)), c = Math.min(...bay.map(({ b }) => b.z - b.d)), d0 = Math.max(...bay.map(({ b }) => b.z + b.d)), area = bay.reduce((n, { b }) => n + b.w * b.d * 4, 0);
-      if (area < 14) continue;
+      if (area < 34) continue; // bunkers and dugouts stand
       out.push({ x: (a + b0) / 2, z: (c + d0) / 2, w: (b0 - a) / 2, d: (d0 - c) / 2, h: bay[0].b.h, under: bay[0].b.under, slabs: bay.map((p) => p.of) });
     }
   }
