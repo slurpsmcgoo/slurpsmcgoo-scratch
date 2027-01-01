@@ -160,7 +160,7 @@ Rules:
 - Which guns fire once a pull is `holds` in `arsenal.js`, and `once` in `sim.js`. `input.itself` is auto-fire.
 - What the specials wear has names, not numbers, in `OUTFITS` (`gear.js`), so that `GEAR` can grow.
 - Anything on the home page that fails is caught in `goHome`. Every list needs colours in `LOOKS`, its own or its page's: a test checks.
-- Text in the game: say what it does, in one short plain sentence. A number beats a comparison. No clever asides, no sayings, no list of three for the rhythm of it. Cod puns in names are fine.
+- Text in the game: instructions and settings say what they do in one short plain sentence. Descriptions of guns, blades, zombies and kinds of match keep their clever one-liners: the owner likes them. Cod puns matter most of all: never swap one for a plain word. Don't explain what is obvious from the buttons.
 - My cod (`dressing` in `draw`) shows the blade by itself while one is being picked, and beside the gun otherwise.
 - Level rewards: `REWARDS` in `levels.js` says which level brings what; the things themselves are in `skin.js` (`FINISHES`, `BURSTS`, `GEAR`, `PATTERNS`). Looks only, never a better weapon.
 - Arenas people make: `made.js` turns a plain document (land heights, rock, a list of things) into an arena like those in `maps.js`. `cleanMade` is the only way in and believes nothing; `openMade` builds one and gives it a number worked out from what is in it (`idOf`), which `mapById` then knows for as long as somebody holds on to the arena. Ask `map.doc` whether an arena is one of these: they are left out of zombie records, trophies, saved settings and fight totals. Limits (`BOXES`, `MOST`, `STRIPS`) keep what a stranger sends quick to build, since the server builds it too.

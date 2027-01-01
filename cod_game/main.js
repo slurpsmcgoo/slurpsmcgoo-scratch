@@ -332,7 +332,7 @@ const goHome = (note = '') => {
 /** Everything about a match against bots. */
 function openSolo() {
   mode = 'menu';
-  showMenu('Your own rules', 'Against bots. Pick a difficulty to start.', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave');
+  showMenu('Your own rules', '', ...(SERVER ? ['find'] : []), 'map', 'tune', 'levels', 'spy', 'leave');
   showCrew(true);
 }
 $('solo').addEventListener('click', () => { if (ownRules() && others) { const before = others; own = ''; setRules(before); } openSolo(); });
@@ -359,7 +359,7 @@ function askLevel(list) {
     const rule = LISTS[list].of[0][0];
     setRules({ ...cleanRules(), ...rule, dark: rule.dark ?? +(LISTS[list].dark === 1), ...(LISTS[list].some ? { silly: someSilly(LISTS[list].some) } : {}), ...saved(ownKey()), ...(plain ? {} : tackle ? { kits: 2, ...(rule.hard ? { hard: 1 } : {}) } : { mode: rule.mode }) });
   }
-  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'lights' ? 'Pitch dark. You only have a light if it’s on your gun, and everyone can see it. ' : list === 'gilled' ? 'Everyone wears a ghillie suit. Stay still to stay hidden. ' : tackle ? `Pick two guns and two kinds of grenade.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Join any online match. ' :  kin === 'small' ? `${kind === list ? 'A different one each match.' : `${LISTS[kind].says}.`} ` : ''}${tackle ? '' : 'Pick how good the bots are.'}`, ...(list !== 'any' ? ['cday'] : []), ...(alone && !sides ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
+  showMenu(list === 'any' ? 'Play' : landing ? 'Assault' : LISTS[list].name, `${sides ? `${PLACES[list]} ` : list === 'lights' ? 'Pitch dark. You only have a light if it’s on your gun, and everyone can see it. ' : list === 'gilled' ? 'Everyone wears a ghillie suit. Stay still to stay hidden. ' : tackle ? `Pick two guns and two kinds of grenade.${list === 'hardbox' ? ' No crosshair, no aim help, less health.' : ''}` : list === 'any' ? 'Join any online match. ' :  kin === 'small' ? `${kind === list ? 'A different one each match.' : `${LISTS[kind].says}.`} ` : ''}`, ...(list !== 'any' ? ['cday'] : []), ...(alone && !sides ? ['map'] : []), ...(alone ? ['tune'] : []), 'going', 'levels', 'leave');
   viewing = watching; // nobody to wait for, and nobody to be
   $('cday-alone').hidden = watching;
   showCrew(alone && !watching);
@@ -447,7 +447,7 @@ function showLatest() {
   const [c, , icon] = LOOKS[k] ?? LOOKS[family(k)] ?? LOOKS.quick, { name, kind } = LISTS[k]; // one kind of All Gilled Up looks like the rest of it
   Object.assign($('latest'), { innerHTML: `<i style="--c:${c}">${icon}</i><span>${name}${kind && kind !== name ? `: ${kind.toLowerCase()}` : ''}<small>What you played last</small></span>` }).dataset.q = k;
 }
-$('lists-too').innerHTML = `<button type="button" id="realistic" style="--c:#5f8f8c"><i>${codIcon('#6b5c36')}</i><span>Cod Life<small>Live as a real cod</small></span></button><button type="button" id="curious" style="--c:#86b5a4"><i>${codIcon('#3b5fa8')}</i><span>Cod Life Trivia<small>Cod Life with quiz questions</small></span></button>`;
+$('lists-too').innerHTML = `<button type="button" id="realistic" style="--c:#5f8f8c"><i>${codIcon('#6b5c36')}</i><span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4"><i>${codIcon('#3b5fa8')}</i><span>Cod Life Trivia<small>Cod Life with quiz questions</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
 /** trivia: with bottles on the bottom, and questions in them. */
 function codLife(trivia = false) {
@@ -2027,10 +2027,10 @@ function showSkin() {
   const s = skin ?? THEMES[0][1], level = rank(), next = nextReward(level);
   const pick = (id, name, list, at) => `<label><span>${name}</span><select data-k="${id}">${list.map((n, i) => (id === 'build' || i === at || may({ [id]: i }, level) ? `<option value="${i}"${i === at ? ' selected' : ''}>${n}</option>` : '')).join('')}</select></label>`;
   $('skin').innerHTML = `${levelCard()}${owner() ? `<button type="button" class="alt" id="master" role="switch" aria-checked="${master}">Owner: everything unlocked, ${master ? 'on' : 'off'}</button>` : ''}<div id="themes"><button type="button" data-t="-1" aria-pressed="${!skin}">${codIcon(css(TINTS[0]))}Default</button>${THEMES.map(([n, t], i) => `<button type="button" data-t="${i}" aria-pressed="${wearing(t)}">${codIcon(t.body)}${n}</button>`).join('')}</div>
-    <p class="prizes">${next ? `Next, at level ${next[0]}: ${rewardName(next)}.` : 'You’ve unlocked everything levels give.'}</p>
+    <p class="prizes">${next ? `Next, at level ${next[0]}: ${rewardName(next)}.` : 'You have everything levels bring. Good cod.'}</p>
     <div id="slots" role="group" aria-label="What goes with it">${SLOTS.map(([part, name, list]) => `<button type="button" data-slot="${part}" aria-expanded="${slot === part}">${codIcon(swatch(part, s[part] ?? 0))}<span><small>${name}</small>${nameOf(list[s[part] ?? 0])}</span></button>`).join('')}</div>
     <div class="shelf" id="rewards" role="radiogroup" aria-label="${SLOTS.find(([p]) => p === slot)[1]}">${choices(level).map(([i, need]) => `<button type="button" role="radio" data-r="${slot}:${i}" ${need ? 'disabled ' : ''}aria-checked="${(s[slot] ?? 0) === i}">${codIcon(need ? '#4a5560' : swatch(slot, i))}${nameOf(SLOTS.find(([p]) => p === slot)[2][i])}${need ? `<small>${need}</small>` : ''}</button>`).join('')}</div>
-    ${slot === 'blade' ? `<p class="prizes">${BLADES[s.blade ?? 0].name}: ${BLADES[s.blade ?? 0].says}. In ranked matches every blade hits the same as the wet fish.</p>` : ''}
+    ${slot === 'blade' ? `<p class="prizes">${BLADES[s.blade ?? 0].name}: ${BLADES[s.blade ?? 0].says}. In ranked matches it only looks and sounds different, and hits like a wet fish.</p>` : ''}
     <h2>Tattoo</h2>
     <div class="shelf inks" id="tattoos" role="radiogroup" aria-label="Tattoo">${TATTOOS.map((n, i) => `<button type="button" role="radio" data-ink="tattoo:${i}" aria-checked="${(s.tattoo ?? 0) === i}">${i ? `<img alt="" src="${inkPicture(i, INKS[s.ink ?? 0][1])}">` : '<i></i>'}${n}</button>`).join('')}</div>
     ${s.tattoo ? `<div class="pick dots" role="radiogroup" aria-label="Ink">${INKS.map(([n, c], i) => `<button type="button" role="radio" data-ink="ink:${i}" aria-checked="${(s.ink ?? 0) === i}" aria-label="${n}" style="--c:${c}"></button>`).join('')}</div><div class="pick" role="radiogroup" aria-label="Where">${SPOTS.map((n, i) => `<button type="button" role="radio" data-ink="spot:${i}" aria-checked="${(s.spot ?? 0) === i}">${n}</button>`).join('')}</div>` : ''}
@@ -2267,7 +2267,7 @@ function showMades() {
   box.innerHTML = `${net ? '' : '<button type="button" class="big" data-m="new">Make an arena</button>'}
     ${s ? `<form><b>${s.sid ? 'Update' : 'Share'} your arena</b>${ALPHA ? '<small>This is a test build, so it can’t share. It is safe on this device.</small>' : account ? `<input name="name" minlength="3" maxlength="24" aria-label="Name" autocomplete="off" required><label><input type="checkbox" name="open"${s.shared === false ? '' : ' checked'}>Everyone can find and play it</label><button class="big">${s.sid ? 'Update it' : 'Share it'}</button>` : '<small>An account keeps your arenas, and lets others find them. It is free, and needs no email.</small><button type="button" class="big" data-m="in">Sign in or sign up</button>'}<button type="button" data-m="later">Not now</button></form>` : ''}
     <div class="orders" role="radiogroup" aria-label="Which">${Object.entries(ORDERS).map(([k, [n]]) => `<button type="button" role="radio" data-o="${k}" aria-checked="${k === madeBy}">${n}</button>`).join('')}</div>
-    ${!mades && !list.length ? '<p>Fetching…</p>' : list.length ? `<ul>${list.slice(0, many).map(card).join('')}</ul>${list.length > many ? '<button type="button" data-m="more">Show more</button>' : ''}` : `<p>${mine ? 'You haven’t made any yet.' : 'Nobody has shared one yet.'}</p>`}`;
+    ${!mades && !list.length ? '<p>Fetching…</p>' : list.length ? `<ul>${list.slice(0, many).map(card).join('')}</ul>${list.length > many ? '<button type="button" data-m="more">Show more</button>' : ''}` : `<p>${mine ? 'You haven’t made any yet.' : 'Nobody has shared one yet. Yours could be the first.'}</p>`}`;
   if (s && account && !ALPHA) box.querySelector('[name=name]').value = s.doc.name;
   showMades.list = list;
   wanting.length = 0;
@@ -3001,7 +3001,7 @@ function sixSays(me) {
 }
 function sixNews({ what }) {
   const ours = fly || !self().team;
-  if (what === 'alarm') { sound.horn(false); banner('The alarm is up', ours ? 'They know where you are, and more are coming' : 'There are six of them. Stop them!'); }
+  if (what === 'alarm') { sound.horn(false); banner('The alarm is up', ours ? 'Their guns can see you now, and every rank comes with a fife' : 'Six of them. After them!'); }
   if (what === 'clear') { sound.horn(true); banner('The guns are silent', ours ? 'Get to the jetty for your copter out' : 'They’re heading for the jetty. Stop them'); }
   if (what === 'away') { sound.horn(!!ours); banner(ours ? 'We’re out of here' : 'They got away', ''); }
   if (what === 'lift') { sound.horn(true); banner(ours ? 'Hold the jetty' : 'They are at the jetty', ours ? `${LIFT} seconds. The copter is on its way` : `${LIFT} seconds until they escape`); }

@@ -51,7 +51,7 @@ export const OPTIONS = [
 const TIGHT = { mode: 'solo', arms: 1 | 2 | 4 | 8 | 16 | 128, few: 1, back: 30, copter: 0, salvo: 0, kegs: 0, dig: 0, streaks: 0 };
 export const RANKED = {
   duel: { name: 'Duel', least: 2, most: 2, says: 'First to 10, one on one', rules: { ...TIGHT, goal: 10, time: 5, cods: 2 }, maps: ['light', 'wreck', 'roofs', 'quarry', 'arena', 'caves', 'sewer', 'market', 'cannery', 'reef'] },
-  school: { name: 'Cod School', least: 2, most: 8, says: 'Cod trivia and guns. First to 10', rules: { mode: 'school', kegs: 0, dig: 0, goal: 10, time: 15, cods: 7 }, maps: ['sewer', 'caves', 'arena', 'quarry', 'light', 'wreck', 'roofs', 'market', 'cannery', 'reef'] },
+  school: { name: 'Cod School', least: 2, most: 8, says: 'Know your cod. First to 10', rules: { mode: 'school', kegs: 0, dig: 0, goal: 10, time: 15, cods: 7 }, maps: ['sewer', 'caves', 'arena', 'quarry', 'light', 'wreck', 'roofs', 'market', 'cannery', 'reef'] },
   dm: { name: 'Deathmatch', least: 3, most: 8, says: 'Every cod for itself, first to 15', rules: { ...TIGHT, goal: 15, time: 10, cods: 7 }, maps: ['sewer', 'caves', 'arena', 'quarry', 'light', 'wreck', 'roofs', 'rig', 'terraces', 'trenches'] },
 };
 export const PRESETS = [

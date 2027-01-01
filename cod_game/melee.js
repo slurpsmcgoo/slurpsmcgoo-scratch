@@ -3,13 +3,13 @@
 /** reach: metres. every: seconds between. hurt: of five. back: fatal from behind? push: how far it throws them. lunge: how far it takes you. cuts: does it cut
  *  clean, as a plate does? guard: how long its own swing stops another's, if longer than WIND. once: breaks on the first one it hits. at: how many slaps win it. */
 export const BLADES = [
-  { name: 'Wet fish', says: 'Two hits, or one from behind', reach: 2.4, every: 0.55, hurt: 3, back: true, push: 0.7, lunge: 4, at: 0 },
-  { name: 'Codtana', says: 'Longer reach, slower swing', reach: 3.2, every: 0.9, hurt: 3.5, back: true, push: 0.25, lunge: 6, cuts: true, at: 10 },
-  { name: 'Codgel', says: 'Knocks people back a long way. Low damage', reach: 2.4, every: 0.85, hurt: 2, push: 2.3, lunge: 3, at: 20 },
-  { name: 'Nunchucod', says: 'Very fast. Three hits', reach: 2.1, every: 0.27, hurt: 1.7, push: 0.2, lunge: 2.4, at: 35 },
-  { name: 'Frozen fillet', says: 'Huge damage, but it breaks after one hit until you respawn', reach: 2.3, every: 1.05, hurt: 4.6, back: true, push: 1.1, lunge: 4, once: true, at: 55 },
-  { name: 'Codkri', says: 'Fast, with short reach. Two hits', reach: 2, every: 0.42, hurt: 2.6, back: true, push: 0.15, lunge: 5.5, cuts: true, at: 75 },
-  { name: 'Codsaber', says: 'Best at blocking, and stops bullets while you swing. Slow', reach: 2.8, every: 0.95, hurt: 3, push: 0.3, lunge: 4, cuts: true, guard: 0.28, at: 100 },
+  { name: 'Wet fish', says: 'What everybody has. Two slaps, or one from behind', reach: 2.4, every: 0.55, hurt: 3, back: true, push: 0.7, lunge: 4, at: 0 },
+  { name: 'Codtana', says: 'Reaches further, swings slower, cuts clean', reach: 3.2, every: 0.9, hurt: 3.5, back: true, push: 0.25, lunge: 6, cuts: true, at: 10 },
+  { name: 'Codgel', says: 'Throws them back a long way. Weak, but good near an edge', reach: 2.4, every: 0.85, hurt: 2, push: 2.3, lunge: 3, at: 20 },
+  { name: 'Nunchucod', says: 'Quick and light: three hits, and no harm in a miss', reach: 2.1, every: 0.27, hurt: 1.7, push: 0.2, lunge: 2.4, at: 35 },
+  { name: 'Frozen fillet', says: 'One blow that nearly always does it. Then it is in pieces, until you are back', reach: 2.3, every: 1.05, hurt: 4.6, back: true, push: 1.1, lunge: 4, once: true, at: 55 },
+  { name: 'Codkri', says: 'Short, bent and quick. Two cuts, if you can get that close', reach: 2, every: 0.42, hurt: 2.6, back: true, push: 0.15, lunge: 5.5, cuts: true, at: 75 },
+  { name: 'Codsaber', says: 'A blade of hot light. The best there is at blocking, bullets too while you swing it. Slow to come round again', reach: 2.8, every: 0.95, hurt: 3, push: 0.3, lunge: 4, cuts: true, guard: 0.28, at: 100 },
 ];
 // What a blade can be dressed in: a skin like a cod's, and how much it glows. Looks only. at: how many slaps win it. Lists only grow at the end.
 const dye = (name, at, body, belly, marks, fins, pattern, glow = 0) => ({ name, at, glow, skin: { body, belly, marks, fins, eyes: '#ffffff', pattern, build: 0, gear: 0 } });

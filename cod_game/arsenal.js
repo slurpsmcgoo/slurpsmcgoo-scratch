@@ -9,31 +9,31 @@ const slope = (d, [near, far, up, down]) => up + (down - up) * Math.max(0, Math.
  *  hip and aim: how far it may stray, in radians, and climb: how much more for each shot of a burst. kick: how it jumps. pellets: a shotgun's.
  *  look: how it is drawn (`modernGun` in props.js). */
 export const ARMS = [
-  { name: 'MP Cod5', says: 'Accurate and easy to control', kind: 'smg', clip: 30, spare: 6, every: 0.075, load: 2, speed: 400, hurt: [14, 40, 0.62, 0.36], hip: 0.036, aim: 0.012, climb: 0.0022, kick: 0.7 },
-  { name: 'Codtor .45', says: 'Very fast. Best up close', kind: 'smg', clip: 25, spare: 7, every: 0.05, load: 1.8, speed: 285, hurt: [10, 28, 0.64, 0.3], hip: 0.036, aim: 0.013, climb: 0.0018, kick: 0.6 },
-  { name: 'M4 Codbine', says: 'A good all-rounder', kind: 'rifle', clip: 30, spare: 5, every: 0.082, load: 2.2, speed: 880, hurt: [35, 85, 0.7, 0.52], hip: 0.05, aim: 0.007, climb: 0.0027, kick: 0.9 },
-  { name: 'AK Cod7', says: 'Hits harder than the M4, kicks more', kind: 'rifle', clip: 30, spare: 5, every: 0.1, load: 2.5, speed: 715, hurt: [30, 75, 0.9, 0.64], hip: 0.056, aim: 0.009, climb: 0.0038, kick: 1.4 },
-  { name: 'SCARcod-H', says: 'Two hits at any range. Only 20 rounds', kind: 'rifle', clip: 20, spare: 5, every: 0.105, load: 2.6, speed: 780, hurt: [45, 110, 1.25, 1.25], hip: 0.066, aim: 0.007, climb: 0.0075, kick: 1.9 },
-  { name: 'Mk 14 Codder', says: 'Two hits. Good at medium and long range', kind: 'dmr', clip: 20, spare: 4, every: 0.29, load: 2.6, speed: 850, hurt: [80, 160, 1.9, 1.5], hip: 0.085, aim: 0.0025, climb: 0.006, kick: 2.4 },
-  { name: 'SR-2Cod5', says: 'One or two hits at very long range', kind: 'dmr', clip: 10, spare: 5, every: 0.38, load: 2.8, speed: 790, hurt: [90, 170, 2.6, 2], hip: 0.11, aim: 0.0012, climb: 0.01, kick: 3.2 },
-  { name: 'Codington 870', says: 'Hits hardest of the shotguns. Slow to fire', kind: 'shotgun', clip: 7, spare: 5, every: 0.8, load: 3, speed: 400, pellets: 9, hurt: [8, 26, 0.67, 0.12], hip: 0.07, aim: 0.045, climb: 0, kick: 3.6 },
-  { name: 'Codnelli M4', says: 'Weaker than the pump, but three times as fast', kind: 'shotgun', clip: 6, spare: 6, every: 0.27, load: 2.8, speed: 400, pellets: 8, hurt: [7, 24, 0.53, 0.1], hip: 0.075, aim: 0.05, climb: 0.004, kick: 2.8 },
-  { name: 'Codlock 17', says: '17 rounds. Easy to handle', kind: 'pistol', clip: 17, spare: 4, every: 0.12, load: 1.4, speed: 375, hurt: [14, 40, 0.9, 0.5], hip: 0.03, aim: 0.01, climb: 0.003, kick: 1 },
-  { name: 'Codt 1911', says: '8 heavy rounds. Works well with a silencer', kind: 'pistol', clip: 8, spare: 6, every: 0.17, load: 1.4, speed: 255, hurt: [16, 38, 1.3, 0.85], hip: 0.034, aim: 0.009, climb: 0.005, kick: 1.6 },
-  { name: 'Codetta 93', says: 'Very fast, runs out quickly', kind: 'pistol', clip: 20, spare: 5, every: 0.055, load: 1.6, speed: 375, hurt: [10, 28, 0.6, 0.32], hip: 0.04, aim: 0.016, climb: 0.005, kick: 0.9 },
-  { name: 'Desert Codgle', says: 'Two hits. 7 rounds and a big kick', kind: 'pistol', clip: 7, spare: 5, every: 0.42, load: 1.8, speed: 470, hurt: [18, 45, 1.9, 1.25], hip: 0.055, aim: 0.007, climb: 0.02, kick: 3, noise: 'cannon' },
-  { name: 'Cod90', says: '50 rounds before you have to reload', kind: 'smg', clip: 50, spare: 4, every: 0.067, load: 2.7, speed: 715, hurt: [14, 36, 0.58, 0.36], hip: 0.035, aim: 0.012, climb: 0.002, kick: 0.6 },
-  { name: 'M2Cod9', says: '100 rounds. Steady if you keep still, slow to reload', kind: 'lmg', clip: 100, spare: 2, every: 0.075, load: 5.2, speed: 915, hurt: [40, 100, 0.68, 0.54], hip: 0.075, aim: 0.0105, climb: 0.0024, kick: 1, belt: true },
-  { name: 'PKCod', says: '75 rounds that hit harder than the M2Cod9’s', kind: 'lmg', clip: 75, spare: 2, every: 0.096, load: 5.6, speed: 825, hurt: [45, 110, 0.88, 0.7], hip: 0.09, aim: 0.011, climb: 0.0034, kick: 1.5, belt: true },
-  { name: 'RPCod', says: '45 rounds. Lighter and quicker to reload than the belt-fed ones', kind: 'lmg', clip: 45, spare: 4, every: 0.092, load: 3.1, speed: 745, hurt: [35, 90, 0.84, 0.64], hip: 0.066, aim: 0.0085, climb: 0.0036, kick: 1.3 },
-  { name: 'Codington 700', says: 'One hit, then work the bolt', kind: 'sniper', clip: 5, spare: 6, every: 1.1, load: 2.8, speed: 900, hurt: [150, 250, 4, 3.8], hip: 0.15, aim: 0.0012, climb: 0, kick: 3.6, bolt: true },
-  { name: 'AWCod', says: 'One hit, even through a cod shield. Slower bolt', kind: 'sniper', clip: 5, spare: 5, every: 1.45, load: 3.2, speed: 940, hurt: [200, 300, 7, 7], hip: 0.17, aim: 0.0007, climb: 0, kick: 4.4, bolt: true },
-  { name: 'Codrett .50', says: 'Shoots through walls. Very heavy', kind: 'sniper', clip: 8, spare: 3, every: 0.95, load: 4, speed: 850, hurt: [200, 300, 7, 7], hip: 0.22, aim: 0.0012, climb: 0.012, kick: 6.5, pierce: true, weight: 0.66 },
-  { name: 'Cod Garand', says: '8 rounds. Pings when it’s empty', kind: 'dmr', old: true, clip: 8, spare: 7, every: 0.21, load: 1.8, speed: 850, hurt: [45, 120, 1.5, 1.15], hip: 0.07, aim: 0.0045, climb: 0.008, kick: 2.2, noise: 'garand' },
-  { name: 'Tommy cod', says: 'Hits hard for a submachine cod. Slow to reload', kind: 'smg', old: true, clip: 30, spare: 5, every: 0.086, load: 2.6, speed: 285, hurt: [12, 34, 0.76, 0.38], hip: 0.042, aim: 0.0145, climb: 0.0028, kick: 0.9, noise: 'tommy' },
-  { name: 'Codabiner 98', says: 'One hit up close, two at long range', kind: 'sniper', old: true, scoped: true, clip: 5, spare: 7, every: 1.2, load: 2.7, speed: 760, hurt: [60, 140, 3.9, 3], hip: 0.12, aim: 0.0016, climb: 0, kick: 3.2, bolt: true, noise: 'karbine' },
-  { name: 'MP Cod 40', says: 'Slow-firing and easy to control', kind: 'smg', old: true, clip: 32, spare: 5, every: 0.118, load: 2.2, speed: 380, hurt: [15, 40, 0.8, 0.5], hip: 0.032, aim: 0.0105, climb: 0.0018, kick: 0.7, noise: 'mp' },
-  { name: 'Codsket', says: 'One shot, then 9 seconds to reload. Has a bayonet', kind: 'sniper', old: true, clip: 1, spare: 24, every: 0.5, load: 9, speed: 450, hurt: [28, 75, 5, 2.4], hip: 0.055, aim: 0.012, climb: 0, kick: 3.8, noise: 'musket', stab: true },
+  { name: 'MP Cod5', says: 'Steady, quick to turn, and easy to hold down', kind: 'smg', clip: 30, spare: 6, every: 0.075, load: 2, speed: 400, hurt: [14, 40, 0.62, 0.36], hip: 0.036, aim: 0.012, climb: 0.0022, kick: 0.7 },
+  { name: 'Codtor .45', says: 'Empties itself in a second and a quarter. Be close', kind: 'smg', clip: 25, spare: 7, every: 0.05, load: 1.8, speed: 285, hurt: [10, 28, 0.64, 0.3], hip: 0.036, aim: 0.013, climb: 0.0018, kick: 0.6 },
+  { name: 'M4 Codbine', says: 'Good at everything, best at nothing', kind: 'rifle', clip: 30, spare: 5, every: 0.082, load: 2.2, speed: 880, hurt: [35, 85, 0.7, 0.52], hip: 0.05, aim: 0.007, climb: 0.0027, kick: 0.9 },
+  { name: 'AK Cod7', says: 'Three hits instead of four, if you can hold it down', kind: 'rifle', clip: 30, spare: 5, every: 0.1, load: 2.5, speed: 715, hurt: [30, 75, 0.9, 0.64], hip: 0.056, aim: 0.009, climb: 0.0038, kick: 1.4 },
+  { name: 'SCARcod-H', says: 'Two hits, near or far. Twenty in the clip, so count', kind: 'rifle', clip: 20, spare: 5, every: 0.105, load: 2.6, speed: 780, hurt: [45, 110, 1.25, 1.25], hip: 0.066, aim: 0.007, climb: 0.0075, kick: 1.9 },
+  { name: 'Mk 14 Codder', says: 'Two hits as fast as you can pull the trigger', kind: 'dmr', clip: 20, spare: 4, every: 0.29, load: 2.6, speed: 850, hurt: [80, 160, 1.9, 1.5], hip: 0.085, aim: 0.0025, climb: 0.006, kick: 2.4 },
+  { name: 'SR-2Cod5', says: 'One hit, one cod, as far as you can see', kind: 'dmr', clip: 10, spare: 5, every: 0.38, load: 2.8, speed: 790, hurt: [90, 170, 2.6, 2], hip: 0.11, aim: 0.0012, climb: 0.01, kick: 3.2 },
+  { name: 'Codington 870', says: 'A pump, nine pellets, and nobody left in the doorway', kind: 'shotgun', clip: 7, spare: 5, every: 0.8, load: 3, speed: 400, pellets: 9, hurt: [8, 26, 0.67, 0.12], hip: 0.07, aim: 0.045, climb: 0, kick: 3.6 },
+  { name: 'Codnelli M4', says: 'Loads itself. Weaker than the pump, and three times as fast', kind: 'shotgun', clip: 6, spare: 6, every: 0.27, load: 2.8, speed: 400, pellets: 8, hurt: [7, 24, 0.53, 0.1], hip: 0.075, aim: 0.05, climb: 0.004, kick: 2.8 },
+  { name: 'Codlock 17', says: 'Seventeen in the clip, and light', kind: 'pistol', clip: 17, spare: 4, every: 0.12, load: 1.4, speed: 375, hurt: [14, 40, 0.9, 0.5], hip: 0.03, aim: 0.01, climb: 0.003, kick: 1 },
+  { name: 'Codt 1911', says: 'Eight fat slow ones, which a silencer hardly weakens', kind: 'pistol', clip: 8, spare: 6, every: 0.17, load: 1.4, speed: 255, hurt: [16, 38, 1.3, 0.85], hip: 0.034, aim: 0.009, climb: 0.005, kick: 1.6 },
+  { name: 'Codetta 93', says: 'A pistol that thinks it is a machine gun', kind: 'pistol', clip: 20, spare: 5, every: 0.055, load: 1.6, speed: 375, hurt: [10, 28, 0.6, 0.32], hip: 0.04, aim: 0.016, climb: 0.005, kick: 0.9 },
+  { name: 'Desert Codgle', says: 'A hand cannon. Two hits, seven tries, and sore fins', kind: 'pistol', clip: 7, spare: 5, every: 0.42, load: 1.8, speed: 470, hurt: [18, 45, 1.9, 1.25], hip: 0.055, aim: 0.007, climb: 0.02, kick: 3, noise: 'cannon' },
+  { name: 'Cod90', says: 'Fifty in the clip, lying on top of it. Never seems to end', kind: 'smg', clip: 50, spare: 4, every: 0.067, load: 2.7, speed: 715, hurt: [14, 36, 0.58, 0.36], hip: 0.035, aim: 0.012, climb: 0.002, kick: 0.6 },
+  { name: 'M2Cod9', says: 'A belt of a hundred. Lie in wait, and nobody crosses', kind: 'lmg', clip: 100, spare: 2, every: 0.075, load: 5.2, speed: 915, hurt: [40, 100, 0.68, 0.54], hip: 0.075, aim: 0.0105, climb: 0.0024, kick: 1, belt: true },
+  { name: 'PKCod', says: 'Slower, and every one hurts. A belt of seventy-five', kind: 'lmg', clip: 75, spare: 2, every: 0.096, load: 5.6, speed: 825, hurt: [45, 110, 0.88, 0.7], hip: 0.09, aim: 0.011, climb: 0.0034, kick: 1.5, belt: true },
+  { name: 'RPCod', says: 'Half a rifle, half a machine gun. Forty-five, and a clip to change', kind: 'lmg', clip: 45, spare: 4, every: 0.092, load: 3.1, speed: 745, hurt: [35, 90, 0.84, 0.64], hip: 0.066, aim: 0.0085, climb: 0.0036, kick: 1.3 },
+  { name: 'Codington 700', says: 'A bolt to work after every shot. One hit is enough, so take your time', kind: 'sniper', clip: 5, spare: 6, every: 1.1, load: 2.8, speed: 900, hurt: [150, 250, 4, 3.8], hip: 0.15, aim: 0.0012, climb: 0, kick: 3.6, bolt: true },
+  { name: 'AWCod', says: 'Slower than the other bolt, and goes through a cod shield as well as the cod', kind: 'sniper', clip: 5, spare: 5, every: 1.45, load: 3.2, speed: 940, hurt: [200, 300, 7, 7], hip: 0.17, aim: 0.0007, climb: 0, kick: 4.4, bolt: true },
+  { name: 'Codrett .50', says: 'Goes through walls, and whoever is behind them. You can hardly swim with it, and it kicks like a horse mackerel', kind: 'sniper', clip: 8, spare: 3, every: 0.95, load: 4, speed: 850, hurt: [200, 300, 7, 7], hip: 0.22, aim: 0.0012, climb: 0.012, kick: 6.5, pierce: true, weight: 0.66 },
+  { name: 'Cod Garand', says: 'Eight hard ones, and a ping when they are gone', kind: 'dmr', old: true, clip: 8, spare: 7, every: 0.21, load: 1.8, speed: 850, hurt: [45, 120, 1.5, 1.15], hip: 0.07, aim: 0.0045, climb: 0.008, kick: 2.2, noise: 'garand' },
+  { name: 'Tommy cod', says: 'Heavy, slow to change, and it hits like a door', kind: 'smg', old: true, clip: 30, spare: 5, every: 0.086, load: 2.6, speed: 285, hurt: [12, 34, 0.76, 0.38], hip: 0.042, aim: 0.0145, climb: 0.0028, kick: 0.9, noise: 'tommy' },
+  { name: 'Codabiner 98', says: 'A bolt and five. One hit close by, two from further off', kind: 'sniper', old: true, scoped: true, clip: 5, spare: 7, every: 1.2, load: 2.7, speed: 760, hurt: [60, 140, 3.9, 3], hip: 0.12, aim: 0.0016, climb: 0, kick: 3.2, bolt: true, noise: 'karbine' },
+  { name: 'MP Cod 40', says: 'Slow and steady. Easier to hold on somebody than anything new', kind: 'smg', old: true, clip: 32, spare: 5, every: 0.118, load: 2.2, speed: 380, hurt: [15, 40, 0.8, 0.5], hip: 0.032, aim: 0.0105, climb: 0.0018, kick: 0.7, noise: 'mp' },
+  { name: 'Codsket', says: 'One ball, and then nine seconds of loading. Slap with the codonet on it meanwhile. It was the best there was in 1815', kind: 'sniper', old: true, clip: 1, spare: 24, every: 0.5, load: 9, speed: 450, hurt: [28, 75, 5, 2.4], hip: 0.055, aim: 0.012, climb: 0, kick: 3.8, noise: 'musket', stab: true },
 ];
 /** Does it keep firing while the trigger is held? The others fire once for each pull. */
 export const holds = (i) => ['smg', 'rifle', 'lmg'].includes(ARMS[i]?.kind) || ARMS[i]?.kind === 'pistol' && ARMS[i].every < 0.1;
@@ -48,24 +48,24 @@ export const familyOf = (i) => (ARMS[i].old ? 'old' : ARMS[i].kind);
 export const PRIMARY = ARMS.map((_, i) => i).filter((i) => ARMS[i].kind !== 'pistol').sort((p, q) => Object.keys(KINDS_OF).indexOf(familyOf(p)) - Object.keys(KINDS_OF).indexOf(familyOf(q)) || p - q), SIDEARM = ARMS.map((_, i) => i).filter((i) => ARMS[i].kind === 'pistol');
 
 /** What can be put on: a muzzle, an optic, and something under the barrel. Each has a price. */
-export const MUZZLES = [{ name: 'Bare gills', what: 'Nothing', says: 'Loud, full range' }, { name: 'Hushcod', what: 'Silencer', says: 'Much quieter, with almost no flash. Less damage at long range' }];
-export const OPTICS = [{ name: 'Fish eyes', what: 'Iron sights', says: 'Nothing in the way' }, { name: 'Red codeye', what: 'Red dot', says: 'A little zoom, and steadier when you aim' }, { name: 'Codscope', what: '4× scope', says: '4× zoom and steadiest when you aim. Slower to raise, and worse from the hip' }, { name: 'Night codeye', what: 'Night vision, 4×', says: 'See in the dark without a light, but only through the scope' }];
+export const MUZZLES = [{ name: 'Bare gills', what: 'Nothing', says: 'Loud, full range' }, { name: 'Hushcod', what: 'Silencer', says: 'A cough instead of a bang, and hardly a flash. Less damage at long range' }];
+export const OPTICS = [{ name: 'Fish eyes', what: 'Iron sights', says: 'Nothing in the way' }, { name: 'Red codeye', what: 'Red dot', says: 'A little zoom, and steadier when you aim' }, { name: 'Codscope', what: '4× scope', says: '4× zoom and steadiest when you aim. Slower to raise, and worse from the hip' }, { name: 'Night codeye', what: 'Night vision, 4×', says: 'Everything as clear as day, in green, and nobody can tell. But only through the scope' }];
 export const RAILS = [{ name: 'Clean belly', what: 'Nothing', says: 'Nothing fitted' }, { name: 'Cod liver laser', what: 'Laser', says: 'Much more accurate from the hip. Guards see it from further off' }, { name: 'Lanterncod', what: 'Flashlight', says: 'Lights the way and dazzles people, but gives you away. Always on in Lights Out' }];
 /** What can be loaded. Shotguns have two of their own, in the places of the first two. bore: how much likelier it goes through a wall. */
 export const AMMO = [{ name: 'Fresh cod', what: 'Normal', says: 'No special effect' }, { name: 'Cod piercing', what: 'Armour piercing', says: 'Goes through thin walls more often. A little less damage' },
   { name: 'Hollow cod', what: 'Hollow point', says: 'More damage up close, much less at range. Never goes through walls' }, { name: 'Glow-worm', what: 'Tracer', says: 'Glowing bullets. More accurate from the hip, but everyone sees where you are' }];
-export const SHOT = [{ name: 'Cod roe', what: 'Buckshot', says: 'Lots of small pellets' }, { name: 'One big egg', what: 'Slug', says: 'One heavy bullet with a rifle’s range' }];
+export const SHOT = [{ name: 'Cod roe', what: 'Buckshot', says: 'Lots of small pellets' }, { name: 'One big egg', what: 'Slug', says: 'A single heavy one: no cloud, but it reaches as far as a rifle. Aim' }];
 /** The grenades, and what else goes in a pouch. many: how many of each. mine: set down. stick: stays where it lands until you set it off. */
 export const NADES = [
-  { name: 'Frag roe', what: 'Frag', many: 2, says: 'Biggest blast. Walls stop it' },
-  { name: 'High-explocod', what: 'High explosive', many: 2, says: 'Smaller blast that knocks down walls' },
+  { name: 'Frag roe', what: 'Frag', many: 2, says: 'Bursts into a thousand sharp little eggs. Reaches furthest, but walls stop it' },
+  { name: 'High-explocod', what: 'High explosive', many: 2, says: 'Smaller, and goes through walls by removing them. Two of them do for a big gun' },
   { name: 'White phosphocod', what: 'White phosphorus', many: 2, says: 'Burning smoke for 8 seconds' },
   { name: 'Smoked cod', what: 'Smoke', many: 3, says: 'Blocks the view for 15 seconds' },
   { name: 'Codmore', what: 'Claymore', many: 2, mine: true, says: 'Goes off when somebody passes in front. Place it facing them' },
   { name: 'Bouncing codty', what: 'Bouncing mine', many: 2, mine: true, says: 'Hops up and explodes when somebody is near. Slide to dodge it' },
-  { name: 'Flash in the pan', what: 'Flashbang', many: 3, says: 'Blinds anyone looking at it for up to 4 seconds, you included' },
-  { name: 'Tellercod', what: 'Anti-vehicle mine', many: 2, mine: true, says: 'Only goes off under vehicles' },
-  { name: 'C-Cod', what: 'Sticky charge', many: 3, stick: true, says: 'Sticks to walls, vehicles and cod. You set it off' },
+  { name: 'Flash in the pan', what: 'Flashbang', many: 3, says: 'Blinds whoever is looking, for up to four seconds. You as well, so turn away' },
+  { name: 'Tellercod', what: 'Anti-vehicle mine', many: 2, mine: true, says: 'Cod swim right over it. Anything with an engine does not' },
+  { name: 'C-Cod', what: 'Sticky charge', many: 3, stick: true, says: 'Sticks to whatever it lands on: a wall, a tank, a cod. They all go off when you press the detonator' },
   { name: 'Codotov tail', what: 'Fire bottle', many: 2, says: 'Sets the floor on fire for 7 seconds' },
 ];
 export const FRAG = 0, BLAST = 1, PHOSPHOR = 2, SMOKE = 3, CODMORE = 4, HOPPER = 5, FLASH = 6, TELLER = 7, CHARGE = 8, CODOTOV = 9, DUST = 99; // the last is what a heavy shell leaves: not to be carried
