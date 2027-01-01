@@ -17,6 +17,7 @@ import { fieldGun, fineCopter, fineCraft, fineGun, fineTank, fineTruck, frame as
 import { SIGHTED, drawChute, drawCraft, drawLights, drawPlanes, drawSalvo, drawShell, drawShips, gunner as mgCod, vehicle, warGun } from './warview.js';
 import { FEATS, featFor, wonBy } from './feats.js';
 import { around, floorAt, ownMap } from './dig.js';
+import { FELL, inside as beneath, storeysOf } from './fall.js';
 import { AMMO, createGore } from './gore.js';
 import { AMMO as LOADS, CODOTOV, KINDS_OF, SHOT, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
 import { inkPicture } from './ink.js';
@@ -175,6 +176,7 @@ function build(map) {
   arena.glass = sheets(arena.panes);
   arena.panes.forEach((p, i) => { p.i = i; });
   windowed.set(arena.glass, true);
+  map.tumbled = []; slabs.length = groans.length = 0; // whole floors, the same
   map.fallen = []; // dig.js notes every brick that goes, for us to throw about
   mended = 0;
   grown = '';
@@ -230,14 +232,45 @@ function sprout(eye) {
   growth(list, g.map, at, (x, z) => around(g.map, x, z).some((b) => (b.under === undefined ? inside(b, x, z, 0.05) : !b.leaf && inside(b, x, z, 0))));
   turf.set(list);
 }
+const slabs = [], groans = []; // floors falling in one piece: { box, t, y0, to, lean, c }, and storeys that are about to
+/** A storey has gone: its floors and those above drop one after another, tipping as they go, and burst when they land. */
+function pancake(map, s) {
+  const gone = new Set(map.tumbled.splice(0));
+  for (const o of [s, ...s.above]) for (const of of o.slabs) if (gone.has(of)) { const b = map.whole.boxes[of]; slabs.push({ b, t: clock + (o.h - s.h) * 0.045 + Math.random() * 0.12, y0: (b.h + b.under) / 2, to: s.low + 0.4 + (o.h - s.h) * 0.12, lean: [(Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.7], c: arena.colorOf(of) }); }
+  for (const o of [s, ...s.above]) for (const [of] of o.props) if (gone.delete(of)) { const b = map.whole.boxes[of], low = Math.max(b.under ?? b.base ?? s.low, s.low); for (let y = low, n = Math.max(1, Math.round((b.h - low) / 1.1)), i = 0; i < n; i++) slabs.push({ b, wall: (b.h - low) / n, t: clock + (o.h - s.h) * 0.045 + i * 0.05 + Math.random() * 0.1, y0: y + ((i + 0.5) * (b.h - low)) / n, to: s.low + 0.2 + i * 0.1, out: [Math.sign(b.x - s.x) * (b.w < b.d), Math.sign(b.z - s.z) * (b.d <= b.w)], lean: [(Math.random() - 0.5) * 0.3, 0.4 + Math.random() * 0.8], c: arena.colorOf(of) }); } // and the walls, a board's width at a time, outwards
+  const close = Math.max(0, 1 - Math.hypot(self().x - s.x, self().z - s.z) / 60);
+  if (playingNow()) { sound.collapse(close ** 1.3, s.above.length + 1); if (close > 0.2) recoil(0, 0, 0, close > 0.55 ? 'shake' : 'jolt'); }
+  for (let i = 0; i < (touch ? 40 : 80); i++) { const a = i * 2.4, out = 0.9 + Math.random() * 0.3, u = 3 + Math.random() * 7; bits.push({ x: s.x + Math.sin(a) * s.w * out, y: s.low + 0.4 + Math.random() * 1.5, z: s.z + Math.cos(a) * s.d * out, vx: Math.sin(a) * u, vy: 1 + Math.random() * 3, vz: Math.cos(a) * u, spin: a, life: 1.4 + Math.random(), tint: [0.72, 0.68, 0.6], size: 0.5 + Math.random() * 0.5, plain: -1, clear: true, swell: 1.2 }); } // dust, out of every door and window
+}
+/** Draw the floors on their way down, and the dust that trickles from one that is about to go. */
+function tumbling(list) {
+  for (let i = groans.length - 1; i >= 0; i--) {
+    const { s, t, wait } = groans[i];
+    if (clock - t > wait) { groans.splice(i, 1); continue; }
+    if (Math.random() < 0.9) for (let k = 0; k < 2; k++) bits.push({ x: s.x + (Math.random() * 2 - 1) * s.w, y: s.under - 0.05, z: s.z + (Math.random() * 2 - 1) * s.d, vx: 0, vy: -0.5, vz: 0, spin: Math.random() * TAU, life: 0.9, tint: Math.random() < 0.6 ? [0.75, 0.7, 0.62] : FLAKE, size: 0.14 + Math.random() * 0.3 });
+  }
+  for (let i = slabs.length - 1; i >= 0; i--) {
+    const q = slabs[i], age = Math.max(0, clock - q.t), y = q.y0 - 7.5 * age * age, k = Math.min(1, age * 2);
+    if (y <= q.to) {
+      slabs.splice(i, 1);
+      for (let n = 0; n < (q.wall ? 2 : 7); n++) bits.push({ x: q.b.x + (Math.random() * 2 - 1) * q.b.w, y: q.to + 0.2, z: q.b.z + (Math.random() * 2 - 1) * q.b.d, vx: (Math.random() - 0.5) * 7, vy: 2 + Math.random() * 4, vz: (Math.random() - 0.5) * 7, spin: Math.random() * TAU, life: 2 + Math.random() * 2, tint: q.c, size: 0.8 + Math.random() * 0.6, shape: [0.5, 0.45], lasting: true });
+      continue;
+    }
+    if (q.wall) { const flat = q.b.w >= q.b.d, l = flat ? q.b.w : q.b.d, far = age * age * 1.6; put(list, [q.b.x + q.out[0] * far, y, q.b.z + q.out[1] * far], [flat ? HALF_PI : 0, q.lean[0] * k, q.lean[1] * k], [0.55, q.wall * 1.35, l * 2.2], q.c, { plain: 0.97 }); continue; }
+    const along = q.b.w > q.b.d, [w, l] = along ? [q.b.d, q.b.w] : [q.b.w, q.b.d];
+    for (const u of [-0.5, 0.5]) { const off = u * w * 1.02, tip = q.lean[0] * k, roll = q.lean[1] * k; put(list, [q.b.x + (along ? 0 : off * Math.cos(roll)), y + off * Math.sin(roll), q.b.z + (along ? off * Math.cos(roll) : 0)], [along ? HALF_PI : 0, tip, along ? roll : -roll], [w * 1.25, 0.6, l * 2.25], q.c, { plain: 0.97 }); }
+  }
+}
 /** Bricks on their way down: blown out from the blast, or simply dropping. */
 function debris(map, [x, y, z]) {
-  const gone = map.fallen.splice(0), step = Math.max(1, gone.length / 80), dropped = gone.filter((b) => b[4]).length;
+  const s = y <= FELL && storeysOf(map)[FELL - y];
+  if (s) pancake(map, s);
+  const gone = map.fallen.splice(0), step = Math.max(1, gone.length / (s ? (touch ? 110 : 200) : 80)), dropped = gone.filter((b) => b[4]).length;
   for (let i = 0; i < gone.length; i += step) {
     const [bx, by, bz, of, fell] = gone[Math.floor(i)], d = Math.hypot(bx - x, by - y, bz - z) || 1, k = fell ? 0 : (3.5 + Math.random() * 6) / Math.max(0.6, d);
-    bits.push({ x: bx, y: by, z: bz, vx: (bx - x) * k + Math.random() - 0.5, vy: fell ? -Math.random() : (by - y) * k + 1 + Math.random() * 3, vz: (bz - z) * k + Math.random() - 0.5, spin: Math.random() * TAU, life: 3 + Math.random() * 3, ...((lookOf() > 1 && chip(arena.base[of])) || { tint: Math.random() < 0.3 ? FLAKE : arena.colorOf(of), size: 0.75, shape: [0.5, 0.6] }), lasting: true });
+    bits.push({ x: bx, y: by, z: bz, vx: (bx - x) * k + Math.random() - 0.5, vy: fell ? -Math.random() : (by - y) * k + 1 + Math.random() * 3, vz: (bz - z) * k + Math.random() - 0.5, spin: Math.random() * TAU, life: 3 + Math.random() * 3, ...((lookOf() > 1 && chip(arena.base[of])) || { tint: Math.random() < 0.3 ? FLAKE : arena.colorOf(of), size: 0.75, shape: [0.5, 0.6] }), ...(s ? { life: 2.5 + Math.random() * 2.5, vx: (bx - s.x) * 0.25 + Math.random() - 0.5, vz: (bz - s.z) * 0.25 + Math.random() - 0.5 } : {}), lasting: true });
   }
-  if (dropped > 9) sound.crumble(Math.max(0.15, 1 - Math.hypot(self().x - x, self().z - z) / 34));
+  if (dropped > 9 && !s) sound.crumble(Math.max(0.15, 1 - Math.hypot(self().x - x, self().z - z) / 34));
 }
 
 // ---------- menus ----------
@@ -3653,7 +3686,12 @@ function react(events, playing) {
       burst(e.x, e.y, e.z, 8, 4, FLAKE);
       gore.clean(e.x, e.z, 1.5);
       sound.splat(near(e.x, e.z));
-    } else if (e.type === 'salvo') { if (playing) salvoNews(e, who); } else if (e.type === 'copter') { if (playing) copterNews(e, who); } else if (e.type === 'tank') { if (playing) tankNews(e, who); } else if (e.type === 'toss') { if (playing && e.id === seat) sound.throwing(); } else if (e.type === 'mine') { if (playing && e.id === seat) { sound.fuss('click'); setTimeout(() => sound.fuss('clunk'), 160); } } else if (e.type === 'stuck') {
+    } else if (e.type === 'salvo') { if (playing) salvoNews(e, who); } else if (e.type === 'copter') { if (playing) copterNews(e, who); } else if (e.type === 'tank') { if (playing) tankNews(e, who); } else if (e.type === 'toss') { if (playing && e.id === seat) sound.throwing(); } else if (e.type === 'mine') { if (playing && e.id === seat) { sound.fuss('click'); setTimeout(() => sound.fuss('clunk'), 160); } } else if (e.type === 'groan') {
+      const s = storeysOf(g.map)[e.n], close = Math.max(0, 1 - Math.hypot(ear.x - s.x, ear.z - s.z) / 45);
+      groans.push({ s, t: clock, wait: e.s ?? 1.3 });
+      if (playing) sound.groan(close);
+      if (playing && !me.dead && beneath(s, me, 0.5) > 0 && me.y < s.h + 4) banner('It is coming down!', 'Get out');
+    } else if (e.type === 'stuck') {
       if (playing) sound.fuss('clunk');
       if (playing && e.on === seat && e.id !== seat) tell('There is a charge stuck to you');
     } else if (e.type === 'torch') { if (playing && e.id === seat) sound.fuss('click'); } else if (e.type === 'press') { if (playing && e.id === seat) sound.press(1); } else if (e.type === 'flash') {
@@ -4184,6 +4222,7 @@ function draw() {
     else if (s.kind === 'shell') for (const o of [0.13, -0.13]) put(list, [s.x + Math.cos(clock * 1.8) * o, up, s.z - Math.sin(clock * 1.8) * o], [clock * 1.8, 0.25, 0], [0.24, 0.28, 1.7], c, { flash: 0.12 });
     else for (let i = 0; i < 3; i++) { const a = clock * 2.4 + i * 2.094; put(list, [s.x + Math.cos(a) * 0.62, up, s.z + Math.sin(a) * 0.62], [Math.PI - a, 0, 0], [0.28, 0.4, 0.95], c, { wiggle: 0.6, phase: i, flash: 0.2 }); }
   }
+  tumbling(list);
   glowing(list, glassy);
   for (const s of g.shots) {
     if (s.wait > 0 || quick(s)) continue; // those are drawn as pellets

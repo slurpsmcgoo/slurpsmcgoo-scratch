@@ -1,5 +1,6 @@
 // The arena, built out of cod.
 import { strand, tuft, weedOf } from './ghillie.js';
+import { FELL, storeysOf } from './fall.js';
 import { around, brickAt, brickPlace, dentAt, dug, hash, holds } from './dig.js';
 import { groundAt, mapById, slopeAt } from './maps.js';
 import { put as lay0 } from './gl.js';
@@ -121,7 +122,7 @@ export function buildArena(map, look = level()) {
     for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
       const x = t.x + ((a + 0.5) / nx - 0.5) * gapX * k / F, z = t.z + ((b + 0.5) / nz - 0.5) * gapZ * k / F;
       const dent = dentAt(map, x, z), turn = dent > 0.1 ? ((x * 7 + z * 13) % 1.4) - 0.7 : 0;
-      put(t.bits, [x, groundAt(map, x, z) - 0.09 - t.yaw * 0.04, z], lie(...slopeAt(map, x, z), t.yaw + turn), [(wide * k) / F / nx * 1.12, dent > 0.12 ? 0.42 : 0.3, (long * k) / F / nz * 1.15], cooked(t.color, dent), { plain: map.front ? -1 : dent > 0.12 ? 0 : 0.85 });
+      put(t.bits, [x, groundAt(map, x, z) - 0.09 - t.yaw * 0.04, z], lie(...slopeAt(map, x, z), t.yaw + turn), [(wide * k) / F / nx * 1.12, dent > 0.12 ? 0.42 : 0.3, (long * k) / F / nz * 1.15], dent < -0.02 ? mix(t.color, [0.47, 0.43, 0.38].map((v) => v * (0.85 + 0.3 * hash(Math.round(x * 2), Math.round(z * 2)))), Math.min(0.9, -dent * 2.5)) : cooked(t.color, dent), { plain: map.front || dent < -0.02 ? -1 : dent > 0.12 ? 0 : 0.85 }); // dust and grit where a building fell
     }
   };
   /** C-Day has no walls. The sand, the sea and the bluffs go on as far as anybody can see, and what closes them off is what might: tank traps and wire
@@ -258,10 +259,25 @@ export function buildArena(map, look = level()) {
   const held = (x, y, z) => holding(around(map, x, z), x, y, z) || !holding(originals, x, y, z); // or there never was anything
   /** What a big blast leaves round its hole: scorched streaks pointing away from it, black lumps in the middle, and clods thrown out over the rim. */
   const scars = new Map();
+  /** What a building leaves: broken bricks and boards of its own colours, all over the heap, and big pieces of floor leaning on it. */
+  const wreckage = (d) => {
+    const s = storeysOf(map)[FELL - d[1]], out = [];
+    if (!s) return out;
+    const of = [...s.props.map(([n]) => n), ...s.slabs, ...s.above.flatMap((o) => o.slabs)], n = Math.round(Math.min(190, 40 + s.w * s.d * 2.2)), luck = (k) => hash(s.n * 101 + k, 91), floor0 = (x, z) => (s.ground ? groundAt(map, x, z) : s.low);
+    for (let k = 0; k < n; k++) {
+      const big = k < 9 + s.above.length * 4, far = big ? 0.8 : 1 + 0.9 / Math.min(s.w, s.d), x = s.x + (luck(k) * 2 - 1) * s.w * far, z = s.z + (luck(k + 400) * 2 - 1) * s.d * far;
+      if (!s.ground && !around(map, x, z).some((b) => Math.abs(b.h - s.low) < 0.1 && Math.abs(b.x - x) < b.w && Math.abs(b.z - z) < b.d)) continue; // through the hole
+      const c = colorOf(big ? s.slabs[k % s.slabs.length] : of[Math.floor(luck(k + 800) * of.length)]), shade = mix(c, [0.45, 0.42, 0.38], 0.25 + luck(k + 60) * 0.35), size = big ? [1.5 + luck(k + 31) * 0.9, 0.34, 1.9 + luck(k + 32) * 1.2] : [0.42 + luck(k + 33) * 0.5, 0.36 + luck(k + 34) * 0.3, 0.7 + luck(k + 35) * 0.8];
+      put(out, [x, floor0(x, z) + (big ? 0.3 + luck(k + 70) * 0.4 : 0.12 + luck(k + 70) * 0.2), z], [luck(k + 80) * 6.28, (luck(k + 90) - 0.5) * (big ? 1.1 : 1.3), (luck(k + 95) - 0.5) * (big ? 0.5 : 1)], size, shade, { plain: -1 });
+    }
+    return out;
+  };
+  const wreckedBy = (y, p) => { const s = storeysOf(map)[FELL - y]; return !!s && Math.abs(p.at[0] - s.x) < s.w + 0.6 && Math.abs(p.at[2] - s.z) < s.d + 0.6 && p.at[1] > s.low; };
   const scarOf = (d, i) => {
     if (scars.has(d)) return scars.get(d);
     const [x, y, z, power] = d, out = [], base = map.land ? map.land(x, z) : 0, r = 1.75 * power, soil = map.paint?.(x, z) ?? map.floor;
     scars.set(d, out);
+    if (y <= FELL) { out.push(...wreckage(d)); return out; }
     if (y - base > 1.4 || power < 0.95) return out;
     const lay = (px, pz, yaw, up, size, color, tilt = 0, more = {}) => { const [a, b, c] = lie(...slopeAt(map, px, pz), yaw); put(out, [px, groundAt(map, px, pz) + up, pz], [a, b + tilt, c], size, color, more); };
     const n = Math.round(11 + power * 5), luck = (k) => hash(i * 31 + k, 77);
@@ -287,7 +303,7 @@ export function buildArena(map, look = level()) {
       for (const cell of near) for (const i of cell) {
         const t = tiles[i];
         if (Math.abs(t.x - x) > reach + gapX * k || Math.abs(t.z - z) > reach + gapZ * k) continue;
-        if (!t.bits && ![[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].some(([a, b]) => dentAt(map, t.x + a * gapX * k * 0.75, t.z + b * gapZ * k * 0.75) > 0.01)) continue;
+        if (!t.bits && ![[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].some(([a, b]) => Math.abs(dentAt(map, t.x + a * gapX * k * 0.75, t.z + b * gapZ * k * 0.75)) > 0.01)) continue;
         const fresh = !t.bits;
         shatter(t);
         if (nx * nz === 1) { // small already: just move it
@@ -307,7 +323,7 @@ export function buildArena(map, look = level()) {
         broken[of] = { seen: w.seen, cod: remains(w) };
         changed.heaps.add(heap);
       });
-      for (; heard < map.digs.length; heard++) { const [a, y, b, power] = map.digs[heard]; for (const p of panes) if (!p.broken && Math.hypot(p.at[0] - a, p.at[1] - y, p.at[2] - b) < 5.5 * power) { p.broken = 1; changed.glass.push(p); } }
+      for (; heard < map.digs.length; heard++) { const [a, y, b, power] = map.digs[heard]; for (const p of panes) if (!p.broken && (y <= FELL ? wreckedBy(y, p) : Math.hypot(p.at[0] - a, p.at[1] - y, p.at[2] - b) < 5.5 * power)) { p.broken = 1; changed.glass.push(p); } }
       for (const t of trims) if (Math.abs(t.b.x - x) < reach + 3 && Math.abs(t.b.z - z) < reach + 3) {
         const { cod, whole } = fittings(t.was, t.b, held), heap = heapAt(t.b.x, t.b.z);
         if (whole || t.cod?.length === cod.length) continue;
@@ -316,7 +332,7 @@ export function buildArena(map, look = level()) {
         changed.heaps.add(heap);
         for (const p of t.panes) p.gone = p.broken = 1;
       }
-      const latest = map.digs.slice(-SCARS), first = map.digs.length - latest.length;
+      const from = map.digs.length - SCARS, latest = map.digs.filter((d, i) => i >= from || d[1] <= FELL); // and every building that fell, however long ago
       for (const d of scars.keys()) if (!latest.includes(d)) { scars.delete(d); changed.heaps.add(heapAt(d[0], d[2])); }
       latest.forEach((d) => { if (!scars.has(d) || Math.hypot(d[0] - x, d[2] - z) < reach + 5) { scars.delete(d); changed.heaps.add(heapAt(d[0], d[2])); } }); // new, or the ground there has changed
       for (const heap of changed.heaps) {
@@ -324,7 +340,7 @@ export function buildArena(map, look = level()) {
         for (const of of ruins.get(heap) ?? []) add(broken[of].cod);
         for (const t of loose.get(heap) ?? []) add(t.cod);
         for (const i of ground.get(heap) ?? []) if (tiles[i].bits) add(tiles[i].bits);
-        latest.forEach((d, i) => { if (heapAt(d[0], d[2]) === heap) add(scarOf(d, first + i)); });
+        latest.forEach((d) => { if (heapAt(d[0], d[2]) === heap) add(scarOf(d, Math.round(d[0] * 7 + d[2] * 13) + 999)); });
         heaps.set(heap, list);
       }
       lv = 0;

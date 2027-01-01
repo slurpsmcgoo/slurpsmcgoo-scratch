@@ -15,6 +15,7 @@ import { cleanRules, played } from './rules.js';
 import { cleanSkin, unlaurelled } from './skin.js';
 import { volley } from './copter.js';
 import { floorAt } from './dig.js';
+import { storeysOf } from './fall.js';
 import { SPUN, runRally } from './rally.js';
 import { runShoal } from './shoal.js';
 import { grow } from './food.js';
@@ -22,9 +23,9 @@ import { extra, OUTED } from './murk.js';
 import { boardable, board, cannon, change, climb, leave, liftOf, mount, outside, perch, reload, ride, rideOf, seat as roost, seatOf, sit, tankOf } from './tank.js';
 import { HOLE } from './salvo.js';
 import { NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
-import { PARRIED, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { PARRIED, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 71; // raise when the messages change
+export const VERSION = 72; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -559,6 +560,7 @@ export class Guest {
     if (e.type === 'cloud') return seat(e.id) && at(e) && Number.isFinite(e.y) && [2, 3, 9, 99].includes(e.kind);
     if (e.type === 'stuck') return seat(e.id) && at(e) && Number.isFinite(e.y) && Number.isInteger(e.on);
     if (e.type === 'press' || e.type === 'torch') return seat(e.id);
+    if (e.type === 'groan' || e.type === 'fall') return seat(e.id) && Number.isInteger(e.n) && !!storeysOf(this.g.map)[e.n] && (e.s === undefined || (e.s > 0 && e.s < 9));
     if (e.type === 'flash') return seat(e.id) && at(e) && Number.isFinite(e.y) && Array.isArray(e.hit) && e.hit.length <= SEATS * 2 && e.hit.every((v, i) => (i % 2 ? v > 0 && v < 9 : seat(v)));
     if (['mine', 'hop'].includes(e.type)) return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.type === 'hop' || !!NADES[e.kind]?.mine);
     if (e.type === 'zap') return seat(e.id) && (e.to === -1 || seat(e.to)) && Number.isFinite(e.heat);
@@ -775,6 +777,7 @@ export class Guest {
       if (!me.dead && !me.tank && !me.ride && !me.aboard && blastOn(g.map, e, me)) shove(e, me, push(e));
       blow(g, e.x, e.y, e.z, e.big === true, holeOf(e.kind) ?? (e.huge === true ? HOLE : e.tank === true ? SHELLED : 1));
     }
+    if (e.type === 'fall') bringDown(g, e.n);
     if (e.type === 'chip') blow(g, e.x, e.y, e.z, false, e.k ?? CHUNK);
     if (e.type === 'zap' && e.to >= 0) Object.assign(g.ents[e.to], { heat: Math.max(0, Math.min(1, e.heat)), warm: 0.25 });
     if (e.type === 'gold' && mine) who.nades = Math.max(who.nades, g.rules.nades);

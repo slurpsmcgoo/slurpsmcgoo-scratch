@@ -6,6 +6,7 @@ import { cleanRules } from '../rules.js';
 import { BOUNCES, createGame, empty, equip, SPEEDS, wound } from '../sim.js';
 import { groundAt } from '../maps.js';
 import { Guest, Host, VERSION, cleanName, SEATS, pace, packAll, packCod, packShot, unpackAll, unpackShot } from '../online.js';
+import { storeysOf } from '../fall.js';
 import { target } from '../sim.js';
 import { fromWire, toWire } from '../wire.js';
 import { fuel, rallyBot } from '../rally.js';
@@ -718,4 +719,18 @@ test('Lights Out for a guest: whose light is on, its own switch, and the host he
   const was = own.torch; go(DT, { torch: true }); assert.equal(own.torch, !was, 'at once'); go(0.4);
   assert.ok(own.torch === !was && me.torch === !was);
   other.torch = false; go(0.3); assert.equal(a.g.ents[other.id].torch, false); other.torch = true; go(0.3); assert.equal(a.g.ents[other.id].torch, true);
+});
+test('a building falls for a guest as it does for the host, and for whoever comes after', () => {
+  const r = room({ lag: 0.03 }), { host, all: [a], pass } = r;
+  host.start('medium', true, 'codchester', cleanRules({ mode: 'solo', cods: 5, tour: 0 }));
+  calm(host);
+  const heard = [], go = (s) => pass(s, () => { host.step(idle, DT); heard.push(...a.step(idle, DT)); });
+  go(1);
+  const H = host.g, s = storeysOf(H.map).filter((q) => q.ground).sort((p, q) => q.above.length - p.above.length)[0];
+  H.falls.push({ n: s.n, at: H.t + 0.3, by: 0 }); H.events.push({ type: 'groan', id: 0, n: s.n, s: 0.3 });
+  go(1.5);
+  assert.ok(heard.some((e) => e.type === 'groan') && heard.some((e) => e.type === 'fall' && e.n === s.n));
+  const shape = (m) => JSON.stringify(m.boxes.map((q) => [q.of, q.x, q.z, q.h, q.under]));
+  assert.ok(a.g.map.down.has(s.n) && shape(a.g.map) === shape(H.map) && a.g.map.dents.every((v, i) => v === H.map.dents[i]));
+  assert.ok(Math.abs(H.map.digs.at(-1)[1] + 1000 + s.n) < 1e-9);
 });

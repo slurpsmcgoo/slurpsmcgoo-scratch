@@ -1,6 +1,7 @@
 // Breaking the arena. Rockets and grenades leave bowls in the ground and blow ragged holes in
 // walls, wherever they go off, and whatever is left hanging comes down. Everything here depends only on the list of blasts, in order,
 // so every player who has heard the same blasts has exactly the same arena.
+import { FELL, heapAt, storeysOf } from './fall.js';
 const GRID = 0.5; // metres between the points where the depth of the ground is kept
 export const ROW = 0.55; // height of one layer of cod
 export const DEEPEST = 1.3;
@@ -161,6 +162,38 @@ export function dentAt(map, x, z) {
   return (d[k] * (1 - a) + d[k + 1] * a) * (1 - b) + (d[k + n] * (1 - a) + d[k + n + 1] * a) * b;
 }
 
+/** The ground as something that can change, in points GRID apart. */
+function dented(map) {
+  const n = (map.size * 2) / GRID + 1;
+  if (!map.dents) { map.dents = new Float32Array(n * n); map.height = (px, pz) => (map.land ? map.land(px, pz) : 0) - dentAt(map, px, pz); }
+  return n;
+}
+/** A storey comes down with everything over it. What is left of its walls is ragged and no higher than a cod, and on the ground there is a heap. */
+export function collapse(map, which) {
+  const s = storeysOf(map)[which];
+  if (!s || map.down?.has(which) || map.digs.length >= MOST) return false;
+  (map.down ??= new Set()).add(which);
+  for (const o of s.above) map.down.add(o.n);
+  map.digs.push([s.x, FELL - which, s.z, (Math.max(s.w, s.d) + 3) / 2.5]);
+  const props = new Set(s.props.map(([of]) => of)), hit = new Set();
+  for (const b of map.boxes) if (!b.rock && !b.leaf && !b.bark && !b.car && b.h > s.low + (props.has(b.of) ? 0.5 : 1.5) && Math.abs(b.x - s.x) < s.w + b.w + 0.1 && Math.abs(b.z - s.z) < s.d + b.d + 0.1) hit.add(b.of);
+  for (const of of hit) {
+    const w = (map.walls[of] ??= bricksOf(map.boxes.find((b) => b.of === of))), before = w.left;
+    w.fresh = true;
+    each(w, (n, i, j, k) => {
+      const [x, y, z] = brickPlace(w, i, j, k);
+      if (Math.abs(x - s.x) < s.w + 0.35 && Math.abs(z - s.z) < s.d + 0.35 && y > s.low + 0.3 + 1.35 * hash(of + i * 7, k * 13 + 5)) lose(map, w, n, i, j, k, true);
+    });
+    if (before > w.up.length / 2) map.tumbled?.push(of); // for us to see it fall in one piece
+    settle(map, w);
+  }
+  for (let n = 0; n < 24 && rebuild(map); n++) sag(map, s.x, s.z);
+  if (s.ground && !map.wet?.(s.x, s.z)) {
+    const n = dented(map), at = (v) => Math.max(0, Math.min(n - 1, Math.round((v + map.size) / GRID)));
+    for (let j = at(s.z - s.d - 2); j <= at(s.z + s.d + 2); j++) for (let i = at(s.x - s.w - 2); i <= at(s.x + s.w + 2); i++) map.dents[j * n + i] = Math.max(-2, map.dents[j * n + i] - heapAt(s, i * GRID - map.size, j * GRID - map.size, hash(i >> 1, j >> 1) * 0.6 + hash(i, j) * 0.4));
+  }
+  return true;
+}
 /** One blast at a point. power: 1 normal, more for bigger holes. Returns whether anything broke. */
 export function dig(map, x, y, z, power = 1) {
   if (map.digs.length >= MOST) return false;
@@ -187,11 +220,7 @@ export function dig(map, x, y, z, power = 1) {
   if (broke) for (let n = 0; n < 24; n++) { sag(map, x, z); if (!rebuild(map)) break; } // and what that brings down
   const ground = (map.height ? map.height(x, z) : 0);
   if (y - ground < 1.4 && !map.wet?.(x, z)) { // water closes over it
-    const n = (map.size * 2) / GRID + 1, r = 2.2 * power;
-    if (!map.dents) {
-      map.dents = new Float32Array(n * n);
-      map.height = (px, pz) => (map.land ? map.land(px, pz) : 0) - dentAt(map, px, pz);
-    }
+    const n = dented(map), r = 2.2 * power;
     for (let j = Math.max(0, Math.ceil((z - r + map.size) / GRID)); j <= Math.min(n - 1, (z + r + map.size) / GRID); j++) for (let i = Math.max(0, Math.ceil((x - r + map.size) / GRID)); i <= Math.min(n - 1, (x + r + map.size) / GRID); i++) {
       const px = i * GRID - map.size, pz = j * GRID - map.size;
       const f = 1 - ((px - x) ** 2 + (pz - z) ** 2) / (r * r);

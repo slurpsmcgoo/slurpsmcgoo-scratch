@@ -571,6 +571,10 @@ export function slap(near) {
 }
 /** A flashbang: a hard crack, and if it got you, the ring in your ears. secs: for how long. */
 export const flashbang = gunfire((near, secs) => { clip('gun1', 1.1 * near, 1.25); clip('boom', 0.5 * near, 2.1); wet(6000, 0.08, 1.3 * near); if (secs > 0.3) { tone(4180, 4130, 0.5 + secs, 0.05); tone(2960, 2940, 0.4 + secs * 0.8, 0.025); } });
+/** A building that is about to go: beams creaking, and something cracking. */
+export const groan = gunfire((near) => { for (const [t, f, l] of [[0, 118, 0.5], [380, 92, 0.45], [760, 74, 0.5]]) setTimeout(() => { tone(f, f * 0.72, l, 0.3 * near, 'sawtooth'); tone(f * 2.02, f * 1.5, l, 0.1 * near, 'sawtooth'); }, t); for (const t of [200, 520, 690, 940, 1080]) setTimeout(() => wet(2400 - t, 0.04, 1.1 * near), t); });
+/** And when it goes: the crack, floor after floor landing, and stones rolling for a while. floors: how many. */
+export const collapse = gunfire((near, floors) => { wet(1900, 0.09, 1.6 * near); clip('boom', 0.7 * near, 0.8); for (let i = 0; i <= floors; i++) setTimeout(() => { boom(1.1 * near, 1.3); wet(260, 0.5, 1.6 * near); wet(900, 0.3, 0.9 * near); }, 260 + i * 230); roll(520, 34, 2.8, 1.1 * near, 0.25); for (let i = 0; i < 9; i++) setTimeout(() => wet(500 + Math.random() * 1300, 0.07, 0.5 * near * (1 - i / 10)), 900 + i * 190 + Math.random() * 90); });
 /** The detonator. */
 export const press = gunfire((near) => { tone(1900, 1500, 0.03, 0.2 * near, 'square'); setTimeout(() => tone(900, 700, 0.04, 0.2 * near, 'square'), 60); });
 /** Each blade through the air, by its number in BLADES. A wet fish is a slap already. */

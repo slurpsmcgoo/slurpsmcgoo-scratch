@@ -1,7 +1,8 @@
 // The rules of Cod: arena, movement, shots and bots. Pure: no DOM, drawing or audio.
 // Metres and seconds. Yaw 0 looks along -z, and yaw grows to the left.
 
-import { dug, holds, DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
+import { collapse, dug, holds, DEEPEST, along, around, dig, floorAt, ownMap } from './dig.js';
+import { FELL, HALF as HALF_LEFT, WARNING, inside, shaken, standing, storeysOf } from './fall.js';
 import { DULL, SEEN, aboard, begin as muster, creeping, facing, flownIn, heli, holding, seatIn, silenced, staring, support, places, runSix, six, sixOrders, softened, outfitOf } from './six.js';
 import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders, settleIn, outFor } from './sectors.js';
 import { EACH, LESSON, QUESTIONS, mark } from './trivia.js';
@@ -270,7 +271,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   const place = ownMap(mapById(placeFor(rules.mode, map)));
   place.pads = rules.pads ? (place.jumps ?? []).map(([x, z, tx, tz, time]) => ({ x, z, y: groundAt(place, x, z), tx, tz, ty: groundAt(place, tx, tz), time })) : [];
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, seed, shotId: 0, past: [], nades: [], drops: [], copters: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], clouds: [], mines: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies', 'school', ...ALONE].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, stash: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, falls: [], seed, shotId: 0, past: [], nades: [], drops: [], copters: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], clouds: [], mines: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies', 'school', ...ALONE].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, stash: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
@@ -292,6 +293,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   g.food = rules.mode === 'food' ? newFood() : null;
   g.king = rules.mode === 'king' ? newKing() : null;
   g.murk = rules.mode === 'murk';
+  if (g.rules.dig) storeysOf(g.map); // worked out now, and not at the first bang
   g.crowd = rules.mode === 'crowd' ? { n: rules.hunters } : null;
   if (allows(g, KINDS.musket) && rules.guns === 'pickups' && !rules.few && !six(g) && map !== YARD.id) for (const [x, z] of oldGuns(g.map)) g.picks.push({ kind: 'musket', x, z, y: groundAt(place, x, z), wait: 0 });
   if (g.wave) { // the seats nobody defends from are where they come from
@@ -1024,6 +1026,7 @@ function saw(g, e, dir, ago) {
   e.notch = 0;
   if (!g.rules.dig) return;
   g.events.push({ type: 'chip', id: e.id, x: at[0], y: at[1], z: at[2], k: 0.55 });
+  g.blame = e.id;
   blow(g, ...at, false, 0.55);
 }
 export function rail(g, e, dir, ago = 0) {
@@ -1643,6 +1646,7 @@ function explode(g, n) {
   if (n.kind === STICKY && !n.set) return void stick(g, n);
   if (n.kind === FLASH) return dazzle(g, n);
   if (n.kind === CODOTOV) n.y = floorAt(g.map, n.x, n.z, n.y + 0.3);
+  g.blame = n.by;
   Object.assign(n, { x: r2(n.x), y: r2(n.y), z: r2(n.z) }); // so that guests dig in exactly the same place
   if (LASTS[n.kind]) { g.clouds.push({ x: n.x, y: n.y, z: n.z, t: g.t, kind: n.kind, by: n.by }); g.events.push({ type: 'cloud', id: n.by, x: n.x, y: n.y, z: n.z, kind: n.kind }); }
   if (n.huge && !g.map.wet?.(n.x, n.z)) { g.clouds.push({ x: n.x, y: n.y, z: n.z, t: g.t, kind: DUST, by: n.by }); g.events.push({ type: 'cloud', id: n.by, x: n.x, y: n.y, z: n.z, kind: DUST }); }
@@ -1681,13 +1685,56 @@ function runClouds(g) {
     for (const e of g.ents) if (!e.dead && !e.off && !e.boat && Math.hypot(e.x - c.x, e.z - c.z) < r && Math.abs(e.y - c.y) < (fire ? 1.5 : 2.6)) { g.events.push({ type: 'splat', x: r2(e.x), y: r2(e.y + 0.8), z: r2(e.z), id: e.id, by: c.by, shot: -4, hurt: hurts(g, e, c.by) }); wound(g, e, c.by, fire ? 1 : 0.75, Math.atan2(e.x - c.x, e.z - c.z), fire ? 'codotov' : 'phosphor'); }
   }
 }
+// ---------- buildings coming down ----------
+// When less than half is left of what holds up a storey (fall.js), it groans, and then it falls. The host says so; `g.falls` is what is on its way.
+/** Has that blast gone through too much? */
+function strain(g, x, z) {
+  for (const s of shaken(g.map, x, z)) if (!g.falls.some((f) => f.n === s.n) && standing(g.map, s) < HALF_LEFT) giveWay(g, s, WARNING, g.blame ?? 0);
+}
+function giveWay(g, s, wait, by) {
+  g.falls.push({ n: s.n, at: g.t + wait, by });
+  g.events.push({ type: 'groan', id: by, n: s.n, s: wait });
+}
+function runFalls(g) {
+  for (const f of g.falls.filter((q) => q.at <= g.t)) {
+    g.falls.splice(g.falls.indexOf(f), 1);
+    const s = storeysOf(g.map)[f.n];
+    if (g.map.down?.has(f.n)) continue;
+    const spill = 0.3 + (s.above.length > 1 ? 1 + s.above.length * 0.45 : 0.4); // a tall one throws some of it into the street
+    const under = g.ents.filter((e) => !e.dead && !e.off && e.y > s.low - 1 && e.y < s.h + 4 * s.above.length + 2 && inside(s, e, spill) > 0).map((e) => [e, e.y < s.h - 0.6, inside(s, e, 0.3)]);
+    g.events.push({ type: 'fall', id: f.by, n: s.n });
+    bringDown(g, s.n);
+    g.noise = { t: g.t, x: s.x, z: s.z };
+    for (const [e, below, deep] of under) { // whoever is beneath it is done for, but for the very edge. Whoever was on top comes down with it
+      if (e.tank) continue;
+      g.events.push({ type: 'splat', x: r2(e.x), y: r2(e.y + 0.8), z: r2(e.z), id: e.id, by: f.by, shot: -4, hurt: hurts(g, e, f.by) });
+      wound(g, e, f.by, below ? (deep > 1.1 ? MAX_HP : deep > 0 ? 3 : 2) : 2, Math.atan2(e.x - s.x, e.z - s.z), 'rubble');
+    }
+    for (const t of g.tanks) if (drivable(t) && inside(s, t, 0.5) > 0 && t.y < s.h) dent(g, t, f.by, 'rubble');
+    for (const k of kegs(g)) if (inside(s, k) > 0) hurtKeg(g, k, f.by, KEG, 0.2 + random(g) * 0.3);
+    for (const m of g.mines) if (inside(s, m) > 0) m.due ??= g.t + 0.1;
+    const wide = Math.max(1, Math.round(s.w / 4.5)), deep = Math.max(1, Math.round(s.d / 4.5));
+    for (let i = 0; i < Math.min(2, wide); i++) for (let j = 0; j < Math.min(2, deep); j++) { const c = { x: r2(s.x + (wide > 1 ? (i - 0.5) * s.w : 0)), y: r2(s.low), z: r2(s.z + (deep > 1 ? (j - 0.5) * s.d : 0)), kind: DUST, by: f.by }; g.clouds.push({ ...c, t: g.t }); g.events.push({ type: 'cloud', id: f.by, x: c.x, y: c.y, z: c.z, kind: DUST }); }
+    for (const o of s.below) if (!g.map.down.has(o.n) && !g.falls.some((q) => q.n === o.n) && standing(g.map, o) < Math.min(0.92, HALF_LEFT + 0.12 * (1 + s.above.length))) giveWay(g, o, 0.45, f.by); // and it goes on down through what is weaker
+  }
+}
+/** The arena itself, here and wherever it is heard of. */
+export function bringDown(g, n) {
+  const s = storeysOf(g.map)[n];
+  if (g.rules.dig && s && collapse(g.map, n)) resurvey(g, s.x, s.z, Math.max(s.w, s.d) + 4);
+}
 /** Break the arena, if the rules allow it. */
 export const CHUNK = 0.8; // of a grenade's hole
 export function blow(g, x, y, z, big = false, k = 1) {
+  if (y <= FELL) return bringDown(g, FELL - y); // for somebody who came late
   if (!g.rules.dig || !dig(g.map, x, y, z, g.rules.dig * (big ? BIG : k))) return;
+  if (!g.guest) strain(g, x, z);
+  resurvey(g, x, z, (g.map.levels ? 11 : 5) + (big || k > 1.2 ? 4 : 0));
+}
+function resurvey(g, x, z, reach) {
   const known = grids.get(g.map); // bots may now have new ways through, or fewer
   if (!known) return;
-  const N = g.map.size * 2, reach = (g.map.levels ? 11 : 5) + (big || k > 1.2 ? 4 : 0);
+  const N = g.map.size * 2;
   for (let j = cell(g.map, z - reach); j <= cell(g.map, z + reach); j++) for (let i = cell(g.map, x - reach); i <= cell(g.map, x + reach); i++) {
     const c = j * N + i;
     survey(g.map, c, known.h, known.L, known.cliff);
@@ -2111,6 +2158,7 @@ function planFor(g, e) {
 function danger(g, e) {
   const jump = g.tanks.length && dodge(g, e);
   if (jump) return jump;
+  for (const f of g.falls) { const s = storeysOf(g.map)[f.n]; if (inside(s, e, 1) > 0 && e.y < s.h) { const u = (e.x - s.x) / s.w, v = (e.z - s.z) / s.d; return Math.abs(u) > Math.abs(v) ? [Math.sign(u), 0] : [0, Math.sign(v) || 1]; } } // out from under it
   for (const c of g.clouds) if (c.kind === CODOTOV && Math.hypot(c.x - e.x, c.z - e.z) < cloudSize(c, g.t) + 0.5 && Math.abs(c.y - e.y) < 1.5) { const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; } // out of the fire
   for (const n of g.nades) if (Math.hypot(n.x - e.x, n.z - e.z) < 4.5 && Math.abs(n.y - e.y) < 3 && n.by !== undefined) { const dx = e.x - n.x, dz = e.z - n.z, d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; }
   for (const s of g.shots) {
@@ -2490,7 +2538,7 @@ function slam(g, e) {
     wound(g, o, e.id, 2 * (g.wave.kind.bite ?? 1), Math.atan2(o.x - e.x, o.z - e.z), 'slam');
   }
   const at = [e.x + fx * 3, e.y + 0.6, e.z + fz * 3];
-  if (g.rules.dig && brick(g, ...at)) { g.events.push({ type: 'chip', id: e.id, x: at[0], y: at[1], z: at[2] }); blow(g, ...at, false, CHUNK); }
+  if (g.rules.dig && brick(g, ...at)) { g.events.push({ type: 'chip', id: e.id, x: at[0], y: at[1], z: at[2] }); g.blame = e.id; blow(g, ...at, false, CHUNK); }
 }
 /** Shamble towards the nearest defender, bite, and spit at those who can't be reached. */
 function runZombie(g, e, dt) {
@@ -2874,6 +2922,7 @@ export function step(g, input, dt) {
   if (g.stash && !g.winner) runStash(g, dt, { places: () => clearings(g.map), random: () => random(g), win: (e) => win(g, e) });
   if (g.haul && !g.winner) runHaul(g, dt, { random: () => random(g), win: (e) => win(g, e) });
   if (g.mines.length && !g.guest) runMines(g, dt);
+  if (g.falls.length && !g.guest) runFalls(g);
   if (g.clouds.length) runClouds(g);
   if (six(g) && !g.winner && !g.guest) runSix(g, dt);
   if (g.wave && !g.winner) runWaves(g, dt);
