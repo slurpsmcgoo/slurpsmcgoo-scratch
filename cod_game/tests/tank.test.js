@@ -20,7 +20,7 @@ const run = (g, secs, input = {}) => { const news = []; for (let i = 0; i < secs
 const beside = (g, e, t = g.tanks[0]) => Object.assign(e, { x: t.x + WIDE + 0.8, z: t.z, y: 0, shield: 0 });
 
 test('tanks: only where an arena has them, in the modes that suit them, and not when they are off', () => {
-  assert.equal(city().tanks.length, 2);
+  assert.equal(city().tanks.filter((t) => !t.kind).length, 2);
   const feast = (map) => createGame({ map, rules: { mode: 'dinner', cods: 8 } });
   assert.deepEqual(['metro', 'farm', 'city', 'fort', 'canyon', 'reef'].map((m) => [feast(m).tanks.length, feast(m).map.id]), [[8, 'metro'], [8, 'farm'], [4, 'city'], [4, 'fort'], [4, 'canyon'], [4, 'city']]);
   for (const [rules, map] of [[{ tanks: 0 }, 'metro'], [{ mode: 'bomb' }, 'metro'], [{ mode: 'zombies' }, 'metro'], [{ mode: 'party' }, 'metro'], [{}, 'reef']]) assert.equal(createGame({ map, rules: { cods: 4, ...rules } }).tanks.length, 0);
@@ -170,7 +170,7 @@ test('bots drive them on Cod City, Fort Cod and Cod Canyon, and can get to most 
     while (queue.length) for (const [o] of net.links[queue.shift()]) if (!seen.has(o)) { seen.add(o); queue.push(o); }
     assert.ok(seen.size >= net.nodes.length * 0.7, `${map}: ${seen.size} of ${net.nodes.length} crossings`);
     const g = createGame({ map, bots: 23, rules: { mode: 'teams', cods: 24, tour: 0, goal: 50, time: 0 }, seed: 2 }), was = g.tanks.map((t) => [t.x, t.z]);
-    assert.equal(g.tanks.length, 2);
+    assert.deepEqual(['codvee', 'track', undefined].map((k) => g.tanks.filter((t) => t.kind === k).length), [4, 2, 2], map);
     let far = 0, driven = 0;
     for (let i = 0; i < 60 * 60; i++) {
       step(g, idle, DT);

@@ -43,17 +43,17 @@ test('snipers: a bot with a rifle takes a high place that looks out on somebody,
     for (const [x, z, y] of all) assert.ok(flood(map, x, z, y)[placeAt(map, ...map.spawns[0])] >= 0, `${id}: no way up to ${x},${z},${y}`);
   }
   let there = 0, shots = 0;
-  for (let seed = 1; seed < 7; seed++) {
-    const g = createGame({ map: 'city', seed, bots: 27, level: 'medium', rules: { mode: 'teams', cods: 28, time: 0 } }), e = g.ents[1];
+  for (let seed = 1; seed < 4; seed++) {
+    const g = createGame({ map: 'city', seed, bots: 27, level: 'medium', rules: { mode: 'teams', cods: 28, time: 0 } }), bots = g.ents.slice(1); // all of them: which one fancies a window is chance
     for (let t = 0; t < 40; t += 1 / 60) {
-      e.rounds = 5;
+      for (const e of bots) e.rounds = 5;
       step(g, { x: 0, z: 0, yaw: 0, pitch: 0 }, 1 / 60);
-      const at = e.plan?.kind === 'perch' && e.plan.at, on = at && !e.dead && Math.hypot(e.x - at[0], e.z - at[1]) < 2.8 && Math.abs(e.y - at[2]) < 0.8;
-      if (on) there++;
-      shots += g.events.splice(0).filter((v) => v.type === 'snipe' && v.id === 1 && on).length;
+      const up = new Set(bots.filter((e) => { const at = e.plan?.kind === 'perch' && e.plan.at; return at && !e.dead && Math.hypot(e.x - at[0], e.z - at[1]) < 2.8 && Math.abs(e.y - at[2]) < 0.8; }).map((e) => e.id));
+      there += up.size;
+      shots += g.events.splice(0).filter((v) => v.type === 'snipe' && up.has(v.id)).length;
     }
   }
-  assert.ok(there > 240 && shots > 0, `${there} ${shots}`);
+  assert.ok(there > 1200 && shots > 3, `${there} ${shots}`);
   assert.ok(!LEVELS.easy.plan);
   const few = createGame({ map: 'city', seed: 3, bots: 7, level: 'medium', rules: { mode: 'teams', cods: 8, time: 0 } });
   for (let t = 0; t < 20; t += 1 / 60) { for (const e of few.ents) e.rounds = 5; step(few, { x: 0, z: 0, yaw: 0, pitch: 0 }, 1 / 60); few.events.length = 0; assert.ok(few.ents.every((e) => e.plan?.kind !== 'perch'), 'four a side: nobody sits in a window'); }

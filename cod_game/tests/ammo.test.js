@@ -1,7 +1,7 @@
 // What goes in the Tackle Box's guns, the old guns, and what can be thrown, set down or stuck on (arsenal.js and sim.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARMS, CHARGE, CODOTOV, FLASH, FRAG, NADES, OWN, PRIMARY, TELLER, byCode, cleanLoadout, cleanParts, fits, fitted, gunWith, hurtAt, isGun, parts, stock } from '../arsenal.js';
+import { SIDEARM, holds, ARMS, CHARGE, CODOTOV, FLASH, FRAG, NADES, OWN, PRIMARY, TELLER, byCode, cleanLoadout, cleanParts, fits, fitted, gunWith, hurtAt, isGun, parts, stock } from '../arsenal.js';
 import { DEEDS } from '../verbs.js';
 import { floorAt } from '../dig.js';
 import { groundAt } from '../maps.js';
@@ -23,7 +23,9 @@ test('every way to fit out a gun fits in a number, and back, and nothing else ge
     if (ok) { assert.ok(byCode(code).i === i && byCode(code).m === m); parts(m).forEach((n, k) => assert.ok(fits(i)[k].includes(n))); }
   }
   assert.ok(!isGun(-1) && !isGun(ARMS.length * 128) && !isGun(0.5) && cleanParts(2, 128) === 0);
-  assert.deepEqual(cleanLoadout([24, fitted(1, 2, 2, 3), 9, fitted(1, 1, 1, 2), 9, 8]).slice(0, 6), [24, 0, 9, fitted(1, 1, 1, 2), 9, 8], 'nothing goes on a Codsket');
+  assert.deepEqual(cleanLoadout([24, fitted(1, 2, 2, 3), 9, fitted(1, 1, 1, 2), 9, 8]).slice(0, 6), [24, fitted(1, 2, 2, 3), 9, fitted(1, 1, 1, 2), 9, 8], 'anything goes on a Codsket, too');
+  for (const i of [20, 21, 22, 23, 24]) assert.deepEqual(fits(i), fits(2), `${ARMS[i].name} takes what any rifle does`);
+  assert.ok(SIDEARM.includes(25) && !holds(25) && cleanLoadout([2, 0, 25, fitted(1, 1, 2, 3), 0, 3])[3] === fitted(0, 1, 2, 3), 'the Codvolver, without a silencer');
   assert.equal(cleanLoadout([2, 3, 9, 1, 0, 3])[1], 3, 'one kept since before there was ammunition to pick');
   for (const i of [20, 21, 22, 23, 24]) assert.ok(PRIMARY.includes(i));
 });

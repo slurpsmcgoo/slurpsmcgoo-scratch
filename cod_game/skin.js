@@ -81,6 +81,10 @@ const isColour = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const within = (v, list) => (Number.isInteger(v) && v >= 0 && v < list.length ? v : 0);
 /** The tattoo, the gun's finish, the burst and the glasses, left out when there is none. They stay when the colours change. */
 export const extras = (from) => { const gun = within(from?.gun, FINISHES), burst = within(from?.burst, BURSTS), face = within(from?.face, FACES), blade = within(from?.blade, BLADES), edge = within(from?.edge, EDGES), tattoo = within(from?.tattoo, TATTOOS), ink = within(from?.ink, INKS), spot = within(from?.spot, SPOTS); return { ...(tattoo ? { tattoo, ...(ink ? { ink } : {}), ...(spot ? { spot } : {}) } : {}), ...(gun ? { gun } : {}), ...(burst ? { burst } : {}), ...(blade ? { blade } : {}), ...(edge ? { edge } : {}), ...(face ? { face } : {}) }; };
+/** How many different cod there can be: five colours of 16,777,216 each, times everything else that can be picked. A tattoo has an ink and a place; no tattoo has neither. */
+export const allCod = () => 2n ** (24n * BigInt(COLOURS.length)) * [PATTERNS, BUILDS, GEAR, FACES, FINISHES, BURSTS, BLADES, EDGES].reduce((n, l) => n * BigInt(l.length), 1n) * BigInt(1 + (TATTOOS.length - 1) * INKS.length * SPOTS.length);
+/** The same, short enough to read: 1.1×10⁴⁸. */
+export function fishInTheSea() { const s = String(allCod()), lead = Math.round(Number(s.slice(0, 3)) / 10) / 10; return `${lead}×10${[...String(s.length - 1)].map((d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]).join('')}`; }
 /** The name of a level's reward. */
 export const rewardName = ([, part, i]) => ({ gun: `${FINISHES[i]?.[0]} cod gun`, burst: `${BURSTS[i]?.[0]} when you cod someone`, gear: GEAR[i], face: FACES[i], blade: BLADES[i]?.name, edge: `${EDGES[i]?.name} blade`, pattern: `${PATTERNS[i]} pattern` })[part];
 /** A whole skin from a saved, old or untrusted one; null if there is nothing usable. */

@@ -31,9 +31,10 @@ export const ARMS = [
   { name: 'Codrett .50', says: 'Goes through walls, and whoever is behind them. You can hardly swim with it, and it kicks like a horse mackerel', kind: 'sniper', clip: 8, spare: 3, every: 0.95, load: 4, speed: 850, hurt: [200, 300, 7, 7], hip: 0.22, aim: 0.0012, climb: 0.012, kick: 6.5, pierce: true, weight: 0.66 },
   { name: 'Cod Garand', says: 'Eight hard ones, and a ping when they are gone', kind: 'dmr', old: true, clip: 8, spare: 7, every: 0.21, load: 1.8, speed: 850, hurt: [45, 120, 1.5, 1.15], hip: 0.07, aim: 0.0045, climb: 0.008, kick: 2.2, noise: 'garand' },
   { name: 'Tommy cod', says: 'Heavy, slow to change, and it hits like a door', kind: 'smg', old: true, clip: 30, spare: 5, every: 0.086, load: 2.6, speed: 285, hurt: [12, 34, 0.76, 0.38], hip: 0.042, aim: 0.0145, climb: 0.0028, kick: 0.9, noise: 'tommy' },
-  { name: 'Codabiner 98', says: 'A bolt and five. One hit close by, two from further off', kind: 'sniper', old: true, scoped: true, clip: 5, spare: 7, every: 1.2, load: 2.7, speed: 760, hurt: [60, 140, 3.9, 3], hip: 0.12, aim: 0.0016, climb: 0, kick: 3.2, bolt: true, noise: 'karbine' },
+  { name: 'Codabiner 98', says: 'A bolt and five. One hit close by, two from further off', kind: 'sniper', old: true, clip: 5, spare: 7, every: 1.2, load: 2.7, speed: 760, hurt: [60, 140, 3.9, 3], hip: 0.12, aim: 0.0016, climb: 0, kick: 3.2, bolt: true, noise: 'karbine' },
   { name: 'MP Cod 40', says: 'Slow and steady. Easier to hold on somebody than anything new', kind: 'smg', old: true, clip: 32, spare: 5, every: 0.118, load: 2.2, speed: 380, hurt: [15, 40, 0.8, 0.5], hip: 0.032, aim: 0.0105, climb: 0.0018, kick: 0.7, noise: 'mp' },
   { name: 'Codsket', says: 'One ball, and then nine seconds of loading. Slap with the codonet on it meanwhile. It was the best there was in 1815', kind: 'sniper', old: true, clip: 1, spare: 24, every: 0.5, load: 9, speed: 450, hurt: [28, 75, 5, 2.4], hip: 0.055, aim: 0.012, climb: 0, kick: 3.8, noise: 'musket', stab: true },
+  { name: 'Codvolver', says: 'Six in the wheel, two to do the job. Do you feel plucky, cod?', kind: 'pistol', wheel: true, clip: 6, spare: 6, every: 0.36, load: 2.5, speed: 430, hurt: [26, 60, 2.3, 1.5], hip: 0.045, aim: 0.0045, climb: 0.009, kick: 2.6, noise: 'cannon' },
 ];
 /** Does it keep firing while the trigger is held? The others fire once for each pull. */
 export const holds = (i) => ['smg', 'rifle', 'lmg'].includes(ARMS[i]?.kind) || ARMS[i]?.kind === 'pistol' && ARMS[i].every < 0.1;
@@ -75,7 +76,7 @@ export const parts = (m) => [muzzleOf(m), opticOf(m), railOf(m), ammoOf(m)];
 export const fitted = (muzzle, optic, rail, ammo = 0) => muzzle + optic * 2 + rail * 8 + ammo * 32;
 const PARTS = 128; // how many ways there are to fit one out
 /** What goes on this gun, as numbers: [muzzles, optics, rails, ammunition]. No scope on a shotgun or a pistol, and hardly anything on an old one. */
-export const fits = (i) => { const a = ARMS[i], short = ['shotgun', 'pistol'].includes(a.kind); return [a.old ? [0] : [0, 1], a.old ? (a.scoped ? [0, 2] : [0]) : short ? [0, 1] : [0, 1, 2, 3], a.old ? [0] : [0, 1, 2], a.stab || a.pierce ? [0] : a.kind === 'shotgun' ? [0, 1] : [0, 1, 2, 3]]; };
+export const fits = (i) => { const a = ARMS[i], short = ['shotgun', 'pistol'].includes(a.kind); return [a.wheel ? [0] : [0, 1], short ? [0, 1] : [0, 1, 2, 3], [0, 1, 2], a.pierce ? [0] : a.kind === 'shotgun' ? [0, 1] : [0, 1, 2, 3]]; }; // a silencer does nothing for a revolver: it leaks at the wheel
 /** Parts that this gun can have, from any. */
 export const cleanParts = (i, m) => (Number.isInteger(m) && m >= 0 && m < PARTS ? fitted(...parts(m).map((n, k) => (fits(i)[k].includes(n) ? n : 0))) : 0);
 export const USUAL = [2, fitted(1, 1, 0), 9, fitted(1, 0, 0), FRAG, SMOKE];
@@ -104,6 +105,7 @@ export const OWN = [
   wrap('Pharaoh', 75, '#1f5fae', '#f2c33a', '#f2c33a', '#d99a12', 3), wrap('Goldfish bowl', 75, '#ff9a3c', '#d8f4ff', '#ffffff', '#7fd4f2', 5), wrap('Sandstorm', 75, '#b8925a', '#dcc394', '#7c5c34', '#94713f', 23), wrap('Iron curtain', 75, '#4d5a52', '#8b978c', '#c0392b', '#38433c', 23), wrap('Shark mouth', 75, '#5d6e7c', '#f1f1f1', '#d8313b', '#3f4c58', 2),
   wrap('Deer season', 75, '#6b4a2c', '#a87f4f', '#33421f', '#4a3018', 22), wrap('Arctic char', 75, '#e9f1f5', '#ffffff', '#c9563f', '#b7cbd8', 5), wrap('Fifty shades of cod', 75, '#6f7680', '#a4abb5', '#3c4148', '#555b64', 23),
   wrap('Ration box', 75, '#6a6b42', '#a8a777', '#e8e4c8', '#4c4d2e', 3), wrap('Pinstripe', 75, '#23242c', '#3b3d49', '#d8d8de', '#16171d', 23), wrap('Winter wood', 75, '#e4e6e2', '#ffffff', '#8b6a48', '#b9bdb6', 22), wrap('Field grey', 75, '#6d7468', '#9aa192', '#3a3f36', '#535a4e', 5), wrap('Grand Old Cod', 75, '#a3221f', '#f3efe2', '#f0d060', '#7c1715', 23),
+  wrap('Sheriff cod', 75, '#5b3a22', '#d9b36a', '#d9b36a', '#3d2615', 24)
 ];
 /** Wrap w on gun i, or null for none. */
 export const wrapOf = (i, w) => (!w || !WRAPS[w] ? null : WRAPS[w].skin ? WRAPS[w] : OWN[i] ?? null);

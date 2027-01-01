@@ -7,7 +7,9 @@ import { MAPS } from '../maps.js';
 import { packShot, unpackShot } from '../online.js';
 import { cleanRules, played, settled } from '../rules.js';
 import { battle, outFor } from '../sectors.js';
-import { MAX_HP, RAM, call, copterNow, copterOf, createGame, fire, heading, lockOn, slap, step, wound } from '../sim.js';
+import { MAX_HP, RAM, call, copterNow, copterOf, createGame as make, fire, heading, lockOn, slap, step, wound } from '../sim.js';
+/** With both everywhere, unless a test says otherwise: by themselves they are only on big arenas. */
+const createGame = (o = {}) => make({ ...o, rules: { copter: 1, salvo: 1, ...o.rules } });
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 function pair(far = 10, rules = {}) {

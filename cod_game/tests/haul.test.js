@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { LOADING, carries, depotsOf, sitesOf } from '../haul.js';
 import { MAPS, groundAt, slopeAt } from '../maps.js';
 import { cleanRules } from '../rules.js';
-import { createGame, empty, step } from '../sim.js';
-import { MODELS, board, boardable, change, crewOf, dent, job, leave, modelOf, outside, roll, seatOf, sit, streets } from '../tank.js';
+import { WEAPONS, createGame, empty, eyes, fire, heading, step } from '../sim.js';
+import { cleanLoadout, fitted } from '../arsenal.js';
+import { MODELS, atWheel, ride, board, boardable, change, crewOf, dent, job, leave, modelOf, outside, roll, seatOf, sit, streets } from '../tank.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 /** A match where nobody does anything by themselves. */
@@ -171,4 +172,48 @@ test('bots load crates, drive them home, and ride along', () => {
   for (const e of g.ents) if (e.aboard) empty(e);
   step(g, idle, DT);
   assert.ok(g.tanks.every((t) => (t.crew ?? []).every((i) => i < 0 || g.ents[i].aboard)), 'somebody who leaves the match leaves their seat');
+});
+test('codvees and half-tracks on every big arena: clear of walls and starts, and the same for both sides', () => {
+  for (const id of ['city', 'fort', 'canyon', 'metro', 'farm']) {
+    const m = MAPS.find((q) => q.id === id), all = [...m.tanks, ...m.cars];
+    assert.ok(m.cars.some((c) => c[3] === 'codvee') && m.cars.some((c) => c[3] === 'track'), id);
+    for (const [x, z, , kind] of m.cars) {
+      const r = modelOf({ kind }).long + 0.3;
+      assert.ok(!m.boxes.some((b) => !b.leaf && Math.abs(b.x - x) < b.w + r && Math.abs(b.z - z) < b.d + r), `${id}: ${kind} at ${x},${z} is clear`);
+      assert.ok(Math.hypot(...slopeAt(m, x, z)) < 0.45 && m.spawns.every((s) => Math.hypot(s[0] - x, s[1] - z) > 4), `${id}: ${kind} at ${x},${z}`);
+      assert.ok(all.every((t) => (t[0] === x && t[1] === z) || Math.hypot(t[0] - x, t[1] - z) > 5) && m.cars.some((t) => t[0] === -x && t[1] === -z && t[3] === kind));
+    }
+  }
+});
+test('everybody in a codvee can be shot: at a window by anything, through a door or the windscreen by what pierces steel, and through the engine by nothing', () => {
+  /** Who six careful shots from there hit, aimed at somebody. alone: nobody in the way. */
+  const shoot = (arm, who, [dx, dz], alone = true) => {
+    const g = createGame({ map: 'farm', bots: 9, seats: 10, seed: 3, rules: cleanRules({ mode: 'teams', cods: 10, kits: 2, tour: 0 }) }), t = find(g, 'codvee'), us = team(g, 0), foe = team(g, 1)[0];
+    for (const e of g.ents) { Object.assign(e, { bot: false, remote: true, shield: 0, armor: 0 }); at(g, e, 60 + e.id * 3, 60); }
+    g.map.boxes.length = 0;
+    Object.assign(t, { x: 0, z: -90, y: groundAt(g.map, 0, -90), hull: 0 });
+    for (const e of us.slice(0, alone ? 2 : 5)) { at(g, e, 2, -90); board(g, e, t); }
+    if (who === 'rider') ride(g, t, us[1], 0);
+    step(g, idle, DT);
+    const driver = us.find((e) => e.tank), other = who === 'gunner' ? us.find((e) => e.ride) : us.find((e) => e.aboard), q = who === 'driver' ? atWheel(g, driver) : other, aim = who === 'door' ? [t.x - 0.42, t.y + 0.9, t.z - 0.1] : who === 'engine' ? [t.x, t.y + 0.8, t.z - 1.8] : [q.x, q.y + (who === 'driver' ? 0.69 : 0.8), q.z], hit = {};
+    at(g, foe, t.x + dx, t.z + dz); foe.lo = cleanLoadout([...arm, 9, 0, 0, 3]); foe.w = 15; foe[WEAPONS[15].special] = 90;
+    for (let i = 0; i < 6; i++) {
+      const v = [aim[0] - foe.x, aim[1] - foe.y - eyes(foe), aim[2] - foe.z], yaw = Math.atan2(-v[0], -v[2]), pitch = Math.atan2(v[1], Math.hypot(v[0], v[2]));
+      Object.assign(foe, { yaw, pitch, cool: 0, reload: 0, bloom: 0, deep: true }); for (const e of us) if (!e.dead) e.hp = 5;
+      t.hp = modelOf(t).tough; fire(g, foe, heading(yaw, pitch));
+      for (const e of run(g, 0.15)) if (e.type === 'splat') { const k = e.id < 0 ? 'steel' : e.id === driver.id ? 'driver' : e.id === other?.id ? who : 'other'; hit[k] = (hit[k] ?? 0) + 1; }
+    }
+    return { ...hit, hurt: driver.dead || driver.hp < 5 };
+  };
+  const ball = [2, 0], ap = [2, fitted(0, 0, 0, 1)], FRONT = [-0.42, -15], LEFT = [-12, -0.1], RIGHT = [12, -0.1], BACK = [-0.42, 15];
+  for (const from of [LEFT, RIGHT, BACK]) { const r = shoot(ball, 'driver', from); assert.ok(r.driver >= 5 && r.hurt, `${from}: ${JSON.stringify(r)}`); }
+  for (const from of [FRONT, LEFT, BACK]) { const r = shoot(ball, 'gunner', from); assert.ok(r.gunner >= 5, `gunner ${from}: ${JSON.stringify(r)}`); }
+  assert.ok(shoot(ball, 'rider', RIGHT).rider >= 5);
+  let r = shoot(ball, 'driver', FRONT); assert.ok(r.steel === 6 && !r.driver && !r.hurt, `the windscreen: ${JSON.stringify(r)}`);
+  r = shoot(ball, 'door', LEFT); assert.ok(r.steel === 6 && !r.driver, `a door: ${JSON.stringify(r)}`);
+  r = shoot(ap, 'driver', FRONT); assert.ok(r.driver >= 3 && r.steel >= 5 && r.hurt, `through the windscreen: ${JSON.stringify(r)}`);
+  r = shoot(ap, 'door', LEFT); assert.ok(r.driver >= 5, `through a door: ${JSON.stringify(r)}`);
+  r = shoot([19, 0], 'driver', FRONT); assert.ok(r.driver >= 1, `the big rifle: ${JSON.stringify(r)}`);
+  r = shoot(ap, 'engine', [0, -15]); assert.ok(r.steel >= 6 && !r.driver, `the engine: ${JSON.stringify(r)}`);
+  assert.ok(shoot(ball, 'driver', LEFT, false).other >= 5, 'whoever is at the window is in the way');
 });
