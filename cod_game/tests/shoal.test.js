@@ -69,10 +69,10 @@ test('two blades swung at once meet, and nobody is hurt', () => {
 });
 test('a chain is stopped by a blade or by another chain, for a moment, and only from the front', () => {
   const both = (m, yaw = Math.PI, t = 0.5) => { const [g, a, b] = pair(0, 0, { arms: 512, guns: 'all' }), news = []; a.w = 9; b.w = m; b.yaw = yaw;
-    for (let i = 0; i < t * 60; i++) { at(g, a, 0, 0); at(g, b, 0, -1.6, yaw); a.ammo = 1; if (a.cool <= 0) fire(g, a, heading(0, 0)); if (m === 9 && b.cool <= 0) fire(g, b, heading(yaw, 0)); if (m !== 9 && i === 0) swing(g, b); step(g, { ...idle, w: 9 }, DT); news.push(...g.events.splice(0)); } return [a, b, news]; };
+    for (let i = 0; i < t * 60; i++) { at(g, a, 0, 0); at(g, b, 0, -1.6, yaw); a.ammo = 1; if (a.cool <= 0) fire(g, a, heading(0, 0)); if (m === 9 && b.cool <= 0) fire(g, b, heading(yaw, 0)); if (m !== 9 && i === 25) { b.hp = 5; swing(g, b); } step(g, { ...idle, w: 9 }, DT); news.push(...g.events.splice(0)); } return [a, b, news]; };
   const [a, b, news] = both(9); assert.ok(a.hp >= 4 && b.hp >= 4 && news.some((e) => e.type === 'parry' && e.saw), `${a.hp} ${b.hp}`);
   const [, c] = both(9, 0, 0.9); assert.ok(c.dead || c.hp < 2, 'not from behind');
-  const [, d, more] = both(0, Math.PI, 0.3); assert.ok(d.hp >= 4 && more.some((e) => e.type === 'parry'));
+  const [, d, more] = both(0, Math.PI, 0.7); assert.ok(d.hp === 5 && more.some((e) => e.type === 'parry'), `${d.hp} ${more.map((e) => e.type)}`);
   const [, e] = both(0, Math.PI, 1.2); assert.ok(e.hp < 5, 'once is not for ever');
 });
 test('a codsaber turns bullets away while it is swung, and not otherwise', () => {
