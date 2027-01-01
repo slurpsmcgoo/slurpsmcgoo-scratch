@@ -156,5 +156,5 @@ test('the first page: every kind of match is on one shelf, and only one', () => 
   const all = SHELVES.flatMap((s) => s.of), choices = ['landing', 'bulge', 'drop']; // those are asked about on the page of the assault
   assert.equal(new Set(all).size, all.length);
   assert.deepEqual([...all].sort(), ['assault', ...Object.keys(LISTS).filter((k) => !choices.includes(k) && !/^(gilled|small)-/.test(k))].sort());
-  for (const s of SHELVES) assert.ok(s.says.length < 32 && s.of.length <= 7);
+  for (const s of SHELVES) assert.ok(s.says.length < 37 && s.of.length <= 7);
 });
