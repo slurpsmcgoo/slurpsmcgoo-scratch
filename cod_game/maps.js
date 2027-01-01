@@ -521,7 +521,7 @@ const HUGE = [
     floor: [0.56, 0.6, 0.44], wall: [0.42, 0.46, 0.38], crates: [[0.5, 0.56, 0.4], [0.5, 0.48, 0.42], [0.42, 0.4, 0.36], [0.62, 0.66, 0.68], [0.78, 0.6, 0.32], [0.4, 0.5, 0.42]],
   },
   {
-    id: 'city', name: 'Cod City', roads: 26, tanks: [[-26, -40, Math.PI], [26, 40, 0]], cars: cars([['codvee', -13, -52], ['codvee', 6.5, -52], ['track', 0, -39]]), feast: [[26, -46, Math.PI], [-26, 46, 0]], levels: true, size: 62, rim: 5, tile: 1.75, grain: 1.35, // blocks of towers, flats and shops, a park on each side, and a railway overhead
+    id: 'city', name: 'Cod City', roads: 26, tanks: [[-26, -40, Math.PI], [26, 40, 0]], cars: cars([['codvee', -6.5, -52], ['codvee', 6.5, -52], ['track', 0, -39]]), feast: [[26, -46, Math.PI], [-26, 46, 0]], levels: true, size: 62, rim: 5, tile: 1.75, grain: 1.35, // blocks of towers, flats and shops, a park on each side, and a railway overhead
     ...outline(62, (x, z) => Math.abs(x) + Math.abs(z) < 98),
     paint: (x, z) => { // streets, with a line down the middle, pavements, grass and blocks
       const lane = (v) => Math.min(...[-26, 0, 26].map((c) => Math.abs(v - c))), a = lane(x), b = lane(z), way = Math.min(a, b);
@@ -588,7 +588,7 @@ HUGE.push({
   ladders: [...ladders(-17, -18, 9, 7, 20.6), ...ladders(51, -19, 7, 7, 17.3), ...ladders(-51, -51, 8, 8, 14), ...ladders(-17, -52, 7, 6, 27.2), ...ladders(17, -51, 9, 7, 10.8), ...ladders(-17, -88, 6, 5, 10.7), ...ladders(-51, -85, 7, 6, 7.5), ...ladders(-51, -17, 10, 8, 6.6)],
   beds: beds([[12, -14, 2], [22, -13.5, 2], [21, -22, 2.2], [12.5, -22, 1.8], [-85, -50, 2.2], [-96, -49, 1.8], [74, -83, 2.2]]),
   spawns: [[-34, -92], [34, 92], [34, -92], [-34, 92], [0, -92], [0, 92], [17, -94], [-17, 94]], bases: [[0, -92], [0, 92]],
-  tanks: [[-34, -68, Math.PI], [34, 68, 0]], roads: METRO, cars: cars([['codvee', -51, -68], ['codvee', -17, -68], ['codvee', 8.5, -68], ['track', 0, -51]]),
+  tanks: [[-34, -68, Math.PI], [34, 68, 0]], roads: METRO, cars: cars([['codvee', -51, -68], ['codvee', -17, -68], ['codvee', 8.5, -68], ['track', -59.5, -68]]),
   feast: [[-68, -74, Math.PI], [0, -76, Math.PI], [68, -76, Math.PI]].flatMap(([x, z, a]) => [[x, z, a], [-x, -z, a - Math.PI]]), // more of them, for a microwave dinner
   posts: [[17.5, -83.5], [51.5, -51.5], [-51.5, -34.5], [0.5, -0.5], [51.5, 34.5], [-51.5, 51.5], [-17.5, 83.5]],
   golds: [[1.5, -21.5], [38.5, -36.5], [-36.5, -34.5], [-66.5, -14.5], [68.5, -33.5], [17.5, -72.5], [-84.5, -66.5], [8.5, -57.5, 3.3], [-0.5, -88.5], [84.5, -35.5]].flatMap(([x, z, ...y]) => [[x, z, ...y], [-x, -z, ...y]]).filter((p) => p.length < 3),

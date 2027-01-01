@@ -446,14 +446,14 @@ function middling(map, ...more) {
 }
 /** Where the Codskets lie: one for each half, the same turned round, about half way out and clear of everything else. Every arena has them, made ones too. */
 function oldGuns(map) {
-  const taken = [middling(map), aside(map), ...map.picks.map((p) => p.slice(1)), ...map.golds, ...(map.bases ?? []), ...(map.tanks ?? []), ...(map.feast ?? []), ...map.pads.map((p) => [p.x, p.z])].filter(Boolean);
+  const taken = [middling(map), aside(map), ...map.picks.map((p) => p.slice(1)), ...map.golds, ...(map.bases ?? []), ...(map.tanks ?? []), ...(map.cars ?? []), ...(map.feast ?? []), ...map.pads.map((p) => [p.x, p.z])].filter(Boolean);
   const free = clearings(map), at = new Set(free.map((p) => `${p}`)), cost = ([x, z]) => Math.abs(Math.hypot(x, z) - map.size * 0.5) + 0.2 * Math.abs(Math.abs(x) - Math.abs(z));
   const [best] = free.filter(([x, z]) => (z < 0 || (z === 0 && x < 0)) && at.has(`${[-x, -z]}`) && ![[x, z], [-x, -z]].some(([p, q]) => taken.some(([a, b]) => Math.hypot(a - p, b - q) < 4))).sort((p, q) => cost(p) - cost(q) || p[0] - q[0] || p[1] - q[1]);
   return best ? [best, [-best[0], -best[1]]] : [];
 }
 /** Where the artillery lies: off to one side, as far for both ends, and well away from the copter in the middle. */
 function aside(map) {
-  const [mx, mz] = middling(map) ?? [0, 0], far = Math.max(8, map.size * 0.42), taken = [...map.picks.map((p) => p.slice(1)), ...map.golds, ...(map.bases ?? []), ...(map.tanks ?? [])];
+  const [mx, mz] = middling(map) ?? [0, 0], far = Math.max(8, map.size * 0.42), taken = [...map.picks.map((p) => p.slice(1)), ...map.golds, ...(map.bases ?? []), ...(map.tanks ?? []), ...(map.cars ?? [])];
   const cost = ([x, z]) => Math.abs(z) + Math.abs(Math.hypot(x - mx, z - mz) - far);
   return clearings(map).filter(([x, z]) => !taken.some(([a, b]) => Math.hypot(a - x, b - z) < 3)).sort((p, q) => cost(p) - cost(q) || p[0] - q[0] || p[1] - q[1])[0];
 }
@@ -3035,8 +3035,8 @@ function flyDart(g, s, dt) {
     dent(g, t, s.by, s.arm === undefined ? 'dart' : 'fifty');
   }
   for (const o of g.ents) {
-    if (o.id === s.by || o.dead || o.off || o.tank || s.cut?.includes(o.id) || spared(g, o, s.by)) continue;
-    const q = seenAs(g, o, s.ago), along = Math.max(0, Math.min(until, (q.x - s.x) * d[0] + (q.y + middle(q) - s.y) * d[1] + (q.z - s.z) * d[2]));
+    if (o.id === s.by || o.dead || o.off || (s.arm === undefined ? o.tank : shut(g, o)) || s.cut?.includes(o.id) || spared(g, o, s.by)) continue;
+    const q = hitAt(g, o, s.ago), along = Math.max(0, Math.min(until, (q.x - s.x) * d[0] + (q.y + middle(q) - s.y) * d[1] + (q.z - s.z) * d[2]));
     if (bodyDistance(q, s.x + d[0] * along, s.y + d[1] * along, s.z + d[2] * along) > 0.6 ** 2) continue;
     (s.cut ??= []).push(o.id);
     if (g.guest) continue;
