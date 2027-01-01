@@ -103,7 +103,7 @@ test('the guns of 1944: how fast, how many before they are empty, and what a hit
     Object.assign(me, { boat: 0, x: 0, z: 55, y: 10, w, [q.how]: q.clip * 3, cool: 0, shield: 0 });
     let shots = 0, t = 0;
     const news = [];
-    while (t < 20 && !news.some((e) => e.type === 'reload')) { step(g, { ...idle, yaw: 0, w, fire: !once(me) || me.cool <= 0 }, DT); t += DT; for (const e of g.events.splice(0)) { news.push(e); if (e.type === 'shot') { shots++; assert.ok(e.shot[q.how]); } } }
+    while (t < 20 && !news.some((e) => e.type === 'reload')) { step(g, { ...idle, yaw: 0, w, fire: !once(me) || me.cool < 0.05 }, DT); t += DT; for (const e of g.events.splice(0)) { news.push(e); if (e.type === 'shot') { shots++; assert.ok(e.shot[q.how]); } } }
     assert.equal(shots, q.clip, q.how);
     assert.ok(Math.abs(t - (q.clip - 1) * q.every) < q.clip * DT + 0.05, `${q.how}: ${t}`);
     assert.ok(me.cool > 2 && inClip(me) === q.clip);

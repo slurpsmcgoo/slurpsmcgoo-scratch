@@ -628,7 +628,7 @@ const wornBy = (i) => { const w = chosenWraps()[i]; return Number.isInteger(w) &
 /** Loadouts we have kept, on this device. place: the one we took last, which is the one to change. */
 const favourites = () => cleanFavourites(saved('cod-favourites')), same = (a, b) => !!a && !!b && `${a}` === `${b}`, short = (l) => ARMS[l[0]].name;
 const keepIn = (n, l) => { const all = favourites(); all[n] = l; store('cod-favourites', JSON.stringify(all)); };
-let place = -1, saving = false; // saving: the next favourite tapped is saved over, not taken
+let place = -1, over = false; // over: the next favourite tapped is saved over, not taken
 /** Carry this: from the next life, or at once if that hasn't begun. */
 function carry(l) {
   lo = l;
@@ -648,7 +648,7 @@ function openArms(go, midway = false) {
   backTo = midway ? go : () => (from && (page || ownRules()) ? askLevel(from) : openSolo());
   playing2 = midway;
   place = favourites().findIndex((l) => same(l, lo));
-  saving = false;
+  over = false;
   showArms();
 }
 /** The same page in the middle of a match. What is picked counts from the next life. */
@@ -663,8 +663,8 @@ const choice = (group, now, list) => `<div class="pick parts" role="radiogroup" 
 function showArms() {
   const tabs = `<div class="pick" role="tablist" aria-label="Part">${['Primary', 'Sidearm', 'Grenades'].map((s, i) => `<button type="button" role="tab" data-tray="${i}" aria-checked="${tray === i}" aria-selected="${tray === i}">${s}</button>`).join('')}</div>`;
   const kept = favourites(), on = kept.findIndex((l) => same(l, lo)), mine = on < 0 && kept[place] ? place : on;
-  if (on >= 0 || !kept.some(Boolean)) saving = false;
-  const favs = `<h2>${saving ? 'Save over which one?' : 'Favourites'}</h2><div class="favs${saving ? ' saving' : ''}">${kept.map((l, n) => `<button type="button" data-${saving ? 'over' : 'fav'}="${n}" aria-pressed="${n === on}" aria-label="${saving ? `Save over favourite ${n + 1}${l ? `: ${short(l)}` : ''}` : l ? `Favourite ${n + 1}: ${short(l)}, ${ARMS[l[2]].name}` : `Save this as favourite ${n + 1}`}"${l ? '' : ' class="none"'}><b>${n + 1}</b><small>${l ? short(l) : 'Save'}</small></button>`).join('')}</div>${saving ? '<div class="pick"><button type="button" data-saving="0">Cancel</button></div>' : on < 0 && kept.some(Boolean) ? `<div class="pick">${mine < 0 ? '' : `<button type="button" data-over="${mine}">Save over ${mine + 1}</button>`}<button type="button" data-saving="1">${mine < 0 ? 'Save over one' : 'Save over another'}</button></div>` : on < 0 ? '' : `<div class="pick"><button type="button" data-clear="${on}">Clear ${on + 1}</button></div>`}`;
+  if (on >= 0 || !kept.some(Boolean)) over = false;
+  const favs = `<h2>${over ? 'Save over which one?' : 'Favourites'}</h2><div class="favs${over ? ' saving' : ''}">${kept.map((l, n) => `<button type="button" data-${over ? 'over' : 'fav'}="${n}" aria-pressed="${n === on}" aria-label="${over ? `Save over favourite ${n + 1}${l ? `: ${short(l)}` : ''}` : l ? `Favourite ${n + 1}: ${short(l)}, ${ARMS[l[2]].name}` : `Save this as favourite ${n + 1}`}"${l ? '' : ' class="none"'}><b>${n + 1}</b><small>${l ? short(l) : 'Save'}</small></button>`).join('')}</div>${over ? '<div class="pick"><button type="button" data-saving="0">Cancel</button></div>' : on < 0 && kept.some(Boolean) ? `<div class="pick">${mine < 0 ? '' : `<button type="button" data-over="${mine}">Save over ${mine + 1}</button>`}<button type="button" data-saving="1">${mine < 0 ? 'Save over one' : 'Save over another'}</button></div>` : on < 0 ? '' : `<div class="pick"><button type="button" data-clear="${on}">Clear ${on + 1}</button></div>`}`;
   let body;
   if (tray === 2) body = [4, 5].map((k, n) => `<h2>${n ? 'And' : 'First'}</h2><div class="racks" role="radiogroup" aria-label="Grenade ${n + 1}">${NADES.map((q, i) => `<button type="button" role="radio" data-nade="${k}:${i}" aria-checked="${lo[k] === i}"><b>${q.name}</b><small>${q.what}, ${q.many}</small></button>`).join('')}</div><p>${NADES[lo[k]].says}</p>`).join('');
   else {
@@ -686,8 +686,8 @@ $('arms').addEventListener('click', (e) => {
     if (had) { lo = had; store('cod-loadout', JSON.stringify(lo)); } else keepIn(n, lo);
     place = n;
   }
-  if (d.saving !== undefined) saving = d.saving === '1';
-  if (d.over !== undefined) { keepIn(+d.over, lo); place = +d.over; saving = false; }
+  if (d.saving !== undefined) over = d.saving === '1';
+  if (d.over !== undefined) { keepIn(+d.over, lo); place = +d.over; over = false; }
   if (d.clear !== undefined) { keepIn(+d.clear, null); place = -1; }
   const at = tray * 2, was = parts(lo[at + 1] ?? 0), next = [...lo];
   if (d.tray !== undefined) tray = +d.tray;
