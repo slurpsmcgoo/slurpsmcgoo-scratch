@@ -66,25 +66,32 @@ export const SHAPES = [
   { long: 0.44, barrel: 0.72, fat: 0.045, stock: 3, mag: [0.1, 0.12, 0.02, 0.07], own: [0.38, 0.21, 0.11], guard: [0.56, 0.6, 0.11, [0.38, 0.21, 0.11]], high: 0.16, bolt: true }, // Codabiner
   { long: 0.36, barrel: 0.34, fat: 0.05, stock: 2, mag: [0.2, 0.52, 0, 0.06], own: SLATE, guard: [0.36, 0.2, 0.12, [0.25, 0.17, 0.12]], high: 0.15 }, // MP Cod 40
   { long: 0.48, barrel: 0.92, fat: 0.05, stock: 3, mag: null, own: [0.5, 0.31, 0.17], guard: [0.7, 0.9, 0.1, [0.5, 0.31, 0.17]], high: 0.15, bayonet: true }, // Codsket
+  { long: 0.24, barrel: 0.3, fat: 0.062, stock: 0, mag: null, own: SLATE, high: 0.13, slide: SLATE, grip: WALNUT, drum: true }, // Codvolver
 ];
 const BELTED = [0.86, 0.66, 0.26];
-/** One of them at x, y, z, every piece a cod. on: [muzzle, optic, rail]. load: 0 to 1 how far through changing the clip, kick: 0 to 1 how lately it fired. */
 /** Everything put on the list since `from`, k times as big, about one point. */
 export function enlarge(list, from, at, k) {
   for (let i = from; i < list.length; i += 24) { for (const j of [0, 1, 2, 4, 5, 6, 8, 9, 10]) list[i + j] *= k; for (let j = 0; j < 3; j++) list[i + 12 + j] = at[j] + (list[i + 12 + j] - at[j]) * k; }
 }
 /** How high from the middle one looks along it, with nothing on it. */
 export const sightLine = (n) => (!SHAPES[n].stock ? 0.115 : SHAPES[n].top ? 0.2 : SHAPES[n].squat ? 0.145 : SHAPES[n].belt ? 0.155 : 0.11);
+/** One of them at x, y, z, every piece a cod. on: [muzzle, optic, rail]. load: 0 to 1 how far through changing the clip, kick: 0 to 1 how lately it fired. */
 export function modernGun(list, n, [x, y, z], yaw, pitch, k, on = [0, 0, 0], { load = 1, kick = 0, wounds = 0, lit = false, flash = 0, wrap = null, bolt = 0, weed = null } = {}) { // weed: one colour for all of it, in the hands of somebody hiding
   const shape = SHAPES[n], coat = wrap && { skin: packSkin(wrap.skin), plain: 0, flash: wrap.glow || flash }, hue = wrap && rgb(wrap.skin.body), S = wrap ? { ...shape, own: hue, slide: shape.slide && hue, grip: hue, guard: shape.guard && [...shape.guard.slice(0, 3), hue] } : shape, f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, -Math.sin(yaw)], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const piece = (ahead, up, tilt, size, c, more = {}, side = 0, turn = 0) => put(list, [0, 1, 2].map((i) => [x, y, z][i] + (f[i] * ahead + u[i] * up + r[i] * side) * k), [yaw + turn, pitch + tilt, 0], size.map((v) => v * k), weed ?? c, { plain: 0.4, flash, ...more, ...(coat && c === hue && !weed ? coat : {}), ...(weed ? { plain: 0.94 } : {}) });
   const pistol = !S.stock, mouth = S.long + S.barrel, dark = shape.own.map((v) => v * 0.62), out = load < 1 ? ease(load, 0.06, 0.28) * (1 - ease(load, 0.55, 0.82)) : 0, back = Math.min(1, kick) * 0.06, eyes = { wounds, wiggle: 0.04, speed: 6 };
   if (pistol) {
     piece(0, 0, 0, [0.13, 0.15, S.long * 1.9], S.own, eyes); // the frame, which has the face
-    piece(-0.01 - back * 1.6 - (load > 0.8 && load < 0.93 ? 0.08 : 0), 0.075, 0, [0.12, 0.1, S.long * 2], S.slide, { plain: 1 });
+    if (S.drum) { // six little cod in a ring that turns, and swings out to the side to be filled. The hammer comes back with each shot
+      const turn2 = (kick > 0 ? kick * 1.05 : 0) + out * 5;
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + turn2; piece(0.05, 0.03 + Math.sin(a) * 0.062 - out * 0.05, 0, [0.07, 0.075, 0.24], i % 2 ? S.slide : dark, { plain: 1 }, Math.cos(a) * 0.062 - out * 0.17); }
+      piece(0, 0.125, 0, [0.06, 0.05, S.long * 1.9], S.slide, { plain: 1 }); // over the wheel
+      piece(-S.long * 0.95, 0.12 - back, 0.9, [0.035, 0.05, 0.11], dark, { plain: 1 });
+      if (out > 0.3) for (let i = 0; i < 3; i++) piece(-0.06 - i * 0.03, -0.2 - out * 0.3 - i * 0.07, 1.2, [0.03, 0.035, 0.1], SHELL, { wiggle: 0.6, speed: 24, phase: i }, -0.14);
+    } else piece(-0.01 - back * 1.6 - (load > 0.8 && load < 0.93 ? 0.08 : 0), 0.075, 0, [0.12, 0.1, S.long * 2], S.slide, { plain: 1 });
     piece(S.long + S.barrel * 0.4, 0.07, 0, [S.fat * 1.1, S.fat * 1.1, S.barrel + 0.08], dark, { plain: 1 });
     piece(-S.long * 0.55, -0.19, 1.28, [0.11, 0.15, 0.34], S.grip ?? dark); // the grip, and in it the clip
-    if (out > 0) piece(-S.long * 0.55 - out * 0.04, -0.27 - out * 0.45, 1.28, [0.07, 0.1, 0.3], CHROME, { wiggle: out, speed: 22 });
+    if (out > 0 && !S.drum) piece(-S.long * 0.55 - out * 0.04, -0.27 - out * 0.45, 1.28, [0.07, 0.1, 0.3], CHROME, { wiggle: out, speed: 22 });
     if (S.tail) piece(S.long * 0.7, -0.13, 1.1, [0.05, 0.06, 0.2], dark);
     piece(0.02, -0.1, 0.5, [0.035, 0.05, 0.13], dark);
   } else {
