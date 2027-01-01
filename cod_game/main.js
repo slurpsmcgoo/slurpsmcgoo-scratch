@@ -46,7 +46,7 @@ import { Guest, Host, VERSION, cleanName } from './online.js';
 import { openReal } from './realview.js';
 import { ACTIONS, bind, cleanPad, nameOf as buttonName, nextBox, readPad, wants } from './pad.js';
 import { STEPS, chip, crack, growth, shards, sheets, level as lookOf, setLevel, slab } from './looks.js';
-import { LISTS, fullest, isList, upNext } from './lists.js';
+import { LISTS, SHELVES, fullest, isList, upNext } from './lists.js';
 import { ALONE, OPTIONS, PRESETS, cleanRules, tackled, played as playedRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
 import { sight as gunSight, HIGH, LONG, loadOf, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs, liftOf as seatIn, crewOf, outside, seatOf } from './tank.js';
@@ -274,7 +274,7 @@ function debris(map, [x, y, z]) {
 }
 
 // ---------- menus ----------
-const PARTS = ['arms', 'cday', 'going', 'setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'more', 'levels', 'spy', 'try', 'every', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'pads', 'leave', 'back'];
+const PARTS = ['arms', 'cday', 'going', 'setups', 'rate', 'find', 'skin', 'pals', 'matches', 'rules', 'account', 'ladder', 'tune', 'map', 'arenas', 'mades', 'board', 'again', 'resume', 'onward', 'nav', 'shelf', 'more', 'levels', 'spy', 'try', 'every', 'reset', 'meet', 'lineup', 'elsewhere', 'lobby', 'extras', 'row', 'feel', 'sizes', 'account-too', 'pads', 'leave', 'back'];
 /** Show the menu with the named parts. */
 function showMenu(head, help, ...parts) {
   unpeek();
@@ -318,6 +318,8 @@ const goHome = (note = '') => {
   mode = 'menu';
   seat = 0;
   watch();
+  shelf = null;
+  showLatest();
   showMenu('Everything is a cod', '', 'nav');
   $('note').textContent = note || levelNews;
   levelNews = '';
@@ -403,10 +405,28 @@ const fillKinds = (kin) => { $('cday-mode').innerHTML = [[kin, 'Any'], ...Object
 $('cday-field').innerHTML = FIELDS.map((k) => `<button type="button" role="radio" data-v="${k}" style="--c:${LOOKS[k][0]}"><b>${LISTS[k].name}</b><small>${LISTS[k].says.replace(/\.? ?(64 cod, )?1944$/, '')}</small></button>`).join('');
 $('cday-field').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v && v !== field) { sound.change(); askLevel(v); } });
 /** Every battle in one: which of them, and on which side, is asked on its page. */
-const assaultCard = `<button type="button" data-q="assault" style="--c:#c9b98a;--d:#7d6d42">${tankIcon}<span>Assault<small>Three battles of 1944</small></span></button>`;
-const listCard = (k) => `<button type="button" data-q="${k}" style="--c:${LOOKS[k][0]};--d:${LOOKS[k][1]}">${LOOKS[k][2]}<span>${LISTS[k].name}<small>${LISTS[k].says}</small></span></button>`;
-$('lists').innerHTML = assaultCard + ['six', 'tackle', 'small', 'melee', 'lights', 'rally', 'haul', 'gilled', 'indoors', 'big', 'quick', 'squads', 'zombies'].map(listCard).join('');
-$('lists-too').innerHTML = ['hard', 'hardbox', 'bighard', 'terloo', 'dinner', 'school', 'party'].map(listCard).join('') + `<button type="button" id="realistic" style="--c:#5f8f8c;--d:#2c5250">${codIcon('#6b5c36')}<span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4;--d:#3f6f60">${codIcon('#3b5fa8')}<span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
+const row = (data, c, icon, name, says) => `<button type="button" ${data} style="--c:${c}"><i>${icon}</i><span>${name}<small>${says}</small></span></button>`;
+const listCard = (k) => (k === 'assault' ? row('data-q="assault"', '#c9b98a', tankIcon, 'Assault', 'Three battles of 1944') : row(`data-q="${k}"`, LOOKS[k][0], LOOKS[k][2], LISTS[k].name, LISTS[k].says));
+$('lists').innerHTML = SHELVES.map((s) => row(`data-shelf="${s.id}"`, s.of[0] === 'assault' ? '#c9b98a' : LOOKS[s.of[0]][0], s.of[0] === 'assault' ? tankIcon : LOOKS[s.of[0]][2], s.name, s.says)).join('') + row('data-shelf="more"', '#8fa1b3', codIcon('#dfe8ee'), 'More', 'Friends, own rules, arenas');
+$('shelf').innerHTML = SHELVES.flatMap((s) => s.of.map((k) => listCard(k).replace('<button', `<button data-on="${s.id}"`))).join('');
+let shelf = null; // which one was opened last, to go back to
+function openShelf(id) {
+  mode = 'menu';
+  shelf = id;
+  if (id === 'more') return showMenu('More ways to play', '', 'more', 'leave');
+  for (const b of $('shelf').children) b.hidden = b.dataset.on !== id;
+  const s = SHELVES.find((q) => q.id === id);
+  showMenu(s.name, '', 'shelf', 'leave');
+  $('menu').scrollTop = 0;
+}
+$('lists').addEventListener('click', (e) => { const b = e.target.closest('[data-shelf]'); if (b) openShelf(b.dataset.shelf); });
+/** What was played last, one tap away. */
+function showLatest() {
+  const k = store('cod-latest');
+  $('latest').hidden = !isList(k);
+  if (isList(k)) Object.assign($('latest'), { innerHTML: `<i style="--c:${LOOKS[k][0]}">${LOOKS[k][2]}</i><span>${LISTS[k].name}<small>What you played last</small></span>` }).dataset.q = k;
+}
+$('lists-too').innerHTML = `<button type="button" id="realistic" style="--c:#5f8f8c"><i>${codIcon('#6b5c36')}</i><span>Cod Life<small>Eat. Don’t be eaten. Mostly neither</small></span></button><button type="button" id="curious" style="--c:#86b5a4"><i>${codIcon('#3b5fa8')}</i><span>Cod Life Trivia<small>The same, with questions in bottles</small></span></button>`;
 let ocean = null; // Cod Life, once somebody has looked at it: realview.js
 /** trivia: with bottles on the bottom, and questions in them. */
 function codLife(trivia = false) {
@@ -425,13 +445,13 @@ const LIVES = { '#codlife': false, '#codlifetrivia': true }, asksLife = () => Ob
 $('realistic').addEventListener('click', () => codLife());
 $('curious').addEventListener('click', () => codLife(true));
 addEventListener('hashchange', () => { if (location.hash === '#assault' && demo() && !net) askLevel(field); if (asksLife() && demo() && !net) codLife(LIVES[location.hash]); });
-for (const id of ['play', 'lists', 'lists-too']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) askLevel(b.dataset.q === 'assault' ? field : b.dataset.q === 'tackle' && store('cod-box') === 'hardbox' ? 'hardbox' : b.dataset.q); });
+for (const id of ['play', 'latest', 'shelf']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) askLevel(b.dataset.q === 'assault' ? field : b.dataset.q === 'tackle' && store('cod-box') === 'hardbox' ? 'hardbox' : b.dataset.q); });
 $('onward').addEventListener('click', () => quickPlay(quickly?.list ?? 'any'));
-$('more-open').addEventListener('click', () => showMenu('More ways to play', '', 'more', 'leave'));
 /** Into a match of this kind at once: whichever is going on the server, or a new one there, or if that can't be, one on this device. */
 async function quickPlay(list, l = level) {
   sound.unlock();
   store('cod-level', level = l);
+  if (isList(list)) store('cod-latest', list);
   const mine = ++attempt, last = quickly?.list === list ? quickly.last : null;
   quickly = null;
   showMenu('Finding a match…', 'Bots fill the empty places.', 'leave');
@@ -1458,7 +1478,7 @@ $('test').addEventListener('click', async () => {
   $('test').disabled = false;
 });
 $('online').addEventListener('click', () => meet());
-$('leave').addEventListener('click', () => leave());
+$('leave').addEventListener('click', () => (shelf && !$('levels').hidden && mode === 'menu' && !net ? openShelf(shelf) : leave()));
 /** Take a seat in a match, through whichever kind of link. me: who we are, for the rankings. */
 function sitDown(link, mine, me, otherwise = null) { // otherwise: what to do if we never get in
   let inside = false;

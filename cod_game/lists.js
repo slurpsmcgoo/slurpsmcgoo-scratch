@@ -42,6 +42,14 @@ export const LISTS = {
 for (const [k, kind, rules, most = 16] of [['stash', 'Dead drop', { caps: 5, time: 15 }], ['teams', 'Team deathmatch', { goal: 50, time: 12 }], ['flag', 'Capture the cod', { caps: 3, time: 15 }], ['sectors', 'Sectors', { time: 12 }], ['bomb', 'Search and destroy', { cods: 12 }, 12], ['solo', 'Every cod for itself', { cods: 12, time: 10 }, 12], ['zombies', 'Zombies', {}, 8]]) LISTS[`gilled-${k}`] = { name: 'All Gilled Up', kind, says: kind, most, dark: 0, of: [[{ mode: k, ...(k === 'zombies' ? {} : { cods: 16 }), kits: 2, ...rules }, WILDS]] };
 // And each of the small games by itself. kind: what to call it, and says: how it goes, on the page of Small Fry.
 for (const [mode, kind, says] of [['shoal', 'School Run', 'Whoever you cod swims behind you. Get them home'], ['food', 'Food Chain', 'Eat what is left, and grow'], ['murk', 'Murk', 'Thick water. Feel for the others'], ['king', 'Juggernaut', 'One against everybody'], ['crowd', 'Spot the Cod', 'Hide among the others, and find who is playing']]) LISTS[`small-${mode}`] = { ...LISTS.small, kind, says, of: LISTS.small.of.filter(([r]) => r.mode === mode) };
+/** What the first page shows instead of all of them: a few shelves, each opening onto its own. Every list is on one, but for those that are a choice on another's page. */
+export const SHELVES = [
+  { id: 'battles', name: 'Battles', says: 'Quick fights, squads, 32 cod', of: ['quick', 'squads', 'big', 'indoors'] },
+  { id: 'box', name: 'Tackle Box', says: 'Bring your own guns', of: ['tackle', 'lights', 'gilled', 'hardbox'] },
+  { id: 'missions', name: 'Missions', says: '1944, Cod Team Six, zombies', of: ['assault', 'six', 'zombies'] },
+  { id: 'odd', name: 'Odd games', says: 'Blades, races, hauling, hiding', of: ['small', 'melee', 'rally', 'haul', 'school', 'dinner', 'party'] },
+  { id: 'hard', name: 'Hard Cod', says: 'No crosshair, no aim help, two hits', of: ['hard', 'bighard', 'terloo'] },
+];
 /** The matches to show on the first page: the fullest there is still room in, from what the server says is open. Whatever it says is checked. */
 export const fullest = (rooms, n = 3) => (Array.isArray(rooms) ? rooms : []).filter((m) => m && typeof m.code === 'string' && !m.ranked && m.people > 0 && m.people < m.most).sort((a, b) => b.people - a.people || b.playing - a.playing).slice(0, n);
 export const isList = (key) => typeof key === 'string' && Object.hasOwn(LISTS, key);
