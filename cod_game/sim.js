@@ -1782,6 +1782,8 @@ export function move(g, e, mx, mz, jump, dt, slide = false) {
       [e.x, e.z] = sides[0];
     }
   }
+  const into = (x, z, y) => around(map, x, z).some((b) => y < b.h - 0.2 && y + 1.15 > (b.under ?? -9) && Math.abs(x - b.x) < b.w && Math.abs(z - b.z) < b.d);
+  if (into(e.x, e.z, Math.max(e.y, floor)) && !into(fromX, fromZ, e.y)) { Object.assign(e, { x: fromX, z: fromZ, vx: 0, vz: 0 }); floor = Math.max(groundAt(map, fromX, fromZ), floorAt(map, fromX, fromZ, e.y)); } // squeezed from one wall into another, as in a hole with no headroom: stay out of it
   for (const k of map.kegs ?? []) if (k.hp > 0 && e.y < k.y + TALLKEG - 0.1 && e.y + TALL > k.y) {
     const dx = e.x - k.x, dz = e.z - k.z, d = Math.hypot(dx, dz), room = WIDEKEG + RADIUS * 0.8;
     if (d < room) { const u = d > 1e-6 ? [dx / d, dz / d] : [1, 0]; e.x = k.x + u[0] * room; e.z = k.z + u[1] * room; if (e.bot && len) { const way = (Math.floor(g.t / 1.5) + e.id) % 2 ? 4 : -4; e.x -= u[1] * way * dt; e.z += u[0] * way * dt; } } // bots feel their way round
