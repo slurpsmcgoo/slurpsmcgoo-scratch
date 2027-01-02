@@ -394,6 +394,7 @@ void main() {
     o = vec4(mix(c, water(normalize(world - eye).y), 1.0 - exp(-far * far * 3.4)) * sea.x, 1.0);
     return;
   }
+  if (colour.r > 1.45) { if (line > 0.0) discard; vec3 colour = club.x > 2.5 ? vec3(1.0) : colour; o = solid > 0.99 ? vec4(min(colour, 1.0), 1.0) : vec4(min(colour, 1.0) * solid * 0.7, 0.0); return; } // a tracer gives its own light, by day and by night, white-hot in infrared, and its glow is added to what is behind
   if (club.x > 2.5) { // infrared: cold things dark grey, anything alive or lately on fire white
     float warm = smoothstep(0.5, 0.95, flash);
     for (int i = 0; i < 16; i++) if (hot[i].w > 0.0) warm = max(warm, 0.92 * smoothstep(1.0, 0.25, distance(world, hot[i].xyz) / hot[i].w));

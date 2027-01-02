@@ -22,9 +22,54 @@ python3 film/make.py build                # words, sound and cut: ../intro.mp4 a
 | the words | `TITLES` and `WARDROBE` in `cut.py`, then `build` |
 | a sound effect, or how loud the music is | `sound.py`, then `build` |
 
-`build` needs every shot filmed. Frames are too big to keep in the repository, so on a new machine run `render` with no names first: an hour or more on two cores without a graphics chip, most of it the shots that wreck houses. A shot looks the same, to the pixel, each time it is filmed from the same files.
+`build` needs every shot filmed. Frames are too big to keep in the repository, so on a new machine run `render` with no names first: the better part of an hour on two cores without a graphics chip, and much less with one. A shot looks the same, to the pixel, each time it is filmed from the same files on the same machine. Graphics chips differ a little, so film all of it on one.
 
-It needs Python with `playwright` (and its Chromium), `pillow`, `numpy` and `fonttools[woff]`, and `ffmpeg`, `node` and `npm`. Working files go in `$COD_FILM_WORK`, or `/tmp/cod-film`.
+It needs Python 3.12 or later with what is in `requirements.txt`, Playwright's Chromium, and `ffmpeg`, `node` and `npm`.
+
+## On your own computer
+
+A Mac or a Windows PC draws with its graphics chip, which should be many times faster. Written without either at hand, so the first run is a test: start with `check` and a `try`.
+
+On a Mac, in Terminal, with [Homebrew](https://brew.sh):
+
+```sh
+brew install python@3.13 ffmpeg node git
+git clone https://github.com/slurpsmcgoo/slurpsmcgoo-scratch.git
+cd slurpsmcgoo-scratch/cod_game
+python3.13 -m venv ~/cod-film-python
+source ~/cod-film-python/bin/activate        # again in every new window
+pip install -r film/requirements.txt
+python -m playwright install chromium
+```
+
+In Windows, in PowerShell:
+
+```powershell
+winget install Python.Python.3.13 Gyan.FFmpeg OpenJS.NodeJS.LTS Git.Git
+# close PowerShell and open it again, so that it finds them
+git clone https://github.com/slurpsmcgoo/slurpsmcgoo-scratch.git
+cd slurpsmcgoo-scratch\cod_game
+py -3.13 -m venv $HOME\cod-film-python
+& $HOME\cod-film-python\Scripts\Activate.ps1   # again in every new window
+pip install -r film/requirements.txt
+python -m playwright install chromium
+```
+
+If PowerShell won't run `Activate.ps1`, leave that line out and write `& $HOME\cod-film-python\Scripts\python.exe` for `python`, and that with `-m pip` for `pip`.
+
+Then on either:
+
+```sh
+python film/make.py check                  # is everything here, and is the graphics chip used?
+python film/make.py setup
+python film/make.py try battle 3 40 80     # look at try.jpg, in cod-film in your home folder
+python film/make.py render                 # every shot, the first time
+python film/make.py build
+```
+
+- `check` says what draws the picture. If that is SwiftShader, llvmpipe or Basic Render, it is the processor. Try `COD_FILM_GL=gl`, or `d3d11on12` in Windows.
+- `COD_FILM_GL` is what Chromium draws with (`metal` on a Mac, `d3d11` in Windows, `swiftshader` for none), `COD_FILM_BROWSERS` how many shots are filmed at once, and `COD_FILM_WORK` where the working files go (`/tmp/cod-film` on Linux, `cod-film` in your home folder elsewhere). In PowerShell: `$env:COD_FILM_GL = 'gl'`.
+- `where.py` holds all that differs between computers.
 
 ## Storyboard
 
@@ -56,21 +101,21 @@ The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, 
 | 1:05 | `many` | From one cod, back and back, to thousands. | OVER 10⁴³ COD / We counted. |
 | 1:08 | `maps` | One arena after another, the camera never stopping. | OVER 40 MAPS |
 | 1:11 | `maker` | The map maker, filling up. | OR BUILD YOUR OWN |
-| 1:14 | `battle` | Sixty-four of them, tanks, rockets and all. | 64 COD. ONE POND. |
-| 1:17 | `ramp` | In the landing craft, heads down. The ramp falls on the drop, and we follow those who were aboard up the beach. |  |
+| 1:14 | `battle` | Flying over sixty-four of them, half with rockets and a quarter with miniguns. Every shot is a real one. | 64 COD. ONE POND. |
+| 1:17 | `ramp` | In the landing craft, heads down. The ramp falls on the drop, and we follow those who were aboard up the beach. The machine guns are the game's, and hit who they hit. |  |
 | 1:24 | `nestpov` | Behind the Cod 42, looking down at the same beach. |  |
 | 1:25 | `shelled` | The tallest house in the city, with cod on every floor and the roof, and artillery. | EVERYTHING BREAKS |
 | 1:29 | `c4` | Two C-Cods on a wall, and then no wall. |  |
 | 1:30 | `hole` | A rocket makes a new window beside somebody at the old one. |  |
 | 1:32 | `sawn` | Through a wall with a codsaw, to whoever was behind it. |  |
-| 1:33 | `plume` | Into a plume of smoke: cod. | SMOKE? COD. |
+| 1:33 | `plume` | Into the smoke over a wreck: cod. | SMOKE? COD. |
 | 1:35 | `gunzoom` | Into a rifle: cod. | GUN? COD. |
-| 1:36 | `brick` | Up to a wall. One of its own bricks wriggles out, turns into a cod and swims off. | BRICKS? TECHNICALLY STILL COD. |
-| 1:39 | `gorezoom` | A cod, a frag, and into one of the pieces: cod. | BITS OF COD? COD. |
-| 1:41 | `tankzoom` | Into a tank: cod. | TANK? STILL COD. |
+| 1:36 | `gorezoom` | A cod, a frag, and into one of the pieces: cod. | BITS OF COD? COD. |
+| 1:39 | `tankzoom` | Into a tank: cod. | TANK? COD. |
+| 1:40 | `brick` | Up to a wall. One of its own bricks wriggles out, turns into a cod and swims off. | BRICKS? TECHNICALLY STILL COD. |
 | 1:42 | `ksmg` | Silenced SMG. |  |
 | 1:44 | `kdouble` | Both barrels. |  |
-| 1:45 | `kplate` | A plate, and two halves. |  |
+| 1:45 | `kedge` | A plate on its edge, and a left and a right half. |  |
 | 1:46 | `krocket` | A rocket. |  |
 | 1:47 | `kbetty` | A bouncing codty. |  |
 | 1:48 | `ksaw` | A codsaw, all the way through. |  |
@@ -81,8 +126,8 @@ The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, 
 ## How it works
 
 - `hooks.py` changes a copy of `main.js` so that the game takes one step at a time and the camera can be put anywhere. The real one is never touched. It also teaches the copy of `gl.js` to draw something between a brick and a cod. If `main.js` changes where one of these hangs on, `setup` stops and says where.
-- `rig.js` is the director's kit, `F` in the shots. `F.start` begins a real match and runs it on to the good part. `F.stage` finds a clear stretch of an arena and sends everybody home, and then `F.put(who, ahead, aside, facing)` and `F.kill(who, how)` tell each cod what to do. `F.cam(from, to)` is the camera.
-- A shot sets `window.EACH` (what happens, called before every frame with the seconds so far), `window.CAM` (the camera), and if it likes `window.RATE` (slow motion) and `window.NOGUN = false` (our own gun in view). One that starts with `// @scene` has no arena, and draws whatever it puts in `window.SCENE`. `// @sea` is the bottom of Cod Life, and `// @kill` a quick kill through our own eyes. `window.EXTRA(list, glassy)` adds things to the real arena, such as tracers, and `window.PAGE = true` films the page too, for menus.
+- `rig.js` is the director's kit, `F` in the shots. `F.start` begins a real match and runs it on to the good part. `F.stage` finds a clear stretch of an arena and sends everybody home, and then `F.put(who, ahead, aside, facing)` and `F.kill(who, how)` tell each cod what to do. With `window.REAL = true` they can be hit by what is really fired at them, and stay down. Use that for anything with guns in it: no tracers that nobody fired. `F.cam(from, to)` is the camera.
+- A shot sets `window.EACH` (what happens, called before every frame with the seconds so far), `window.CAM` (the camera), and if it likes `window.RATE` (slow motion) and `window.NOGUN = false` (our own gun in view). One that starts with `// @scene` has no arena, and draws whatever it puts in `window.SCENE`. `// @sea` is the bottom of Cod Life, and `// @kill` a quick kill through our own eyes. `window.EXTRA(list, glassy)` adds things to the real arena, and `window.PAGE = true` films the page too, for menus.
 - `titles.py` puts the words on, and the small punch-in at each cut. `sound.py` mixes the music with the game's own recordings. `at('pin', 0.5)` there is half a second into that shot. The effects are held 9 dB below the music wherever they would be louder (`UNDER`), and it prints how far below they came out.
 
 ## Keep in mind

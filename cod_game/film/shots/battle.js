@@ -1,23 +1,18 @@
-// Sixty-four of them, with everything they have got.
-const g = F.start({ map: 'farm', rules: { ...F.L.LISTS.bighard.of[0][0], cods: 64 }, skip: 42, seed: 5 });
-let T0 = 0; const n = (i, k) => { const v = Math.sin(i * 12.99 + k * 78.2) * 43758.5; return v - Math.floor(v); };
-const live = g.ents.filter((e) => !e.dead && !e.off); let best = null, most = -1;
-for (const e of live) { const c = live.filter((o) => Math.hypot(o.x - e.x, o.z - e.z) < 26).length + g.tanks.filter((t) => Math.hypot(t.x - e.x, t.z - e.z) < 28).length * 2; if (c > most) { most = c; best = e; } }
-window.say = JSON.stringify([g.map.size, live.length, g.tanks.length, most, +best.x.toFixed(), +best.z.toFixed()]);
-const A = Math.atan2(best.x, best.z), O = [best.x, F.M.groundAt(g.map, best.x, best.z), best.z]; F.O = { x: O[0], z: O[2], a: A };
-// whoever is too far away to be seen joins in
-const far = g.ents.filter((e) => e.id && !e.tank && !e.ride && (e.dead || e.off || Math.hypot(e.x - O[0], e.z - O[2]) > 30)).slice(0, 54);
-far.forEach((e, i) => { F.hold(e); const q = F.p((i % 2 ? 1 : -1) * (4 + n(i, 1) * 13), (n(i, 2) - 0.5) * 30); Object.assign(e, { dead: 0, out: 9, off: false, hp: 5, x: q[0], y: q[1], z: q[2], px: q[0], pz: q[2], py: q[1], team: i % 2, yaw: A + (i % 2 ? 0 : Math.PI), bot: true, remote: false }); });
-const armour = g.tanks.slice(0, 5); armour.forEach((t, i) => { const q = F.p([-12, 13, -8, 17, 15][i], [7, -6, -9, 6, 14][i]); Object.assign(t, { x: q[0], y: q[1], z: q[2], px: q[0], pz: q[2], wait: 0, dead: 0, hull: A + (i % 2 ? Math.PI : 0) + 0.2, gun: -1 }); });
-F.skins(g, 5); F.run(g, 0.4);
-window.EACH = (s) => {
-  T0 = s;
-  for (let i = 0; i < 9; i++) if (s > 0.25 + i * 0.45) F.once('b' + i, () => { const q = F.p((n(i, 5) - 0.5) * 26, (n(i, 6) - 0.5) * 30, 0.1); F.boom(...q, 0); });
-  armour.forEach((t, i) => { for (const k of [0, 1, 2]) if (s > 0.35 + i * 0.27 + k * 1.5) F.once(`t${i}${k}`, () => { const w = t.hull, q = [t.x - Math.sin(w) * 5.5, t.y + 2, t.z - Math.cos(w) * 5.5]; F.boom(...q, 0); }); });
-};
-window.EXTRA = (list, glassy) => {
-  const E = window.EYE ?? [0, 99, 0], close = (p) => Math.hypot(p[0] - E[0], p[1] - E[1], p[2] - E[2]) < 8; // nothing in front of the lens
-  for (let i = 0; i < 46; i++) { const side = i % 2 ? 1 : -1, a = F.p(side * (8 + n(i, 7) * 16), (n(i, 8) - 0.5) * 44, 1.2), b = F.p(-side * 20, (n(i, 9) - 0.5) * 40, 1), d = b.map((v, j) => v - a[j]), l = Math.hypot(...d), u = d.map((v) => v / l), go = ((T0 * 1.1 + n(i, 3)) % 1) * l * 1.6; if (go < l) F.tracer(list, glassy, a.map((v, j) => v + u[j] * go), u, 3.4, 0.09); }
-  for (let i = 0; i < 7; i++) { const side = i % 2 ? 1 : -1, t = T0 * 0.9 + n(i, 11) * 2 - 1, a = F.p(side * 22, (n(i, 12) - 0.5) * 40, 1.5), b = F.p(-side * 18, (n(i, 13) - 0.5) * 40, 0.5), u0 = b.map((v, j) => v - a[j]), l = Math.hypot(...u0), u = u0.map((v) => v / l), k = (t % 1.6) * 34; if (t < 0 || k > l) continue; const at = (q) => a.map((v, j) => v + u[j] * q + (j === 1 ? Math.sin((q / l) * 3.1) * 3 : 0)); if (!close(at(k))) F.K.put(list, at(k), [Math.atan2(-u[0], -u[2]), 0.1, T0 * 8], [0.5, 0.55, 1.8], [1, 0.42, 0.32], { flash: 0.15 }); for (let j = 1; j < 14 && k - j * 1.1 > 0; j++) if (!close(at(k - j * 1.1))) F.K.put(list, at(k - j * 1.1), [j, T0 + j, j], [0.25 + j * 0.06, 0.25 + j * 0.06, 0.6 + j * 0.1], [0.86, 0.84, 0.8], { plain: -1 }); }
-};
-window.CAM = () => { const c = F.cam([-19 + T0 * 2.2, -15 + T0 * 4, 7.5 - T0 * 0.9], [3, 1, 0.5], Math.sin(T0 * 1.1) * 0.04, 1.1); window.EYE = c.eye; return c; };
+// Sixty-four of them, with everything they have got. They are put in two lines, some with rockets or a minigun, and from there on it is the game: every shot is one of theirs.
+const g = F.start({ map: 'farm', rules: { ...F.L.LISTS.bighard.of[0][0], cods: 64 }, skip: 3, seed: 5 });
+const room = (x, z) => { const y = F.M.groundAt(g.map, x, z) + 1.2; let least = 99; for (let i = 0; i < 24; i++) least = Math.min(least, F.S.rayWorld(g.map, x, y, z, Math.sin(i * 0.2618), 0, Math.cos(i * 0.2618), 60)); const h = []; for (let a = -20; a <= 20; a += 8) for (let b = -20; b <= 20; b += 8) h.push(F.M.groundAt(g.map, x + a, z + b)); const inWay = g.map.boxes.filter((b) => (b.bark || b.h > 3) && ((c) => c[0] > -28 && c[0] < 26 && Math.abs(c[1]) < 24)(((dx, dz) => [-Math.sin(0.6) * dx - Math.cos(0.6) * dz, Math.cos(0.6) * dx - Math.sin(0.6) * dz])(b.x - x, b.z - z))).length; return Math.min(least, 12) - inWay * 3 - (Math.max(...h) - Math.min(...h)) * 2.5; };
+let best = [0, 0, -99]; const half = g.map.size - 34;
+for (let x = -half; x <= half; x += 5) for (let z = -half; z <= half; z += 5) { const r = room(x, z); if (r > best[2]) best = [x, z, r]; }
+F.O = { x: best[0], z: best[1], a: 0.6 };
+const n = (i, k) => { const v = Math.sin(i * 12.99 + k * 78.2) * 43758.5; return v - Math.floor(v); };
+const arm = (e) => { if ([0, 3].includes((e.id >> 1) % 4)) Object.assign(e, { w: 2, rockets: 3 }); else if ((e.id >> 1) % 4 === 1) Object.assign(e, { w: 6, belt: 99, spin: 1 }); };
+F.skins(g, 5);
+g.ents.forEach((e, i) => {
+  const t = i % 2, row = (i >> 1) % 4, q = F.p((t ? 1 : -1) * (8 + row * 3 + n(i, 1) * 2), ((i >> 3) - 3.5) * 4.4 + (n(i, 2) - 0.5) * 4);
+  Object.assign(e, { off: false, dead: 0, out: 9, hp: 5, shield: 0, armor: 0, ride: 0, tank: 0, team: t, x: q[0], y: q[1], z: q[2], px: q[0], py: q[1], pz: q[2], vx: 0, vz: 0, yaw: F.O.a + (t ? 0 : Math.PI), bot: i > 0, remote: i === 0 }); arm(e);
+});
+for (const t of g.tanks) Object.assign(t, { by: -1, gun: -1 });
+F.run(g, 0.55, () => g.ents.forEach((e) => { if (!e.dead) arm(e); }));
+let T0 = 0;
+window.EACH = (s) => { T0 = s; g.ents.forEach((e) => { if (!e.dead) arm(e); }); window.say = JSON.stringify([best.map(Math.round), g.ents.filter((e) => !e.dead && !e.off).length, g.shots.length, g.ents.filter((e) => e.w === 6).length]); };
+window.CAM = () => F.cam([-25 + T0 * 9, -17 + T0 * 5, 11.5 - T0 * 1.8], [1 + T0 * 4, 1 + T0, 0], -0.07, 1.1);

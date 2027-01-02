@@ -5,7 +5,7 @@ import os, subprocess
 UNDER = 9 # dB. More is quieter
 import numpy as np
 from cut import EDL, END, FADES, K, SONG
-WORK = os.environ.get('COD_FILM_WORK', '/tmp/cod-film')
+from where import WORK
 GAME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SR=44100;N=int(END*SR);mix=np.zeros((N+SR*4,2),np.float32);loud=np.zeros_like(mix);rng=np.random.default_rng(3)
 def load(f,rate=1.0):
@@ -66,8 +66,8 @@ for i in range(26): put(at('terloo',.95+i*.07),tone(95,60,.07,.025),.25,rng.unif
 for i in range(10): splat(at('terloo',2.75+i*.13),.5,rng.uniform(-.5,.5));put(at('terloo',2.75+i*.13),s('GUNS_slice',1.2),.25)
 for i,f in enumerate((92,70,115,60)): put(T['zombies'][0]+.05+i*.3,tone(f,f*.7,.55,.3,lambda x:np.sign(np.sin(x))*(.6+.4*np.sin(x*.13))),.28,[-.5,.5,0,.2][i])
 blades(T['copterout'][0],5.7,.22);mg(T['copterout'][0]+.1,K(25),.05,.35);mg(at('copterin',.4),K(27),.05,.4,r=.85)
-for i in range(1,12): put(at('copterin',.75+i*.17),s('GUNS_boom',1.3),.3)
-for i in range(1,11): splat(at('rain',.15+i*.13),.4,rng.uniform(-.5,.5));put(at('rain',.15+i*.13),s('GUNS_boom',1.35),.35)
+for q in (.8,.95,1.27,1.38,1.63,1.75,1.8,1.85,2.6,2.75): put(at('copterin',q),s('GUNS_boom',1.3),.3) # the shot says when each of them falls
+for q in (.33,.42,.53,.62,.67,.75,.8,1.05,1.4): splat(at('rain',q),.4,rng.uniform(-.5,.5));put(at('rain',q),s('GUNS_boom',1.35),.35)
 for q in (.5,1.1,1.7,2.3): put(at('club',q),s('GUNS_gun1',1),.6);splat(at('club',q+.03),.5)
 put(at('school',1.35),s('GUNS_ding',1.2),.5);put(T['school'][0]+.1,s('GUNS_pop',1),.3)
 # what it does
@@ -85,17 +85,17 @@ for i in range(18): put(T['ramp'][0]+.75+i*.115,tone(65,50,.07,.03),.12+.012*i) 
 put(K(48)-.9,noise(.9,300,6000,2,.85),.25);put(K(48)-.12,s('GUNS_smash',.7),1.0);put(K(48),s('GUNS_boom',.8),.8)
 mg(K(48)+.15,K(51),.085,.35,r=.9)
 for l in (1.0,1.9,2.7,3.5): boom(K(48)-.3+l,.75)
-for l in (.72,1.5,2.5,3.3): splat(K(48)-.3+l,.5)
+for l in (1.62,1.67,2.78,2.83,2.95,3.0): splat(K(48)-.3+l,.5)
 mg(K(51)+.05,K(52),.06,.6,r=.95)
 for i in range(8): splat(K(51)+.3+i*.15,.25)
 for i in range(6): cough(at('ksmg',.14+i*.055),.7)
 splat(at('ksmg',.46),.8)
 put(at('kdouble',.25),s('SHOTGUN_two',1),1.2);splat(at('kdouble',.27),1)
-put(at('kplate',.2),noise(.2,2500,9000,.06,.04),.5);put(at('kplate',.25),s('GUNS_slice',1),1.2);splat(at('kplate',.3),.6)
+put(at('kedge',.1),noise(.2,2500,9000,.06,.04),.5);put(at('kedge',.17),s('GUNS_slice',1),1.2);splat(at('kedge',.22),.6)
 put(at('krocket',.08),s('GUNS_launch',1),.8);boom(at('krocket',.28),1,.9);splat(at('krocket',.3),.6)
 put(at('kbetty',.42),s('GUNS_snap',.9),.8);put(at('kbetty',.45),tone(300,900,.2,.15),.3);boom(at('kbetty',.72),1,1.1);splat(at('kbetty',.74),.7)
 mg(at('kmini',.07),K(70.5),.035,.5,r=1.1)
-for i in range(1,10): splat(at('kmini',.1+i*.17),.4)
+for q in (.5,.62,.77,.95,1.23,1.55): splat(at('kmini',q),.4)
 l=1.35;n=int(l*SR);t=np.arange(n)/SR;put(T['ksaw'][0],(np.sign(np.sin(2*np.pi*np.cumsum(110+30*np.sin(2*np.pi*3*t))/SR))*np.minimum(1,t/.05)*np.minimum(1,(l-t)/.05)*.5).astype(np.float32),.35)
 for q in (.2,.35,.5,.65,.8): splat(at('ksaw',q),.6)
 hum(at('zap',.1),1.05,118,.25);splat(at('zap',1.12),1);put(at('zap',1.12),s('GUNS_pop',.6),1);solo(at('zap',1.16),s('GUNS_ding',1),1.2)

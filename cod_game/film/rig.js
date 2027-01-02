@@ -117,15 +117,18 @@ F.p = (fwd, side, up = 0, flat = false) => {
   return [X, flat ? up : M.groundAt(F.g.map, X, Z) + up, Z];
 };
 F.put = (i, fwd, side, face, more = {}) => {
-  const e = F.g.ents[i];
+  const e = F.g.ents[i], real = window.REAL && e.set; // REAL: whoever is hit is hit, and stays down
+  if (real && !e.fin && e.dead > 0) { e.fin = true; e.dead = e.out = 60; window.BUMP = true; (window.FELL ??= []).push(+(F.g.t - window.FROM).toFixed(2)); window.say = JSON.stringify(FELL); } // and say when, for sound.py
+  if (window.REAL) window.FROM ??= F.g.t;
   if (e.fin) return e;
+  e.set = true;
   const [x, y, z] = F.p(fwd, side, 0);
   Object.assign(e, {
     off: false,
     dead: 0,
     out: 9,
     lost: 0,
-    hp: 5,
+    hp: real ? e.hp : 5,
     x,
     y: y + (more.lift0 ?? 0),
     z,
@@ -139,7 +142,7 @@ F.put = (i, fwd, side, face, more = {}) => {
     vy: 0,
     low: 0,
     grounded: true,
-    hurt: 0,
+    hurt: real ? e.hurt : 0,
     shield: 0,
     armor: 0,
     remote: i > 0,

@@ -25,6 +25,7 @@ import { actionOf, AMMO as LOADS, CODMORE, FRAG, HOPPER, CODOTOV, KINDS_OF, SHOT
 import { inkPicture } from './ink.js';
 import { ragsOf, shroud, tuft } from './ghillie.js';
 import { OPENING, REACH, beside, falling as dropFalls } from './deaddrop.js';
+import { BURNS, CLIMB, PLUMES, glance, puffs } from './trails.js';
 import { BLADES, EDGES, drawBlade, lookOf as bladeLook } from './melee.js';
 import { isKing, KING } from './food.js';
 import { FELT, extra, outed, pulses } from './murk.js';
@@ -52,7 +53,7 @@ import { STEPS, chip, crack, growth, shards, sheets, level as lookOf, setLevel, 
 import { LISTS, ROOM, SHELVES, fullest, isList, roomy, upNext } from './lists.js';
 import { counts, explain, oddities, seated, ALONE, OPTIONS, PRESETS, cleanRules, tackled, played as playedRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
-import { sight as gunSight, HIGH, LONG, loadOf, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs, liftOf as seatIn, crewOf, outside, seatOf } from './tank.js';
+import { rayTank, sight as gunSight, HIGH, LONG, loadOf, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs, liftOf as seatIn, crewOf, outside, seatOf } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
 import { BEAM, charges, madeOut, pitch as black, stabs, beltLeft, beltOf, TUBE, crossOver, pickClass, LEVELS as SKILL, RAM, SWAP, WAR, carries, clipOf, equip, inClip, lit, drab, suited, warOf, lockOn, nearMiss, swish, handIn, school, ARMOR, BIG, BOLT, BOMB, BREAK, BOUNCES, FUSE, MAG, MAX_HP, NAMES, STREAKS, WEAPONS, allies, allows, backIn, carrying, chargeOf, copterNow, copterOf, costOf, gunning, TOUR, alone, cutShort, touring, topAt, folk, kindOf, ladderAt, offered, createGame, createRange, endless, rayWorld, eyes, heading, middle, numberOf, OVEN, other, spreadOf, SITE, sitesOf, slapping, step, target, timeOf, usable } from './sim.js';
 import { BUILDS, BURSTS, COLOURS, FINISHES, fishInTheSea, GEAR, GOGGLES, RAINBOW, FACES, HALO, PATTERNS, THEMES, extras, rewardName, TROPHIES, mayUse, nextTrophy, camouflage, cleanSkin, packSkin, randomSkin, BADGES, INKS, SPOTS, TATTOOS, rgb, ungoggled, unhallowed, HONOURS, LAUDE, unlaurelled } from './skin.js';
@@ -167,6 +168,7 @@ function finest() {
 finest();
 
 const floor = gfx?.rough(false), big = gfx?.rough(), small = gfx?.bricks(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), glass = gfx?.fine(true), faint = gfx && Object.assign(gfx.fine(true), { solid: 0.24 }), mist = gfx && Object.assign(gfx.fine(true), { solid: 0.52 }), ownGlass = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), turf = gfx?.rough(false, true), windowed = gfx?.panes(), war = gfx?.fine(true), outfits = gfx?.rough(true, true), roof = gfx?.rough(false);
+const thinning = gfx ? [0.55, 0.25].map((solid) => Object.assign(gfx.fine(true), { solid })) : []; // the top of a plume
 const waning = gfx ? Array.from({ length: 4 }, () => Object.assign(gfx.fine(true), { solid: 0 })) : []; // clouds on their way out, each fading by itself
 const marked = gfx?.bed(), fume = gfx && Object.assign(gfx.fine(true), { solid: 0.88 }); // what battle leaves on walls and floors, and smoke, which one can just about see through
 const scars = newScars(around, matchMedia('(pointer: coarse)').matches ? 150 : 300);
@@ -610,7 +612,7 @@ function enter(game, mine, watching = false) {
   spots.length = 0;
   holes.length = punches.length = beams.length = pinned.length = fried.length = pellets.length = 0;
   slaps.clear(); streaks.length = 0;
-  blasts.length = craters.length = slivers.length = 0;
+  blasts.length = craters.length = slivers.length = plumes.length = 0;
   scars.clear();
   noises.clear();
   gore.clear();
@@ -2576,13 +2578,22 @@ function flames(list, c) {
   }
 }
 const streaks = []; // tracers on their way, as they are seen: slower than the bullet, or nobody would see them
+const MOUTH = [0, -0.27, 1.45]; // of the copter's gun, as drawHands draws it: across, up and ahead
+const ORANGE = [1.5, 0.45, 0.04], RED = [1.5, 0.16, 0.1]; // over 1: brighter than any paint
+/** A tracer: a very thin line of light with a faint glow round it, `long` metres with its middle at `at`. As thin to the eye however far off. */
+function gleam(list, glassy, at, turn, long, hue) {
+  const w = 0.005 + Math.hypot(...at.map((v, i) => v - lens[i])) * 0.0036;
+  put(list, at, turn, [w, w * 1.1, long], hue, { plain: 1, flash: 0.12 });
+  put(glassy, at, turn, [w * 2.8, w * 3, long * 1.06], hue, { plain: 1, flash: 0.12 });
+}
+const paceOf = (s) => (s.hop ? 45 : s.hue ? 120 : 260);
 /** Each a long cod of light, going to wherever the bullet went. */
 function glowing(list, glassy) {
-  while (streaks.length && clock - streaks[0].t > streaks[0].far / 260 + 0.05) streaks.shift();
+  for (let i = streaks.length; i--;) if (clock - streaks[i].t > streaks[i].far / paceOf(streaks[i]) + 0.05) streaks.splice(i, 1);
   for (const s of streaks) {
-    const d = Math.min(s.far, (clock - s.t) * 260 + 2), long = Math.min(6, d * 0.8), at = [0, 1, 2].map((i) => s.from[i] + s.d[i] * (d - long / 2)), turn = [Math.atan2(-s.d[0], -s.d[2]), Math.asin(s.d[1]), 0], w = 0.05 + Math.hypot(...at.map((v, i) => v - lens[i])) * 0.0045; // as wide to the eye however far off
-    put(list, at, turn, [w, w * 1.1, long], [1.3, 0.75, 0.25], { plain: 1, flash: 0.35 });
-    put(glassy, at, turn, [w * 2.6, w * 2.8, long * 1.15], [1, 0.45, 0.1], { plain: -1, flash: 0.5 });
+    if (s.t > clock) continue; // has yet to bounce
+    const d = Math.min(s.far, (clock - s.t) * paceOf(s) + (s.hop ? 0.6 : 2)), long = Math.min(s.hop ? 3 : s.hue ? 14 : 6, d * (s.hue ? 1 : 0.8)), at = [0, 1, 2].map((i) => s.from[i] + s.d[i] * (d - long / 2)), turn = [Math.atan2(-s.d[0], -s.d[2]), Math.asin(s.d[1]), 0];
+    gleam(list, glassy, at, turn, long, s.hue ?? ORANGE);
   }
 }
 const hops = new Map(); // when each bouncing mine jumped, as we saw it
@@ -3204,6 +3215,8 @@ function barrel(list, k) {
   if (Math.random() < 0.6 && mode !== 'paused') bits.push({ x: k.x + (Math.random() - 0.5) * 0.7, y: k.y + 1.3, z: k.z + (Math.random() - 0.5) * 0.7, vx: Math.random() - 0.5, vy: 3.5 + Math.random() * 2, vz: Math.random() - 0.5, spin: Math.random() * TAU, life: 0.35 + Math.random() * 0.3, tint: Math.random() < 0.6 ? [1, 0.6, 0.15] : [0.25, 0.23, 0.22], size: 0.32 });
 }
 const craters = []; // the latest, which still smoke
+const plumes = []; // what stands over a wreck: see trails.js
+function burn(x, z, k, y = groundAt(g.map, x, z)) { plumes.push({ x, y: y + 0.3, z, k, t: clock }); if (plumes.length > PLUMES) plumes.shift(); }
 const SMOKE = 14; // seconds they do
 /** Is it one that kills with splinters? The grenade everybody starts with, a frag, and the two mines. */
 const splinters = ({ kind, keg, big, huge, tank, rocket }) => (kind === undefined ? keg === undefined && !big && !huge && !tank && !rocket : [FRAG, CODMORE, HOPPER].includes(kind));
@@ -3667,15 +3680,30 @@ function duck(by, s, much) {
   sound.whizz(0.5 + much); // everywhere
   if (hard()) cowed = Math.min(1, cowed + much);
 }
+/** Half of what hits something hard bounces off it (trails.js). at: where, d: the way it came, t: when. */
+function hopOff(at, d, t, hue) {
+  const off = glance(Math.random, d, (way) => rayWorld(g.map, ...at, ...way, 14));
+  if (off) streaks.push({ t, far: off.far, from: at, d: off.way, hue, hop: true });
+}
 function flash(s) {
   const v = Math.hypot(s.vx, s.vy, s.vz) || 1, d = [s.vx / v, s.vy / v, s.vz / v], from = [s.x, s.y, s.z], size = s.mini || s.mg ? AMMO.mini : s.smg ? AMMO.smg : AMMO.shot;
-  let far = rayWorld(g.map, ...from, ...d, s.smg && !hard() ? 17 : 90);
+  let far = rayWorld(g.map, ...from, ...d, s.smg && !hard() ? 17 : 90), flesh = false;
+  if (g.tanks.length) [far] = rayTank(g, ...from, d, far, s.by); // it stops at armour
   for (const o of g.ents) {
     if (o.id === s.by || o.dead || o.off) continue;
     const q = [o.x - s.x, o.y + middle(o) - s.y, o.z - s.z], along = q[0] * d[0] + q[1] * d[1] + q[2] * d[2];
-    if (along > 0 && along < far && Math.hypot(...q.map((n, i) => n - d[i] * along)) < 0.5) far = along;
+    if (along > 0 && along < far && Math.hypot(...q.map((n, i) => n - d[i] * along)) < 0.5) { far = along; flesh = true; }
   }
-  pellets.push({ by: s.by, from, to: from.map((n, i) => n + d[i] * far), t: clock, v, long: [size[0], size[1], s.smg ? 0.9 : 1.5] });
+  if (s.mini) { // each of them a thin red line, out of the barrels
+    const mine = s.by === seat && !fly, mouth = mine ? from.map((q, i) => q + d[i] * 1.3 + [-d[2] * 0.17, -0.1, d[0] * 0.17][i]) : from.map((q, i) => q + d[i] * 0.9), way = from.map((q, i) => q + d[i] * Math.max(far, 3) - mouth[i]), l = Math.hypot(...way);
+    streaks.push({ t: clock, far: l, from: mouth, d: way.map((q) => q / l), hue: RED });
+    if (!flesh && far < 89) hopOff(from.map((q, i) => q + d[i] * (far - 0.15)), d, clock + l / 120, RED);
+  }
+  if (s.mg && s.id % 3 === 0) { // every third out of a machine gun
+    streaks.push({ t: clock, far, from: from.map((q, i) => q + d[i]), d });
+    if (!flesh && far < 89) hopOff(from.map((q, i) => q + d[i] * (far - 0.15)), d, clock + far / 260, ORANGE);
+  }
+  pellets.push({ unseen: !!s.mini, by: s.by, from, to: from.map((n, i) => n + d[i] * far), t: clock, v, long: [size[0], size[1], s.smg ? 0.9 : 1.5] });
 }
 /** Where a dart goes in and out of things, worked out now and shown as it gets there. */
 function letIn(s) {
@@ -3707,6 +3735,7 @@ function tankNews({ what, by, tank: i, x, y, z, from }, who) {
   tell(six(g) ? `${label(who)} blew up a gun` : `${label(who)} wrecked ${/^[aeiou]/i.test(calledOf(g.tanks[i])) ? 'an' : 'a'} ${calledOf(g.tanks[i]).toLowerCase()}`);
   if (six(g) && !self().team && !self().dead) { sound.pick(); banner('That’s one of their guns', 'Patched up, with fresh ammunition'); }
   explosion({ x, y: y + 1, z, big: true });
+  burn(x, z, 1);
   sound.blast(Math.max(mine ? 0.5 : 0, 1 - Math.hypot(x - self().x, z - self().z) / 90) ** 1.3, true);
   spray(26, x, y + 1.2, z, 10, [0.42, 0.45, 0.5], 0.6, { life: 6, lasting: true });
 }
@@ -3725,6 +3754,7 @@ function copterNews({ what, by, x, y, z }, who) {
   tell(`${label(g.ents[by] ?? who)} shot down the cod copter`);
   sound.blast(0.7, true);
   blasts.push({ x, y, z, t: clock, k: 1.8 });
+  burn(x, z, 1, floorAt(g.map, x, z, y));
   for (let i = 0; i < 5; i++) burst(x, y, z, 14, 9, [[0.3, 0.4, 0.3], [1, 0.6, 0.2], [0.9, 0.85, 0.4]][i % 3]);
 }
 let seatedIn = 0, lifting = 99; // the seconds to the pick-up, without the steps they come in
@@ -3903,6 +3933,7 @@ function react(events, playing) {
       if (splinters(e)) sound.frag(loud, close); else sound.blast(e.huge ? Math.min(1, loud * 1.1) : loud, e.huge ? 2 : e.big);
       if (close > (e.huge ? 0.5 : e.big ? 0.45 : splinters(e) ? 0.55 : 0.7) && !calm) { canvas.classList.remove('shake'); void canvas.offsetWidth; canvas.classList.add('shake'); }
     } else if (e.type === 'splat') {
+      if (e.pop && e.id === -1) { const c = g.copters.find((q) => q.by === e.by), p = c && copterNow(g, c), d = p ? [e.x - p.x, e.y - p.y, e.z - p.z] : [0, -1, 0], l = Math.hypot(...d) || 1, way = d.map((v) => v / l); hopOff([e.x - way[0] * 0.2, e.y - way[1] * 0.2 + 0.05, e.z - way[2] * 0.2], way, clock, ORANGE); }
       if (scarred && !who && !e.pop) scars.hole(g.map, e.x, e.y, e.z, e.shot === -5 ? 1.7 : 1);
       if (e.shot === -1 && e.id >= 0 && g.ents[e.by]?.w !== 10) sound.thwack(swung?.get(e.by) ?? 0, [e.by, e.id].includes(seat) ? +playing : near(e.x, e.z));
       if (gory && who && e.hurt) {
@@ -4171,9 +4202,9 @@ const PICKED = { rail: [0.4, 0.86, 1], rocket: [1, 0.42, 0.32], shell: [0.86, 0.
 const HALF_PI = Math.PI / 2;
 /** One of the copter's: a white-hot cod in an orange one, stretched along the way it goes. */
 function tracer(list, glassy, s, f, warm, dark = false) { // warm: seen in infrared. dark: at night
-  const v = Math.hypot(s.vx, s.vy, s.vz), way = [s.vx / v, s.vy / v, s.vz / v], back = DT * (1 - f) * v, turn = [Math.atan2(-way[0], -way[2]), Math.asin(way[1]), s.spin], at = (d) => [s.x - way[0] * (back + d), s.y - way[1] * (back + d), s.z - way[2] * (back + d)];
-  put(list, at(0), turn, warm ? [0.17, 0.2, 1.7] : dark ? AMMO.copter.map((v) => v * 1.35) : AMMO.copter, [1, 0.8, 0.4], { plain: 1, flash: warm ? 1 : 0.95 });
-  put(glassy, at(0.7), turn, warm ? [0.34, 0.38, 3.4] : dark ? [0.42, 0.48, 3.6] : [0.22, 0.26, 2.4], [1, 0.34, 0.02], { plain: 1, flash: warm ? 1 : 0.1 });
+  const v = Math.hypot(s.vx, s.vy, s.vz), way = [s.vx / v, s.vy / v, s.vz / v], back = DT * (1 - f) * v, turn = [Math.atan2(-way[0], -way[2]), Math.asin(way[1]), 0], at = (d) => [s.x - way[0] * (back + d), s.y - way[1] * (back + d), s.z - way[2] * (back + d)];
+  const long = Math.min(4, (1 - s.life) * 115 * 0.6); // it grows out of the gun
+  gleam(list, glassy, at(long * 0.3), turn, long, ORANGE);
 }
 /** The glow round something straight out of a gun: see-through, orange, and longer behind. */
 function ember(glassy, [x, y, z], yaw, pitch, k) {
@@ -4254,7 +4285,7 @@ function nightLights(eye) {
     all.push([e.x + x * 1.2, e.y + 0.8, e.z + z * 1.2, 5.5 * f.k]);
   }
   for (const c of g.clouds) if (c.kind === CODOTOV) all.push([c.x, c.y + 0.9, c.z, cloudSize(c, g.t) * 3.2]);
-  for (const s of streaks.slice(-3)) { const d = Math.min(s.far, (clock - s.t) * 260); all.push([...[0, 1, 2].map((i) => s.from[i] + s.d[i] * d), 5]); }
+  for (const s of streaks.filter((q) => !q.hue && !q.hop).slice(-3)) { const d = Math.min(s.far, (clock - s.t) * 260); all.push([...[0, 1, 2].map((i) => s.from[i] + s.d[i] * d), 5]); }
   for (const c of g.clouds) if (c.kind === PHOSPHOR) all.push([c.x, c.y + 1.4, c.z, cloudSize(c, g.t) * 3]);
   if (!black(g)) for (const [x, y, z] of lampsOf(g.map)) all.push([x, y, z, 11]);
   for (const t of g.tanks) if (runs(t) && t.by >= 0) all.push([t.x - Math.sin(t.hull) * 6, t.y + 1.2, t.z - Math.cos(t.hull) * 6, 10]); // headlights
@@ -4440,12 +4471,16 @@ function draw() {
   for (const s of g.shots) {
     if (s.wait > 0 || quick(s)) continue; // those are drawn as pellets
     if (s.copter) { // from behind the gun, they leave its mouth and meet the line of sight further out
-      const far = Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]);
-      const ownGun = aloftNow && inside()?.by === s.by;
-      if (ownGun && far < 1.6) continue;
-      if (!ownGun && (1 - s.life) * 115 < 4.2) continue; // or its tail would stick out behind the gun it came from
-      const low = ownGun ? 0.34 * Math.max(0, 1 - far / 26) : 0, drop = low ? [-Math.sin(yaw) * Math.sin(pitch) * -low, -Math.cos(pitch) * low, -Math.cos(yaw) * Math.sin(pitch) * -low] : null;
-      tracer(list, glassy, drop ? { ...s, x: s.x - drop[0], y: s.y + drop[1], z: s.z - drop[2] } : s, f, aloftNow, dark);
+      if (aloftNow && inside()?.by === s.by) { // ours: a straight line from the mouth of the barrels, as they are on the screen, to where the crosshair was
+        const v = Math.hypot(s.vx, s.vy, s.vz), way = [s.vx / v, s.vy / v, s.vz / v], head = Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]) - DT * (1 - f) * v, tail = Math.max(MOUTH[2], head - 4);
+        if (head < MOUTH[2] + 0.3) continue;
+        const low = (-MOUTH[1] / MOUTH[2]) * (Math.tan(fov / 2) / Math.tan(touch ? 0.61 : 0.5)) * MOUTH[2], up = [Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch)], at = (d) => { const k = low * Math.max(0, 1 - (d - MOUTH[2]) / 34); return eye.map((q, i) => q + way[i] * d - up[i] * k); };
+        const p = at(head), q = at(tail), d = p.map((n, i) => n - q[i]), l = Math.hypot(...d);
+        gleam(list, glassy, p.map((n, i) => (n + q[i]) / 2), [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / l), 0], l, ORANGE);
+        continue;
+      }
+      if ((1 - s.life) * 115 < 4.2) continue; // or its tail would stick out behind the gun it came from
+      tracer(list, glassy, s, f, aloftNow, dark);
       continue;
     }
     if (s.plate) { platter(list, [s.x - s.vx * DT * (1 - f), s.y - s.vy * DT * (1 - f), s.z - s.vz * DT * (1 - f)], clock * 17, 1, s.edge && Math.atan2(-s.vx, -s.vz)); continue; }
@@ -4511,8 +4546,8 @@ function draw() {
   }
   for (const p of pellets) { // small cod, going very fast
     const d = p.to.map((v, i) => v - p.from[i]), len = Math.hypot(...d) || 1, k = Math.min(1, ((clock - p.t + (p.fast ? 0.008 : 0.02)) * (p.v ?? (p.fast ? BULLET : 95))) / len);
-    put(list, p.from.map((v, i) => v + d[i] * k), [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), 0], p.long ?? (p.fast ? [0.11, 0.14, 2.2] : AMMO.pellet), tint(p.by), { skin: paint(p.by), flash: p.fast ? 0.7 : 0.3, wiggle: 0.6, speed: 40 });
-    ember(glassy, p.from.map((v, i) => v + d[i] * k), Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), p.fast ? 2.4 : p.v ? 1.5 : 0.7);
+    if (!p.unseen) put(list, p.from.map((v, i) => v + d[i] * k), [Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), 0], p.long ?? (p.fast ? [0.11, 0.14, 2.2] : AMMO.pellet), tint(p.by), { skin: paint(p.by), flash: p.fast ? 0.7 : 0.3, wiggle: 0.6, speed: 40 });
+    if (!p.unseen) ember(glassy, p.from.map((v, i) => v + d[i] * k), Math.atan2(-d[0], -d[2]), Math.asin(d[1] / len), p.fast ? 2.4 : p.v ? 1.5 : 0.7);
     if (k === 1) { p.done = true; if (Math.random() < 0.5) burst(...p.to, 1, 2, tint(p.by)); }
   }
   for (let i = pellets.length; i--;) if (pellets[i].done) pellets.splice(i, 1);
@@ -4562,6 +4597,10 @@ function draw() {
     }
     if (hot && !calm && Math.random() < 0.6) { const a = Math.random() * TAU, u = Math.random() * r; bits.push({ x: c.x + Math.cos(a) * u, y: c.y + 0.4, z: c.z + Math.sin(a) * u, vx: Math.cos(a) * 2, vy: 3 + Math.random() * 4, vz: Math.sin(a) * 2, spin: a, life: 0.8, tint: [1, 0.97, 0.8], size: 0.22, flash: 0.4 }); }
   }
+  while (plumes.length && clock - plumes[0].t > BURNS + CLIMB) plumes.shift();
+  const wisps = thinning.map(() => []);
+  for (const p of plumes) for (const q of puffs(p, clock, touch || lookOf() < 2 ? 70 : 150)) put(q.up > 0.86 ? wisps[1] : q.up > 0.68 ? wisps[0] : smoke, q.at, q.turn, q.size, [q.grey, q.grey, q.grey * 1.05], { plain: Math.min(1, Math.max(0.05, (Math.hypot(...q.at.map((v, i) => v - lens[i])) - 3) / 8)), wiggle: 0.2, speed: 2, phase: q.i }); // from close by one can see what it is
+  thinning.forEach((b, i) => b.set(wisps[i]));
   const lines2 = []; // seen through nearly altogether
   if (!menu && (six(g) || g.rules.kits === 2)) for (const e of g.ents) if (carries(g, e) && !e.dead && !e.off && !e.boat && gunOf(e)?.laser) { // a thin red one from under the barrel to wherever it points, and a spark there
     const at = e === self() && !fly ? [e.x, e.y, e.z, input.yaw, input.pitch] : [mix(e.px, e.x), mix(e.py, e.y), mix(e.pz, e.z), e.yaw, e.pitch], d = heading(at[3], at[4]), from = [at[0] + d[0] * 0.9 - d[2] * 0.3, at[1] + 0.85, at[2] + d[2] * 0.9 + d[0] * 0.3], top = at[1] + 1.15, far = rayWorld(g.map, at[0], top, at[2], ...d, 60), to = [at[0] + d[0] * far, top + d[1] * far, at[2] + d[2] * far];
@@ -4747,7 +4786,7 @@ function draw() {
   document.body.classList.toggle('hard', hard() && !menu);
   if (!aloftNow && (!g.murk || menu)) gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0, club: dark ? club : null, hot: dark ? COLD : null });
   if (!aloftNow && (!g.murk || menu)) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12, club: dark ? club : null, hot: dark ? COLD : null });
-  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > roofOf(g.map) - 0.3) ? [floor, ...rubble.values(), pools, loose, turf, marked] : [floor, ...rubble.values(), pools, loose, turf, roof, marked], inked: [solid, crowd, outfits], glass: [windowed, glass, fume, ...waning, mist, faint], fog: g.map.wind ? 1.15 : vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null, beams: dark && !aloftNow && !menu ? torches(eye) : null, ...(g.murk && !menu ? { fog: 2, club: null, hot: null } : {}) });
+  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > roofOf(g.map) - 0.3) ? [floor, ...rubble.values(), pools, loose, turf, marked] : [floor, ...rubble.values(), pools, loose, turf, roof, marked], inked: [solid, crowd, outfits], glass: [windowed, glass, fume, ...thinning, ...waning, mist, faint], fog: g.map.wind ? 1.15 : vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null, beams: dark && !aloftNow && !menu ? torches(eye) : null, ...(g.murk && !menu ? { fog: 2, club: null, hot: null } : {}) });
   if (g.murk && !menu && rings.length) drawRings(vp, eye, yaw);
 
   if (arming && (demo() || mode === 'paused') && !champion) { // the gun, turning a little above the page, or the grenades

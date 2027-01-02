@@ -2,7 +2,7 @@
 import os, sys
 from PIL import Image,ImageDraw,ImageFont
 from cut import END, FADES, TITLES as TX, WARDROBE, cuts
-WORK = os.environ.get('COD_FILM_WORK', '/tmp/cod-film')
+from where import WORK
 W,H=1280,720;F=lambda s:ImageFont.truetype(f'{WORK}/font.ttf',s)
 TL=[[1,"Roe"],[3,"Fry"],[5,"Tiddler"],[8,"Codling"],[12,"Schooler"],[16,"Bottom feeder"],[20,"Shoal leader"],[25,"Sea dog"],[30,"Big fish"],[36,"Deep one"],[43,"Old salt"],[50,"Cod of war"],[60,"Living legend"],[75,"Leviathan"],[100,"Codfather"]]
 ease=lambda t:max(0,min(1,t))**2*(3-2*max(0,min(1,t)))
@@ -26,12 +26,6 @@ def scoped(im):
         for k in range(1,5): d.line((W/2-10,360+k*40,W/2+10,360+k*40),fill=(5,9,13,235),width=2)
         d.ellipse((W/2-3,357,W/2+3,363),fill=(225,50,40,255))
     im.alpha_composite(scope)
-def sighted(im):
-    d=ImageDraw.Draw(im);c=(235,240,235,255);x,y=W/2,H/2
-    for a,b in [((x-90,y),(x-22,y)),((x+22,y),(x+90,y)),((x,y+22),(x,y+70))]: d.line((*a,*b),fill=c,width=3)
-    for q in (-1,1):
-        for r in (-1,1): d.line((x+q*230,y+r*150,x+q*190,y+r*150),fill=c,width=3);d.line((x+q*230,y+r*150,x+q*230,y+r*115),fill=c,width=3)
-    d.rectangle((x-3,y-3,x+3,y+3),fill=c)
 def frame(n,name,at,i,skip):
     t=(at+i)/30;src=f'{WORK}/shots/{name}/{skip+i:04d}.jpg';im=Image.open(src).convert('RGB')
     if at>=343 and i<7 and name not in('logo',):
@@ -39,7 +33,6 @@ def frame(n,name,at,i,skip):
     if name=='kit': im=im.crop((60,0,1280,686)).resize((W,H),Image.LANCZOS)
     im=im.convert('RGBA')
     if name=='field': scoped(im)
-    if name=='copterin': sighted(im)
     if name=='life' and i<15: im=Image.blend(Image.new('RGBA',im.size,(4,18,28,255)),im,i/15)
     if name=='dress':
         u=i/172;lv=min(100,1+int(99*ease(u*1.06)));who=[q for l,q in TL if l<=lv][-1];word=WARDROBE[min(2,i//57)]

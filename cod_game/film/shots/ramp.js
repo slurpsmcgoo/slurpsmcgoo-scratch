@@ -1,6 +1,6 @@
 // In the craft, and out of it. Only those who were aboard come out.
 const g = F.start({ map: 'codmandy', rules: F.L.LISTS.landing.of[0][0], skip: 35.27, seed: 5 });
-window.LN = 3;
+window.LN = 3; window.REAL = true;
 window.CRW = g.ents.filter((e) => e.boat && Math.floor((e.boat - 1) / 6) % 8 === 3 && Math.floor((e.boat - 1) / 48) === 0).map((e) => e.id);
 window.SEAT = CRW.map((id) => (g.ents[id].boat - 1) % 6);
 window.EACH = () => {
@@ -10,17 +10,12 @@ window.EACH = () => {
     e.bot = false; e.remote = true;
     const go = Math.max(0, t - 40.32 - row * 0.2 - (s0 % 2) * 0.07), run = go * 5.6 * Math.min(1, 0.55 + go), x = c.x + side * 0.62 + side * Math.max(0, run - 4) * 0.16, z = c.z + 1.5 - row * 1.45 + run;
     e.boat = 0; if (!e.fin) F.stand(id, x, Math.max(z < c.z + 3.2 ? c.y + 0.2 : -9, F.M.groundAt(g.map, x, z)) + Math.abs(Math.sin(go * 9 + s0)) * 0.16, z, Math.PI + Math.sin(go * 7 + s0) * 0.12, { team: 0 });
-    const falls = [0.72, 1.5, 2.5, 9, 3.3, 9][s0];
-    if (t > 40 + falls) F.once('k' + i, () => { F.hit(id, 0.3, 0.1, 40); F.hit(id, -0.2, 0, 40); F.kill(id, 'mg', 40, {}, 0.4, 0.1); });
   });
   const k = t - 40;
+  // the machine guns are the game's own. They are told to look at this craft, and who falls is who they hit
+  for (const n of g.tanks) { const e = n.kind === 'nest' && g.ents[n.gun], on = CRW.filter((id) => !g.ents[id].fin && !g.ents[id].dead); if (e && t > 40.2 && on.length) Object.assign(e, { think: 9, aim: { id: on[Math.floor(k / 0.7 + n.i) % on.length], wait: 0 } }); }
   F.O = { x: g.map.front.craft.lanes[3] - 3.6, z: -66, a: Math.PI };
   for (const [i, at, f, s] of [[0, 1.0, 9, -5], [1, 1.9, 14, 4.5], [2, 2.7, 18, -4], [3, 3.5, 22, 4]]) if (k > at) F.once('b' + i, () => F.boom(...F.p(f, s, 0.1), 0));
-};
-const n = (i, q) => { const v = Math.sin(i * 12.99 + q * 78.2) * 43758.5; return v - Math.floor(v); };
-window.EXTRA = (list, glassy) => { // what comes the other way
-  const k = F.g.t - (F.g.head || 0) - 40; if (k < 0.05) return;
-  for (let i = 0; i < 16; i++) { const a = F.p(52, (i % 2 ? 1 : -1) * 13 + n(i, 1) * 3, 7), b = F.p(-4 + k * 4, (n(i, 2) - 0.5) * 7, 0.4 + n(i, 3) * 2), d = b.map((v, j) => v - a[j]), l = Math.hypot(...d), u = d.map((v) => v / l), go = ((k * 1.3 + n(i, 4)) % 1) * 90; if (go < l) F.tracer(list, glassy, a.map((v, j) => v + u[j] * go), u, 4, 0.08); }
 };
 window.CAM = () => {
   const c = F.LD.craft(F.g, 0, LN),
