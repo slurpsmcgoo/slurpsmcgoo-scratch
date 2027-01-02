@@ -4,6 +4,7 @@
 import { put } from './gl.js';
 import { brickAt, brickPlace, floorAt, hash } from './dig.js';
 import { groundAt } from './maps.js';
+import { madeOf } from './fire.js';
 
 const HALF = Math.PI / 2, PI = Math.PI, SHUT = -0.95; // SHUT: no eyes, no stripe, fins folded in
 let chosen = 0;
@@ -236,15 +237,6 @@ export function growth(list, map, eye, taken) {
 const FLOATS = 24, SOOT = [0.17, 0.14, 0.12];
 const size = (d, i) => Math.hypot(d[i], d[i + 1], d[i + 2]);
 /** What a box is made of, for how it breaks. */
-export function madeOf(b, war) {
-  const tall = b.h - (b.under ?? b.base ?? 0), thin = Math.min(b.w, b.d) < 0.31;
-  if (b.leaf) return 'leaf';
-  if (b.car) return 'metal';
-  if (b.bark || b.trap) return 'wood';
-  if (b.under !== undefined && tall < 0.5 && !thin) return 'wood';
-  if (war && b.look === 9 && tall < 1.3) return 'sack';
-  return thin || b.slit || tall > 2.4 || Math.max(b.w, b.d) > 2.6 || b.look === 3 ? 'stone' : 'wood';
-}
 /** What is left of a broken box. was: its cod when it was whole. w: its bricks, as dig.js keeps them. Whatever stood in a brick that has gone goes
  *  with it, long ones are cut where the hole is, and the edge of the hole gets splinters or chips. Then some of it on the ground. */
 export function remains(was, w, map, color) {

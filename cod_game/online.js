@@ -24,10 +24,11 @@ import { boardable, board, cannon, change, climb, leave, liftOf, mount, outside,
 import { HEADS, NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
 import { silly, sized } from './silly.js';
 import { evener } from './uneven.js';
+import { burns } from './fire.js';
 import { HOLE } from './salvo.js';
-import { firstAgain, PARRIED, resize, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeBy, paired, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { firstAgain, freeze, ignite, PARRIED, resize, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeBy, paired, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 79; // raise when the messages change
+export const VERSION = 80; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -256,7 +257,7 @@ export class Host {
         this.sit(seat, p);
         const news = this.everyone(seat);
         for (const m of [this.next?.map, this.map]) if (m) this.show(p, mapById(m));
-        link.send({ k: 'hi', seat, boss: this.boss, code: this.code, level: this.level, map: this.map, rules: this.rules, ...(this.list ? { list: this.list } : {}), playing: this.live, t: this.g.t, head: this.g.head, who: this.roster(), next: this.next, digs: this.live ? this.g.map.digs.flatMap(([x, y, z, power]) => [x, y, z, power / this.g.rules.dig]) : [] });
+        link.send({ k: 'hi', seat, boss: this.boss, code: this.code, level: this.level, map: this.map, rules: this.rules, ...(this.list ? { list: this.list } : {}), playing: this.live, t: this.g.t, head: this.g.head, who: this.roster(), next: this.next, fires: this.live ? this.g.fires.flatMap((f) => [f.of, f.x, f.y, f.z, f.t, f.by]) : [], burnt: this.live ? [...this.g.map.burnt ?? []] : [], digs: this.live ? this.g.map.digs.flatMap(([x, y, z, power]) => [x, y, z, power / this.g.rules.dig]) : [] });
         if (!this.headless) {
           this.board = mergeBoards(this.board, cleanBoard(m.board, cleanName));
           this.ranked(this.board, null);
@@ -351,6 +352,7 @@ export class Host {
       }
       const two = silly(g.rules, 'twins') ? 2 : 1;
       if (two === 2 && m.k === 'fire' && m.h === 0) e.hand = 1; // theirs was the one that costs something. The other way round, we go by our own count
+      if (e.frozen > 0.15) return; // solid
       // Messages bunch up on the way, so allow things that are a hair early.
       if (e.w === 6 && w === 6 && m.k === 'fire') { // so fast that being early can't be told from cheating: count them instead
         if (e.due > g.t) return;
@@ -482,7 +484,7 @@ export class Host {
 }
 
 /** Things a guest shows for itself without waiting for the host. */
-const OWN = ['load', 'shot', 'reload', 'toss', 'charge', 'rail', 'slap', 'scatter', 'break', 'zap', 'snipe', 'saw', 'press', 'torch'];
+const OWN = ['load', 'shot', 'reload', 'toss', 'charge', 'rail', 'slap', 'scatter', 'break', 'zap', 'frost', 'snipe', 'saw', 'press', 'torch'];
 
 /** Other people's shots reach us late. In a party they are shown on the note they were for. */
 const onBeat = (song, e, t) => { const w = { rail: 1, scatter: 3, zap: 5, shot: e.shot?.rocket ? 2 : e.shot?.plate ? 4 : e.shot?.mini ? 6 : 0 }[e.type]; return w === undefined ? t : song.noteBefore(w, t); };
@@ -531,6 +533,8 @@ export class Guest {
       this.rules = cleanRules(m.rules);
       this.fresh(num(m.t, 0, 1e6) ?? 0, m.head);
       if (Array.isArray(m.digs) && m.digs.length < 6500 && m.digs.every(Number.isFinite)) for (let i = 0; i + 3 < m.digs.length; i += 4) blow(this.g, m.digs[i], m.digs[i + 1], m.digs[i + 2], false, Math.max(0.1, Math.min(HOLE, m.digs[i + 3])));
+      if (Array.isArray(m.burnt) && m.burnt.length < 6000 && m.burnt.every(Number.isInteger)) this.g.map.burnt = new Set(m.burnt);
+      if (Array.isArray(m.fires) && m.fires.length <= 144 && m.fires.length % 6 === 0 && m.fires.every(Number.isFinite)) for (let i = 0; i < m.fires.length; i += 6) { const [of, x, y, z, t, by] = m.fires.slice(i, i + 6); if (burns(this.g.map, of)) this.g.fires.push({ of, x, y, z, t, by }); }
       this.who(m.who);
       this.on.joined(this.playing);
       if (m.next) this.on.plan?.(cleanRules(m.next.rules), mapById(m.next.map).id);
@@ -580,7 +584,7 @@ export class Guest {
     if (e.type === 'ended') return seat(e.id) && seat(e.who) && Number.isInteger(e.n);
     if (e.type === 'spawn') return seat(e.id) && at(e) && Number.isFinite(e.yaw) && (e.y === undefined || Number.isFinite(e.y)) && Number.isInteger(e.life) && (e.boat === undefined || isSeat(e.boat)) && (e.chute === undefined || e.chute === 1);
     if (e.type === 'grade') return seat(e.id) && Number.isInteger(e.n) && e.n >= 0 && e.n <= 3 && (e.kind === undefined || isPick(e.kind));
-    if (e.type === 'six') return seat(e.id) && ['alarm', 'clear', 'lift', 'away'].includes(e.what);
+    if (e.type === 'six') return seat(e.id) && (['alarm', 'clear', 'lift', 'away'].includes(e.what) || (e.what === 'set' && !!this.g.tanks[e.tank] && e.s > 0 && e.s < 30));
     if (e.type === 'wave') return seat(e.id) && ['start', 'clear', 'lost'].includes(e.what) && Number.isInteger(e.n);
     if (e.type === 'copter') return seat(e.id) && ['give', 'call', 'gone', 'down', 'lies'].includes(e.what) && (e.what !== 'down' || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
     if (e.type === 'tank') return seat(e.id) && ['in', 'gun', 'seat', 'out', 'down', 'back'].includes(e.what) && !!this.g.tanks[e.tank] && (e.what !== 'seat' || this.g.tanks[e.tank].crew?.[e.seat] !== undefined) && (e.from === undefined || e.from === -1 || seat(e.from)) && (!['out', 'down'].includes(e.what) || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
@@ -588,13 +592,16 @@ export class Guest {
     if (e.type === 'salvo') return seat(e.id) && ['give', 'call', 'lies'].includes(e.what) && (e.what !== 'call' || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
     if (['shot', 'cannon'].includes(e.type)) return seat(e.id) && e.shot && seat(e.shot.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'life', 'spin', 'id'].every((k) => Number.isFinite(e.shot[k]));
     if (e.type === 'toss') return seat(e.id) && e.nade && seat(e.nade.by) && ['x', 'y', 'z', 'vx', 'vy', 'vz', 'fuse', 'id'].every((k) => Number.isFinite(e.nade[k])) && (e.nade.kind === undefined || !!NADES[e.nade.kind]);
-    if (e.type === 'cloud') return seat(e.id) && at(e) && Number.isFinite(e.y) && [2, 3, 9, 99].includes(e.kind);
+    if (e.type === 'cloud') return seat(e.id) && at(e) && Number.isFinite(e.y) && [2, 3, 9, 98, 99].includes(e.kind);
+    if (e.type === 'fire') return seat(e.id) && at(e) && Number.isFinite(e.y) && Number.isInteger(e.of) && burns(this.g.map, e.of);
     if (e.type === 'stuck') return seat(e.id) && at(e) && Number.isFinite(e.y) && Number.isInteger(e.on);
     if (e.type === 'press' || e.type === 'torch') return seat(e.id);
     if (e.type === 'groan' || e.type === 'fall') return seat(e.id) && Number.isInteger(e.n) && !!storeysOf(this.g.map)[e.n] && (e.s === undefined || (e.s > 0 && e.s < 9));
     if (e.type === 'flash') return seat(e.id) && at(e) && Number.isFinite(e.y) && Array.isArray(e.hit) && e.hit.length <= SEATS * 2 && e.hit.every((v, i) => (i % 2 ? v > 0 && v < 9 : seat(v)));
     if (['mine', 'hop'].includes(e.type)) return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.type === 'hop' || !!NADES[e.kind]?.mine);
     if (e.type === 'zap') return seat(e.id) && (e.to === -1 || seat(e.to)) && Number.isFinite(e.heat);
+    if (e.type === 'frost') return seat(e.id) && (e.to === -1 || seat(e.to)) && Number.isFinite(e.cold);
+    if (e.type === 'freeze') return seat(e.id) && seat(e.by);
     if (e.type === 'jink') return seat(e.id) && at(e) && Number.isFinite(e.y);
     if (e.type === 'chip') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.k === undefined || (e.k > 0.1 && e.k <= 1));
     if (e.type === 'clink') return at(e) && Number.isFinite(e.y);
@@ -798,6 +805,7 @@ export class Guest {
       if (e.type === 'cod') who.reload = who.ram = 0;
     }
     if (e.type === 'toss') g.nades.push({ ...e.nade });
+    if (e.type === 'fire') ignite(g, e.of, e.x, e.y, e.z, e.id);
     if (e.type === 'cloud') g.clouds.push({ x: e.x, y: e.y, z: e.z, t: g.t, kind: e.kind, by: e.id });
     if (e.type === 'flash') { g.nades = g.nades.filter((n) => (mine ? !(n.by === this.seat && n.kind === 6 && n.fuse < 0.5) : n.id !== e.nade)); for (let i = 0; i < e.hit.length; i += 2) g.ents[e.hit[i]].dazed = e.hit[i + 1]; }
     if (e.type === 'boom') {
@@ -812,6 +820,9 @@ export class Guest {
     if (e.type === 'fall') bringDown(g, e.n);
     if (e.type === 'chip') blow(g, e.x, e.y, e.z, false, e.k ?? CHUNK);
     if (e.type === 'zap' && e.to >= 0) Object.assign(g.ents[e.to], { heat: Math.max(0, Math.min(1, e.heat)), warm: 0.25 });
+    if (e.type === 'frost' && e.to >= 0) Object.assign(g.ents[e.to], { cold: Math.max(0, Math.min(1, e.cold)), chilled: 0.25 });
+    if (e.type === 'freeze') freeze(g, who, e.by);
+    if (e.type === 'six' && e.what === 'set') g.tanks[e.tank].fuse = g.t + e.s;
     if (e.type === 'gold' && mine) who.nades = Math.max(who.nades, g.rules.nades);
     if (e.type === 'streak' && mine) restock(g, who);
     if (e.type === 'pick' && mine) {

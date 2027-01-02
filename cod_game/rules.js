@@ -22,7 +22,7 @@ export const OPTIONS = [
   { id: 'cods', name: 'Cod in the match', normal: 7, choices: Array.from({ length: 64 }, (_, i) => [i + 1, String(i + 1)]) }, // people and bots together
   { id: 'squad', name: 'Cod in Cod Team Six', normal: 6, choices: [[1, 'One'], [2, 'Two'], [3, 'Three'], [4, 'Four'], [5, 'Five'], [6, 'Six']] },
   { id: 'foes', name: 'Against them', normal: 0, choices: [[0, 'Suits the squad'], [10, '10'], [20, '20'], [30, '30'], [45, '45'], [63, 'As many as there is room for']] },
-  { id: 'arms', name: 'Weapons in the match', normal: 2047 + (1 << 17), flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG', 'Sniper', 'Chainsaw', 'Codsket', 'Cod Garand', 'Tommy cod', 'Codabiner', 'MP cod', null, null, 'Codbow'] }, // one bit each, in the order of WEAPONS, where two aren't to be picked here. None: nothing but blades
+  { id: 'arms', name: 'Weapons in the match', normal: 2047 + (1 << 17) + (1 << 18), flags: ['Cod gun', 'Railcod', 'Rockets', 'Shotgun', 'Plates', 'Microwave', 'Minigun', 'Silenced SMG', 'Sniper', 'Chainsaw', 'Codsket', 'Cod Garand', 'Tommy cod', 'Codabiner', 'MP cod', null, null, 'Codbow', 'Flash Freezer'] }, // one bit each, in the order of WEAPONS, where two aren't to be picked here. None: nothing but blades
   { id: 'guns', name: 'How you get weapons', normal: 'pickups', choices: [['pickups', 'Find them'], ['streaks', 'Earn them with kills'], ['all', 'Start with all']] },
   { id: 'hands', name: 'Guns you can carry', normal: 2, choices: [[2, 'Two'], [0, 'All you find']] }, // means nothing if you start with all
   { id: 'ammo', name: 'Ammo', normal: 'normal', choices: [['normal', 'Normal'], ['bottomless', 'Bottomless clip'], ['endless', 'Endless everything']] },
@@ -85,7 +85,7 @@ export function keptRules(from) {
   if (from && !from.sky) from = { ...from, copter: from.copter === 1 ? 2 : from.copter, salvo: from.salvo === 1 ? 2 : from.salvo }; // on was the normal one before it went by the arena
   const weapons = OPTIONS.find((o) => o.flags), had = from?.weapons ?? 6;
   if (from && !from.crowd && from.goal === 15) from = { ...from, goal: 0 }; // it was the normal one before there were crowds
-  return cleanRules(had < weapons.flags.length && (from?.arms === (1 << had) - 1 || from?.arms === 2047) ? { ...from, arms: weapons.normal } : from);
+  return cleanRules(had < weapons.flags.length && (from?.arms === (1 << had) - 1 || from?.arms === 2047 || (had === 18 && from?.arms === 2047 + (1 << 17))) ? { ...from, arms: weapons.normal } : from);
 }
 export const toKeep = (rules) => ({ ...rules, crowd: 1, sky: 1, weapons: OPTIONS.find((o) => o.flags).flags.length });
 /** Only what differs from normal: shorter to send, and cleanRules puts the rest back. */

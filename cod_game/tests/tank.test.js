@@ -153,7 +153,7 @@ test('the streets join up, and bots drive along them, fight and are fought', () 
   const net = streets(mapById('metro')), seen = new Set([0]), queue = [0];
   while (queue.length) for (const [o] of net.links[queue.shift()]) if (!seen.has(o)) { seen.add(o); queue.push(o); }
   assert.ok(seen.size >= 22, `${seen.size} crossings`);
-  const g = createGame({ map: 'metro', bots: 31, rules: { mode: 'teams', cods: 32 }, seed: 2 }), was = g.tanks.map((t) => [t.x, t.z]);
+  const g = createGame({ map: 'metro', bots: 31, rules: { mode: 'teams', cods: 32, arms: 2047 + 2 ** 17 }, seed: 2 }), was = g.tanks.map((t) => [t.x, t.z]);
   g.ents[0].bot = true;
   let far = 0, shells = 0, driven = 0;
   for (let i = 0; i < 60 * 100; i++) {

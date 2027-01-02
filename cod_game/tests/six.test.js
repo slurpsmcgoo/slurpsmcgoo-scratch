@@ -6,7 +6,7 @@ import { cleanRules, played, tackled } from '../rules.js';
 import { clearings, createGame, crossOver, equip, fire, flood, inClip, placeAt, spawn, step, toss, wound } from '../sim.js';
 import { ARMS, BLAST, NADES, PHOSPHOR, PRIMARY, SIDEARM, SMOKE, bars, cleanFavourites, cleanLoadout, fitted, gunOf, gunWith, hurtAt, isGun, smoked } from '../arsenal.js';
 import { packShot, unpackShot } from '../online.js';
-import { CHARGE, LIFT, TEAM, aboard, guns, heli, pack, places, silenced, softened, standing, unpack } from '../six.js';
+import { CHARGE, FUSE, LIFT, TEAM, aboard, guns, heli, pack, places, silenced, softened, standing, unpack } from '../six.js';
 
 const idle = { x: 0, z: 0, yaw: 0, pitch: 0 }, rules = cleanRules({ mode: 'six', cods: 64, dark: 1 });
 const raid = (more = {}) => createGame({ map: 'codworth', bots: 0, seats: 64, rules, seed: 5, ...more });
@@ -126,8 +126,11 @@ test('a charge takes a while, and then every gun has to go before the copter com
     for (const e of us) Object.assign(e, { x: t.x + 3, z: t.z, y: t.y, hp: 2 });
     us.slice(1).forEach((e) => { e.x = t.x + 30; });
     const news = run(g, CHARGE - 1);
+    assert.ok(!t.fuse, 'not yet');
     assert.equal(guns(g).length, 3 - i);
     news.push(...run(g, 1.2));
+    assert.ok(t.fuse > g.t && guns(g).length === 3 - i, 'set, and ticking');
+    news.push(...run(g, FUSE));
     assert.equal(guns(g).length, 2 - i, 'gone');
     assert.ok(us.every((e) => e.hp === 5), 'and they are patched up');
     assert.equal(news.some((e) => e.what === 'clear'), i === 2);

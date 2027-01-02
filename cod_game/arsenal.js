@@ -80,7 +80,7 @@ export const NADES = [
   { name: 'Codotov tail', what: 'Fire bottle', many: 2, says: 'Sets the floor on fire for 7 seconds' },
   { name: 'Stickleback', what: 'Sticky grenade', many: 2, stick: true, says: 'Clings to whatever it touches, cod included. Two seconds later neither of them is there' },
 ];
-export const FRAG = 0, BLAST = 1, PHOSPHOR = 2, SMOKE = 3, CODMORE = 4, HOPPER = 5, FLASH = 6, TELLER = 7, CHARGE = 8, CODOTOV = 9, CLINGER = 10, DUST = 99; // the last is what a heavy shell leaves: not to be carried
+export const FRAG = 0, BLAST = 1, PHOSPHOR = 2, SMOKE = 3, CODMORE = 4, HOPPER = 5, FLASH = 6, TELLER = 7, CHARGE = 8, CODOTOV = 9, CLINGER = 10, DUST = 99, SOOT = 98; // the last is what a heavy shell leaves: not to be carried
 
 const muzzleOf = (m) => m & 1, opticOf = (m) => (m >> 1) & 3, railOf = (m) => (m >> 3) & 3, ammoOf = (m) => (m >> 5) & 3;
 export const parts = (m) => [muzzleOf(m), opticOf(m), railOf(m), ammoOf(m)];
@@ -176,7 +176,7 @@ export function bars(gun) {
 }
 
 // ---------- what a grenade leaves behind ----------
-export const LASTS = { [SMOKE]: 15, [PHOSPHOR]: 8, [DUST]: 16, [CODOTOV]: 7 }, WIDTH = { [SMOKE]: 5.2, [PHOSPHOR]: 3.4, [CODOTOV]: 3.2, [DUST]: 5.4 };
+export const LASTS = { [SMOKE]: 15, [PHOSPHOR]: 8, [DUST]: 16, [SOOT]: 11, [CODOTOV]: 7 }, WIDTH = { [SMOKE]: 5.2, [PHOSPHOR]: 3.4, [CODOTOV]: 3.2, [DUST]: 5.4, [SOOT]: 2.8 };
 /** How big a cloud is now: it swells for a second or so, and thins at the end. */
 export const cloudSize = (c, t) => { const age = t - c.t, all = LASTS[c.kind]; return age < 0 || age > all ? 0 : WIDTH[c.kind] * Math.min(1, 0.25 + age * 0.6) * Math.min(1, (all - age) / 2 + 0.3); };
 /** How it goes, to look at: [how wide it is, how much of its last three seconds is left, 1 to 0]. It keeps its width to the end, and fades. */
