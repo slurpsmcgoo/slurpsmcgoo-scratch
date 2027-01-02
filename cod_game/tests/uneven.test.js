@@ -26,7 +26,7 @@ test('every side has what it was given, and only that', () => {
     const g = game({ elite: i, rabble: 4 }), few = g.ents.filter((e) => e.team === 0), other = g.ents.find((e) => e.team === 1);
     assert.deepEqual(gunsOf(g, other), [0]); assert.ok(!carries(g, other));
     for (const e of few) {
-      if (!s.lo) { const want = Array.from({ length: 18 }, (_, w) => w).filter((w) => (s.arms >> w) & 1); assert.deepEqual(gunsOf(g, e), want, s.name); assert.ok(want.length ? usable(g, e, e.w) : slapping(g, e), s.name); continue; }
+      if (!s.lo) { const want = Array.from({ length: 19 }, (_, w) => w).filter((w) => (s.arms >> w) & 1); assert.deepEqual(gunsOf(g, e), want, s.name); assert.ok(want.length ? usable(g, e, e.w) : slapping(g, e), s.name); continue; }
       assert.ok(carries(g, e) && !picksOwn(g, e) && !equip(g, e, [0, 0, 9, 0, 0, 3]), 'nobody picks their own');
       assert.ok(s.lo.some((l) => l.every((v, k) => e.lo[k] === v)), 'one of theirs'); assert.deepEqual(gunsOf(g, e), s.small ? [SIDE] : [PRIME, SIDE]); assert.equal(e.armor > 0, !!s.armor);
       if (s.small) { give(e, 'ammo', g); assert.equal(e.prime, 0); assert.equal(ARMS[gunOf(e).i].kind, 'pistol'); }

@@ -8,7 +8,7 @@ const bits = (...w) => w.reduce((n, k) => n | (1 << k), 0);
 export const SETS = [
   { name: 'Railcods, codbows and snipers', arms: bits(1, 8, 17), worth: 7 },
   { name: 'Miniguns and rockets', arms: bits(2, 6), worth: 5 },
-  { name: 'Every gun there is', arms: bits(0, 1, 2, 3, 4, 5, 6, 7, 8, 17), worth: 7 },
+  { name: 'Every gun there is', arms: bits(0, 1, 2, 3, 4, 5, 6, 7, 8, 17, 18), worth: 7 },
   { name: 'Shotguns and silenced SMGs', arms: bits(3, 7), worth: 3.3 },
   { name: 'Cod guns', arms: bits(0), worth: 1 },
   { name: 'Plates and microwaves', arms: bits(4, 5), worth: 3.7 },

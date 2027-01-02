@@ -33,7 +33,7 @@ test('what you put down lies clear of every place a weapon appears, on every are
   for (const m of MAPS) {
     const g = fresh(m.id), [me] = g.ents;
     for (const s of g.picks.filter((q) => !['armor', 'copter', 'salvo'].includes(q.kind))) {
-      Object.assign(me, { gun: true, rails: 0, rockets: 0, shells: 0, bolts: 0, plates: 0, watts: 0, belt: 0, slugs: 0, rounds: 0, fuel: 0, flint: 0, [s.kind === 'smg' ? 'watts' : 'slugs']: 9, w: 0, charge: 0 });
+      Object.assign(me, { gun: true, rails: 0, rockets: 0, shells: 0, bolts: 0, plates: 0, watts: 0, belt: 0, slugs: 0, rounds: 0, fuel: 0, frost: 0, flint: 0, [s.kind === 'smg' ? 'watts' : 'slugs']: 9, w: 0, charge: 0 });
       g.drops.length = 0; s.wait = 0;
       at(me, s);
       step(g, { ...idle, grab: true }, DT);

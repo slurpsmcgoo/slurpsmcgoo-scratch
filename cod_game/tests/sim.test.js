@@ -329,7 +329,7 @@ test('rules: ammo, damage, speed, gravity, sliding, goal and time all do what th
 });
 test('rules from elsewhere are cleaned, and presets are valid', () => {
   assert.deepEqual(cleanRules({ goal: 1e9, guns: '<b>', speed: '1.3', extra: 1 }), cleanRules());
-  for (const o of OPTIONS) assert.ok(o.id === 'silly' ? o.normal === 0 && o.flags.length > 9 : o.flags ? o.normal === 2 ** 11 - 1 + 2 ** 17 && o.flags.length === 18 : // the guns of 1944 are for C-Day, unless somebody ticks them
+  for (const o of OPTIONS) assert.ok(o.id === 'silly' ? o.normal === 0 && o.flags.length > 9 : o.flags ? o.normal === 2 ** 11 - 1 + 2 ** 17 + 2 ** 18 && o.flags.length === 19 : // the guns of 1944 are for C-Day, unless somebody ticks them
      o.choices.some(([v]) => v === o.normal), o.id);
   for (const [name, r] of PRESETS) assert.equal(describeRules(cleanRules(r)).length, Object.keys(cleanRules(r)).filter((k) => cleanRules(r)[k] !== cleanRules()[k]).length, name);
 });
@@ -725,8 +725,8 @@ test('without the cod gun you slap until you find something, and fall back on wh
 });
 test('settings saved before there were checkboxes still work', () => {
   for (const [guns, arms] of [['gun', 1], ['rails', 2], ['slaps', 0]]) assert.equal(cleanRules({ guns }).arms, arms);
-  const all = 2047 + 2 ** 17;
-  for (const arms of [2 ** 15, 2 ** 18, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, all);
+  const all = 2047 + 2 ** 17 + 2 ** 18;
+  for (const arms of [2 ** 15, 2 ** 19, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, all);
   assert.equal(cleanRules({ arms: 0 }).arms, 0);
   assert.equal(keptRules({ arms: 63 }).arms, all, 'all of them then is all of them now');
   assert.equal(keptRules(toKeep(cleanRules({ arms: 63 }))).arms, 63, 'but leaving out the minigun is remembered');

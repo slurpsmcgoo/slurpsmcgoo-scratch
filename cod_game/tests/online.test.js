@@ -2,13 +2,15 @@ import './plain.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sillies } from '../silly.js';
+import { ready } from '../road.js';
+import { burns } from '../fire.js';
 import { cleanLoadout } from '../arsenal.js';
 import { cleanRules, seated, settled } from '../rules.js';
 import { BOUNCES, createGame, empty, equip, SPEEDS, wound } from '../sim.js';
 import { groundAt } from '../maps.js';
 import { Guest, Host, VERSION, cleanName, SEATS, pace, packAll, packCod, packShot, unpackAll, unpackShot } from '../online.js';
 import { storeysOf } from '../fall.js';
-import { target } from '../sim.js';
+import { ignite, target } from '../sim.js';
 import { fromWire, toWire } from '../wire.js';
 import { fuel, rallyBot } from '../rally.js';
 import { schoolOf, trail } from '../shoal.js';
@@ -709,6 +711,28 @@ test('a guest throws a charge, sees where it is stuck, and sets it off; and is b
   assert.ok(!ours(a.g).length && !ours(H).length && heard.some((e) => e.type === 'boom' && e.kind === 8) && heard.filter((e) => e.type === 'press').length === 1);
   H.events.push({ type: 'flash', id: 0, x: own.x, y: own.y + 1, z: own.z - 3, nade: 1, hit: [a.seat, 2.5] }); go(0.3);
   assert.ok(own.dazed > 1.8 && own.dazed < 2.5);
+});
+test('fire: a guest sees what has caught, and one who comes late what is burning and what has burnt', () => {
+  const { net, host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'house', cleanRules({ mode: 'solo', cods: 2, tour: 0 })); calm(host);
+  const go = (s) => pass(s, () => { host.step(idle, DT); a.step(idle, DT); }), all = host.g.map.whole.boxes.map((b, i) => [b, i]).filter(([b, i]) => b.under > 1 && burns(host.g.map, i));
+  go(0.5); const [[b, of], [c, other]] = all; assert.ok(ignite(host.g, of, b.x, b.h, b.z, 0)); go(0.5);
+  assert.deepEqual(a.g.fires.map((f) => [f.of, f.x, f.by]), host.g.fires.map((f) => [f.of, f.x, f.by]));
+  (host.g.map.burnt ??= new Set()).add(other); assert.ok(c);
+  const [x, y] = net.pair(), late = new Guest(y, 'Late', { ...quiet }); host.accept(x); go(0.5); for (let i = 0; i < 30; i++) { pass(DT, () => { host.step(idle, DT); late.step(idle, DT); }); }
+  assert.ok(late.g.map.burnt.has(other) && late.g.fires.some((f) => f.of === of && Math.abs(f.t - host.g.fires[0].t) < 1e-9));
+});
+test('The Roe-d: a guest hears of the charge and the rocks, and so does one who comes late', () => {
+  const { net, host, all: [a], pass } = room({ lag: 0.03 });
+  host.start('medium', true, 'roed', cleanRules({ mode: 'road', tour: 0, bots: 0 }));
+  const go = (s) => pass(s, () => { host.step(idle, DT); a.step(idle, DT); }), solid = (g) => g.map.boxes.some((b) => Math.abs(b.x) < 2 && Math.abs(b.z - 86) < 4 && !b.leaf);
+  go(1); assert.ok(a.g.road && a.g.map.id === 'roed' && a.g.wave.rest > 5 && solid(a.g));
+  Object.assign(host.g.wave, { n: 1, left: 0, rest: 1e6 }); for (const e of host.g.ents) if (!e.zombie && !e.off) Object.assign(e, { x: -4.4, z: 86, y: 2.2 });
+  go(1); assert.ok(ready(a.g) && host.g.road.work > 0.2); go(2.5); assert.ok(a.g.road.fuse > a.g.t && Math.abs(a.g.road.fuse - host.g.road.fuse) < 0.2, 'it ticks for both');
+  for (const e of host.g.ents) if (!e.zombie && !e.off) Object.assign(e, { x: -20, z: 86, y: 1.6 }); go(6.5);
+  assert.ok(!solid(host.g) && !solid(a.g) && a.g.road.at === 1 && a.g.road.open === 1);
+  const [x, y] = net.pair(), late = new Guest(y, 'Late', { ...quiet }); host.accept(x); go(0.5); for (let i = 0; i < 60; i++) pass(DT, () => { host.step(idle, DT); late.step(idle, DT); });
+  assert.ok(!solid(late.g) && late.g.road.at === 1);
 });
 test('silly stuff for a guest: everybody’s size, and what it may not be', () => {
   const { host, all: [a], pass } = room({ lag: 0.03 });

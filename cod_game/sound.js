@@ -551,6 +551,14 @@ export const clink = gunfire((near, last) => clip(last ? 'smash' : 'ting', (last
 export const slice = gunfire((near) => clip('slice', 1.05 * near));
 /** A microwave running, a tenth of a second at a time, and done. */
 export const hum = gunfire((near, heat) => { for (const [f, v] of [[120, 0.34], [240, 0.2], [361, 0.1], [2450, 0.02]]) tone(f * (1 + heat * 0.25), f * (1 + heat * 0.25), 0.2, v * near, f > 1000 ? 'sine' : 'sawtooth'); });
+/** The Flash Freezer: all breath and no note, higher the colder it gets. */
+export const frost = gunfire((near, cold) => { wet(5200 + cold * 2200, 0.16, 0.5 * near); wet(1900, 0.14, 0.22 * near); tone(1500 + cold * 1100, 1450 + cold * 1100, 0.14, 0.02 * near, 'sine'); });
+/** Solid, all at once: a creak and a crack. */
+export const freeze = gunfire((near) => { tone(900, 2600, 0.13, 0.16 * near, 'triangle'); setTimeout(() => { wet(6800, 0.05, 1.1 * near); tone(3100, 2500, 0.09, 0.12 * near, 'sine'); }, 90); });
+/** And to pieces. */
+export const shatter = gunfire((near) => { wet(5600, 0.07, 1.6 * near); wet(2600, 0.2, 0.8 * near); [3520, 4180, 2790, 4950, 3320, 2210].forEach((f, i) => setTimeout(() => tone(f, f * 0.97, 0.16, 0.1 * near, 'sine'), 30 + i * 42)); });
+/** Wood on fire. */
+export const crackle = gunfire((near) => { wet(1400 + Math.random() * 2600, 0.018 + Math.random() * 0.03, (0.25 + Math.random() * 0.5) * near); if (Math.random() < 0.3) wet(240, 0.3, 0.22 * near); });
 export const ding = gunfire((near) => { clip('pop', 1.12 * near); setTimeout(() => clip('ding', 0.7 * near), 260); });
 /** The bomb, counting down. */
 export const beep = (near, high) => tone(high ? 1320 : 990, high ? 1320 : 990, 0.07, 0.3 * near, 'square');

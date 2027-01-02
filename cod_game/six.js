@@ -8,6 +8,7 @@ import { dent } from './tank.js';
 
 export const six = (g) => g.rules.mode === 'six';
 export const TEAM = 6;
+export const FUSE = 6; // seconds from setting one to its going off
 export const CHARGE = 7, BY = 4.2; // seconds beside one of their guns to set a charge on it, less with a second pair of fins, and how near
 export const LIFT = 30, RING = 9; // seconds to hold the pick-up, and how near one has to be
 const RANKS = [40, 36, 32, 30], SOON = 3, HUSHED = 25, PERSON = 10; // seconds between ranks, by how many of the guns are gone, and the least anybody waits. Until the alarm nobody marches: a bot stays down, and a person is back in PERSON seconds
@@ -79,9 +80,10 @@ export function runSix(g, dt) {
   }
   if (o.alarm) for (const t of left) if ((t.next ||= g.t + 3 + luck(g) * 9) <= g.t) { t.next = g.t + EVERY[0] + luck(g) * (EVERY[1] - EVERY[0]); bombard(g, t, up, them); }
   for (const t of left) { // a charge on it, by whoever is beside it
+    if (t.fuse) { if (g.t >= t.fuse) { t.fuse = 0; dent(g, t, t.lit ?? up[0].id, 'rail', 9); } continue; } // it is on, and ticking
     const crew = up.filter((e) => Math.hypot(e.x - t.x, e.z - t.z) < BY && Math.abs(e.y - t.y) < 2.5);
     t.work = crew.length ? (t.work ?? 0) + (dt / CHARGE) * (crew.length > 1 ? 1.5 : 1) : Math.max(0, (t.work ?? 0) - dt / 20);
-    if (t.work >= 1) { t.work = 0; dent(g, t, (crew[0] ?? up[0]).id, 'rail', 9); }
+    if (t.work >= 1) { Object.assign(t, { work: 0, fuse: g.t + FUSE, lit: (crew[0] ?? up[0]).id }); g.events.push({ type: 'six', what: 'set', id: t.lit, tank: t.i, s: FUSE }); }
   }
   if (!o.phase) {
     if (left.length) return;

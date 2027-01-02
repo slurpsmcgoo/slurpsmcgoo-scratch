@@ -4,6 +4,7 @@
 import { put } from './gl.js';
 import { brickAt, brickPlace, floorAt, hash } from './dig.js';
 import { groundAt } from './maps.js';
+import { madeOf } from './fire.js';
 
 const HALF = Math.PI / 2, PI = Math.PI, SHUT = -0.95; // SHUT: no eyes, no stripe, fins folded in
 let chosen = 0;
@@ -152,7 +153,7 @@ export function car(list, b, color, lv) {
 /** Draw box b at level 2 or more. env: { colorOf, covered(x, z, y): is that under a roof?, snow, leaves, roof, panes }. */
 export function dress(list, b, env, lv) {
   const low = b.under ?? b.base ?? 0, color = env.colorOf(b.of), tall = b.h - low, thin = Math.min(b.w, b.d) < 0.31, along = b.w > b.d, snow = env.snow && !env.covered(b.x, b.z, b.h);
-  if (b.leaf) return leaves(list, lv, b, env.leaves ?? [color], env.snow);
+  if (b.leaf) return leaves(list, lv, b, b.pale ?? env.leaves ?? [color], env.snow);
   if (b.car) return car(list, b, color, lv);
   if (b.bark && !b.lying) { const n = [0, 0, 9, 13][lv], parts = Math.max(1, Math.round(tall / 1.6)); for (let p = 0; p < parts; p++) for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2 + p * 0.4, f = p ? 0.8 : 0.95; slab(list, [b.x + Math.cos(a) * b.w * f, low + ((p + 0.5) / parts) * tall, b.z + Math.sin(a) * b.d * f], [-a + HALF, i % 2 ? HALF : -HALF, 0], [(b.w * 8.5) / n, (b.w * 8.5) / n, (tall / parts) * 1.25], vary(color, 0.45), { plain: SACKED }); } return; }
   if (b.trap) { for (let i = 0; i < 3; i++) for (const s of [-0.09, 0.09]) for (const e of [0, 1]) put(list, [b.x + Math.cos(i * 2.094 + b.x) * s, low + tall * 0.56, b.z - Math.sin(i * 2.094 + b.x) * s], [i * 2.094 + b.x + e * PI, e ? -0.72 : 0.72, 0], [0.3, lv > 2 ? 1 : 0.8, 2.5], vary([0.33, 0.27, 0.23], 0.25), { plain: SHUT }); return; }
@@ -236,15 +237,6 @@ export function growth(list, map, eye, taken) {
 const FLOATS = 24, SOOT = [0.17, 0.14, 0.12];
 const size = (d, i) => Math.hypot(d[i], d[i + 1], d[i + 2]);
 /** What a box is made of, for how it breaks. */
-export function madeOf(b, war) {
-  const tall = b.h - (b.under ?? b.base ?? 0), thin = Math.min(b.w, b.d) < 0.31;
-  if (b.leaf) return 'leaf';
-  if (b.car) return 'metal';
-  if (b.bark || b.trap) return 'wood';
-  if (b.under !== undefined && tall < 0.5 && !thin) return 'wood';
-  if (war && b.look === 9 && tall < 1.3) return 'sack';
-  return thin || b.slit || tall > 2.4 || Math.max(b.w, b.d) > 2.6 || b.look === 3 ? 'stone' : 'wood';
-}
 /** What is left of a broken box. was: its cod when it was whole. w: its bricks, as dig.js keeps them. Whatever stood in a brick that has gone goes
  *  with it, long ones are cut where the hole is, and the edge of the hole gets splinters or chips. Then some of it on the ground. */
 export function remains(was, w, map, color) {

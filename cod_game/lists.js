@@ -19,6 +19,7 @@ export const LISTS = {
   quick: { name: 'Quick fight', says: 'Every cod for itself', most: 10, dark: DARK, of: [[{ mode: 'solo', cods: 10, time: 10 }, TIGHT]] },
   squads: { name: 'Squads', says: 'Team games, up to six a side', most: 12, dark: DARK, of: [[{ mode: 'teams', cods: 12, goal: 50, time: 10 }, MIDDLING], [{ mode: 'flag', cods: 12, time: 10 }, MIDDLING], [{ mode: 'sectors', cods: 12, time: 10 }, MIDDLING]] },
   zombies: { name: 'Zombies', says: 'Survive the waves together', most: 8, dark: 0.5, of: [[{ mode: 'zombies' }, ['forest', 'city', 'fort', 'harbour', 'atlantis', 'reef']]] },
+  road: { name: 'The Roe-d', says: 'Zombies, all the way up a mountain', most: 8, dark: 0, of: [[{ mode: 'road' }, ['roed']]] },
   six: { name: 'Cod Team Six', says: 'Six of you, by night, against 58 Codskets', most: 64, dark: 1, of: [[{ mode: 'six', cods: 64, time: 20 }, ['codworth']]] },
   gilled: { name: 'All Gilled Up', says: 'Ghillie suits, silencers, and a lot of weed', most: 16, dark: 0, of: [[{ mode: 'stash', cods: 16, caps: 5, time: 15, kits: 2 }, WILDS], [{ mode: 'teams', cods: 16, goal: 50, time: 10, kits: 2 }, WILDS], [{ mode: 'sectors', cods: 16, time: 10, kits: 2 }, WILDS], [{ mode: 'solo', cods: 12, time: 10, kits: 2 }, WILDS]] },
   small: { name: 'Small Fry', says: 'Five odd games for 2 to 8', most: 8, dark: 0, of: [[{ mode: 'shoal', cods: 7 }, SMALL], [{ mode: 'food', cods: 7 }, SMALL], [{ mode: 'murk', cods: 7 }, SMALL], [{ mode: 'king', cods: 7 }, SMALL], [{ mode: 'crowd', cods: 8 }, CROWDED]] },
@@ -55,7 +56,7 @@ for (const [mode, kind, says] of [['shoal', 'School Run', 'Collect cod and bank 
 export const SHELVES = [
   { id: 'battles', name: 'Battles', says: 'Quick fights, squads, 32 cod', of: ['quick', 'silly', 'squads', 'big', 'indoors'] },
   { id: 'box', name: 'Codern Warfare', says: 'Pick your own guns', of: ['tackle', 'uneven', 'lights', 'gilled', 'hardbox'] },
-  { id: 'missions', name: 'Missions', says: '1944, Cod Team Six, zombies', of: ['assault', 'six', 'zombies', 'lights-zombies'] },
+  { id: 'missions', name: 'Missions', says: '1944, Cod Team Six, zombies', of: ['assault', 'six', 'road', 'zombies', 'lights-zombies'] },
   { id: 'odd', name: 'Odd games', says: 'Melee, racing, party games', of: ['small', 'melee', 'rally', 'haul', 'school', 'dinner', 'party'] },
   { id: 'hard', name: 'Hard Cod', says: 'No crosshair, no aim help, two hits', of: ['hard', 'bighard', 'terloo'] },
 ];
