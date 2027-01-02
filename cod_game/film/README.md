@@ -28,7 +28,7 @@ It needs Python with `playwright` (and its Chromium), `pillow`, `numpy` and `fon
 
 ## Storyboard
 
-The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, and from there every cut is on a kick, 1.43 s apart (`K(n)` in `cut.py`). The film skips parts of the song: `SONG` in `cut.py` says which beat plays when. The order is a hook, what there is to play, what is yours, what it does, and then C-Day on the biggest drop, six quick kills and the microwave.
+The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, and from there every cut is on a kick, 1.43 s apart (`K(n)` in `cut.py`). The film skips parts of the song: `SONG` in `cut.py` says which beat plays when, and `FADES` where it goes down to black and silence and up again. The order is a hook, what there is to play, what is yours, what it does, and then C-Day on the biggest drop, six quick kills and the microwave.
 
 | From | Shot | What happens | Words |
 |---|---|---|---|
@@ -39,13 +39,12 @@ The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, 
 | 0:17 | `frag` | Slow motion: a frag between three cod. |  |
 | 0:20 | `pin` | Slow motion: a railcod carries a cod in a sombrero into the wall, and it stays there. | CODDAYUM! |
 | 0:22 | `modern` | An M4 Codbine in the mall. | CODERN WARFARE |
-| 0:24 | `crush` | A codtrack drives over four of them. | FLATFISH |
+| 0:24 | `crush` | A codtrack drives over four of them. |  |
 | 0:25 | `king` | Rockets take most of a juggernaut away. |  |
-| 0:30 | `drop` | Parachutes at night, searchlights, and tracers coming up. | THE NIGHT DROP |
-| 0:32 | `gillface` | A heap of bracken with eyes and a rifle. | ALL GILLED UP |
-| 0:34 | `field` | Down a scope over the corncod. Some of it moves. A cough from the rifle. |  |
-| 0:38 | `lightsout` | Dark. Something running. The light on the gun goes on, and it is much too close. Shotgun. | LIGHTS OUT |
-| 0:42 | `terloo` | A volley, in hats. | CODTERLOO |
+| 0:30 | `gillface` | A heap of bracken with eyes and a rifle. | ALL GILLED UP |
+| 0:31 | `field` | Down a scope over the corncod. Some of it moves. A cough from the rifle. |  |
+| 0:35 | `lightsout` | Dark. Something running. The light on the gun goes on, and it is much too close. Shotgun. | LIGHTS OUT |
+| 0:40 | `terloo` | Thirty-two against thirty-two, two rows a side. The front rows fire and charge, the second rows fire past them, and they meet. | CODTERLOO |
 | 0:44 | `zombies` | The whole lot of them, coming this way. | ZOMBIE COD |
 | 0:45 | `copterout` | The cod copter over the city at night, its gun going. |  |
 | 0:47 | `copterin` | From its gun, in infrared. |  |
@@ -54,32 +53,33 @@ The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, 
 | 0:54 | `school` | A real question from Cod School, and its answer. | COD SCHOOL |
 | 0:57 | `dress` | A new outfit on every half beat, while the level runs from 1 to 100. | LEVEL UP / HATS. SO MANY HATS. / DRESSED TO KRILL |
 | 1:02 | `kit` | The real loadout page, by somebody who can’t decide. | GUNS. ALL OF THEM COD. |
-| 1:05 | `many` | From one cod, back and back, to thousands. | OVER 10⁴⁸ COD / We counted. |
+| 1:05 | `many` | From one cod, back and back, to thousands. | OVER 10⁴³ COD / We counted. |
 | 1:08 | `maps` | One arena after another, the camera never stopping. | OVER 40 MAPS |
-| 1:11 | `maker` | The map maker, filling up. | OR MAKE YOUR OWN PLAICE |
+| 1:11 | `maker` | The map maker, filling up. | OR BUILD YOUR OWN |
 | 1:14 | `shelled` | The tallest house in the city, with cod on every floor and the roof, and artillery. | EVERYTHING BREAKS |
 | 1:18 | `c4` | Two C-Cods on a wall, and then no wall. |  |
 | 1:20 | `hole` | A rocket makes a new window beside somebody at the old one. |  |
 | 1:21 | `sawn` | Through a wall with a codsaw, to whoever was behind it. |  |
 | 1:22 | `plume` | Into a plume of smoke: cod. | SMOKE? COD. |
 | 1:24 | `gunzoom` | Into a rifle: cod. | GUN? COD. |
-| 1:25 | `gorezoom` | Into a chunk of somebody: cod. | BITS OF COD? COD. |
-| 1:27 | `tankzoom` | Into a tank: cod. | TANK? STILL COD. |
-| 1:28 | `battle` | Sixty-four of them, tanks, rockets and all. | 64 COD. ONE POND. |
-| 1:32 | `ramp` | In the landing craft, heads down. The ramp falls on the biggest drop, and we follow those who were aboard up the beach. | C-DAY |
-| 1:41 | `nestpov` | Behind the Cod 42, looking down at the same beach. |  |
-| 1:44 | `ksmg` | Silenced SMG. |  |
-| 1:45 | `kdouble` | Both barrels. |  |
-| 1:45 | `kplate` | A plate, and two halves. |  |
-| 1:46 | `krocket` | A rocket. |  |
-| 1:47 | `kbetty` | A bouncing codty. |  |
-| 1:48 | `kmini` | The minigun, along a row. |  |
-| 1:49 | `zap` | The microwave, from behind it, until it is done. | DING! |
-| 1:51 | `logo` | The name, in cod. | Get codded. / Free in your browser. / Cod all the way down. |
+| 1:25 | `brick` | Up to a wall. One of its bricks wriggles out, turns into a cod and swims off. | BRICKS? TECHNICALLY STILL COD. |
+| 1:28 | `gorezoom` | A cod, a frag, and into one of the pieces: cod. | BITS OF COD? COD. |
+| 1:30 | `tankzoom` | Into a tank: cod. | TANK? STILL COD. |
+| 1:32 | `battle` | Sixty-four of them, tanks, rockets and all. | 64 COD. ONE POND. |
+| 1:35 | `ramp` | In the landing craft, heads down. The ramp falls on the biggest drop, and we follow those who were aboard up the beach. |  |
+| 1:44 | `nestpov` | Behind the Cod 42, looking down at the same beach. |  |
+| 1:47 | `ksmg` | Silenced SMG. |  |
+| 1:47 | `kdouble` | Both barrels. |  |
+| 1:48 | `kplate` | A plate, and two halves. |  |
+| 1:49 | `krocket` | A rocket. |  |
+| 1:50 | `kbetty` | A bouncing codty. |  |
+| 1:51 | `kmini` | The minigun, along a row. |  |
+| 1:52 | `zap` | The microwave, from behind it, until it is done. |  |
+| 1:54 | `logo` | The name, in cod. | Get codded. / Free in your browser. |
 
 ## How it works
 
-- `hooks.py` changes a copy of `main.js` so that the game takes one step at a time and the camera can be put anywhere. The real one is never touched. If `main.js` changes where one of these hangs on, `setup` stops and says where.
+- `hooks.py` changes a copy of `main.js` so that the game takes one step at a time and the camera can be put anywhere. The real one is never touched. It also teaches the copy of `gl.js` to draw something between a brick and a cod. If `main.js` changes where one of these hangs on, `setup` stops and says where.
 - `rig.js` is the director's kit, `F` in the shots. `F.start` begins a real match and runs it on to the good part. `F.stage` finds a clear stretch of an arena and sends everybody home, and then `F.put(who, ahead, aside, facing)` and `F.kill(who, how)` tell each cod what to do. `F.cam(from, to)` is the camera.
 - A shot sets `window.EACH` (what happens, called before every frame with the seconds so far), `window.CAM` (the camera), and if it likes `window.RATE` (slow motion) and `window.NOGUN = false` (our own gun in view). One that starts with `// @scene` has no arena, and draws whatever it puts in `window.SCENE`. `// @sea` is the bottom of Cod Life, and `// @kill` a quick kill through our own eyes. `window.EXTRA(list, glassy)` adds things to the real arena, such as tracers, and `window.PAGE = true` films the page too, for menus.
 - `titles.py` puts the words on, and the small punch-in at each cut. `sound.py` mixes the music with the game's own recordings. `at('pin', 0.5)` there is half a second into that shot. The effects are held 9 dB below the music wherever they would be louder (`UNDER`), and it prints how far below they came out.

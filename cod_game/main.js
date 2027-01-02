@@ -19,7 +19,7 @@ import { FEATS, featFor, wonBy } from './feats.js';
 import { around, floorAt, ownMap } from './dig.js';
 import { FELL, inside as beneath, storeysOf } from './fall.js';
 import { AMMO, bursts, createGore, manner } from './gore.js';
-import { bore } from './harm.js';
+import { CRATER, bore } from './harm.js';
 import { createIntro, createShoal } from './intro.js';
 import { actionOf, AMMO as LOADS, CODMORE, FRAG, HOPPER, CODOTOV, KINDS_OF, SHOT, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
 import { inkPicture } from './ink.js';
@@ -3243,6 +3243,7 @@ const slaps = new Map(); // who is slapping → when they started
 /** Whoever a railcod catches flies to the wall and stays there. */
 function pin(e, { at, dir }) {
   const back = 0.3 + 0.75 * Math.abs(Math.cos(e.yaw - Math.atan2(-dir[0], -dir[2]))) * (e.big ?? 1); // nose or tail first, it sticks out of the wall
+  if (gory) for (const side of [1, -1]) gore.harm.add(e.id, CRATER, { z: 0, y: 0.005, side }, 0.085); // torn open where the spike goes in, and where it comes out
   pinned.push({ id: e.id, row: gory ? gore.harm.row(e.id) : 0, t: clock, from: [e.x, e.y + 0.8, e.z], at: at.map((v, i) => v - dir[i] * back), dir, yaw: e.yaw, hang: 0.25 + Math.random() * 0.5, wet: 0 });
   if (pinned.length > 8) pinned.shift();
 }
@@ -4432,6 +4433,7 @@ function draw() {
       const far = Math.hypot(s.x - eye[0], s.y - eye[1], s.z - eye[2]);
       const ownGun = aloftNow && inside()?.by === s.by;
       if (ownGun && far < 1.6) continue;
+      if (!ownGun && (1 - s.life) * 115 < 4.2) continue; // or its tail would stick out behind the gun it came from
       const low = ownGun ? 0.34 * Math.max(0, 1 - far / 26) : 0, drop = low ? [-Math.sin(yaw) * Math.sin(pitch) * -low, -Math.cos(pitch) * low, -Math.cos(yaw) * Math.sin(pitch) * -low] : null;
       tracer(list, glassy, drop ? { ...s, x: s.x - drop[0], y: s.y + drop[1], z: s.z - drop[2] } : s, f, aloftNow, dark);
       continue;
@@ -4518,6 +4520,10 @@ function draw() {
     const weeded = suited(g, g.ents[p.id]), turn = [p.yaw, -p.hang * t, 0];
     if (weeded) shroud(list, at, turn, shape(p.id, gone)[2], [-0.42, 0.34], 0, p.id, weeds); else outfit(list, p.id, at, turn, shape(p.id, gone), { bare: gory });
     put(list, at, turn, shape(p.id, gone), weeded ? weeds.suit : tint(p.id), { skin: weeded ? null : paint(p.id), wiggle: shake * 1.6, speed: 34, row: p.row, wounds: gory ? (gore.level ? 0.75 : 0.3) : 0 });
+    if (gory) for (let i = 0; i < 18; i++) { // and ragged round it, on both sides, with blood down the spike
+      const a = i * 2.4, face = i % 2 ? 1 : -1, r = 0.11 + (i % 3) * 0.035, [u, v] = [Math.cos(a) * r, Math.sin(a) * r], deep = face * (0.2 + 0.05 * (i % 4)) * gone;
+      put(list, [at[0] - p.dir[2] * u + p.dir[0] * deep, at[1] + v, at[2] + p.dir[0] * u + p.dir[2] * deep], [Math.atan2(-p.dir[0], -p.dir[2]) + Math.cos(a) * 0.8, Math.sin(a) * 0.9, a], [0.06, 0.08, 0.2].map((q) => q * gone), i % 4 ? [0.62, 0.04, 0.05] : [0.86, 0.3, 0.28], { plain: 1, wiggle: shake, speed: 30 });
+    }
     // The spike: a long thin cod, right through the middle.
     put(list, at.map((v, i) => v - p.dir[i] * 0.45), [Math.atan2(-p.dir[0], -p.dir[2]), Math.asin(Math.max(-1, Math.min(1, p.dir[1]))), 0], [0.12 * gone, 0.16 * gone, 1.9 * gone], [0.45, 0.95, 1], { flash: 0.25 + shake * 0.6, wiggle: shake, speed: 40 });
   }
