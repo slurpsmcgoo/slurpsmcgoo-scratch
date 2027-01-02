@@ -21,12 +21,13 @@ import { runShoal } from './shoal.js';
 import { grow } from './food.js';
 import { extra, OUTED } from './murk.js';
 import { boardable, board, cannon, change, climb, leave, liftOf, mount, outside, perch, reload, ride, rideOf, seat as roost, seatOf, sit, tankOf } from './tank.js';
+import { HEADS, NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
+import { silly, sized } from './silly.js';
+import { evener } from './uneven.js';
 import { HOLE } from './salvo.js';
-import { NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
-import { sized } from './silly.js';
-import { firstAgain, PARRIED, resize, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { firstAgain, PARRIED, resize, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeBy, paired, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 78; // raise when the messages change
+export const VERSION = 79; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -99,11 +100,11 @@ function notices(me, seat, e) {
 /** A shot, as a short list: a minigun sends sixteen a second to everyone. */
 const KIND = ['rocket', 'big', 'plate', 'edge', 'tight', 'mini', 'smg', 'spit', 'tank', 'dart', 'mg', 'garand', 'tommy', 'karbine', 'mp', 'modern', 'bolt', 'slow'];
 const MODERN = 1 << KIND.indexOf('modern'); // then the last number says which gun, and what is on it (arsenal.js)
-export const packShot = ({ id, shot: s }) => ({ type: 'shot', s: [id, s.id, r2(s.x), r2(s.y), r2(s.z), r2(s.vx), r2(s.vy), r2(s.vz), r2(s.life), Math.round(s.spin * 10) / 10, KIND.reduce((n, k, i) => n + (s[k] ? 1 << i : 0), 0) + (s.arm === undefined ? 0 : MODERN), ...(s.arm !== undefined ? [s.arm] : s.seek === undefined ? [] : [s.seek + (s.slip ? 64 : 0)])] }); // 64 more: it will miss
+export const packShot = ({ id, shot: s }) => ({ type: 'shot', s: [id, s.id, r2(s.x), r2(s.y), r2(s.z), r2(s.vx), r2(s.vy), r2(s.vz), r2(s.life), Math.round(s.spin * 10) / 10, KIND.reduce((n, k, i) => n + (s[k] ? 1 << i : 0), 0) + (s.arm === undefined ? 0 : MODERN), ...(s.arm !== undefined ? [s.arm] : []), ...(s.seek === undefined ? [] : [s.seek + (s.slip ? 64 : 0)])] }); // 64 more: it will miss
 /** And back. Anything that isn't right fails the check for shots. */
 export function unpackShot({ s }) {
-  if (!Array.isArray(s) || ![11, 12].includes(s.length) || !s.every(Number.isFinite)) return { type: 'nonsense' };
-  const [id, n, x, y, z, vx, vy, vz, life, spin, kind, last] = s, modern = !!(kind & MODERN), seek = modern ? undefined : last;
+  if (!Array.isArray(s) || ![11, 12, 13].includes(s.length) || !s.every(Number.isFinite)) return { type: 'nonsense' };
+  const [id, n, x, y, z, vx, vy, vz, life, spin, kind, last, more] = s, modern = !!(kind & MODERN), seek = modern ? more : last;
   if (modern && !isGun(last)) return { type: 'nonsense' };
   const shot = { id: n, by: id, x, y, z, vx, vy, vz, life, spin, ...(seek === undefined ? {} : { seek: seek & 63, ...(seek & 64 ? { slip: true } : {}) }) };
   KIND.forEach((k, i) => { if ((kind >> i) & 1) shot[k] = true; });
@@ -123,7 +124,7 @@ export function crewUp(g, n, kept = () => false) {
   for (let have = here(); have.length < n; have = here()) {
     const e = g.ents.find((q) => q.off && !q.zombie && q.id < most && !kept(q.id));
     if (!e) break;
-    if (g.teams) { const size = g.teams.map((_, t) => g.ents.filter((q) => !q.off && !q.zombie && q.team === t).length); e.team = size.indexOf(Math.min(...size)); }
+    if (g.teams) { const size = g.teams.map((_, t) => g.ents.filter((q) => !q.off && !q.zombie && q.team === t).length); e.team = evener(g.rules, size); }
     Object.assign(e, { off: false, skin: null, remote: false, bot: true, name: e.id ? NAMES[e.id - 1] : 'Codbert', score: 0, lost: 0, known: undefined, sums: undefined });
     spawn(g, e); sitOut(g, e); moved.push(e.id);
   }
@@ -179,7 +180,7 @@ export class Host {
   /** How many teams there will be: what is being set up counts, once there is something. */
   teams() { return played((!(this.playing && !this.g.winner) && this.next?.rules) || this.rules).sides; }
   /** The team with the fewest people in it. */
-  smallest(n = this.teams()) { const all = Object.values(this.sides), size = Array.from({ length: n }, (_, t) => all.filter((s) => s === t).length); return size.indexOf(Math.min(...size)); }
+  smallest(n = this.teams()) { const all = Object.values(this.sides), size = Array.from({ length: n }, (_, t) => all.filter((s) => s === t).length); return evener(this.rules?.mode === 'uneven' ? played(this.rules) : this.rules ?? {}, size); }
   /** The number of teams may have changed: whoever was on one that is gone joins another, and without bots none of three or four stays empty while another has two more. */
   even(n) {
     for (const seat of Object.keys(this.sides)) if (this.sides[seat] >= n) { delete this.sides[seat]; this.sides[seat] = this.smallest(n); }
@@ -348,13 +349,15 @@ export class Host {
         if (m.k === 'shift') return change(g, e);
         if (['call', 'salvo'].includes(m.k) || (m.k !== 'refill' && !outside(liftOf(g, e), seatOf(liftOf(g, e), e), yaw))) return;
       }
+      const two = silly(g.rules, 'twins') ? 2 : 1;
+      if (two === 2 && m.k === 'fire' && m.h === 0) e.hand = 1; // theirs was the one that costs something. The other way round, we go by our own count
       // Messages bunch up on the way, so allow things that are a hair early.
       if (e.w === 6 && w === 6 && m.k === 'fire') { // so fast that being early can't be told from cheating: count them instead
         if (e.due > g.t) return;
-        e.due = Math.max(e.due ?? 0, g.t - 0.4) + 0.028;
+        e.due = Math.max(e.due ?? 0, g.t - 0.4) + 0.028 / two;
       }
-      if (e.w === w && [7, 9].includes(w) && m.k === 'fire') { if (e.due > g.t) return; e.due = Math.max(e.due ?? 0, g.t - 0.4) + (w === 9 ? 0.115 : 0.065); }
-      if (e.w === w && warOf(e, w) && m.k === 'fire') { if (e.due > g.t) return; e.due = Math.max(e.due ?? 0, g.t - 0.4) + warOf(e, w).every * 0.95; }
+      if (e.w === w && [7, 9].includes(w) && m.k === 'fire') { if (e.due > g.t) return; e.due = Math.max(e.due ?? 0, g.t - 0.4) + (w === 9 ? 0.115 : 0.065) / two; }
+      if (e.w === w && warOf(e, w) && m.k === 'fire') { if (e.due > g.t) return; e.due = Math.max(e.due ?? 0, g.t - 0.4) + (warOf(e, w).every * 0.95) / two; }
       for (const c of ['cool', 'tossed', 'slapped']) if (e[c] < 0.12) e[c] = 0;
       if (e.ram < 0.6) e.ram = 0;
       if (e.reload < 0.3 && e.reload > 0) { e.reload = 0; e.mag = 12; }
@@ -570,7 +573,7 @@ export class Guest {
     const seat = (v) => Number.isInteger(v) && v >= 0 && v < SEATS;
     const at = (o) => ['x', 'z'].every((k) => Number.isFinite(o[k]));
     if (e.type === 'splat') return at(e) && Number.isFinite(e.y) && seat(e.by) && (e.id === -1 || seat(e.id)) && [undefined, 1, -1].includes(e.eye) && (e.way === undefined || (Array.isArray(e.way) && e.way.length === 3 && e.way.every(Number.isFinite)));
-    if (e.type === 'cod') return seat(e.id) && seat(e.by) && (e.ward === undefined || Number.isFinite(e.ward)) && (!['bow', 'deep'].includes(e.how) || [...(e.how === 'bow' ? [e.at] : []), e.dir].every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)));
+    if (e.type === 'cod') return seat(e.id) && seat(e.by) && (e.ward === undefined || Number.isFinite(e.ward)) && (!['bow', 'deep'].includes(e.how) || (e.tank && e.dir === undefined) || [...(e.how === 'bow' ? [e.at] : []), e.dir].every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)));
     if (['rail', 'snipe'].includes(e.type)) return seat(e.id) && ['x', 'y', 'z', 'tx', 'ty', 'tz'].every((k) => Number.isFinite(e[k]));
     if (e.type === 'scatter') return seat(e.id) && ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])) && Array.isArray(e.to) && e.to.length <= 54 && e.to.length % 3 === 0 && e.to.every(Number.isFinite) && (e.arm === undefined || isGun(e.arm));
     if (e.type === 'streak') return seat(e.id) && Number.isInteger(e.n);
@@ -595,7 +598,7 @@ export class Guest {
     if (e.type === 'jink') return seat(e.id) && at(e) && Number.isFinite(e.y);
     if (e.type === 'chip') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.k === undefined || (e.k > 0.1 && e.k <= 1));
     if (e.type === 'clink') return at(e) && Number.isFinite(e.y);
-    if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.keg === undefined || Number.isInteger(e.keg)) && (e.kind === undefined || !!NADES[e.kind]) && (e.yaw === undefined || Number.isFinite(e.yaw));
+    if (e.type === 'boom') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.keg === undefined || Number.isInteger(e.keg)) && (e.kind === undefined || !!NADES[e.kind]) && (e.head === undefined || !!HEADS[e.head]) && (e.yaw === undefined || Number.isFinite(e.yaw));
     if (e.type === 'flag') return ['take', 'drop', 'home', 'score'].includes(e.what) && (e.team === 0 || e.team === 1) && (e.id === -1 || seat(e.id));
     if (e.type === 'sector') return ['take', 'lose'].includes(e.what) && Number.isInteger(e.team) && e.team >= 0 && e.team < this.g.teams.length && !!this.g.sectors[e.s] && (e.id === -1 || seat(e.id)) && Array.isArray(e.ids) && e.ids.every(seat);
     if (e.type === 'food' || e.type === 'king') return ['eat', 'new'].includes(e.what) && seat(e.id) && (e.who === undefined || seat(e.who)) && (e.mass === undefined || Number.isFinite(e.mass));
@@ -633,7 +636,7 @@ export class Guest {
     if (!me.dead && !g.winner && me.life && !touring(g)) {
       const place = () => ({ life: me.life, x: r2(me.x), y: r2(me.y), z: r2(me.z), yaw: me.yaw, pitch: me.pitch, ...(me.tank ? { h: r2(tankOf(g, me).hull) } : {}) });
       // Shown at once here; the host decides what it hits.
-      act(g, me, input, dt, (k, more) => this.link.send({ k, w: me.w, n: me.fired, deep: me.deep, ...place(), t: this.t, ...more }));
+      act(g, me, input, dt, (k, more) => this.link.send({ k, w: me.w, n: me.fired, ...(paired(g, me) ? { h: me.hand ?? 0 } : {}), deep: me.deep, ...place(), t: this.t, ...more }));
       this.wait -= dt;
       if (this.wait <= 0) {
         this.wait += SEND_EVERY * 0.66;
@@ -804,7 +807,7 @@ export class Guest {
       const me = g.ents[this.seat];
       if (e.rocket) g.shots = g.shots.filter((s) => s.id !== e.nade || s.by === this.seat);
       if (!me.dead && !me.tank && !me.ride && !me.aboard && blastOn(g.map, e, me)) shove(e, me, push(e));
-      blow(g, e.x, e.y, e.z, e.big === true, holeOf(e.kind) ?? (e.huge === true ? HOLE : e.tank === true ? SHELLED : 1));
+      blow(g, e.x, e.y, e.z, e.big === true, holeBy(e));
     }
     if (e.type === 'fall') bringDown(g, e.n);
     if (e.type === 'chip') blow(g, e.x, e.y, e.z, false, e.k ?? CHUNK);
@@ -828,6 +831,7 @@ export class Guest {
     if (e.type === 'spawn' && mine) {
       firstAgain(who);
       const y = e.y ?? groundAt(g.map, e.x, e.z);
+      who.life = e.life - 1; // what they are dealt goes by it (uneven.js)
       Object.assign(who, { ...kit(g, who), x: e.x, y, z: e.z, px: e.x, py: y, pz: e.z, vx: 0, vy: 0, vz: 0, yaw: e.yaw, life: e.life, dead: 0, shield: 1.3, boat: (front(g) || six(g)) && e.boat ? e.boat : 0, grounded: !e.chute });
     }
     if (e.type === 'grade' && mine) reward(g, who, e.n, e.kind);

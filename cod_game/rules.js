@@ -3,10 +3,14 @@
 import { SONGS } from './party.js';
 import { SILLY, gamey, sillies } from './silly.js';
 import { HELPERS } from './zombies.js';
+import { LEAST, MOST as CROWD, SETS, oddsOf, uneven } from './uneven.js';
 
 export const OPTIONS = [
-  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['stash', 'Dead drop'], ['haul', 'The Haul'], ['rally', 'Rally'], ['shoal', 'School Run'], ['food', 'Food Chain'], ['king', 'Juggernaut'], ['murk', 'Murk'], ['crowd', 'Spot the Cod'], ['party', 'Cod party'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Cod School'], ['landing', 'Assault, 1944'], ['six', 'Cod Team Six']] },
+  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['uneven', 'Asymmetric Codfare'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['stash', 'Dead drop'], ['haul', 'The Haul'], ['rally', 'Rally'], ['shoal', 'School Run'], ['food', 'Food Chain'], ['king', 'Juggernaut'], ['murk', 'Murk'], ['crowd', 'Spot the Cod'], ['party', 'Cod party'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Cod School'], ['landing', 'Assault, 1944'], ['six', 'Cod Team Six']] },
   { id: 'sides', name: 'Teams', normal: 2, choices: [[2, 'Two'], [3, 'Three'], [4, 'Four']] }, // in team matches and sector capture
+  { id: 'elite', name: 'Weapons of the few', normal: 0, choices: SETS.map((s, i) => [i, s.name]) }, // Asymmetric Codfare: uneven.js
+  { id: 'rabble', name: 'Weapons of the many', normal: 4, choices: SETS.map((s, i) => [i, s.name]) },
+  { id: 'odds', name: 'How many against one', normal: 0, choices: [[0, 'Suits the weapons'], ...Array.from({ length: CROWD - LEAST + 1 }, (_, i) => [i + LEAST, `${i + LEAST} to 1`])] },
   { id: 'song', name: 'Song', normal: 'techno', choices: SONGS.map((q) => [q.id, q.name]) },
   { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },
   { id: 'rounds', name: 'Rounds to win', normal: 4, choices: [[2, '2'], [4, '4'], [6, '6'], [8, '8']] },
@@ -86,7 +90,8 @@ export function keptRules(from) {
 export const toKeep = (rules) => ({ ...rules, crowd: 1, sky: 1, weapons: OPTIONS.find((o) => o.flags).flags.length });
 /** Only what differs from normal: shorter to send, and cleanRules puts the rest back. */
 export const briefRules = (rules) => Object.fromEntries(OPTIONS.filter((o) => rules[o.id] !== o.normal).map((o) => [o.id, rules[o.id]]));
-const said = (o, v) => (o.flags ? o.flags.filter((f, i) => f && (v >> i) & 1).join(', ') || 'melee only' : o.choices.find(([c]) => c === v)?.[1] ?? String(v)).toLowerCase();
+const said = (o, v) => (['elite', 'rabble'].includes(o.id) ? lowered(SETS[v].name) : said2(o, v));
+const lowered = (s) => s[0].toLowerCase() + s.slice(1), said2 = (o, v) => (o.flags ? o.flags.filter((f, i) => f && (v >> i) & 1).join(', ') || 'melee only' : o.choices.find(([c]) => c === v)?.[1] ?? String(v)).toLowerCase();
 // In a party the song decides these, whatever was picked for other modes. No rockets, and no barrels.
 const PARTY = { dark: 0, tour: 0, arms: 127 - 4, copter: 0, salvo: 0, kegs: 0, guns: 'all', ammo: 'endless', nades: 0, dig: 0, time: 0, friendly: 0 };
 // A microwave dinner: tanks, sniper rifles and microwaves, which never run out. Nothing else.
@@ -113,6 +118,8 @@ export const tackled = (rules) => rules.kits === 2 && rules.mode !== 'landing' &
 const SIX = { arms: 0b11000010000000000, guns: 'pickups', ammo: 'normal', hands: 0, nades: 4, copter: 1, salvo: 1, streaks: 0, tanks: 0, few: 0, back: 45, pads: 0, friendly: 0, armor: 1, gold: 1 };
 // The rally: four crews of five, with something to fire out of a window. Nobody chooses how many, or what lies about.
 const RALLYING = { sides: 4, cods: 20, tanks: 1, copter: 0, salvo: 0, streaks: 0, pads: 0, dig: 1, friendly: 0, nades: 2 }, FOUR = { arms: 1 | 8 | 128, guns: 'all', ammo: 'normal', hands: 0 };
+// Asymmetric Codfare: everybody has what their side is given (uneven.js), and nothing lies about but shields and ammunition.
+const ISSUED = { arms: TACKLE, guns: 'all', ammo: 'normal', hands: 0, few: 0, back: 20, kits: 2, sides: 2 };
 const FIXED = ['party', 'dinner', 'school', 'six'];
 /** Can somebody say how many bots there are? Not where the sides are made up in some other way. */
 export const counts = (rules) => !['six', 'rally', 'crowd', 'landing'].includes(rules.mode);
@@ -138,6 +145,8 @@ const OWN = {
 export function settled(rules, id) {
   const { mode } = rules;
   if (id === 'squad' || id === 'foes') return mode !== 'six';
+  if (['elite', 'rabble', 'odds'].includes(id)) return !uneven(rules);
+  if (uneven(rules) && (id in ISSUED || ['caps', 'rounds', 'tickets', 'song'].includes(id))) return true;
   if (id === 'bots') return !counts(rules);
   if (id === 'cods' && rules.bots >= 0 && counts(rules)) return true;
   if (id === 'kits') return !(KITTING.includes(mode) || mode === 'zombies') || rules.hard === 2;
@@ -153,12 +162,12 @@ export function settled(rules, id) {
 /** Small games in which everybody is for themselves. */
 export const ALONE = ['shoal', 'food', 'king', 'murk', 'crowd'];
 const few = (most) => (n) => most * Math.min(1, 0.34 + 0.11 * n); // less to do with two or three of you
-const GOALS = { shoal: few(100), food: few(120), king: few(20), murk: few(20), crowd: few(10), solo: (n) => 15 + Math.max(0, n - 7) * 1.05, teams: (n) => 15 * Math.max(1, n / 7) ** 1.48, dinner: (n) => 15 * Math.max(1, n / 7) ** 1.48 }, neat = (n) => (n < 40 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10);
+const GOALS = { shoal: few(100), food: few(120), king: few(20), murk: few(20), crowd: few(10), solo: (n) => 15 + Math.max(0, n - 7) * 1.05, teams: (n) => 15 * Math.max(1, n / 7) ** 1.48, uneven: (n) => 15 * Math.max(1, n / 7) ** 1.48, dinner: (n) => 15 * Math.max(1, n / 7) ** 1.48 }, neat = (n) => (n < 40 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10);
 export const TICKETS = 12; // for each cod in the match
 const LIVES = 8.3; // attackers' tickets on C-Day, for each cod in the match
 const filled = (rules) => ({ ...rules, goal: rules.goal || neat(((GOALS[rules.mode] ?? GOALS.solo)(rules.cods) * (rules.mode === 'teams' ? 2 : rules.sides)) / rules.sides), tickets: rules.tickets || (rules.mode === 'landing' ? neat(rules.cods * LIVES) : 0) || Math.max(60, neat((rules.cods * TICKETS * 2) / rules.sides)), respawn: ['sectors', 'landing'].includes(rules.mode) && rules.respawn === 2.2 ? 5 : rules.respawn });
 /** The rules as they are played. */
-export const played = (rules) => (rules.mode === 'landing' ? { ...stern(filled(teamed(rules))), ...LANDING, kits: 1, tanks: rules.tanks, hard: rules.hard ? 1 : 0 } : { ...usually(rules), ...(kitted(rules) ? KITTED : {}), ...(tackled(rules) ? { ...(rules.respawn === 2.2 ? { respawn: CHANGE } : {}), arms: TACKLE } : {}), kits: kitted(rules) ? rules.kits : 0, ...(rules.mode === 'murk' ? { copter: 0, salvo: 0, dark: 0 } : rules.mode === 'crowd' ? { hunters: Math.min(8, rules.cods), cods: 40, copter: 0, salvo: 0, tanks: 0, arms: 1, guns: 'pickups', streaks: 0, nades: 0, kegs: 0 } : rules.mode === 'haul' ? { tanks: 1 } : rules.mode === 'rally' ? { ...RALLYING, ...(kitted(rules) ? {} : FOUR), respawn: rules.respawn === 2.2 ? 3 : rules.respawn } : {}) }); // no Haul without anything to haul in
+export const played = (rules) => (rules.mode === 'landing' ? { ...stern(filled(teamed(rules))), ...LANDING, kits: 1, tanks: rules.tanks, hard: rules.hard ? 1 : 0 } : { ...usually(rules), ...(kitted(rules) ? KITTED : {}), ...(tackled(rules) ? { ...(rules.respawn === 2.2 ? { respawn: CHANGE } : {}), arms: TACKLE } : {}), kits: kitted(rules) ? rules.kits : 0, ...(uneven(rules) ? { ...ISSUED, odds: rules.odds || oddsOf(rules.elite, rules.rabble) } : {}), ...(rules.mode === 'murk' ? { copter: 0, salvo: 0, dark: 0 } : rules.mode === 'crowd' ? { hunters: Math.min(8, rules.cods), cods: 40, copter: 0, salvo: 0, tanks: 0, arms: 1, guns: 'pickups', streaks: 0, nades: 0, kegs: 0 } : rules.mode === 'haul' ? { tanks: 1 } : rules.mode === 'rally' ? { ...RALLYING, ...(kitted(rules) ? {} : FOUR), respawn: rules.respawn === 2.2 ? 3 : rules.respawn } : {}) }); // no Haul without anything to haul in
 const usually = (rules) => stern(filled(teamed(rules.mode === 'party' ? { ...rules, ...PARTY, cods: Math.min(12, rules.cods) } : rules.mode === 'school' ? { ...rules, ...SCHOOL } : rules.mode === 'dinner' ? { ...rules, ...DINNER } : rules.mode === 'six' ? { ...rules, ...SIX, time: rules.time || 20, cods: Math.min(64, rules.squad + (rules.foes || 16 + 7 * rules.squad)) } : rules.mode === 'zombies' ? { ...rules, time: 0, cods: rules.bots >= 0 ? Math.min(MOST.zombies, rules.cods) : HELPERS } : rules)));
 const stern = (rules) => (hardly(rules) ? { ...rules, ...harsh(rules), ...(rules.hard === 1 ? { copter: rules.heavy & 1, tanks: rules.heavy >> 1 } : {}) } : { ...rules, hard: 0 });
 const teamed = (rules) => ({ ...rules, sides: SIDED.includes(rules.mode) ? Math.max(2, Math.min(rules.sides, rules.cods)) : 2 });
@@ -179,7 +188,7 @@ const ONE = (n, what, many = `${what}s`) => `${n} ${n === 1 ? what : many}`;
 export function explain(rules, side = '') {
   const { mode, goal, caps, rounds } = rules, last = (n, what, many) => `First to ${ONE(n, what, many)} wins.`, team = `First team to ${ONE(goal, 'kill')} wins.`;
   return {
-    solo: last(goal, 'kill'), teams: team, dinner: `Microwaves, sniper rifles and tanks. ${team}`, flag: `Steal their cod and bring it home. ${last(caps, 'capture')}`,
+    solo: last(goal, 'kill'), teams: team, uneven: `A few with ${lowered(SETS[rules.elite].name)}. ${rules.odds || oddsOf(rules.elite, rules.rabble)} times as many with ${lowered(SETS[rules.rabble].name)}. ${team}`, dinner: `Microwaves, sniper rifles and tanks. ${team}`, flag: `Steal their cod and bring it home. ${last(caps, 'capture')}`,
     sectors: side === 'middle' ? 'Take the middle and hold it.' : 'Hold more sectors than they do and their tickets run out.',
     bomb: `${{ attack: 'Plant the bomb at A or B.', defend: 'Keep the bomb away from A and B.' }[side] ?? 'One side plants the bomb at A or B. The other stops them.'} One life a round. ${last(rounds, 'round')}`,
     stash: `Open the canister, then race to where the next one drops. ${last(caps, 'canister')}`, haul: `Drive crates to your depot. ${last(caps, 'crate')}`,

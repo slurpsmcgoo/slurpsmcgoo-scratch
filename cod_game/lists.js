@@ -24,6 +24,9 @@ export const LISTS = {
   small: { name: 'Small Fry', says: 'Five odd games for 2 to 8', most: 8, dark: 0, of: [[{ mode: 'shoal', cods: 7 }, SMALL], [{ mode: 'food', cods: 7 }, SMALL], [{ mode: 'murk', cods: 7 }, SMALL], [{ mode: 'king', cods: 7 }, SMALL], [{ mode: 'crowd', cods: 8 }, CROWDED]] },
   melee: { name: 'Cold Cod Steel', says: 'Melee only. You can block', most: 12, dark: DARK, of: [[{ mode: 'solo', cods: 8, arms: 0, nades: 0, speed: 1.3, time: 10 }, BLADED], [{ mode: 'teams', cods: 12, arms: 512, nades: 0, speed: 1.3, goal: 50, time: 10 }, BLADED]] }, // the second has Codsaws lying about
   rally: { name: 'Codmarsh Rally', says: 'Four codvees, four crews, mostly sideways', most: 16, dark: 0, of: [[{ mode: 'rally', cods: 20, sides: 4, caps: 3 }, ['codmarsh']]] },
+  uneven: { name: 'Asymmetric Codfare', says: 'A few with the good guns against a crowd', most: 16, dark: DARK, of: [
+    [{ mode: 'uneven', cods: 14, elite: 0, rabble: 4, time: 10 }, [...MIDDLING, ...STREETS]], [{ mode: 'uneven', cods: 12, elite: 1, rabble: 3, time: 10 }, [...MIDDLING, ...STREETS]], [{ mode: 'uneven', cods: 12, elite: 8, rabble: 10, time: 10 }, [...MIDDLING, ...STREETS]],
+    [{ mode: 'uneven', cods: 12, elite: 4, rabble: 7, time: 10 }, MIDDLING], [{ mode: 'uneven', cods: 14, elite: 8, rabble: 4, time: 10 }, [...MIDDLING, ...STREETS]], [{ mode: 'uneven', cods: 15, elite: 11, rabble: 6, time: 10 }, MIDDLING], [{ mode: 'uneven', cods: 12, elite: 1, rabble: 4, time: 10 }, [...MIDDLING, ...STREETS]]] },
   haul: { name: 'The Haul', says: 'Load fish, drive it home, wreck theirs', most: 16, dark: 0, of: [[{ mode: 'haul', cods: 32, caps: 10, time: 15 }, ['farm']]] },
   indoors: { name: 'Indoors', says: 'Mall, church, power station, factory', most: 16, dark: 0, of: [[{ mode: 'teams', cods: 16, goal: 50, time: 10 }, HALLS], [{ mode: 'flag', cods: 16, time: 10 }, HALLS], [{ mode: 'sectors', cods: 16, time: 10 }, HALLS], [{ mode: 'stash', cods: 16, caps: 5, time: 10 }, HALLS], [{ mode: 'solo', cods: 12, time: 10 }, HALLS]] },
   tackle: { name: 'Codern Warfare', says: 'Pick your own guns', most: 16, dark: DARK, of: [[{ mode: 'teams', cods: 16, goal: 50, time: 10, kits: 2 }, [...MIDDLING, ...STREETS, ...WILDS, ...HALLS]], [{ mode: 'sectors', cods: 16, time: 10, kits: 2 }, [...MIDDLING, ...STREETS, ...WILDS, ...HALLS]], [{ mode: 'stash', cods: 16, caps: 5, time: 10, kits: 2 }, [...STREETS, ...WILDS]], [{ mode: 'solo', cods: 10, time: 10, kits: 2 }, TIGHT], [{ mode: 'flag', cods: 16, time: 10, kits: 2 }, [...MIDDLING, ...HALLS]], [{ mode: 'bomb', cods: 12, kits: 2 }, MIDDLING]] },
@@ -43,7 +46,7 @@ export const LISTS = {
 for (const [k, kind, rules, most = 16] of [['stash', 'Dead drop', { caps: 5, time: 15 }], ['teams', 'Team deathmatch', { goal: 50, time: 10 }], ['flag', 'Capture the cod', { caps: 3, time: 15 }], ['sectors', 'Sectors', { time: 10 }], ['bomb', 'Search and destroy', { cods: 12 }, 12], ['solo', 'Every cod for itself', { cods: 12, time: 10 }, 12], ['zombies', 'Zombies', {}, 8]]) LISTS[`gilled-${k}`] = { name: 'All Gilled Up', kind, says: kind, most, dark: 0, of: [[{ mode: k, ...(k === 'zombies' ? {} : { cods: 16 }), kits: 2, ...rules }, WILDS]] };
 // Lights Out: few cod, and as good as black. Nobody has a light who hasn't put one on a gun. All of it in turn, or one kind at a time.
 const dim = (rules) => ({ cods: 8, time: 10, kits: 2, ...rules, dark: 2 }), SNUFFED = [['teams', 'Team deathmatch', {}, BLACK], ['solo', 'Every cod for itself', { cods: 6 }, BLACK], ['bomb', 'Search and destroy', { time: 0 }, BLACK], ['stash', 'Dead drop', { caps: 3, time: 10 }, BLACK],
-  ['gilled', 'All Gilled Up', { mode: 'teams', cods: 10, time: 10 }, WILDS], ['hard', 'Hard Cod', { mode: 'teams', hard: 1, friendly: 1 }, BLACK]].map(([k, kind, rules, maps]) => [k, kind, dim({ mode: k, ...rules }), maps]);
+  ['gilled', 'All Gilled Up', { mode: 'teams', cods: 10, time: 10 }, WILDS], ['hard', 'Hard Cod', { mode: 'teams', hard: 1, friendly: 1 }, BLACK], ['zombies', 'Zombies', { time: 0 }, BLACK]].map(([k, kind, rules, maps]) => [k, kind, dim({ mode: k, ...rules }), maps]);
 LISTS.lights = { name: 'Lights Out', says: 'Stealth in the dark', most: 8, dark: 1, of: [SNUFFED[0], SNUFFED[1], SNUFFED[2], SNUFFED[3]].map(([, , rules, maps]) => [rules, maps]) };
 for (const [k, kind, rules, maps] of SNUFFED) LISTS[`lights-${k}`] = { name: 'Lights Out', kind, says: kind, most: rules.cods, dark: 1, of: [[rules, maps]] };
 // And each of the small games by itself. kind: what to call it, and says: how it goes, on the page of Small Fry.
@@ -51,8 +54,8 @@ for (const [mode, kind, says] of [['shoal', 'School Run', 'Collect cod and bank 
 /** What the first page shows instead of all of them: a few shelves, each opening onto its own. Every list is on one, but for those that are a choice on another's page. */
 export const SHELVES = [
   { id: 'battles', name: 'Battles', says: 'Quick fights, squads, 32 cod', of: ['quick', 'silly', 'squads', 'big', 'indoors'] },
-  { id: 'box', name: 'Codern Warfare', says: 'Pick your own guns', of: ['tackle', 'lights', 'gilled', 'hardbox'] },
-  { id: 'missions', name: 'Missions', says: '1944, Cod Team Six, zombies', of: ['assault', 'six', 'zombies'] },
+  { id: 'box', name: 'Codern Warfare', says: 'Pick your own guns', of: ['tackle', 'uneven', 'lights', 'gilled', 'hardbox'] },
+  { id: 'missions', name: 'Missions', says: '1944, Cod Team Six, zombies', of: ['assault', 'six', 'zombies', 'lights-zombies'] },
   { id: 'odd', name: 'Odd games', says: 'Melee, racing, party games', of: ['small', 'melee', 'rally', 'haul', 'school', 'dinner', 'party'] },
   { id: 'hard', name: 'Hard Cod', says: 'No crosshair, no aim help, two hits', of: ['hard', 'bighard', 'terloo'] },
 ];
@@ -66,7 +69,7 @@ export const isList = (key) => typeof key === 'string' && Object.hasOwn(LISTS, k
 /** What is played next: { rules, map }. Another arena than the last one, and another kind of match where there are several. */
 export function upNext(key, last = null, random = Math.random) {
   const { of, dark, some } = LISTS[key], pick = (all) => all[Math.min(all.length - 1, Math.floor(random() * all.length))];
-  const was = of.findIndex(([r]) => last && r.mode === last.rules.mode && (r.song ?? last.rules.song) === last.rules.song), [rules, maps] = of[(was + 1) % of.length];
+  const was = !last && of.every(([r]) => r.mode === 'uneven') ? Math.floor(random() * of.length) : of.findIndex(([r]) => last && r.mode === last.rules.mode && (r.elite ?? last.rules.elite) === last.rules.elite && (r.rabble ?? last.rules.rabble) === last.rules.rabble && (r.song ?? last.rules.song) === last.rules.song), [rules, maps] = of[(was + 1) % of.length];
   const map = pick(maps.length > 1 ? maps.filter((m) => m !== last?.map) : maps);
   return { rules: roomy(cleanRules({ ...rules, ...(some ? { silly: someSilly(some, random) } : {}), dark: rules.dark ?? (random() < dark ? 1 : 0) }), map), map };
 }

@@ -101,7 +101,8 @@ TITLES = [
     (K(61)+.7, K(62), 'TANK? COD.', 92, 610, 'big'),
     (K(44)+.1, K(46), '64 COD. ONE POND.', 96, 610, 'big'),
     (K(72)+.55, END, 'Get codded.', 88, 545, 'logo'),
-    (K(72)+1.3, END, 'Free in your browser.', 44, 628, 'cap'),
+    (K(72)+1.3, END, 'getcodded.com', 64, 618, 'gold'),
+    (K(72)+1.3, END, 'Free in your browser.', 34, 674, 'cap'),
 ]
 # what it says under the wardrobe, by turns, and the ranks that go by over it (from levels.js)
 WARDROBE = ['LEVEL UP', 'HATS. SO MANY HATS.', 'DRESSED TO KRILL']

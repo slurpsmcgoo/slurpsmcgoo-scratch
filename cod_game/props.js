@@ -37,7 +37,7 @@ export function drawPad(list, p, y, time, since) {
 /** The cod gun: four cod. A stout one for the body, a thin one for the barrel, one standing under it for a magazine, and a little
  *  one for a handle. at: the middle of its body. k: how big. mag: how far out the magazine is, 0 to 1. kick: how hard it has just fired. */
 // ---------- modern guns (arsenal.js) ----------
-const COAL = [0.12, 0.125, 0.14], SLATE = [0.2, 0.21, 0.235], SAND = [0.56, 0.47, 0.33], WALNUT = [0.45, 0.24, 0.12], CHROME = [0.62, 0.65, 0.7], OLIVE = [0.27, 0.3, 0.2], SHELL = [0.78, 0.16, 0.13], UPRIGHT = Math.PI / 2;
+const DRAB = [0.3, 0.34, 0.24], COAL = [0.12, 0.125, 0.14], SLATE = [0.2, 0.21, 0.235], SAND = [0.56, 0.47, 0.33], WALNUT = [0.45, 0.24, 0.12], CHROME = [0.62, 0.65, 0.7], OLIVE = [0.27, 0.3, 0.2], SHELL = [0.78, 0.16, 0.13], UPRIGHT = Math.PI / 2;
 /** How each is put together, in the order of ARMS. long: half its body, barrel: how far that sticks out, fat: how thick it is; stock: 0 none, 1 a plain one, 2 a skeleton, 3 wood;
  *  mag: [how far ahead, how long, how it leans, how wide], or null for a tube. guard: what is round the barrel. high: from its middle to where one looks along it. */
 export const SHAPES = [
@@ -67,16 +67,21 @@ export const SHAPES = [
   { long: 0.36, barrel: 0.34, fat: 0.05, stock: 2, mag: [0.2, 0.52, 0, 0.06], own: SLATE, guard: [0.36, 0.2, 0.12, [0.25, 0.17, 0.12]], high: 0.15 }, // MP Cod 40
   { long: 0.48, barrel: 0.92, fat: 0.05, stock: 3, mag: null, own: [0.5, 0.31, 0.17], guard: [0.7, 0.9, 0.1, [0.5, 0.31, 0.17]], high: 0.15, bayonet: true }, // Codsket
   { long: 0.24, barrel: 0.3, fat: 0.062, stock: 0, mag: null, own: [0.6, 0.63, 0.68], high: 0.13, slide: CHROME, grip: WALNUT, drum: true }, // Codvolver
+  { long: 0.7, barrel: 0, fat: 0.17, stock: 3, own: DRAB, high: 0.18, tubed: 1 }, // RPG-Cod7: these two are `launcher`, below
+  { long: 0.7, barrel: 0, fat: 0.22, stock: 3, own: OLIVE, high: 0.2, tubed: 2 }, // Carl Codstaf
 ];
+/** What each kind of warhead looks like: its colour, and how fat and how long next to an ordinary one. */
+export const NOSES = [{ tint: [1, 0.42, 0.32], size: [1, 1] }, { tint: [0.34, 0.38, 0.46], size: [0.7, 1.35] }, { tint: [0.98, 0.86, 0.42], size: [1.25, 0.9] }, { tint: [0.17, 0.17, 0.2], size: [1.35, 1.25] }];
 const BELTED = [0.86, 0.66, 0.26];
 /** Everything put on the list since `from`, k times as big, about one point. */
 export function enlarge(list, from, at, k) {
   for (let i = from; i < list.length; i += 24) { for (const j of [0, 1, 2, 4, 5, 6, 8, 9, 10]) list[i + j] *= k; for (let j = 0; j < 3; j++) list[i + 12 + j] = at[j] + (list[i + 12 + j] - at[j]) * k; }
 }
 /** How high from the middle one looks along it, with nothing on it. */
-export const sightLine = (n) => (!SHAPES[n].stock ? 0.115 : SHAPES[n].top ? 0.2 : SHAPES[n].squat ? 0.145 : SHAPES[n].belt ? 0.155 : 0.11);
+export const sightLine = (n) => (SHAPES[n].tubed ? 0.2 : !SHAPES[n].stock ? 0.115 : SHAPES[n].top ? 0.2 : SHAPES[n].squat ? 0.145 : SHAPES[n].belt ? 0.155 : 0.11);
 /** One of them at x, y, z, every piece a cod. on: [muzzle, optic, rail]. load: 0 to 1 how far through changing the clip, kick: 0 to 1 how lately it fired. */
-export function modernGun(list, n, [x, y, z], yaw, pitch, k, on = [0, 0, 0], { load = 1, kick = 0, wounds = 0, lit = false, flash = 0, wrap = null, bolt = 0, weed = null } = {}) { // weed: one colour for all of it, in the hands of somebody hiding
+export function modernGun(list, n, [x, y, z], yaw, pitch, k, on = [0, 0, 0], { load = 1, kick = 0, wounds = 0, lit = false, flash = 0, wrap = null, bolt = 0, weed = null, head = 0, armed = true } = {}) { // weed: one colour for all of it, in the hands of somebody hiding. head: the warhead in a launcher, and armed: is there one?
+  if (SHAPES[n].tubed) return launcher(list, [x, y + 0.06 * k, z], yaw, pitch, k, { load, armed, kick: Math.min(1.2, kick), wounds, ...NOSES[head], fat: SHAPES[n].tubed === 2, coat: wrap && { skin: packSkin(wrap.skin), flash: wrap.glow || 0, hue: rgb(wrap.skin.body) }, weed });
   const shape = SHAPES[n], coat = wrap && { skin: packSkin(wrap.skin), plain: 0, flash: wrap.glow || flash }, hue = wrap && rgb(wrap.skin.body), S = wrap ? { ...shape, own: hue, slide: shape.slide && hue, grip: hue, guard: shape.guard && [...shape.guard.slice(0, 3), hue] } : shape, f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, -Math.sin(yaw)], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const piece = (ahead, up, tilt, size, c, more = {}, side = 0, turn = 0) => put(list, [0, 1, 2].map((i) => [x, y, z][i] + (f[i] * ahead + u[i] * up + r[i] * side) * k), [yaw + turn, pitch + tilt, 0], size.map((v) => v * k), weed ?? c, { plain: 0.4, flash, ...more, ...(coat && c === hue && !weed ? coat : {}), ...(weed ? { plain: 0.94 } : {}) });
   const pistol = !S.stock, mouth = S.long + S.barrel, dark = shape.own.map((v) => v * 0.62), out = load < 1 ? ease(load, 0.06, 0.28) * (1 - ease(load, 0.55, 0.82)) : 0, back = Math.min(1, kick) * 0.06, eyes = { wounds, wiggle: 0.04, speed: 6 };
@@ -174,23 +179,23 @@ export function longCod(list, [x, y, z], yaw, pitch, { load = 1, stab = 0 } = {}
   if (pour > 0) put(list, on(1.2, 0.05 + 0.1 * pour, 0.28), [yaw + 1.4, -0.7 * pour, 0], [0.17, 0.2, 0.5], [0.86, 0.78, 0.6]); // the horn
   if (load > 0.36 && load < 0.92) put(list, on(1.75 - pump * 0.75, 0.14), [yaw, tip, 0], [0.055, 0.06, 1.5], [0.86, 0.66, 0.42], { plain: 1 }); // the ramrod
 }
-const DRAB = [0.3, 0.34, 0.24], IRON = [0.17, 0.18, 0.19], TIMBER = [0.5, 0.31, 0.17];
+const IRON = [0.17, 0.18, 0.19], TIMBER = [0.5, 0.31, 0.17];
 /** A rocket: a fat cod for the warhead, mouth forward, on a thin one with four little ones for fins. on(ahead, up, side) → a place, turn: how it lies. */
-function rocketOn(list, on, turn, k, { tint, skin = null, wiggle = 0.15, speed = 6, flash = 0, spin = 0, open = 0 }) {
+function rocketOn(list, on, turn, k, { tint, skin = null, wiggle = 0.15, speed = 6, flash = 0, spin = 0, open = 0, size: [wide, long] = [1, 1] }) {
   const part = (d, size, c, more = {}, tip = 0, side = 0) => put(list, on(d), [turn[0] + side, turn[1] + tip, turn[2] + spin], size.map((v) => v * k), c, { plain: -0.96, ...more });
-  put(list, on(0), [turn[0], turn[1], turn[2] + spin], [0.2 * k, 0.23 * k, 0.46 * k], tint, { skin, wiggle, speed, flash });
+  put(list, on(0), [turn[0], turn[1], turn[2] + spin], [0.2 * k * wide, 0.23 * k * wide, 0.46 * k * long], tint, { skin, wiggle, speed, flash });
   part(-0.24, [0.13, 0.13, 0.16], IRON);
   part(-0.44, [0.075, 0.075, 0.42], [0.62, 0.62, 0.56]);
   for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4 + spin, r = 0.05 + open * 0.07; put(list, on(-0.62 - open * 0.02, Math.sin(a) * r * k, Math.cos(a) * r * k), [turn[0] + Math.cos(a) * open * 0.7, turn[1] + Math.sin(a) * open * 0.7, a], [0.02 * k, 0.05 * k, 0.17 * k], IRON, { plain: -0.95 }); }
 }
 /** The rocket launcher: a tube on the shoulder with a bell at its back and the rocket sticking out of its front, which is where the next one goes in.
  *  load: 0 to 1, how far through that we are. armed: is there one for it? */
-export function launcher(list, [x, y, z], yaw, pitch, k, { load = 1, armed = true, kick = 0, wounds = 0, tint = [1, 0.42, 0.32], skin = null } = {}) {
+export function launcher(list, [x, y, z], yaw, pitch, k, { load = 1, armed = true, kick = 0, wounds = 0, tint = [1, 0.42, 0.32], skin = null, size, fat = false, coat = null, weed = null } = {}) { // fat: the other one, which is thicker. coat: what its tube wears
   const up = load < 1 ? ease(load, 0.02, 0.2) * (1 - ease(load, 0.82, 1)) : 0, tip = pitch + up * 0.42, face = yaw + up * 0.3; // the front comes up and in, to be reached
   const f = [-Math.sin(face) * Math.cos(tip), Math.sin(tip), -Math.cos(face) * Math.cos(tip)], r = [Math.cos(face), 0, -Math.sin(face)], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const back = kick * 0.12 + up * 0.3, on = (d, lift = 0, side = 0) => [x, y, z].map((v, i) => v + f[i] * (d * k - back * k) + u[i] * lift + r[i] * side), turn = [face, tip, 0];
   const part = (d, lift, size, c, tilt = 0, side = 0, more = {}) => put(list, on(d, lift * k, side * k), [face, tip + tilt, 0], size.map((v) => v * k), c, { plain: -0.96, ...more });
-  put(list, on(0.02), turn, [0.17 * k, 0.19 * k, 1.42 * k], DRAB, { wiggle: 0.03, speed: 5, wounds }); // the tube is a long thin one, mouth open to the front
+  put(list, on(0.02), turn, [(fat ? 0.23 : 0.17) * k, (fat ? 0.25 : 0.19) * k, 1.42 * k], weed ?? coat?.hue ?? (fat ? OLIVE : DRAB), { wiggle: 0.03, speed: 5, wounds, ...(coat ? { skin: coat.skin, flash: coat.flash } : {}) }); // the tube is a long thin one, mouth open to the front
   part(-0.1, 0, [0.185, 0.2, 0.5], TIMBER); for (const d of [-0.33, 0.13]) part(d, 0, [0.2, 0.21, 0.05], IRON); // wood, so as not to burn anybody
   part(-0.62, 0, [0.18, 0.18, 0.2], IRON); part(-0.76, 0, [0.26, 0.26, 0.14], DRAB); part(-0.825, 0, [0.2, 0.2, 0.05], [0.05, 0.05, 0.05]); // the bell
   part(0.58, 0, [0.18, 0.18, 0.07], IRON);
@@ -199,7 +204,7 @@ export function launcher(list, [x, y, z], yaw, pitch, k, { load = 1, armed = tru
   if (!armed) return;
   const come = ease(load, 0.16, 0.5), push = ease(load, 0.54, 0.78), off = 1 - come, out = (1 - push) * 0.62; // up from below, in line with it, and in, tail first
   if (load < 0.16) return;
-  rocketOn(list, (d, lift = 0, side = 0) => on(0.8 + out + d + off * 0.1, lift - off * 1.0 * k, side - off * 0.45 * k), [face - off * 0.9, tip + off * 0.7, 0], k, { tint, skin, wiggle: load < 1 ? 0.25 : 0.04, speed: load < 1 ? 14 : 5, spin: ease(load, 0.78, 0.86) * 0.8 });
+  rocketOn(list, (d, lift = 0, side = 0) => on(0.8 + out + d + off * 0.1, lift - off * 1.0 * k, side - off * 0.45 * k), [face - off * 0.9, tip + off * 0.7, 0], k, { tint, skin, size, wiggle: load < 1 ? 0.25 : 0.04, speed: load < 1 ? 14 : 5, spin: ease(load, 0.78, 0.86) * 0.8 });
 }
 /** One on its way. */
 export const flyingRocket = (list, at, yaw, pitch, spin, how) => { const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, -Math.sin(yaw)]; rocketOn(list, (d, lift = 0, side = 0) => [at[0] + f[0] * d * 1.6 + r[0] * side, at[1] + f[1] * d * 1.6 + lift, at[2] + f[2] * d * 1.6 + r[2] * side], [yaw, pitch, 0], 1.6, { ...how, spin, open: 1, wiggle: 0.6, speed: 40 }); };
