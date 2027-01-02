@@ -101,6 +101,14 @@ jobs:
             { echo; echo "**They are better, but didn't pass the tests, so nothing is put forward:**"; echo; grep -E "^(✖|not ok)" out/tests.txt | sort -u | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+      - name: Say so if it went wrong # or nobody would notice for days
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search 'in:title "the nightly bots failed"' --json number --jq length)" = 0 ] || exit 0
+          { echo "The run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; echo; grep -E "^(✖|not ok)" out/tests.txt 2>/dev/null | sort -u | sed 's/^/- /'; } > /tmp/wrong.md
+          gh issue create -R "$GITHUB_REPOSITORY" --title "Cod: the nightly bots failed" --body-file /tmp/wrong.md
       - name: Put it forward
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,4 +1,5 @@
 // What a slap is done with (melee.js), and School Run (shoal.js).
+import './plain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FEATS, wonBy } from '../feats.js';

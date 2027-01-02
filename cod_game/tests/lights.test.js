@@ -1,4 +1,5 @@
 // Lights Out: who can see whom when it is as good as black (sim.js), the night scope, and the flashlight.
+import './plain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { byCode, cleanLoadout, fits, fitted, gunWith } from '../arsenal.js';
@@ -57,6 +58,6 @@ test('a match with the lights out: bots find each other, and it is played on the
     for (let i = 0; i < 60 * 90; i++) { step(g, idle, DT); n += g.events.splice(0).filter((e) => e.type === 'cod').length; }
     assert.ok(n > 4, `${n} in ${mode}`);
   }
-  let last = null; for (let i = 0; i < 6; i++) { last = upNext('lights', last); assert.equal(last.rules.dark, 2); } for (const k of ['teams', 'solo', 'bomb', 'stash', 'gilled', 'hard']) { const [r, maps] = LISTS[`lights-${k}`].of[0], rules = cleanRules(r); assert.ok(rules.dark === 2 && rules.kits === 2 && rules.cods <= 10 && maps.length, k); for (const [q, v] of Object.entries(r)) assert.equal(rules[q], v, `${k} ${q}`); }
+  let last = null; for (let i = 0; i < 6; i++) { last = upNext('lights', last); assert.equal(last.rules.dark, 2); } for (const k of ['teams', 'solo', 'bomb', 'stash', 'gilled', 'hard', 'zombies']) { const [r, maps] = LISTS[`lights-${k}`].of[0], rules = cleanRules(r); assert.ok(rules.dark === 2 && rules.kits === 2 && rules.cods <= 10 && maps.length, k); for (const [q, v] of Object.entries(r)) assert.equal(rules[q], v, `${k} ${q}`); }
   assert.ok(LISTS['lights-gilled'].of[0][1].includes('gilled') && LISTS['lights-hard'].of[0][0].hard);
 });

@@ -702,10 +702,11 @@ test('a guest throws a charge, sees where it is stuck, and sets it off; and is b
   const stay = (d) => Object.assign(foe, { x: own.x, z: own.z - d, y: own.y, yaw: Math.PI, vx: 0, vz: 0, dead: 0, off: false });
   stay(5); go(0.5); stay(5);
   go(DT, { toss: true, pitch: 0.05 }); go(1.2);
-  const [m] = a.g.mines; assert.ok(m && m.kind === 8 && m.by === a.seat, 'there it is');
-  if (m.on >= 0) { foe.x += 3; go(0.4); const [now] = a.g.mines; assert.ok(Math.hypot(now.x - a.g.ents[m.on].x, now.z - a.g.ents[m.on].z) < 1.2); }
+  const ours = (g) => g.mines.filter((q) => q.by === a.seat), [m] = ours(a.g); // bots lay some too
+   assert.ok(m && m.kind === 8 && m.by === a.seat, 'there it is');
+  if (m.on >= 0) { foe.x += 3; go(0.4); const [now] = ours(a.g); assert.ok(Math.hypot(now.x - a.g.ents[m.on].x, now.z - a.g.ents[m.on].z) < 1.2); }
   go(DT, { blast: true }); go(0.6);
-  assert.ok(!a.g.mines.length && !H.mines.length && heard.some((e) => e.type === 'boom' && e.kind === 8) && heard.filter((e) => e.type === 'press').length === 1);
+  assert.ok(!ours(a.g).length && !ours(H).length && heard.some((e) => e.type === 'boom' && e.kind === 8) && heard.filter((e) => e.type === 'press').length === 1);
   H.events.push({ type: 'flash', id: 0, x: own.x, y: own.y + 1, z: own.z - 3, nade: 1, hit: [a.seat, 2.5] }); go(0.3);
   assert.ok(own.dazed > 1.8 && own.dazed < 2.5);
 });

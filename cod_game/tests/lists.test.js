@@ -27,8 +27,8 @@ test('every list: real arenas and rules that fit them, never the same arena twic
       assert.equal(placeFor(next.rules.mode, next.map), next.map, `${key}: ${next.map} suits it`);
       assert.deepEqual(next.rules, cleanRules(next.rules));
       if (many && last) assert.notEqual(next.map, last.map);
-      if (last && of.length > 1) assert.ok(next.rules.mode !== last.rules.mode || next.rules.song !== last.rules.song, 'something else');
-      seen.add(`${next.rules.mode}${next.rules.song}`);
+      if (last && of.length > 1) assert.ok(next.rules.mode !== last.rules.mode || next.rules.song !== last.rules.song || next.rules.elite !== last.rules.elite || next.rules.rabble !== last.rules.rabble, `something else: ${key}`);
+      seen.add(`${next.rules.mode}${next.rules.song}${next.rules.elite},${next.rules.rabble}`);
       last = next;
     }
     assert.equal(seen.size, of.length);
@@ -156,7 +156,7 @@ test('the first page shows the fullest three there is room in, matches with rule
 test('the first page: every kind of match is on one shelf, and only one', () => {
   const all = SHELVES.flatMap((s) => s.of), choices = ['landing', 'bulge', 'drop']; // those are asked about on the page of the assault
   assert.equal(new Set(all).size, all.length);
-  assert.deepEqual([...all].sort(), ['assault', ...Object.keys(LISTS).filter((k) => !choices.includes(k) && !/^(gilled|small|lights)-/.test(k))].sort());
+  assert.deepEqual([...all].sort(), ['assault', ...Object.keys(LISTS).filter((k) => !choices.includes(k) && (!/^(gilled|small|lights)-/.test(k) || k === 'lights-zombies'))].sort());
   for (const s of SHELVES) assert.ok(s.says.length < 37 && s.of.length <= 7);
 });
 test('every rule on every list is one that exists, or it would quietly be the usual one', () => {
@@ -166,7 +166,7 @@ test('every list has its colours, its own or those of the page it is on, or the 
   const main = readFileSync(new URL('../main.js', import.meta.url), 'utf8').split('\n'), looks = main.find((l) => l.startsWith('const LOOKS = ')), families = [...main.find((l) => l.startsWith('const family = ')).matchAll(/'(\w+)'/g)].map((m) => m[1]).filter((f) => LISTS[f]);
   const has = (k) => looks.includes(` ${k}: [`);
   for (const k of Object.keys(LISTS)) assert.ok(has(k) || families.some((f) => k.startsWith(f) && has(f)), k);
-  for (const k of SHELVES.flatMap((s) => s.of).filter((q) => LISTS[q])) assert.ok(has(k), k);
+  for (const k of SHELVES.flatMap((s) => s.of).filter((q) => LISTS[q])) assert.ok(has(k) || families.some((f) => k.startsWith(f) && has(f)), k);
 });
 test('fewer cod in a deathmatch where there is less room, and as many as ever where there is plenty', () => {
   for (const id of Object.keys(ROOM)) assert.ok(hasMap(id) && ROOM[id].solo >= 5 && ROOM[id].teams % 2 === 0, id);

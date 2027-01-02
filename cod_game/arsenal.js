@@ -35,14 +35,16 @@ export const ARMS = [
   { name: 'MP Cod 40', says: 'Slow and steady. Easier to hold on somebody than anything new', kind: 'smg', old: true, clip: 32, spare: 5, every: 0.118, load: 2.2, speed: 380, hurt: [15, 40, 0.8, 0.5], hip: 0.032, aim: 0.0105, climb: 0.0018, kick: 0.7, noise: 'mp' },
   { name: 'Codsket', says: 'One ball, which is the end of anybody, and then nine seconds of loading. Slap with the codonet on it meanwhile. It was the best there was in 1815', kind: 'sniper', old: true, clip: 1, spare: 24, every: 0.5, load: 9, speed: 450, hurt: [300, 400, 12, 12], hip: 0.055, aim: 0.012, climb: 0, kick: 3.8, noise: 'musket', stab: true },
   { name: 'Codvolver', says: 'Six in the wheel, two to do the job. Do you feel plucky, cod?', kind: 'pistol', wheel: true, clip: 6, spare: 6, every: 0.36, load: 2.5, speed: 430, hurt: [26, 60, 2.3, 1.5], hip: 0.045, aim: 0.0045, climb: 0.009, kick: 2.6, noise: 'cannon' },
+  { name: 'RPG-Cod7', says: 'One rocket, a lot of smoke, and no doubt about where it came from. Follows a cod copter', kind: 'rocket', clip: 1, spare: 5, every: 0.95, load: 3.2, speed: 34, hurt: [60, 100, 5, 5], hip: 0.03, aim: 0.008, climb: 0, kick: 3.4 },
+  { name: 'Carl Codstaf', says: 'Faster and straighter, and longer to fill. Like swimming with a drainpipe. Follows a cod copter', kind: 'rocket', clip: 1, spare: 4, every: 0.95, load: 4.4, speed: 56, hurt: [90, 160, 5, 5], hip: 0.045, aim: 0.003, climb: 0, kick: 4.6, weight: 0.8 },
 ];
 /** Does it keep firing while the trigger is held? The others fire once for each pull. */
 export const holds = (i) => ['smg', 'rifle', 'lmg'].includes(ARMS[i]?.kind) || ARMS[i]?.kind === 'pistol' && ARMS[i].every < 0.1;
 /** How it fires, in words. */
 export const actionOf = (i) => (holds(i) ? 'Automatic' : ARMS[i].bolt ? 'Bolt action' : ARMS[i].clip === 1 ? 'Single shot' : ARMS[i].kind === 'shotgun' && ARMS[i].every > 0.6 ? 'Pump action' : 'Semi-automatic');
-export const KINDS_OF = { smg: 'Submachine cod', rifle: 'Assault cod', dmr: 'Marksman cod', sniper: 'Sniper cod', shotgun: 'Shotcod', lmg: 'Machine cod', old: 'Old cod', pistol: 'Pistol' };
+export const KINDS_OF = { smg: 'Submachine cod', rifle: 'Assault cod', dmr: 'Marksman cod', sniper: 'Sniper cod', shotgun: 'Shotcod', lmg: 'Machine cod', rocket: 'Rocket cod', old: 'Old cod', pistol: 'Pistol' };
 /** How fast somebody swims with one in hand, next to anybody else, and how much steadier it is down the sights for somebody who keeps still. */
-export const WEIGHT = { lmg: 0.86, dmr: 0.95, sniper: 0.9 }, STILL = { lmg: 0.45 };
+export const WEIGHT = { lmg: 0.86, dmr: 0.95, sniper: 0.9, rocket: 0.9 }, STILL = { lmg: 0.45 };
 /** The family it is shown with. */
 export const familyOf = (i) => (ARMS[i].old ? 'old' : ARMS[i].kind);
 /** Which guns go in which hand. */
@@ -56,6 +58,14 @@ export const RAILS = [{ name: 'Clean belly', what: 'Nothing', says: 'Nothing fit
 export const AMMO = [{ name: 'Fresh cod', what: 'Normal', says: 'No special effect' }, { name: 'Cod piercing', what: 'Armour piercing', says: 'Goes through thin walls more often. A little less damage' },
   { name: 'Hollow cod', what: 'Hollow point', says: 'More damage up close, much less at range. Never goes through walls' }, { name: 'Glow-worm', what: 'Tracer', says: 'Glowing bullets. More accurate from the hip, but everyone sees where you are' }];
 export const SHOT = [{ name: 'Cod roe', what: 'Buckshot', says: 'Lots of small pellets' }, { name: 'One big egg', what: 'Slug', says: 'A single heavy one: no cloud, but it reaches as far as a rifle. Aim' }];
+/** What a rocket launcher can be loaded with, in the same places. wide: how far it reaches, hole: how much of a wall it takes, tank: what it does to a codvee or a tank, next to an ordinary rocket,
+ *  fast: how quick it flies, bust: seconds from going through the first wall it meets to going off. */
+export const HEADS = [{ name: 'High-explocod', what: 'High explosive', wide: 1, hole: 1, tank: 1, fast: 1, says: 'A bit of everything: cod, walls, and things with wheels' },
+  { name: 'Cod piercing', what: 'Armour piercing', wide: 0.55, hole: 0.55, tank: 1.9, fast: 1.3, says: 'Nearly twice as much to tanks and codvees, and quicker to get there. Hardly any blast, so hit what you aim at' },
+  { name: 'Scrambled eggs', what: 'Fragmentation', wide: 1.45, hole: 0.35, tank: 0.3, fast: 1, says: 'Reaches the furthest. Any wall will stop it, and a tank won’t notice' },
+  { name: 'Knock, knock', what: 'Bunker buster', wide: 1.15, hole: 1.7, tank: 0.8, fast: 0.9, bust: 0.5, says: 'Goes through the first wall it meets, and off half a second later. Nobody asks who’s there' }];
+/** The warhead of a shot, or undefined if it isn't one from a launcher. */
+export const headOf = (s) => (s.rocket && s.arm !== undefined ? HEADS[byCode(s.arm).head] : undefined);
 /** The grenades, and what else goes in a pouch. many: how many of each. mine: set down. stick: stays where it lands until you set it off. */
 export const NADES = [
   { name: 'Frag roe', what: 'Frag', many: 2, says: 'Bursts into a thousand sharp little eggs. Reaches furthest, but walls stop it' },
@@ -77,7 +87,7 @@ export const parts = (m) => [muzzleOf(m), opticOf(m), railOf(m), ammoOf(m)];
 export const fitted = (muzzle, optic, rail, ammo = 0) => muzzle + optic * 2 + rail * 8 + ammo * 32;
 const PARTS = 128; // how many ways there are to fit one out
 /** What goes on this gun, as numbers: [muzzles, optics, rails, ammunition]. No scope on a shotgun or a pistol, and hardly anything on an old one. */
-export const fits = (i) => { const a = ARMS[i], short = ['shotgun', 'pistol'].includes(a.kind); return [a.wheel ? [0] : [0, 1], short ? [0, 1] : [0, 1, 2, 3], [0, 1, 2], a.pierce ? [0] : a.kind === 'shotgun' ? [0, 1] : [0, 1, 2, 3]]; }; // a silencer does nothing for a revolver: it leaks at the wheel
+export const fits = (i) => { const a = ARMS[i], short = ['shotgun', 'pistol'].includes(a.kind); if (a.kind === 'rocket') return [[0], [0], [0], [0, 1, 2, 3]]; return [a.wheel ? [0] : [0, 1], short ? [0, 1] : [0, 1, 2, 3], [0, 1, 2], a.pierce ? [0] : a.kind === 'shotgun' ? [0, 1] : [0, 1, 2, 3]]; }; // a silencer does nothing for a revolver: it leaks at the wheel
 /** Parts that this gun can have, from any. */
 export const cleanParts = (i, m) => (Number.isInteger(m) && m >= 0 && m < PARTS ? fitted(...parts(m).map((n, k) => (fits(i)[k].includes(n) ? n : 0))) : 0);
 export const USUAL = [2, fitted(1, 1, 0), 9, fitted(1, 0, 0), FRAG, SMOKE];
@@ -106,7 +116,8 @@ export const OWN = [
   wrap('Pharaoh', 75, '#1f5fae', '#f2c33a', '#f2c33a', '#d99a12', 3), wrap('Goldfish bowl', 75, '#ff9a3c', '#d8f4ff', '#ffffff', '#7fd4f2', 5), wrap('Sandstorm', 75, '#b8925a', '#dcc394', '#7c5c34', '#94713f', 23), wrap('Iron curtain', 75, '#4d5a52', '#8b978c', '#c0392b', '#38433c', 23), wrap('Shark mouth', 75, '#5d6e7c', '#f1f1f1', '#d8313b', '#3f4c58', 2),
   wrap('Deer season', 75, '#6b4a2c', '#a87f4f', '#33421f', '#4a3018', 22), wrap('Arctic char', 75, '#e9f1f5', '#ffffff', '#c9563f', '#b7cbd8', 5), wrap('Fifty shades of cod', 75, '#6f7680', '#a4abb5', '#3c4148', '#555b64', 23),
   wrap('Ration box', 75, '#6a6b42', '#a8a777', '#e8e4c8', '#4c4d2e', 3), wrap('Pinstripe', 75, '#23242c', '#3b3d49', '#d8d8de', '#16171d', 23), wrap('Winter wood', 75, '#e4e6e2', '#ffffff', '#8b6a48', '#b9bdb6', 22), wrap('Field grey', 75, '#6d7468', '#9aa192', '#3a3f36', '#535a4e', 5), wrap('Grand Old Cod', 75, '#a3221f', '#f3efe2', '#f0d060', '#7c1715', 23),
-  wrap('Sheriff cod', 75, '#5b3a22', '#d9b36a', '#d9b36a', '#3d2615', 24)
+  wrap('Sheriff cod', 75, '#5b3a22', '#d9b36a', '#d9b36a', '#3d2615', 24),
+  wrap('Village fete', 75, '#3f6d3a', '#e8d9a0', '#d8313b', '#2c4d29', 5), wrap('Flat-pack', 75, '#1f5fae', '#f2c33a', '#f2c33a', '#174a88', 3)
 ];
 /** Wrap w on gun i, or null for none. */
 export const wrapOf = (i, w) => (!w || !WRAPS[w] ? null : WRAPS[w].skin ? WRAPS[w] : OWN[i] ?? null);
@@ -123,6 +134,7 @@ export const CREW = [
 const OWNED = [
   [2, fitted(1, 1, 0), 9, 1, FRAG, SMOKE], [13, fitted(1, 1, 1), 9, 1, FRAG, CODMORE], [3, fitted(1, 1, 0), 10, 1, BLAST, CLINGER], [14, fitted(0, 1, 0), 9, 1, CODMORE, FRAG], [7, fitted(0, 1, 1), 11, 1, HOPPER, BLAST], [17, fitted(1, 2, 0), 10, 1, HOPPER, SMOKE],
   [4, fitted(1, 1, 0), 9, 1, FRAG, PHOSPHOR], [0, fitted(1, 1, 1), 12, 0, FRAG, HOPPER], [16, fitted(0, 1, 0), 9, 1, BLAST, FRAG], [6, fitted(1, 2, 0), 10, 1, CODMORE, SMOKE], [8, fitted(0, 1, 1), 11, 1, FRAG, BLAST], [1, fitted(1, 1, 1), 9, 1, BLAST, HOPPER], [15, fitted(0, 1, 0), 10, 1, FRAG, CODMORE],
+  [26, fitted(0, 0, 0, 0), 9, 1, FRAG, SMOKE], [27, fitted(0, 0, 0, 2), 11, 1, SMOKE, FRAG], [26, fitted(0, 0, 0, 3), 9, 0, BLAST, FLASH],
   [20, fitted(0, 0, 0), 10, 0, FRAG, CODOTOV], [2, fitted(0, 1, 0, 3), 9, 0, FLASH, FRAG], [21, fitted(0, 0, 0, 2), 12, 0, CODOTOV, FRAG], [22, fitted(0, 2, 0), 10, 0, FRAG, HOPPER], [7, fitted(0, 1, 0, 1), 9, 0, FLASH, CLINGER], [3, fitted(0, 1, 0, 1), 9, 0, CODOTOV, FLASH],
 ];
 const HIDDEN = [
@@ -138,10 +150,10 @@ const made = new Map();
 export function gunWith(i, m) {
   const code = i * PARTS + m;
   if (made.has(code)) return made.get(code);
-  const a = ARMS[i], [muzzle, optic, rail, ammo] = parts(m), slug = a.kind === 'shotgun' && ammo === 1, load = a.kind === 'shotgun' ? 0 : ammo, base = slug ? SLUG[i] : a.hurt, [far, hard, weak] = [[1, 1, 1], [1, 0.85, 0.85], [0.6, 1.2, 0.8], [1, 1, 1]][load], heavy = a.speed < 300; // what is slower than sound already loses little
+  const a = ARMS[i], [muzzle, optic, rail, ammo] = parts(m), slug = a.kind === 'shotgun' && ammo === 1, load = ['shotgun', 'rocket'].includes(a.kind) ? 0 : ammo, base = slug ? SLUG[i] : a.hurt, [far, hard, weak] = [[1, 1, 1], [1, 0.85, 0.85], [0.6, 1.2, 0.8], [1, 1, 1]][load], heavy = a.speed < 300; // what is slower than sound already loses little
   const k = muzzle ? (heavy ? 0.95 : 0.8) : 1;
   const out = { ...a, i, m, code, how: a.kind, quiet: !!muzzle && !a.pierce, capped: !!muzzle, kick: a.kick * (muzzle && a.pierce ? 0.75 : 1), optic, laser: rail === 1, light: rail === 2,
-    ammo, pierces: load === 1, soft: load === 2, glows: load === 3, ...(slug ? { pellets: undefined, slug: true } : {}), hurt: [base[0] * k * far, base[1] * k * far, base[2] * hard, base[3] * weak * (muzzle ? (heavy ? 0.97 : 0.88) : 1)], speed: a.speed * (muzzle ? 0.9 : 1),
+    ammo, ...(a.kind === 'rocket' ? { head: ammo } : {}), pierces: load === 1, soft: load === 2, glows: load === 3, ...(slug ? { pellets: undefined, slug: true } : {}), hurt: [base[0] * k * far, base[1] * k * far, base[2] * hard, base[3] * weak * (muzzle ? (heavy ? 0.97 : 0.88) : 1)], speed: a.speed * (muzzle ? 0.9 : 1) * (a.kind === 'rocket' ? HEADS[ammo].fast : 1),
     hip: a.hip * (rail === 1 ? 0.5 : 1) * (load === 3 ? 0.67 : 1) * (optic > 1 ? 1.25 : 1), aim: (slug ? 0.008 : a.aim) * [1, 0.6, 0.35, 0.4][optic], climb: a.climb * (muzzle ? 0.88 : 1),
     nv: optic === 3, zoom: [0.3, 0.42, 0.76, 0.76][optic], raise: [14, 13, 6.5, 6][optic] * (a.kind === 'lmg' ? 0.55 : a.pierce ? 0.6 : 1), weight: a.weight ?? WEIGHT[a.kind] ?? 1, still: STILL[a.kind] ?? 1 }; // how much of the view aiming takes away, and how quickly it comes up
   made.set(code, out);

@@ -6,6 +6,7 @@ export const SILLY = [
   { id: 'tiny', name: 'Tiny cod' }, { id: 'giant', name: 'Giant cod' }, { id: 'feast', name: 'Grow with kills' }, { id: 'ice', name: 'Icy floor' }, { id: 'hop', name: 'Nonstop hopping' },
   { id: 'bang', name: 'Exploding cod' }, { id: 'shove', name: 'Big knockback' }, { id: 'leech', name: 'Hits heal you' },
   { id: 'gore', name: 'Full gore', looks: 1, asked: 1 }, { id: 'gush', name: 'Red tide', looks: 1, asked: 1 }, // asked: never by chance
+  { id: 'twins', name: 'A gun in each fin' },
 ];
 const BIT = Object.fromEntries(SILLY.map((s, i) => [s.id, 1 << i])), LOOKS = SILLY.reduce((t, s, i) => t | (s.looks ? 1 << i : 0), 0);
 /** Is this one on? */
