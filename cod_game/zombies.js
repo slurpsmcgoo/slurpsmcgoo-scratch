@@ -32,7 +32,7 @@ export const LOOKS = [
   [look('#2f4a44', '#6f8a6a', '#16241f', '#24524a', '#ff2a10', 7, 0), look('#2f4a44', '#6f8a6a', '#16241f', '#24524a', '#ff2a10', 7, 0)],
 ];
 /** When each weapon first lies about, and can be won. The cod gun is there from the start. */
-export const TIERS = { smg: 2, saw: 3, plate: 4, shell: 5, zap: 7, musket: 6, snipe: 8, bow: 9, mini: 10, rocket: 12, rail: 15 };
+export const TIERS = { smg: 2, saw: 3, plate: 4, shell: 5, zap: 7, freeze: 11, musket: 6, snipe: 8, bow: 9, mini: 10, rocket: 12, rail: 15 };
 /** How likely each kind is in wave n. Whatever is left over is ordinary ones. */
 export function mixOf(n) {
   const some = KINDS.map((k) => (k.from && n >= k.from ? k.share * Math.min(1, (n - k.from + 2) / 6) * (1 + Math.max(0, n - 20) * 0.01) : 0)), all = some.reduce((a, b) => a + b), k = Math.min(1, 0.9 / (all || 1));

@@ -209,6 +209,18 @@ export function launcher(list, [x, y, z], yaw, pitch, k, { load = 1, armed = tru
 /** One on its way. */
 export const flyingRocket = (list, at, yaw, pitch, spin, how) => { const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, -Math.sin(yaw)]; rocketOn(list, (d, lift = 0, side = 0) => [at[0] + f[0] * d * 1.6 + r[0] * side, at[1] + f[1] * d * 1.6 + lift, at[2] + f[2] * d * 1.6 + r[2] * side], [yaw, pitch, 0], 1.6, { ...how, spin, open: 1, wiggle: 0.6, speed: 40 }); };
 
+/** The Flash Freezer: a chest freezer of a cod, white, with a cold mouth and icicles under it. on: is it blowing? left: how much is in it, 0 to 1. */
+export function freezer(list, [x, y, z], yaw, pitch, k, on, left = 1, wounds = 0) {
+  const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], r = [Math.cos(yaw), 0, -Math.sin(yaw)], at = (d, up = 0, side = 0) => [x + (f[0] * d + r[0] * side) * k, y + (f[1] * d + up) * k, z + (f[2] * d + r[2] * side) * k];
+  const part = (d, up, side, size, c, more = {}, tilt = 0, turn = 0) => put(list, at(d, up, side), [yaw + turn, pitch + tilt, 0], size.map((v) => v * k), c, { plain: 0.4, ...more });
+  part(-0.05, 0, 0, [0.36, 0.34, 0.66], [0.93, 0.96, 0.98], { plain: 0, wiggle: on ? 0.12 : 0.03, speed: on ? 40 : 4, wounds });
+  part(-0.08, 0.19, 0, [0.38, 0.07, 0.6], [0.75, 0.82, 0.88], { plain: -0.9 }); // the lid
+  part(0.1, 0.25, 0, [0.05, 0.05, 0.22], [0.3, 0.34, 0.4], { plain: 1 }, 0, HALF); // and its handle
+  part(0.42, 0.02, 0, [0.2, 0.2, 0.36], [0.35, 0.62, 0.8], { plain: 1 });
+  part(0.64, 0.02, 0, [0.27, 0.27, 0.16], on ? [0.85, 1, 1] : [0.55, 0.85, 1], { plain: -0.9, flash: on ? 0.5 : 0.12 });
+  for (const q of [-0.1, 0, 0.1]) part(0.56, -0.16 - Math.abs(q) * 0.3, q, [0.035, 0.035, 0.17], [0.85, 0.97, 1], { plain: 1, flash: 0.1 }, -1.5);
+  for (let i = 0; i < 5; i++) part(-0.26 + i * 0.09, 0.02, -0.19, [0.02, 0.06, 0.06], i < left * 5 ? [0.35, 0.85, 1] : [0.2, 0.24, 0.28], { plain: 1, flash: i < left * 5 ? 0.3 : 0 }); // what is left in it, on the side we see
+}
 /** A sticky charge: two blocks of pale cod taped together, and a light that blinks slowly. */
 export function charge(list, [x, y, z], yaw, time, k = 1) {
   for (const q of [-0.07, 0.07]) put(list, [x + Math.cos(yaw) * q * k, y, z - Math.sin(yaw) * q * k], [yaw, 0, 0], [0.16 * k, 0.17 * k, 0.4 * k], [0.86, 0.82, 0.68], { plain: 0.7 });
