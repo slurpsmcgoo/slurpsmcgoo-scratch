@@ -46,7 +46,7 @@ def frame(n,name,at,i,skip):
         j=i%57 if i<114 else i-114;text(im,word,100,612,'big',1,1+.25*(1-ease(j/5)));text(im,f'Level {lv}: {who}',54,80,'gold',1,1)
     dark=lambda t:min([1]+[max(0,(q-t)/d) if t<q else (t-q)/u for q,d,u in FADES if q-d<t<q+u])
     for a,b,s,size,y,k,*x in TX:
-        if a<=t<b:
+        if round(a*30)<=round(t*30)<round(b*30):
             u=t-a
             if k=='cap': text(im,s,size,y,k,min(1,u/.25,(b-t)/.15 if b<END else 1),1,*x)
             else: text(im,s,size,y,k,1,1+.3*(1-ease(u/.17)),*x)
