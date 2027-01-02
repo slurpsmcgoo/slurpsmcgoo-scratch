@@ -20,7 +20,7 @@ import { around, floorAt, ownMap } from './dig.js';
 import { FELL, inside as beneath, storeysOf } from './fall.js';
 import { AMMO, bursts, createGore, manner } from './gore.js';
 import { bore } from './harm.js';
-import { actionOf, AMMO as LOADS, CODMORE, FRAG, HOPPER, CODOTOV, KINDS_OF, SHOT, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
+import { actionOf, AMMO as LOADS, CODMORE, FRAG, HOPPER, CODOTOV, KINDS_OF, SHOT, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudLook, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
 import { inkPicture } from './ink.js';
 import { ragsOf, tuft } from './ghillie.js';
 import { OPENING, REACH, beside, falling as dropFalls } from './deaddrop.js';
@@ -4527,10 +4527,11 @@ function draw() {
   const haze = [], smoke = []; // what one can see through: half, and hardly
   for (const c of g.clouds) { // a crowd of fat grey ones, turning slowly. In phosphorus they glow, thinly, and white sparks jump out
     if (c.kind === CODOTOV) { flames(list, c); continue; }
-    const r = cloudSize(c, g.t), hot = c.kind === PHOSPHOR, dust = c.kind === DUST, n = hot ? 22 : dust ? 15 : 46, slow = calm ? 0 : clock;
+    const [r, left] = cloudLook(c, g.t), hot = c.kind === PHOSPHOR, dust = c.kind === DUST, n = hot ? 22 : dust ? 15 : 46, slow = calm ? 0 : clock;
     for (let i = 0; i < n; i++) {
-      const u = (i + 0.5) / n, a = i * 2.4 + slow * (i % 2 ? 0.08 : -0.06), out = Math.sqrt(1 - (1 - u) ** 2) * r * (0.72 + 0.2 * Math.sin(slow * 0.5 + i)), up = (1 - u) * r * 0.8, grey = 0.5 + ((i * 7) % 10) * 0.028, big = r * (hot ? 0.62 : dust ? 0.66 : 0.56);
-      put(hot ? haze : dust ? list : smoke, [c.x + Math.cos(a) * out, c.y + 0.35 + up, c.z + Math.sin(a) * out], [a + 1.2, 0.2 * Math.sin(i), 0], [big, big * 0.95, big * 1.7], hot ? [0.95, 0.94, 0.86] : dust ? [grey * 0.86, grey * 0.79, grey * 0.7] : [grey, grey * 1.02, grey * 1.05], { plain: 1, wiggle: 0.12, speed: 1.2, phase: i, flash: hot ? (dark ? 0.045 : 0.18) : 0 });
+      const u = (i + 0.5) / n, a = i * 2.4 + slow * (i % 2 ? 0.08 : -0.06), out = Math.sqrt(1 - (1 - u) ** 2) * r * (0.72 + 0.2 * Math.sin(slow * 0.5 + i)), up = (1 - u) * r * 0.8, grey = 0.5 + ((i * 7) % 10) * 0.028, here = Math.max(0, Math.min(1, left * 2 - u)), big = r * (hot ? 0.62 : dust ? 0.66 : 0.56) * here; // the lowest go first (u is 1 at the bottom), and all of it drifts up as it thins
+      if (!here) continue;
+      put(hot ? haze : dust ? list : smoke, [c.x + Math.cos(a) * out, c.y + 0.35 + up + (1 - left) * (1 - left * 0.3) * 1.8, c.z + Math.sin(a) * out], [a + 1.2, 0.2 * Math.sin(i), 0], [big, big * 0.95, big * 1.7], hot ? [0.95, 0.94, 0.86] : dust ? [grey * 0.86, grey * 0.79, grey * 0.7] : [grey, grey * 1.02, grey * 1.05], { plain: 1, wiggle: 0.12, speed: 1.2, phase: i, flash: hot ? (dark ? 0.045 : 0.18) : 0 });
     }
     if (hot && !calm && Math.random() < 0.6) { const a = Math.random() * TAU, u = Math.random() * r; bits.push({ x: c.x + Math.cos(a) * u, y: c.y + 0.4, z: c.z + Math.sin(a) * u, vx: Math.cos(a) * 2, vy: 3 + Math.random() * 4, vz: Math.sin(a) * 2, spin: a, life: 0.8, tint: [1, 0.97, 0.8], size: 0.22, flash: 0.4 }); }
   }
@@ -4681,7 +4682,7 @@ function draw() {
     if (b.sharp) { const t = (clock - b.t) / 0.11; if (t < 1) for (let i = 0; i < 7; i++) { const a = i * 2.4, k = 0.45 + t * 0.9; put(list, [b.x + Math.cos(a) * k * 0.4, b.y + 0.1 + Math.sin(a * 1.7) * k * 0.3, b.z + Math.sin(a) * k * 0.4], [a, a * 0.6, a], [k * 0.6, k * 0.6, k * 0.9].map((v) => v * (1 - t * t)), [1, 0.96, 0.82], { flash: 0.8, plain: 1 }); } continue; }
     const t = Math.min(1, (clock - b.t) / (0.5 * b.k)), k = 3.4 * b.k * Math.sqrt(t), thin = 1 - t * t;
     if (t === 1) continue;
-    for (let i = 0; i < 12; i++) { const a = i * 2.4, up = 1 - (i + 0.5) / 6, r = Math.sqrt(Math.max(0, 1 - up * up)); put(list, [b.x + Math.cos(a) * r * k * 0.6, b.y + Math.max(-0.2, up * k * 0.6), b.z + Math.sin(a) * r * k * 0.6], [a, up * 1.4, a], [k * 0.5 * thin, k * 0.55 * thin, k * 0.95 * thin], t < 0.45 ? [1, 0.75, 0.25] : [1, 0.5, 0.25], { flash: t < 0.45 ? (0.45) : 0, plain: 1 }); }
+    for (let i = 0; i < 12; i++) { const a = i * 2.4, up = 1 - (i + 0.5) / 6, r = Math.sqrt(Math.max(0, 1 - up * up)); put(list, [b.x + Math.cos(a) * r * k * 0.6, b.y + Math.max(-0.2, up * k * 0.6) + t * t * k * 0.28, b.z + Math.sin(a) * r * k * 0.6], [a, up * 1.4, a], [k * 0.5 * thin, k * 0.55 * thin, k * 0.95 * thin], t < 0.45 ? [1, 0.75, 0.25] : [1, 0.5, 0.25], { flash: t < 0.45 ? (0.45) : 0, plain: 1 }); }
   }
   if (dark && !black(g)) for (const [x, y, z] of lampsOf(g.map)) { // round glowing ones, hanging in the water with their tails down
     const sway = calm ? 0 : Math.sin(clock * 0.8 + x) * 0.12;

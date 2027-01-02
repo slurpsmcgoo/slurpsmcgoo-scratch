@@ -1,7 +1,7 @@
 // What goes in the Tackle Box's guns, the old guns, and what can be thrown, set down or stuck on (arsenal.js and sim.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIDEARM, holds, ARMS, CHARGE, CODOTOV, FLASH, FRAG, NADES, OWN, PRIMARY, TELLER, byCode, cleanLoadout, cleanParts, fits, fitted, gunWith, hurtAt, isGun, parts, stock } from '../arsenal.js';
+import { LASTS, WIDTH, cloudLook, SIDEARM, holds, ARMS, CHARGE, CODOTOV, FLASH, FRAG, NADES, OWN, PRIMARY, TELLER, byCode, cleanLoadout, cleanParts, fits, fitted, gunWith, hurtAt, isGun, parts, stock } from '../arsenal.js';
 import { DEEDS } from '../verbs.js';
 import { floorAt } from '../dig.js';
 import { groundAt } from '../maps.js';
@@ -120,4 +120,11 @@ test('a ball from a Codsket is always the end, from any distance, and slower tha
   const ball = gunWith(24, 0);
   for (const d of [1, 30, 75, 250]) for (const ammo of [0, 1, 2, 3]) assert.ok(hurtAt(gunWith(24, fitted(1, 2, 0, ammo)), d) >= MAX_HP, `${d} m, ammunition ${ammo}`);
   for (const a of ARMS) if (['rifle', 'dmr', 'sniper'].includes(a.kind) && a.name !== ball.name) assert.ok(a.speed > ball.speed, a.name);
+});
+test('a cloud keeps its width to the end, and only thins', () => {
+  const c = { kind: 3, t: 10 }, end = 10 + LASTS[3];
+  assert.deepEqual(cloudLook(c, end - 5), [WIDTH[3], 1]);
+  const [wide, left] = cloudLook(c, end - 1);
+  assert.ok(wide === WIDTH[3] && left > 0.3 && left < 0.4);
+  assert.deepEqual(cloudLook(c, end + 0.1), [0, 0]);
 });
