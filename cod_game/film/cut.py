@@ -5,11 +5,11 @@ are 1.4286 s apart. K(14.5) is halfway to the next. The film uses most of dive.m
 K = lambda k: 11.44 + 1.428571 * k
 END = 118.9
 FPS = 30
-# from when in the film, which beat of the song. In between it just goes on. Quiet at K(30), the second drop at K(32),
-# quiet again in the landing craft at K(59), the last and biggest drop as its ramp falls at K(62), and the last note under the logo at K(72).
-SONG = [(0, 0), (K(59), K(65)), (K(62), K(78)), (K(72), K(104))]
+# from when in the film, which beat of the song. In between it just goes on. Quiet at K(30), drops at K(32) and K(48), quiet for one beat at
+# K(65), then straight to the biggest drop, and the last note under the logo at K(72).
+SONG = [(0, 0), (K(66), K(78)), (K(72), K(104))]
 # down to black and silence, and up again: when, how long it goes down, how long it comes up
-FADES = [(K(59), 0.6, 1.1)]
+FADES = []
 
 # shot (shots/NAME.js), when it starts, and the first frame of it that is used (the ones before let the picture settle)
 EDL = [
@@ -40,26 +40,27 @@ EDL = [
     ('many', K(38), 2),
     ('maps', K(40), 0),
     ('maker', K(42), 6),
+    ('battle', K(44), 3),
+    # the landing, on the drop
+    ('ramp', K(46), 43),
+    ('nestpov', K(51), 8),
     # what it does
-    ('shelled', K(44), 4),
-    ('c4', K(47), 4),
-    ('hole', K(48), 5),
-    ('sawn', K(49), 3),
-    ('plume', K(50), 3),
-    ('gunzoom', K(51), 3),
-    ('brick', K(52), 3),
-    ('gorezoom', K(54), 3),
-    ('tankzoom', K(55.5), 3),
-    ('battle', K(56.5), 3),
+    ('shelled', K(53), 4),
+    ('c4', K(56), 4),
+    ('hole', K(57), 5),
+    ('sawn', K(58), 3),
+    ('plume', K(59), 3),
+    ('gunzoom', K(60), 3),
+    ('brick', K(61), 3),
+    ('gorezoom', K(63), 3),
+    ('tankzoom', K(64.5), 3),
     # the end
-    ('ramp', K(59), 0),
-    ('nestpov', K(65), 8),
-    ('ksmg', K(67), 2),
-    ('kdouble', K(67.5), 3),
-    ('kplate', K(68), 4),
-    ('krocket', K(68.5), 2),
-    ('kbetty', K(69), 9),
-    ('kmini', K(70), 2),
+    ('ksmg', K(66), 2),
+    ('kdouble', K(66.5), 3),
+    ('kplate', K(67), 4),
+    ('krocket', K(68), 2),
+    ('kbetty', K(68.5), 9),
+    ('kmini', K(69.5), 2),
     ('zap', K(70.5), 2),
     ('logo', K(72), 0),
 ]
@@ -88,13 +89,13 @@ TITLES = [
     (K(38)+1.75, K(40), 'We counted.', 50, 440, 'cap'),
     (K(40)+.1, K(42), 'OVER 40 MAPS', 110, 600, 'big'),
     (K(42)+.1, K(44), 'OR BUILD YOUR OWN', 92, 120, 'big'),
-    (K(44)+.1, K(47), 'EVERYTHING BREAKS', 96, 628, 'big'),
-    (K(50)+.7, K(51), 'SMOKE? COD.', 92, 610, 'big'),
-    (K(51)+.7, K(52), 'GUN? COD.', 92, 610, 'big'),
-    (K(52)+1.3, K(54), 'BRICKS? TECHNICALLY STILL COD.', 64, 610, 'big'),
-    (K(54)+1.25, K(55.5), 'BITS OF COD? COD.', 92, 610, 'big'),
-    (K(55.5)+.7, K(56.5), 'TANK? STILL COD.', 92, 610, 'big'),
-    (K(56.5)+.1, K(59), '64 COD. ONE POND.', 96, 610, 'big'),
+    (K(53)+.1, K(56), 'EVERYTHING BREAKS', 96, 628, 'big'),
+    (K(59)+.7, K(60), 'SMOKE? COD.', 92, 610, 'big'),
+    (K(60)+.7, K(61), 'GUN? COD.', 92, 610, 'big'),
+    (K(61)+1.3, K(63), 'BRICKS? TECHNICALLY STILL COD.', 64, 610, 'big'),
+    (K(63)+1.25, K(64.5), 'BITS OF COD? COD.', 92, 610, 'big'),
+    (K(64.5)+.7, K(66), 'TANK? STILL COD.', 92, 610, 'big'),
+    (K(44)+.1, K(46), '64 COD. ONE POND.', 96, 610, 'big'),
     (K(72)+.55, END, 'Get codded.', 88, 545, 'logo'),
     (K(72)+1.3, END, 'Free in your browser.', 44, 628, 'cap'),
 ]

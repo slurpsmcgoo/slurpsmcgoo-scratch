@@ -71,7 +71,8 @@ async def film(jobs):
             try: await p.evaluate('async()=>{' + source(name) + '\n}')
             except Exception as x: print(f'{name}: {str(x)[:500]}', flush=True); await p.context.close(); continue
             for i in range(frames):
-                d = await p.evaluate("([i,step,want])=>{window.EACH?.(i*step,i);if(window.BUMP){window.BUMP=false;FILMUPD(1/60)}const n=step*(window.RATE?.(i*step)??1);if(!want){FILMUPD(n);return ''}FILMSTEP(n);return document.querySelector('#view').toDataURL('image/jpeg',.95)}", [i, 1 / FPS, i in keep])
+                d = await p.evaluate("([i,step,want])=>{window.EACH?.(i*step,i);if(window.BUMP){window.BUMP=false;FILMUPD(1/60)}const n=step*(window.RATE?.(i*step)??1);if(!want&&i){FILMUPD(n);return ''}FILMSTEP(n);return document.querySelector('#view').toDataURL('image/jpeg',.95)}", [i, 1 / FPS, i in keep])
+                if i not in keep: continue  # the first is always drawn: that is when the arena is built, and the floor cleaned
                 if d and await p.evaluate('!!window.PAGE'): await p.screenshot(path=f'{out}/{i:04d}.jpg', type='jpeg', quality=95)  # the shot wants the page too, not only what is drawn on the canvas
                 elif d: open(f'{out}/{i:04d}.jpg', 'wb').write(base64.b64decode(d.split(',')[1]))
             print(f'{name}: {len(keep)} frames in {time.time() - began:.0f} s', *wrong[:2], await p.evaluate('window.say') or '', flush=True)

@@ -139,7 +139,10 @@ export function landscape(list, size) {
 }
 /** A quarter turn, n times. */
 export const turned = (x, z, n) => (n === 1 ? [-z, x] : n === 2 ? [-x, -z] : n === 3 ? [z, -x] : [x, z]);
-const placed = (list, [, x, z, , turn]) => list.map((b) => { const [i, j] = turned(b.x, b.z, turn); return { ...b, x: x + i || 0, z: z + j || 0, ...(turn % 2 ? { w: b.d, d: b.w } : {}) }; });
+const placed = (list, [, x, z, , turn]) => list.map((b) => {
+  const [i, j] = turned(b.x, b.z, turn), flat = b.w > b.d, panes = b.panes?.map((v) => { const [p, q] = flat ? turned(v, b.z, turn) : turned(b.x, v, turn); return (flat === !(turn % 2) ? x + p : z + q) || 0; }); // its windows go with it
+  return { ...b, x: x + i || 0, z: z + j || 0, ...(turn % 2 ? { w: b.d, d: b.w } : {}), ...(panes ? { panes } : {}) };
+});
 /** How far a thing reaches along x and z, as it stands. */
 export const reachOf = (t) => { const [a, b] = KINDS[t[0]].wide(t.slice(5)); return t[4] % 2 ? [b, a] : [a, b]; };
 /** The thing half way round, or null for something round the very middle. */
