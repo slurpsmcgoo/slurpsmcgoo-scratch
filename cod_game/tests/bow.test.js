@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { ASSAULTS, MAPS } from '../maps.js';
 import { BOLTS, BOW, DRAW, MAX_HP, RAILS, WEAPONS, beatOf, createGame, fire, heading, kindOf, numberOf, other, rail, spreadOf, step } from '../sim.js';
 import { CLINGER, NADES, cleanLoadout, gunOf } from '../arsenal.js';
-import { packShot, unpackShot } from '../online.js';
+import { Guest, packShot, unpackShot } from '../online.js';
+import { dent } from '../tank.js';
 import { cleanRules, keptRules } from '../rules.js';
 import { manner } from '../gore.js';
 
@@ -76,4 +77,15 @@ test('a sticky grenade stays on whoever it hits, goes along with them, and two s
   assert.deepEqual([stuck.on, stuck.kind], [1, CLINGER]);
   b.x = 6; run(g, 0.1); assert.ok(Math.abs(g.mines[0].x - 6) < 1, 'it goes along');
   const end = run(g, 1.6), cod = end.find((e) => e.type === 'cod' && e.id === 1); assert.deepEqual([cod.how, cod.by], ['sticky', 0]); assert.equal(g.mines.length, 0);
+});
+
+test('whoever is in a codvee when a railcod or a bolt wrecks it dies with it, and guests are told', () => {
+  for (const how of ['deep', 'bow']) {
+    const g = createGame({ map: 'city', bots: 2, rules: cleanRules({ mode: 'solo', cods: 3, tour: 0 }) }), [me, it] = g.ents, t = g.tanks.find((q) => q.kind === 'codvee');
+    me.shield = it.shield = 0; t.by = it.id; it.tank = t.i + 1; g.events.length = 0;
+    dent(g, t, me.id, how, 99);
+    const e = g.events.find((q) => q.type === 'cod');
+    assert.deepEqual([e.id, e.by, e.how, e.tank, e.dir], [it.id, me.id, how, true, undefined]);
+    assert.ok(Guest.prototype.sound.call({ g }, e), 'a guest takes it for a proper message');
+  }
 });

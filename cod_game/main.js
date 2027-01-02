@@ -3795,7 +3795,14 @@ const pouchName = (q) => (q.mine ? q.name : q.what);
 const hushedGun = (e) => { const arm = e.shot?.arm ?? e.arm; return !!e.shot?.smg || (arm !== undefined && byCode(arm).quiet); };
 const r1 = (v) => Math.round(v * 10) / 10;
 let murmur = 0; // when we last heard a gun from far off
+let reacting = null; // the event in hand
+/** Show and sound what just happened. If one of them can't be shown, the rest still are: the end of a match may be among them, and without it everybody would stand still for good. */
 function react(events, playing) {
+  for (let left = events; left.length;) {
+    try { return reactAll(left, playing); } catch (err) { console.error(err); left = left.slice(left.indexOf(reacting) + 1); }
+  }
+}
+function reactAll(events, playing) {
   const me = self();
   const ear = aboard() ? copterNow(g, inside()) : me, reach = ear === me ? 42 : 70; // up in the copter we hear from there
   const near = (x, z, to = reach) => (playing ? Math.max(0, 1 - Math.hypot(x - ear.x, z - ear.z) / to) ** 1.6 * (ear === me ? 1 : 0.6) : 0);
@@ -3807,6 +3814,7 @@ function react(events, playing) {
     return v;
   };
   for (const e of events) {
+    reacting = e;
     const who = g.ents[e.id], by = g.ents[e.by];
     if (['shot', 'scatter', 'rail', 'snipe'].includes(e.type) && !hushedGun(e)) noises.set(e.id, clock);
     if (e.type === 'load' && e.belt) { if (e.id === seat && playing) { sound.reopen(); setTimeout(() => sound.fuss('slurp'), 1600); setTimeout(() => sound.fuss('clunk'), 3600); } } else if (e.type === 'load' && e.id === seat && playing) { sound.reopen(); tell(tankOf(g, who)?.ap ? 'Loading armour-piercing: for tanks, and through walls' : 'Loading high explosive: for cod and buildings'); }
@@ -3984,14 +3992,14 @@ const gun = gunOf(by), cuts = e.shot === -3 || (e.shot === -4 && by.w === 9) || 
       if (e.by !== e.id) flourish(by, who.x, who.y + 0.9, who.z);
       if (e.how === 'codonet') sound.flesh(e.id === seat || e.by === seat ? +playing : near(who.x, who.z)); else if (clean || ['plate', 'saw', 'dart'].includes(e.how)) sound.slice(e.id === seat || e.by === seat ? +playing : near(who.x, who.z));
       if (e.how === 'zap') { sound.ding(e.id === seat || e.by === seat ? +playing : near(who.x, who.z)); sticks(who); }
-      if (e.how === 'bow') { pin(who, e); sound.spike(e.id === seat ? +playing : near(...[e.at[0], e.at[2]])); }
+      if (e.how === 'bow' && e.at) { pin(who, e); sound.spike(e.id === seat ? +playing : near(...[e.at[0], e.at[2]])); }
       if (gory) {
         if (e.ward !== undefined && e.how !== 'zap' && !six(g)) gore.ward(who, e.ward);
         const b = blasts.at(-1), from = ['rocket', 'lob', 'nade', 'keg', 'salvo', 'tank', 'codmore', 'codty', 'charge', 'sticky', 'teller'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : d;
-const end = far < (FULL[e.how] ?? 0) || (e.how === 'nade' && b?.fierce && far < 1.5) ? 'mist' : manner(e.how, ARMS[e.arm], clean), reach = end === 'plate' ? (e.edge || ((clean || e.how === 'saw') && who.id % 2) ? 1 : 0) : e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, way = ['bow', 'deep'].includes(e.how) ? [e.dir[0], e.dir[2]] : end === 'plate' ? [Number(e.dx) || dx / d, Number(e.dz) || dz / d] : [dx / d, dz / d];
+const end = far < (FULL[e.how] ?? 0) || (e.how === 'nade' && b?.fierce && far < 1.5) ? 'mist' : e.tank && !e.dir ? 'rocket' : manner(e.how, ARMS[e.arm], clean), reach = end === 'plate' ? (e.edge || ((clean || e.how === 'saw') && who.id % 2) ? 1 : 0) : e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, way = ['bow', 'deep'].includes(e.how) && e.dir ? [e.dir[0], e.dir[2]] : end === 'plate' ? [Number(e.dx) || dx / d, Number(e.dz) || dz / d] : [dx / d, dz / d];
 const weeds = suited(g, who) && ragsOf(g.map); // a gilled suit stays on, whatever becomes of who is in it
         gore.kill(who, end, ...way, weeds ? weeds.suit : tint(e.id), reach, weeds ? { suit: weeds, build: who.skin?.build ?? 0 } : who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
-        if (e.how === 'bow') gore.smear(g.map, e.at, e.dir);
+        if (e.how === 'bow' && e.at) gore.smear(g.map, e.at, e.dir);
         if (e.how === 'zap') { feedCod(); continue; } // cooked: nothing wet about it
         if (e.how !== 'codonet' && (gore.level || end === 'plate' || end === 'squash' || bursts(end, reach))) sound.gore(e.id === seat ? +playing : near(who.x, who.z)); // that has a sound of its own
         if (playing && e.id === seat) splashScreen(spill(20));
