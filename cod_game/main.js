@@ -2236,7 +2236,9 @@ const editor = gfx && createEditor({ root: $('editor'), canvas, gfx, touch, calm
     if (!map) return;
     trying = true;
     editor.close();
-    const game = createGame({ level, seed: (Date.now() % 1e9) | 0, map: map.id, rules: rules.mode === 'party' ? { ...rules, mode: 'solo' } : rules });
+    const start = (by) => createGame({ level, seed: (Date.now() % 1e9) | 0, map: map.id, rules: by });
+    let game = start(ownRules() && others ? others : rules); // our usual rules, not those of whichever battle we looked at last
+    if (game.map.id !== map.id) game = start(cleanRules()); // and some modes have an arena of their own, such as C-Day
     game.ents[0].skin = skin;
     enter(game, 0);
   },
