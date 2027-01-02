@@ -44,6 +44,11 @@ export function newScars(near, most = 300) {
       const s = surface(map, near, x, y, z); if (!s) return false;
       if (all.some((m) => m.kind === 'hole' && Math.hypot(...m.on.map((v, i) => v - s.at[i])) < 0.06)) return false; // there is one there already
       const k = big * (0.62 + random() * 0.22), turn = random() * 6.28;
+      if (big > 2) { // right through: a round one, with a torn edge
+        for (let i = 0; i < 5; i++) lay(map, s, { turn: turn + i * 0.63, long: (0.3 + random() * 0.09) * k, wide: 0.13 * k, tint: CHIP, out: i * 0.002, kind: 'chip' });
+        for (let i = 0; i < 3; i++) lay(map, s, { turn: turn + i * 1.05, long: 0.17 * k, wide: 0.13 * k, tint: HOLE, out: 0.014 + i * 0.003, kind: 'hole' });
+        return true;
+      }
       lay(map, s, { turn, long: 0.25 * k, wide: 0.2 * k, tint: CHIP, kind: 'chip' });
       lay(map, s, { turn: turn + 1.2, long: 0.13 * k, wide: 0.11 * k, tint: HOLE, out: 0.012, kind: 'hole' });
       return true;

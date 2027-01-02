@@ -68,8 +68,9 @@ export const NADES = [
   { name: 'Tellercod', what: 'Anti-vehicle mine', many: 2, mine: true, says: 'Cod swim right over it. Anything with an engine does not' },
   { name: 'C-Cod', what: 'Sticky charge', many: 3, stick: true, says: 'Sticks to whatever it lands on: a wall, a tank, a cod. They all go off when you press the detonator' },
   { name: 'Codotov tail', what: 'Fire bottle', many: 2, says: 'Sets the floor on fire for 7 seconds' },
+  { name: 'Stickleback', what: 'Sticky grenade', many: 2, stick: true, says: 'Clings to whatever it touches, cod included. Two seconds later neither of them is there' },
 ];
-export const FRAG = 0, BLAST = 1, PHOSPHOR = 2, SMOKE = 3, CODMORE = 4, HOPPER = 5, FLASH = 6, TELLER = 7, CHARGE = 8, CODOTOV = 9, DUST = 99; // the last is what a heavy shell leaves: not to be carried
+export const FRAG = 0, BLAST = 1, PHOSPHOR = 2, SMOKE = 3, CODMORE = 4, HOPPER = 5, FLASH = 6, TELLER = 7, CHARGE = 8, CODOTOV = 9, CLINGER = 10, DUST = 99; // the last is what a heavy shell leaves: not to be carried
 
 const muzzleOf = (m) => m & 1, opticOf = (m) => (m >> 1) & 3, railOf = (m) => (m >> 3) & 3, ammoOf = (m) => (m >> 5) & 3;
 export const parts = (m) => [muzzleOf(m), opticOf(m), railOf(m), ammoOf(m)];
@@ -120,9 +121,9 @@ export const CREW = [
 
 /** What bots bring where everybody picks: with every kind of gun among them, and somebody with mines. HIDDEN: where they lie in the weed, with more to reach across it. Primary, its parts, sidearm, its parts, and what to throw or lay. */
 const OWNED = [
-  [2, fitted(1, 1, 0), 9, 1, FRAG, SMOKE], [13, fitted(1, 1, 1), 9, 1, FRAG, CODMORE], [3, fitted(1, 1, 0), 10, 1, BLAST, FRAG], [14, fitted(0, 1, 0), 9, 1, CODMORE, FRAG], [7, fitted(0, 1, 1), 11, 1, HOPPER, BLAST], [17, fitted(1, 2, 0), 10, 1, HOPPER, SMOKE],
+  [2, fitted(1, 1, 0), 9, 1, FRAG, SMOKE], [13, fitted(1, 1, 1), 9, 1, FRAG, CODMORE], [3, fitted(1, 1, 0), 10, 1, BLAST, CLINGER], [14, fitted(0, 1, 0), 9, 1, CODMORE, FRAG], [7, fitted(0, 1, 1), 11, 1, HOPPER, BLAST], [17, fitted(1, 2, 0), 10, 1, HOPPER, SMOKE],
   [4, fitted(1, 1, 0), 9, 1, FRAG, PHOSPHOR], [0, fitted(1, 1, 1), 12, 0, FRAG, HOPPER], [16, fitted(0, 1, 0), 9, 1, BLAST, FRAG], [6, fitted(1, 2, 0), 10, 1, CODMORE, SMOKE], [8, fitted(0, 1, 1), 11, 1, FRAG, BLAST], [1, fitted(1, 1, 1), 9, 1, BLAST, HOPPER], [15, fitted(0, 1, 0), 10, 1, FRAG, CODMORE],
-  [20, fitted(0, 0, 0), 10, 0, FRAG, CODOTOV], [2, fitted(0, 1, 0, 3), 9, 0, FLASH, FRAG], [21, fitted(0, 0, 0, 2), 12, 0, CODOTOV, FRAG], [22, fitted(0, 2, 0), 10, 0, FRAG, HOPPER], [7, fitted(0, 1, 0, 1), 9, 0, FLASH, BLAST], [3, fitted(0, 1, 0, 1), 9, 0, CODOTOV, FLASH],
+  [20, fitted(0, 0, 0), 10, 0, FRAG, CODOTOV], [2, fitted(0, 1, 0, 3), 9, 0, FLASH, FRAG], [21, fitted(0, 0, 0, 2), 12, 0, CODOTOV, FRAG], [22, fitted(0, 2, 0), 10, 0, FRAG, HOPPER], [7, fitted(0, 1, 0, 1), 9, 0, FLASH, CLINGER], [3, fitted(0, 1, 0, 1), 9, 0, CODOTOV, FLASH],
 ];
 const HIDDEN = [
   [17, fitted(1, 2, 0), 10, 1, CODMORE, SMOKE], [2, fitted(1, 2, 0), 9, 1, FRAG, SMOKE], [6, fitted(1, 2, 0), 10, 1, HOPPER, FRAG], [15, fitted(1, 1, 0), 9, 1, BLAST, FRAG], [5, fitted(1, 2, 0), 9, 1, HOPPER, SMOKE],
@@ -153,7 +154,7 @@ export const hurtAt = (gun, d) => slope(d, gun.hurt);
 /** Weapon numbers of the two hands, in WEAPONS (sim.js). */
 export const PRIME = 15, SIDE = 16;
 /** The gun in a cod's hand, or null if it is one of the others. */
-export const gunOf = (e, w = e.w) => (!e.lo || w < PRIME ? null : gunWith(e.lo[(w - PRIME) * 2], e.lo[(w - PRIME) * 2 + 1]));
+export const gunOf = (e, w = e.w) => (!e.lo || w < PRIME || w > SIDE ? null : gunWith(e.lo[(w - PRIME) * 2], e.lo[(w - PRIME) * 2 + 1]));
 /** What somebody has of everything with this loadout. */
 export const stock = (lo) => ({ prime: ARMS[lo[0]].clip * (1 + ARMS[lo[0]].spare), sidearm: ARMS[lo[2]].clip * (1 + ARMS[lo[2]].spare), nades: NADES[lo[4]].many, nades2: NADES[lo[5]].many });
 /** Out of 100, for the bars in the menu: what it does to a coat each second, how far that lasts, how steady it is down the sights and from the hip, and how hard it is to hear. */

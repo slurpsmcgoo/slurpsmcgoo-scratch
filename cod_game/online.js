@@ -26,7 +26,7 @@ import { NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
 import { sized } from './silly.js';
 import { firstAgain, PARRIED, resize, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 77; // raise when the messages change
+export const VERSION = 78; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -97,7 +97,7 @@ function notices(me, seat, e) {
   return Math.hypot(s.x + s.vx * t - me.x, s.z + s.vz * t - me.z) < loud;
 }
 /** A shot, as a short list: a minigun sends sixteen a second to everyone. */
-const KIND = ['rocket', 'big', 'plate', 'edge', 'tight', 'mini', 'smg', 'spit', 'tank', 'dart', 'mg', 'garand', 'tommy', 'karbine', 'mp', 'modern'];
+const KIND = ['rocket', 'big', 'plate', 'edge', 'tight', 'mini', 'smg', 'spit', 'tank', 'dart', 'mg', 'garand', 'tommy', 'karbine', 'mp', 'modern', 'bolt', 'slow'];
 const MODERN = 1 << KIND.indexOf('modern'); // then the last number says which gun, and what is on it (arsenal.js)
 export const packShot = ({ id, shot: s }) => ({ type: 'shot', s: [id, s.id, r2(s.x), r2(s.y), r2(s.z), r2(s.vx), r2(s.vy), r2(s.vz), r2(s.life), Math.round(s.spin * 10) / 10, KIND.reduce((n, k, i) => n + (s[k] ? 1 << i : 0), 0) + (s.arm === undefined ? 0 : MODERN), ...(s.arm !== undefined ? [s.arm] : s.seek === undefined ? [] : [s.seek + (s.slip ? 64 : 0)])] }); // 64 more: it will miss
 /** And back. Anything that isn't right fails the check for shots. */
@@ -337,7 +337,7 @@ export class Host {
         if (m.k === 'grab') climb(g, e);
         if (m.k === 'shift') change(g, e);
         if (m.k !== 'fire' || e.due > g.t) return;
-        e.due = Math.max(e.due ?? 0, g.t - 0.4) + (rideOf(g, e).kind === 'nest' ? 0.047 : 0.095);
+        e.due = Math.max(e.due ?? 0, g.t - 0.4) + (rideOf(g, e).kind === 'nest' && !rideOf(g, e).slow ? 0.047 : 0.095);
         Object.assign(e, { cool: 0, fired: Number.isInteger(m.n) ? m.n - 1 : e.fired });
         roofGun(g, e, dir, ago);
         return;
@@ -351,7 +351,7 @@ export class Host {
       // Messages bunch up on the way, so allow things that are a hair early.
       if (e.w === 6 && w === 6 && m.k === 'fire') { // so fast that being early can't be told from cheating: count them instead
         if (e.due > g.t) return;
-        e.due = Math.max(e.due ?? 0, g.t - 0.4) + 0.055;
+        e.due = Math.max(e.due ?? 0, g.t - 0.4) + 0.028;
       }
       if (e.w === w && [7, 9].includes(w) && m.k === 'fire') { if (e.due > g.t) return; e.due = Math.max(e.due ?? 0, g.t - 0.4) + (w === 9 ? 0.115 : 0.065); }
       if (e.w === w && warOf(e, w) && m.k === 'fire') { if (e.due > g.t) return; e.due = Math.max(e.due ?? 0, g.t - 0.4) + warOf(e, w).every * 0.95; }
@@ -569,8 +569,8 @@ export class Guest {
   sound(e) {
     const seat = (v) => Number.isInteger(v) && v >= 0 && v < SEATS;
     const at = (o) => ['x', 'z'].every((k) => Number.isFinite(o[k]));
-    if (e.type === 'splat') return at(e) && Number.isFinite(e.y) && seat(e.by) && (e.id === -1 || seat(e.id)) && [undefined, 1, -1].includes(e.eye);
-    if (e.type === 'cod') return seat(e.id) && seat(e.by) && (e.ward === undefined || Number.isFinite(e.ward)) && (!['rail', 'deep'].includes(e.how) || [e.at, e.dir].every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)));
+    if (e.type === 'splat') return at(e) && Number.isFinite(e.y) && seat(e.by) && (e.id === -1 || seat(e.id)) && [undefined, 1, -1].includes(e.eye) && (e.way === undefined || (Array.isArray(e.way) && e.way.length === 3 && e.way.every(Number.isFinite)));
+    if (e.type === 'cod') return seat(e.id) && seat(e.by) && (e.ward === undefined || Number.isFinite(e.ward)) && (!['bow', 'deep'].includes(e.how) || [...(e.how === 'bow' ? [e.at] : []), e.dir].every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)));
     if (['rail', 'snipe'].includes(e.type)) return seat(e.id) && ['x', 'y', 'z', 'tx', 'ty', 'tz'].every((k) => Number.isFinite(e[k]));
     if (e.type === 'scatter') return seat(e.id) && ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])) && Array.isArray(e.to) && e.to.length <= 54 && e.to.length % 3 === 0 && e.to.every(Number.isFinite) && (e.arm === undefined || isGun(e.arm));
     if (e.type === 'streak') return seat(e.id) && Number.isInteger(e.n);

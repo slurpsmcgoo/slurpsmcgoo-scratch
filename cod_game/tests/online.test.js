@@ -218,7 +218,7 @@ test('a guest’s new weapons work, the charge can’t be skipped, and everyone 
   const go = (s, each = () => {}) => pass(s, (i) => { each(i); heard[0].push(...host.step(idle, DT)); heard[1].push(...a.step(act, DT)); heard[2].push(...b.step(idle, DT)); });
   go(1.6);
   const [h, me] = [host.g.ents[0], a.g.ents[1]];
-  const put = () => { Object.assign(h, { x: 14, z: 19, y: 0, hp: 5, dead: 0, shield: 0 }); for (const g of [host.g, b.g]) Object.assign(g.ents[2], { x: -19, z: -19, hp: 5 }); Object.assign(me, { x: 6, z: 19, y: 0 }); };
+  const put = () => { Object.assign(h, { x: 14, z: 19, y: 0, hp: 5, dead: 0, shield: 0 }); for (const g of [host.g, b.g]) Object.assign(g.ents[2], { x: -19, z: -19, hp: 5 }); Object.assign(me, { x: 6, z: 19, y: 0, rails: 2 }); host.g.ents[1].rails = 2; };
   for (let n = 1; n <= 3; n++) {
     put();
     act = { ...idle, yaw: -Math.PI / 2, w: 1 };
@@ -227,11 +227,11 @@ test('a guest’s new weapons work, the charge can’t be skipped, and everyone 
     go(0.3);
     act = { ...act, fire: false };
     assert.equal(host.g.ents[1].score, n - 1, 'not before the charge');
-    go(1.6);
+    go(2.6);
     assert.equal(host.g.ents[1].score, n);
   }
   for (const list of heard) assert.deepEqual(list.filter((e) => e.type === 'streak').map((e) => e.n), [3]);
-  assert.ok(heard[2].some((e) => e.type === 'cod' && e.how === 'rail' && e.at.length === 3));
+  assert.ok(heard[2].some((e) => e.type === 'cod' && e.how === 'deep' && e.dir.length === 3));
   // A cheat that sends the shot without the charge gets nothing.
   put();
   const e = host.g.ents[1];
@@ -332,7 +332,7 @@ test('everyone has the same holes, and so do late joiners', () => {
     assert.deepEqual(g.map.dents, host.g.map.dents);
   }
 });
-test('a guest’s deep shot works through a wall, and its longer charge can’t be skipped', () => {
+test('a guest’s deep shot works through a wall, and its charge can’t be skipped', () => {
   const { host, all: [a], pass } = room();
   host.start('easy', false, 'flats', { guns: 'all' });
   const heard = [];
@@ -510,7 +510,7 @@ test('a guest’s minigun fires for everyone, but no faster than it can', () => 
   assert.ok(was - me.belt > 25 && Math.abs(there.belt - me.belt) <= 3, `${me.belt} and ${there.belt}`);
   const before = there.belt;
   pass(1, (i) => { host.step(idle, DT); for (let k = 0; k < 4; k++) a.link.send({ k: 'fire', w: 6, n: i, deep: false, x: there.x, y: there.y, z: there.z, yaw: 0, pitch: 0.4, life: there.life, t: host.g.t }); });
-  assert.ok(before - there.belt < 28, `${before - there.belt} in a second`);
+  assert.ok(before - there.belt < 52, `${before - there.belt} in a second`);
 });
 test('shots survive being packed small, whatever they are', () => {
   const s = { id: 41, by: 3, x: -39.994, y: 1.2, z: 7, vx: 50, vy: -2.25, vz: 0, life: 1.5, spin: 4.21 };

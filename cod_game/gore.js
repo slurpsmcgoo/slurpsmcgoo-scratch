@@ -28,14 +28,16 @@ const BLOWN = { ...LEVELS[0], n: 0.5, big: 0.62, pool: 0.9, bits: 0.85 }; // the
 /** What kills people how, in gore.js's own words. how: from the match. gun: what fired it (arsenal.js). cuts: was it a blade that cuts? */
 export function manner(how, gun = null, cuts = false) {
   if (cuts || ['plate', 'saw', 'dart'].includes(how)) return 'plate';
-  if (['rocket', 'keg', 'lob', 'salvo', 'tank', 'pop', 'charge', 'teller'].includes(how)) return 'rocket';
+  if (how === 'bow') return 'rail'; // spiked to a wall
+  if (how === 'deep') return 'hole';
+  if (['rocket', 'keg', 'lob', 'salvo', 'tank', 'pop', 'charge', 'sticky', 'teller'].includes(how)) return 'rocket';
   if (['nade', 'codmore', 'codty'].includes(how)) return 'nade';
   if (how === 'shotgun') return 'shell';
   if (gun && /\.50/.test(gun.name) && how === gun.kind) return 'huge';
   return ['slap', 'shell', 'both', 'rail', 'zap', 'squash'].includes(how) ? how : 'shot';
 }
 /** Does that blow somebody to pieces, or only knock them over? far: metres. */
-export const bursts = (how, far = 0) => how === 'huge' || (how === 'shell' && far < 4) || (how === 'both' && far < 6) || (['rocket', 'nade'].includes(how) && far <= 1.7);
+export const bursts = (how, far = 0) => how === 'huge' || how === 'mist' || (how === 'shell' && far < 4) || (how === 'both' && far < 6) || (['rocket', 'nade'].includes(how) && far <= 1.7);
 // Parts of the body: the kind gl.js knows, and where along the cod its middle is.
 const WORN = { 0: [-0.42, 0.34], 4: [-0.45, -0.24], 5: [-0.22, -0.02], 6: [-0.02, 0.14], 7: [0.16, 0.36], 8: [-0.2, 0.34], 14: [-0.42, 0.34], 15: [-0.42, 0.34], 17: [-0.42, 0.34], 18: [-0.42, 0.14], 19: [-0.42, -0.04], 20: [0.02, 0.34], 21: [-0.42, 0.34], 22: [-0.42, 0.34] }; // how much of a gilled suit is still on each piece
 const HEAD = [4, -0.35], CHEST = [5, -0.13], BELLY = [6, 0.06], TAIL = [7, 0.32], HEADLESS = [8, 0.1], LUMP = [9, 0], LEFT = [14, 0], RIGHT = [15, 0], BACKLESS = [17, 0], TAILLESS = [18, -0.12], FRONT_HALF = [19, -0.24], BACK_HALF = [20, 0.16], WHOLE = [0, 0], TOP = [21, 0], BOTTOM = [22, 0];
@@ -76,7 +78,7 @@ export function createGore() {
     trim(drops, q.most.drops);
   }
   /** A puff of it, where something went in or came out. */
-  function mist(x, y, z, [vx, vy, vz], big = 1) { mists.push({ x, y, z, vx, vy, vz, big, t: 0 }); trim(mists, 40); }
+  function mist(x, y, z, [vx, vy, vz], big = 1, lasts = 0.42) { mists.push({ x, y, z, vx, vy, vz, big, t: 0, lasts }); trim(mists, 110); } // lasts: seconds
   /** Something solid flying off. */
   function chunk(part, tint, size, at, v, more) {
     const whole = size === 2.1; if (whole) size *= girth;
@@ -150,7 +152,7 @@ const s = dims[2] / 2.1, most = Math.max(USUAL, Math.min(EACH, Math.round(USUAL 
     const p = placeOn(e, dims, at, dx, dz), some = (r) => ({ ...p, z: Math.max(-0.42, Math.min(0.4, p.z + rnd(-r, r))), y: Math.max(-0.13, Math.min(0.15, p.y + rnd(-r, r) * 0.6)) });
     const add = (kind, where, r, turn) => harm.add(e.id, kind, where, kind === SLICE ? r / Math.sqrt(s) : r / s, turn, most), off = () => add(NO_TAIL, { ...p, z: STUMP }, 0.01);
     if (how === 'shot') {
-      if (bore?.through && p.z > 0.2 && s < 1.5) off(); else add(bore?.through ? THROUGH : HOLE, p, bore?.r ?? 0.025);
+      if (bore?.through && !bore.clean && p.z > 0.2 && s < 1.5) off(); else add(bore?.through ? THROUGH : HOLE, p, bore?.r ?? 0.025);
     } else if (how === 'shell') {
       if (near < 5) add(CRATER, p, 0.075 - near * 0.006);
       for (let i = 0; i < Math.min(near < 5 ? 3 : 4, n) * Math.min(2, s); i++) add(HOLE, some((0.05 + Math.min(0.2, near * 0.02)) / s), rnd(0.014, 0.02));
@@ -260,11 +262,23 @@ const s = dims[2] / 2.1, most = Math.max(USUAL, Math.min(EACH, Math.round(USUAL 
         drip(60, at[0], e.y + 0.2, at[2], 2.6, [dx * 3, 0.6, dz * 3], 0.1);
         scraps(5, at, 2, [dx * 2, 0.5, dz * 2], meat(tint, 0.08, 0.18));
         stain2(e, 2.6);
+      } else if (how === 'mist') { // it went off against them, or a tank's shell went in: there is nothing left to fall down
+        for (let i = 0; i < 46; i++) { const a = i * 2.4, u = 0.3 + (i % 7) * 0.5; mist(at[0] + rnd(-0.5, 0.5), at[1] + rnd(-0.35, 0.4), at[2] + rnd(-0.5, 0.5), [Math.cos(a) * u + dx * 1.3, rnd(0.1, 2.4), Math.sin(a) * u + dz * 1.3], rnd(1.5, 3.2), rnd(0.7, 2)); }
+        drip(90, ...at, 6.5, [dx * 2, 3, dz * 2], 0.055);
+        scraps(5, at, 6, [dx * 3, 2.5, dz * 3], meat(DARK, 0.05, 0.1));
+        if (Math.random() < 0.3) eye(at, go(0, 3, 7)); // one of them always gets away
+        stain2(e, 3);
+      } else if (how === 'hole') { // a railcod: what was in the way is gone, clean through, and the rest takes a moment to hear of it
+        corpse(WHOLE, [dx * 1.3, 1.1, dz * 1.3], { turn: [rnd(-0.5, 0.5), rnd(-0.4, 0.4), rnd(-1.4, 1.4)], spurt: 1.2, twitch: rnd(1, 2), wounds: 0.12 });
+        for (let i = 0; i < 7; i++) mist(...spot(where), [dx * (4 + i * 2.2), rnd(-0.3, 0.8), dz * (4 + i * 2.2)], 1.1);
+        drip(40, ...spot(where), 0.9, [dx * 15, 0.8, dz * 15], 0.09);
+        scraps(5, spot(where), 0.8, [dx * 12, 1, dz * 12], meat(tint, 0.06, 0.14));
+        stain2(e, 1.3);
       } else if (calm && (how === 'rocket' || how === 'nade')) { // the edge of a blast: thrown, in one piece, with a few bits of it in them
         corpse(WHOLE, [dx * 8, 6.5, dz * 8], { tint: how === 'nade' ? tint : tint.map((v, i) => v * 0.45 + CHAR[i] * 0.4), turn: [rnd(-7, 7), rnd(-5, 5), rnd(-6, 6)], spurt: 0.8, smoke: how === 'nade' ? 0.6 : 3, twitch: 0 });
         drip(30, ...at, 3, [dx * 6, 2, dz * 6], 0.1);
         stain2(e, 1.5);
-      } else if (calm && !['plate', 'zap', 'rail'].includes(how)) { // shot or slapped: down it goes, and that's all. The holes say the rest
+      } else if (calm && !['plate', 'zap', 'rail', 'hole'].includes(how)) { // shot or slapped: down it goes, and that's all. The holes say the rest
         const head = where > 0.4, tail = where < -0.42, hard = ['shell', 'both'].includes(how) ? 1.7 : how === 'slap' ? 1.5 : 1;
         corpse(WHOLE, [dx * (head ? 2.2 : 3.4) * hard, head ? 1.8 : 2.4 * hard, dz * (head ? 2.2 : 3.4) * hard], { turn: head ? [rnd(-0.6, 0.6), -2.6, rnd(-2, 2)] : tail ? [(Math.random() < 0.5 ? 1 : -1) * rnd(6, 9), 0.6, 0.8] : high > 0.16 ? [0, 4.6, 0] : [rnd(-2, 2), rnd(-0.6, 0.6), rnd(-2.5, 2.5)], up: high < -0.1 || high > 0.16, spurt: how === 'slap' ? 0 : 1.6, twitch: head ? rnd(0.2, 0.5) : rnd(1.5, 3.5) });
         drip(how === 'slap' ? 12 : 26, ...spot(where), 2, [dx * 7, 1.4, dz * 7], 0.1);
@@ -427,8 +441,8 @@ const s = dims[2] / 2.1, most = Math.max(USUAL, Math.min(EACH, Math.round(USUAL 
         if (d.y < groundAt(map, d.x, d.z) + 0.05) { stain(map, d.x, d.z, 0.15 * q.big + d.size * rnd(1.4, 4.4), { long: Math.min(2.4, 1 + Math.hypot(d.vx, d.vz) * 0.14), a: Math.atan2(-d.vx, -d.vz) }); d.life = 0; }
       }
       drops = drops.filter((d) => d.life > 0);
-      for (const m of mists) { m.t += dt; const k = Math.exp(-5 * dt); m.vx *= k; m.vy *= k; m.vz *= k; m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt; }
-      mists = mists.filter((m) => m.t < 0.42);
+      for (const m of mists) { m.t += dt; const k = Math.exp((m.lasts > 0.6 ? -2.6 : -5) * dt); m.vx *= k; m.vy *= k; m.vz *= k; m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt; }
+      mists = mists.filter((m) => m.t < m.lasts);
       for (const p of puffs) { p.t += dt; p.y += dt * 1.3; }
       puffs = puffs.filter((p) => p.t < 1.1);
       trim(puffs, 70);
@@ -524,7 +538,7 @@ const s = dims[2] / 2.1, most = Math.max(USUAL, Math.min(EACH, Math.round(USUAL 
       }
       for (const e of alive) if (stuck.has(e.id)) spine(stuck.get(e.id), e.x, e.y, e.z, e.yaw, (e.size?.[2] ?? 2.1) / 2.1);
       for (const p of puffs) { const k = (p.small ? 0.16 : 0.3) * (1 + p.t * 2.4) * Math.min(1, (1.1 - p.t) * 2.5); put(loose, [p.x, p.y, p.z], [p.x * 9, p.t, p.z * 7], [k, k, k * 1.2], p.steam ? [0.95, 0.95, 0.93] : [0.3, 0.27, 0.27], { plain: 1 }); }
-      for (const m of mists) { const t = m.t / 0.42, k = (0.16 + 0.42 * Math.sqrt(t)) * m.big * (1 - t * t * t); for (let i = 0; i < 3; i++) { const a = i * 2.1 + m.x * 9; put(glass, [m.x + Math.cos(a) * k * 0.3, m.y + Math.sin(a * 1.7) * k * 0.25, m.z + Math.sin(a) * k * 0.3], [a, a * 0.7, a], [k * 0.7, k * 0.7, k * 0.9], i ? BLOOD : DARK, { plain: 1 }); } }
+      for (const m of mists) { const t = m.t / m.lasts, k = (0.16 + 0.42 * Math.sqrt(t)) * m.big * (1 - t * t * t); for (let i = 0; i < 3; i++) { const a = i * 2.1 + m.x * 9; put(glass, [m.x + Math.cos(a) * k * 0.3, m.y + Math.sin(a * 1.7) * k * 0.25, m.z + Math.sin(a) * k * 0.3], [a, a * 0.7, a], [k * 0.7, k * 0.7, k * 0.9], i ? BLOOD : DARK, { plain: 1 }); } }
       for (const e of alive) if (harm.tailless(e.id)) { const [w, h, l] = e.size, back = -STUMP * l, cp = Math.cos(e.pitch); put(loose, [e.x - Math.sin(e.yaw) * cp * back, e.y + Math.sin(e.pitch) * back, e.z - Math.cos(e.yaw) * cp * back], [e.yaw, e.pitch, 0], [w * 1.25, h * 1.25, 0.004], MEAT, { cut: 13, phase: e.id }); }
       for (const d of drops) { const v = Math.hypot(d.vx, d.vy, d.vz); put(loose, [d.x, d.y, d.z], [Math.atan2(-d.vx, -d.vz), Math.asin(Math.max(-1, Math.min(1, d.vy / (v || 1)))), 0], [d.size * 0.55, d.size * 0.6, d.size * (1 + Math.min(1.8, v * 0.16))], BLOOD, { plain: 1 }); }
       for (const c of chunks) {

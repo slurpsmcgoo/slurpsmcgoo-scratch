@@ -23,6 +23,12 @@ test('nothing half made is shown while the game loads, and all of it once it has
   assert.ok(page.includes('<body class="loading">') && /\.loading>:not\(script\)\{visibility:hidden!important\}/.test(page));
   assert.equal(main.split("classList.remove('loading')").length, 3, 'with 3D, and without');
 });
+test('a match on something one holds is played sideways, and there is a page that says so', () => {
+  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), main = readFileSync(new URL('../main.js', import.meta.url), 'utf8');
+  assert.match(page, /id="turn" role="status" hidden/);
+  assert.match(main, /upright = \(\) => touch && mode === 'play' && innerHeight > innerWidth/);
+  assert.ok(!/orientation:portrait\)\{\.touch/.test(page), 'nothing in play is laid out for upright');
+});
 test('the loading screen knows how many scripts there are, and is out of the way afterwards', () => {
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), seen = new Set(['loading.js']);
   const go = (f) => { if (seen.has(f)) return; seen.add(f); for (const m of read(f).matchAll(/(?:^|\n)\s*(?:import|export)[^;]*?from\s*'\.\/([\w.-]+\.js)'/g)) go(m[1]); };

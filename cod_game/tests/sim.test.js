@@ -6,7 +6,7 @@ import { DEEPEST } from '../dig.js';
 import { OPTIONS, PRESETS, cleanRules, describeRules, keptRules, toKeep } from '../rules.js';
 import { dig, floorAt, ownMap } from '../dig.js';
 import { MAPS, groundAt, mapById } from '../maps.js';
-import { ARMOR, BELT, BOUNCES, CHARGE, COOK, DEEP, FUSE, MAG, MAX_HP, PLATES, RADIUS, ROUND, SHELLS, SPECIALS, SPIN, STREAKS, WATTS, blastOn, blow, createGame, createRange, fire, flood, heading, hidden, levels, openWater, placeAt, rail, rayWorld, sees, sitesOf, land, slap, step, target } from '../sim.js';
+import { ARMOR, BELT, BOUNCES, CHARGE, COOK, RAILS, FUSE, MAG, MAX_HP, PLATES, RADIUS, ROUND, SHELLS, SPECIALS, SPIN, STREAKS, WATTS, blastOn, blow, createGame, createRange, fire, flood, heading, hidden, levels, openWater, placeAt, rail, rayWorld, sees, sitesOf, land, slap, step, target } from '../sim.js';
 
 const FLATS = MAPS[0], ARENA = FLATS.size, GOAL = 15, NADES = 2;
 const ALL = { guns: 'all' };
@@ -191,17 +191,16 @@ test('harder bots shoot straighter', () => {
 
 // ---------- weapons, sliding, hills and streaks ----------
 const say = (g, type) => g.events.filter((e) => e.type === type);
-test('a railcod needs its charge, then kills at once and spikes the body to the wall behind', () => {
+test('a railcod needs its charge, then kills at once and leaves them where they were', () => {
   const g = duel(8);
   let t = 0;
-  while (!g.ents[0].score && t < 2) { still(g, { ...idle, w: 1, fire: t < 0.1 }); t += DT; }
+  while (!g.ents[0].score && t < 3) { still(g, { ...idle, w: 1, fire: t < 0.1 }); t += DT; }
   assert.ok(t > CHARGE - 0.05 && t < CHARGE + 0.05, `took ${t}`);
   const [c] = say(g, 'cod');
-  assert.equal(c.how, 'rail');
-  assert.ok(rayWorld(FLATS, ...c.at, ...c.dir, 1) < 0.1 || Math.max(Math.abs(c.at[0]), Math.abs(c.at[2])) > ARENA - 0.1, `at ${c.at}`);
-  assert.equal(g.ents[0].rails, SPECIALS - 1);
+  assert.deepEqual([c.how, c.at], ['deep', undefined]);
+  assert.equal(g.ents[0].rails, RAILS - 1);
 });
-test('a railcod goes through a crowd but not through a box', () => {
+test('a railcod goes through a crowd, and a box', () => {
   const g = createGame({ bots: 2, rules: ALL });
   const [a, b, c] = g.ents;
   Object.assign(a, { x: -12, y: 0, z: 18, yaw: 0 });
@@ -213,7 +212,7 @@ test('a railcod goes through a crowd but not through a box', () => {
   Object.assign(h.ents[0], { x: 0, y: 0, z: 8 });
   Object.assign(h.ents[1], { x: 0, y: 0, z: -8, shield: 0 });
   rail(h, h.ents[0], heading(0));
-  assert.equal(h.ents[0].score, 0);
+  assert.equal(h.ents[0].score, 1);
 });
 test('a slap hurts from the front and is fatal from behind', () => {
   for (const [yaw, hp] of [[Math.PI, MAX_HP - 3], [0, 0]]) {
@@ -292,13 +291,13 @@ test('big weapons have to be found, and come back later', () => {
   assert.deepEqual([e.w, e.rails, e.rockets], [0, 0, 0]);
   const p = onSpot(g, 'rail');
   still(g, idle);
-  assert.deepEqual([e.rails, say(g, 'pick')[0].kind], [SPECIALS, 'rail']);
+  assert.deepEqual([e.rails, say(g, 'pick')[0].kind], [RAILS, 'rail']);
   assert.ok(p.wait > 15, 'twice as long as most');
   e.rails = 0;
   still(g, idle);
   assert.equal(e.rails, 0, 'gone until it returns');
   for (let i = 0; i < 60 * 16; i++) { onSpot(g, 'rail'); e.hp = 5; still(g, idle); }
-  assert.equal(e.rails, SPECIALS);
+  assert.equal(e.rails, RAILS);
 });
 test('a cod shield takes three hits, but a railcod goes through it', () => {
   const g = duel(8), b = g.ents[1];
@@ -330,7 +329,7 @@ test('rules: ammo, damage, speed, gravity, sliding, goal and time all do what th
 });
 test('rules from elsewhere are cleaned, and presets are valid', () => {
   assert.deepEqual(cleanRules({ goal: 1e9, guns: '<b>', speed: '1.3', extra: 1 }), cleanRules());
-  for (const o of OPTIONS) assert.ok(o.id === 'silly' ? o.normal === 0 && o.flags.length > 9 : o.flags ? o.normal === 2 ** 11 - 1 && o.flags.length === 15 : // the guns of 1944 are for C-Day, unless somebody ticks them
+  for (const o of OPTIONS) assert.ok(o.id === 'silly' ? o.normal === 0 && o.flags.length > 9 : o.flags ? o.normal === 2 ** 11 - 1 + 2 ** 17 && o.flags.length === 18 : // the guns of 1944 are for C-Day, unless somebody ticks them
      o.choices.some(([v]) => v === o.normal), o.id);
   for (const [name, r] of PRESETS) assert.equal(describeRules(cleanRules(r)).length, Object.keys(cleanRules(r)).filter((k) => cleanRules(r)[k] !== cleanRules()[k]).length, name);
 });
@@ -405,7 +404,7 @@ test('every arena treats both teams alike', () => {
   for (const m of MAPS.filter((q) => q.height && q.id !== 'dunes')) for (let i = 0; i < 200; i++) { const x = ((i * 7.3) % (m.size * 2)) - m.size, z = ((i * 11.9) % (m.size * 2)) - m.size; assert.ok(Math.abs(groundAt(m, x, z) - groundAt(m, -x, -z)) < 0.02, `${m.name} at ${x},${z}`); }
 });
 
-// ---------- the railcod's other shot ----------
+// ---------- the railcod, through everything ----------
 test('a deep shot takes its time, then goes through boxes, hills and shields', () => {
   const g = createGame({ bots: 1, rules: ALL });
   const [a, b] = g.ents;
@@ -417,9 +416,8 @@ test('a deep shot takes its time, then goes through boxes, hills and shields', (
   Object.assign(a, { w: 0, deep: false, charge: 0 });
   let t = 0;
   while (!aim.score && t < 4) { still(g, { ...idle, w: 1, deep: true, fire: t < 0.1, pitch: -0.02 }); t += DT; }
-  assert.ok(Math.abs(t - DEEP) < 0.06, `took ${t}`);
+  assert.ok(Math.abs(t - CHARGE) < 0.06, `took ${t}`);
   assert.equal(say(g, 'cod')[0].how, 'deep');
-  assert.ok(say(g, 'cod')[0].at.every(Number.isFinite), 'spiked to something');
   assert.ok(say(g, 'rail')[0].tz < -21.9, 'all the way to the edge');
   const h = createGame({ bots: 1, map: 'seamount', rules: ALL });
   const at = (e, x) => Object.assign(e, { x, z: 0, y: groundAt(h.map, x, 0), shield: 0 });
@@ -428,27 +426,6 @@ test('a deep shot takes its time, then goes through boxes, hills and shields', (
   const drop = h.ents[1].y + 0.8 - h.ents[0].y - 1.15;
   rail(h, h.ents[0], heading(-Math.PI / 2, Math.atan2(drop, 18)));
   assert.equal(h.ents[0].score, 1, 'through the hill');
-});
-test('the way of firing can’t be switched half way through a charge', () => {
-  const g = duel(8);
-  still(g, { ...idle, w: 1, fire: true });
-  for (let i = 0; i < 65; i++) still(g, { ...idle, w: 1, deep: true });
-  assert.equal(say(g, 'rail')[0].deep, false);
-});
-
-test('a railcod shot through walls takes a full load', () => {
-  const fresh = (rails) => { const g = createGame({ bots: 1, seed: 3, rules: { guns: 'all' } }); const e = g.ents[0]; Object.assign(e, { w: 1, deep: true, rails, cool: 0 }); return [g, e]; };
-  const [g, e] = fresh(3);
-  assert.equal(fire(g, e, [0, 0, -1]), 'charge');
-  e.charge = 0;
-  rail(g, e, [0, 0, -1]);
-  assert.equal(e.rails, 0);
-  const [g2, e2] = fresh(2);
-  assert.equal(fire(g2, e2, [0, 0, -1]), null);
-  assert.equal(e2.rails, 2);
-  assert.ok(g2.events.some((v) => v.type === 'short'));
-  e2.cool = 0; e2.deep = false;
-  assert.equal(fire(g2, e2, [0, 0, -1]), 'charge', 'the ordinary shot still works');
 });
 
 const shotgun = (z, rules = {}) => {
@@ -748,11 +725,12 @@ test('without the cod gun you slap until you find something, and fall back on wh
 });
 test('settings saved before there were checkboxes still work', () => {
   for (const [guns, arms] of [['gun', 1], ['rails', 2], ['slaps', 0]]) assert.equal(cleanRules({ guns }).arms, arms);
-  for (const arms of [2 ** 15, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 2047);
+  const all = 2047 + 2 ** 17;
+  for (const arms of [2 ** 15, 2 ** 18, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, all);
   assert.equal(cleanRules({ arms: 0 }).arms, 0);
-  assert.equal(keptRules({ arms: 63 }).arms, 2047, 'all of them then is all of them now');
+  assert.equal(keptRules({ arms: 63 }).arms, all, 'all of them then is all of them now');
   assert.equal(keptRules(toKeep(cleanRules({ arms: 63 }))).arms, 63, 'but leaving out the minigun is remembered');
-  assert.equal(keptRules({ arms: 2047, weapons: 11 }).arms, 2047);
+  assert.equal(keptRules({ arms: 2047, weapons: 11 }).arms, all);
   for (const arms of [2 ** 15 - 1, 2047, 2048]) assert.equal(keptRules(toKeep(cleanRules({ arms }))).arms, arms, 'and so is ticking the guns of 1944, or not');
   assert.equal(keptRules({ arms: 9 }).arms, 9);
   assert.deepEqual(keptRules(null), cleanRules());
@@ -849,7 +827,7 @@ test('the minigun spins up, then pours; the other trigger only spins it', () => 
   const { seen, a } = run({ fire: true, pitch: 0.3 }, 3);
   assert.ok(Math.abs(seen[0] - SPIN) < 0.05, `first after ${seen[0]}`);
   const rate = (seen.length - 1) / (seen.at(-1) - seen[0]);
-  assert.ok(rate > 13 && rate < 18, `${rate} a second`);
+  assert.ok(rate > 27 && rate < 31, `${rate} a second`);
   assert.equal(a.belt, BELT - seen.length);
   assert.equal(run({ fire: true, deep: true }, 2).seen.length, 0);
   const ready = run((t) => ({ fire: true, deep: t < 1 }), 1.5).seen;

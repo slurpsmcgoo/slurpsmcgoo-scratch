@@ -20,7 +20,8 @@ export function placeOn(e, [w, h, l], [x, y, z], dx, dz) {
 export function bore(w, gun) {
   const kind = gun?.kind ?? { 6: 'smg', 7: 'smg', 8: 'big', 10: 'big', 11: 'dmr', 12: 'smg', 13: 'sniper', 14: 'smg' }[w] ?? 'rifle';
   if (gun && /\.50/.test(gun.name)) return { r: 0.085, through: true, huge: true };
-  if (w === 1) return { r: 0.05, through: true }; // the spike of a railcod
+  if (w === 1) return { r: 0.115, through: true, clean: true }; // a railcod takes all that was in its way
+  if (w === 17) return { r: 0.05, through: true }; // the bolt of a codbow
   return { smg: { r: 0.019 }, pistol: { r: 0.022 }, rifle: { r: 0.025 }, lmg: { r: 0.027 }, dmr: { r: 0.034, through: true }, sniper: { r: 0.045, through: true }, big: { r: 0.052, through: true }, shotgun: { r: 0.018 } }[kind] ?? { r: 0.025 };
 }
 
