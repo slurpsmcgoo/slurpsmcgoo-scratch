@@ -28,7 +28,7 @@ It needs Python with `playwright` (and its Chromium), `pillow`, `numpy` and `fon
 
 ## Storyboard
 
-The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, and from there every cut is on a kick, 1.43 s apart (`K(n)` in `cut.py`). The film skips parts of the song: `SONG` in `cut.py` says which beat plays when, and `FADES` where it goes down to black and silence and up again. The order is a hook, what there is to play, what is yours, what it does, and then C-Day on the biggest drop, six quick kills and the microwave.
+The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, and from there every cut is on a kick, 1.43 s apart (`K(n)` in `cut.py`). The film skips parts of the song: `SONG` in `cut.py` says which beat plays when, and `FADES` where it goes down to black and silence and up again. The order is a hook, what there is to play, what is yours, C-Day on the drop at 1:20, what breaks and what is cod, and then, on the biggest drop, six quick kills and the microwave.
 
 | From | Shot | What happens | Words |
 |---|---|---|---|
@@ -56,24 +56,24 @@ The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, 
 | 1:05 | `many` | From one cod, back and back, to thousands. | OVER 10⁴³ COD / We counted. |
 | 1:08 | `maps` | One arena after another, the camera never stopping. | OVER 40 MAPS |
 | 1:11 | `maker` | The map maker, filling up. | OR BUILD YOUR OWN |
-| 1:14 | `shelled` | The tallest house in the city, with cod on every floor and the roof, and artillery. | EVERYTHING BREAKS |
-| 1:18 | `c4` | Two C-Cods on a wall, and then no wall. |  |
-| 1:20 | `hole` | A rocket makes a new window beside somebody at the old one. |  |
-| 1:21 | `sawn` | Through a wall with a codsaw, to whoever was behind it. |  |
-| 1:22 | `plume` | Into a plume of smoke: cod. | SMOKE? COD. |
-| 1:24 | `gunzoom` | Into a rifle: cod. | GUN? COD. |
-| 1:25 | `brick` | Up to a wall. One of its bricks wriggles out, turns into a cod and swims off. | BRICKS? TECHNICALLY STILL COD. |
-| 1:28 | `gorezoom` | A cod, a frag, and into one of the pieces: cod. | BITS OF COD? COD. |
-| 1:30 | `tankzoom` | Into a tank: cod. | TANK? STILL COD. |
-| 1:32 | `battle` | Sixty-four of them, tanks, rockets and all. | 64 COD. ONE POND. |
-| 1:35 | `ramp` | In the landing craft, heads down. The ramp falls on the biggest drop, and we follow those who were aboard up the beach. |  |
-| 1:44 | `nestpov` | Behind the Cod 42, looking down at the same beach. |  |
-| 1:47 | `ksmg` | Silenced SMG. |  |
-| 1:47 | `kdouble` | Both barrels. |  |
-| 1:48 | `kplate` | A plate, and two halves. |  |
-| 1:49 | `krocket` | A rocket. |  |
-| 1:50 | `kbetty` | A bouncing codty. |  |
-| 1:51 | `kmini` | The minigun, along a row. |  |
+| 1:14 | `battle` | Sixty-four of them, tanks, rockets and all. | 64 COD. ONE POND. |
+| 1:17 | `ramp` | In the landing craft, heads down. The ramp falls on the drop, and we follow those who were aboard up the beach. |  |
+| 1:24 | `nestpov` | Behind the Cod 42, looking down at the same beach. |  |
+| 1:27 | `shelled` | The tallest house in the city, with cod on every floor and the roof, and artillery. | EVERYTHING BREAKS |
+| 1:31 | `c4` | Two C-Cods on a wall, and then no wall. |  |
+| 1:32 | `hole` | A rocket makes a new window beside somebody at the old one. |  |
+| 1:34 | `sawn` | Through a wall with a codsaw, to whoever was behind it. |  |
+| 1:35 | `plume` | Into a plume of smoke: cod. | SMOKE? COD. |
+| 1:37 | `gunzoom` | Into a rifle: cod. | GUN? COD. |
+| 1:38 | `brick` | Up to a wall. One of its own bricks wriggles out, turns into a cod and swims off. | BRICKS? TECHNICALLY STILL COD. |
+| 1:41 | `gorezoom` | A cod, a frag, and into one of the pieces: cod. | BITS OF COD? COD. |
+| 1:43 | `tankzoom` | Into a tank: cod. | TANK? STILL COD. |
+| 1:45 | `ksmg` | Silenced SMG. |  |
+| 1:46 | `kdouble` | Both barrels. |  |
+| 1:47 | `kplate` | A plate, and two halves. |  |
+| 1:48 | `krocket` | A rocket. |  |
+| 1:49 | `kbetty` | A bouncing codty. |  |
+| 1:50 | `kmini` | The minigun, along a row. |  |
 | 1:52 | `zap` | The microwave, from behind it, until it is done. |  |
 | 1:54 | `logo` | The name, in cod. | Get codded. / Free in your browser. |
 

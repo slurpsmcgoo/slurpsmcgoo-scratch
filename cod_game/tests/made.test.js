@@ -201,3 +201,12 @@ test('what can lie in an arena is what the game knows', () => {
   assert.ok(map.picks.length === PICKS.length * 2 && map.picks.every(([k]) => known.has(k)));
   assert.equal(mapById('mnever').id, 'flats');
 });
+
+test('the windows of a building are in its walls, wherever it is put and however it is turned', () => {
+  let seen = 0;
+  for (const kind of ['tower', 'house']) for (let turn = 0; turn < 4; turn++) {
+    const { map } = buildMade({ ...blank(30, 0), twin: true, things: [[kind, -14, 9, 0, turn, 1, 3, 0]] });
+    for (const b of map.boxes) for (const v of b.panes ?? []) { seen++; const [at, half] = b.w > b.d ? [b.x, b.w] : [b.z, b.d]; assert.ok(Math.abs(v - at) < half, `${kind}, turned ${turn}`); }
+  }
+  assert.ok(seen > 50);
+});
