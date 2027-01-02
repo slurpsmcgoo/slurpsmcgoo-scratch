@@ -305,6 +305,7 @@ function showMenu(head, help, ...parts) {
   if (parts.includes('board')) $('board').innerHTML = folk(g).sort((a, b) => (g.teams ? (b.team === g.won) - (a.team === g.won) || g.teams[b.team] - g.teams[a.team] || a.team - b.team : 0) || b.score - a.score || a.lost - b.lost).map((e) => `<div class="${e.id === seat ? 'me' : ''}">${codIcon(css(tint(e.id)))}<span>${safe(label(e))}${botMark(e)}${honours(e)}</span><span>${e.score}</span></div>`).join('');
   $('menu').hidden = false;
   dressing = parts.includes('skin');
+  $('turntable').hidden = !dressing;
   arming = parts.includes('arms');
   document.body.classList.toggle('dress', dressing || arming);
   document.body.classList.toggle('arming', arming);
@@ -4873,9 +4874,11 @@ function draw() {
     gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.1, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
   } else if (dressing || champion) { // our own cod, turning round above the editor, or the winner beside the result
     const s = champion ? champion.skin : skin, beside = aspect > 1, [, bw, bh, bl] = BUILDS[s?.build ?? 0], one = [], half = Math.tan(0.5), low = $('head').getBoundingClientRect().top, room = low - notch; // between the clock and the menu
-    const pose = [[0, 0, 0], [champion ? 2 + (calm ? 0 : Math.sin(clock * 0.7) * 0.5) : 1.57 + (calm ? 0 : Math.sin(clock * 0.7) * 1.1), 0.08, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
+    if (!champion) turnCod();
+    const pose = [[0, 0, 0], [champion ? 2 + (calm ? 0 : Math.sin(clock * 0.7) * 0.5) : stand.yaw, champion ? 0.08 : 0, 0], [0.72 * bw, 0.95 * bh, 2.1 * bl]];
     if (s?.gear || s?.face) dress(one, s.gear, ...pose, { face: s.face, bend: [0.5, 6, 0, clock] });
     put(one, ...pose, s ? rgb(s.body) : champion?.tint ?? TINTS[0], { skin: packSkin(s), wiggle: 0.5, speed: 6 });
+    if (!champion) { tilt(one, stand.tip); if (stand.near > 1) enlarge(one, 0, [0, 0, 0], stand.near); }
     const blades = !champion && ['blade', 'edge'].includes(slot), sway = calm ? 0 : Math.sin(clock * 0.7) * 0.4;
     if (blades) drawBlade(put, one, s?.blade ?? 0, [0.05, -0.82, 0.5], [1.57 + sway, 0.08, 0], 0.92, clock, { coat: coatOf({ skin: s }) }); // while picking one, the blade alone under it
     else if (s?.blade || s?.edge) drawBlade(put, one, s.blade ?? 0, [-0.74, -0.8, 0.45], [1.57 + sway, 0.08, 0], 0.5, clock, { coat: coatOf({ skin: s }) });
@@ -4884,6 +4887,7 @@ function draw() {
     if (hues && since < 1.5) for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 0.5 + ((i * 7) % 10) / 20, up = how.power * (0.25 + ((i * 3) % 8) / 10); put(one, [Math.cos(a) * how.power * u * since * 0.5, (up * since - (13 - (how.lift ?? 0)) * since * since / 2) * 0.5, Math.sin(a) * how.power * u * since * 0.3], [i + since * 6, i, 0], [0.09, 0.12, 0.27].map((v) => v * Math.min(1, (1.5 - since) * 3)), rgb(hues[i % hues.length]), { plain: 1, flash: how.flash ? 0.5 : 0 }); }
     title.set(one);
     let far = Math.max(1.4 / (half * aspect), room > 50 ? (1.35 * tall) / (2 * half * room) : 2.4) + (towering(s) ? 1.9 : 0.9);
+    if (!champion) handhold(beside, low);
     const from = beside ? [half * (far = Math.max(3.1, 3 / (half * aspect)) + (towering(s) ? 0.8 : 0)) * aspect * 0.5, towering(s) ? 0.25 : 0, far] : [0, (towering(s) ? 0.25 : 0) - half * far * (room > 50 ? 1 - (low + notch) / tall : 0), far]; // a tall hat needs room too
     gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.1, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
   } else if (lineup) { // everyone about to play, each in their own place on the page, seen from far off so that none is bent
@@ -4919,6 +4923,34 @@ function draw() {
     drawHands(theirs ?? me, { aspect, aloftNow, dark, club, ...(theirs ? handling(theirs) : { seat, kick, flare, swing, zoom, bob }) });
   }
 }
+// ---------- our cod in the Tackle Box: it goes round by itself, and a finger turns it, tips it and brings it closer ----------
+const stand = { yaw: 1.57, tip: 0.08, near: 1, spin: 0, held: new Map(), let: -9, at: 0 }; // spin: how fast a finger left it turning. held: fingers on it. let: when the last one let go
+function turnCod() {
+  const dt = Math.min(0.1, Math.max(0, clock - stand.at)), since = clock - stand.let; stand.at = clock;
+  if (stand.held.size) return;
+  stand.yaw += stand.spin * dt; stand.spin *= Math.exp(-dt * 2.5);
+  if (since > 2.5 && !calm) { stand.yaw += Math.min(1, since - 2.5) * 0.7 * dt; stand.tip += (0.08 - stand.tip) * Math.min(1, dt * 0.8); } // round once in nine seconds
+}
+/** Tip everything on the list towards us or away. */
+function tilt(list, a) { const [c, s] = [Math.cos(a), Math.sin(a)]; for (let i = 0; i < list.length; i += 24) for (const j of [0, 4, 8, 12]) { const [y, z] = [list[i + j + 1], list[i + j + 2]]; list[i + j + 1] = y * c - z * s; list[i + j + 2] = y * s + z * c; } }
+/** Where a finger on the cod counts: the part of the screen it has to itself. */
+function handhold(beside, high) {
+  const t = $('turntable'), w = beside ? '50%' : '100%', h = beside ? '100%' : `${Math.max(0, Math.round(high))}px`;
+  if (t.style.width !== w) t.style.width = w;
+  if (t.style.height !== h) t.style.height = h;
+}
+$('turntable').addEventListener('pointerdown', (e) => { e.preventDefault(); $('turntable').setPointerCapture(e.pointerId); stand.held.set(e.pointerId, [e.clientX, e.clientY]); stand.spin = 0; });
+$('turntable').addEventListener('pointermove', (e) => {
+  const was = stand.held.get(e.pointerId), other = [...stand.held].find(([id]) => id !== e.pointerId)?.[1];
+  if (!was) return;
+  const dx = e.clientX - was[0], dy = e.clientY - was[1];
+  if (other) closerBy(Math.hypot(e.clientX - other[0], e.clientY - other[1]) / Math.max(20, Math.hypot(was[0] - other[0], was[1] - other[1])));
+  else { stand.yaw += dx * 0.011; stand.tip = Math.max(-1.4, Math.min(1.4, stand.tip + dy * 0.009)); stand.spin = dx * 0.011 * 30; }
+  stand.held.set(e.pointerId, [e.clientX, e.clientY]);
+});
+for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) $('turntable').addEventListener(k, (e) => { if (stand.held.delete(e.pointerId)) stand.let = clock; });
+$('turntable').addEventListener('wheel', (e) => { e.preventDefault(); closerBy(Math.exp(-e.deltaY * 0.0015)); stand.let = clock; }, { passive: false });
+const closerBy = (k) => { stand.near = Math.max(1, Math.min(1.9, stand.near * k)); };
 /** How the hands of somebody we look through the eyes of move: from when we saw them fire, slap and walk. */
 const edged = new Map(), onEdge = (e) => edged.get(e.id) && clock - (letOff.get(e.id) ?? -9) < 0.6; // was the last plate they threw on its edge, just now?
 let over4 = 0, over4at = 0; // how far over ours are, and when we last looked

@@ -2,6 +2,18 @@
 
 Plain ES modules and WebGL2, no build step and no dependencies.
 
+## Working on it
+
+- **Branch, test, pull request.** Main is published at getcodded.com once the checks have passed, and each open pull request can be played at `/alpha/N/`. The owner merges, usually from a phone: look whether a pull request has been merged before pushing more to its branch. Raise `VERSION` in `online.js` when messages or rules that both sides work out change.
+- **Play it:** `npm run dev`, then http://localhost:5176. **Tests:** `npm test`, a few minutes to half an hour; while working, `node --test tests/sim.test.js` and the one for what you touch. Node 22 or later.
+- **See it:** `python3 film/make.py try NAME:10,30` films frames of a file in `film/shots/`, which can be a throwaway one of yours that puts cod where you want them. `python3 tests/watch.py city 120` has bots play in a real browser and reports errors. Both need what film/README.md says to install. Look at a picture of anything that can be seen before calling it done.
+- **The film** is `film/` (README there). Render and build it again only when it has to change.
+- **Words in the game:** cod puns and dry one-liners, short, and never what is obvious. Names, arenas and art are our own.
+- **Never** more than three flashes a second, and nothing stored or logged that says who somebody is.
+- Bots may be bred (`npm run evolve`), but what comes of it waits for the owner's approval.
+
+## What is where
+
 - `maps.js`: the arenas: boxes, golden cod, colours, and an optional `height(x, z)` for hills (0 or more, level by the walls). Box heights on hilly maps are measured from the ground. Tests check every spot is reachable.
 - `server/`: the optional server: `ws.js` (WebSocket), `accounts.js` (SQLite: accounts, sign-ins, rankings, traffic), `rooms.js` (a `Host` with nobody playing on it), `main.js`. No dependencies. It imports the game's own rules, so a change to the rules needs both the site and the server to update.
 - `live.js`: the game's side of it. `SERVER` must only ever be an address the owner controls, since passwords go there.

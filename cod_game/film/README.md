@@ -122,7 +122,7 @@ The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, 
 | 1:48 | `ksaw` | A codsaw, all the way through. |  |
 | 1:50 | `kmini` | The minigun, along a row. |  |
 | 1:52 | `zap` | The microwave, from behind it, until it is done. |  |
-| 1:54 | `logo` | The name, in cod. | Get codded. / Free in your browser. |
+| 1:54 | `logo` | The name, in cod. | Free in your browser. / getcodded.com |
 
 ## How it works
 
