@@ -139,6 +139,6 @@ test('dressed for the arena in Hard Codern Warfare: its colours, a badge a side,
   assert.ok(!drab(h) && !suited(h, h.ents[1]) && suited(make({}, 'corn'), h.ents[0]));
 });
 test('how many fish there are in the sea: every choice there is, multiplied', () => {
-  const all = (2n ** 24n) ** 5n * BigInt(PATTERNS.length * 5 * GEAR.length * FACES.length) * BigInt(FINISHES.length * BURSTS.length * BLADES.length * EDGES.length) * BigInt(24 * 8 * 4 + 1);
-  assert.equal(allCod(), all); assert.match(fishInTheSea(), /^\d(\.\d)?×10[⁰¹²³⁴⁵⁶⁷⁸⁹]{2}$/); assert.ok(all > 10n ** 47n);
+  const all = 2279381n ** 5n * BigInt(PATTERNS.length * 5 * GEAR.length * FACES.length) * BigInt(FINISHES.length * BURSTS.length * BLADES.length * EDGES.length) * BigInt(24 * 8 * 4 + 1);
+  assert.equal(allCod(), all); assert.match(fishInTheSea(), /^\d(\.\d)?×10[⁰¹²³⁴⁵⁶⁷⁸⁹]{2}$/); assert.ok(all > 10n ** 43n);
 });

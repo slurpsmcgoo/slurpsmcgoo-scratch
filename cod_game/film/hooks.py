@@ -19,3 +19,25 @@ def apply(text):
             raise SystemExit(f'film/hooks.py: main.js has changed here ({text.count(old)} found): {old[:90]!r}')
         text = text.replace(old, new)
     return text
+
+
+# and to gl.js: `plain` from -2 to -3 is something between a brick and a cod, for shots/brick.js
+MORPH = """  if (misc.w < -1.9) { // from a brick, at -2, to a cod, at -3
+    float g = clamp(-misc.w - 2.0, 0.0, 1.0), h = z_tall(pos.z); vec3 b = pos;
+    if (part < 0.5) { vec2 u = vec2(pos.x / (h * 0.74), pos.y / h), q = mix(u, u / max(0.001, max(abs(u.x), abs(u.y))), 0.86); b.xy = q * vec2(0.11, 0.15) * (sqrt(clamp(min((pos.z + 0.5) / 0.05, (0.415 - pos.z) / 0.05), 0.0, 1.0)) * 0.6 + 0.4);
+      nn = mix(vec3(u.x * abs(u.x) * abs(u.x) * 9.0, u.y * abs(u.y) * abs(u.y) * 6.6, pos.z < -0.46 ? -9.0 : pos.z > 0.38 ? 9.0 : 0.0), nor, g); }
+    else if (part < 1.5) b.xy *= 0.3; else b = mix(vec3(0.0, 0.0, -0.3), pos, 0.0);
+    p = mix(b, pos, part > 1.5 ? smoothstep(0.25, 0.8, g) : g);
+  }
+"""
+GL = [
+    ("  row = max(0.0, floor(tint.w / 8.0)); // its wounds", MORPH + "  row = max(0.0, floor(tint.w / 8.0)); // its wounds"),
+    ("plain = misc.w > 1.5 ? 0.0 : abs(misc.w);", "plain = misc.w > 1.5 ? 0.0 : misc.w < -1.9 ? 1.0 - clamp((-misc.w - 2.0) * 1.3, 0.0, 1.0) : abs(misc.w);"),
+]
+
+def apply_gl(text):
+    for old, new in GL:
+        if text.count(old) != 1:
+            raise SystemExit(f'film/hooks.py: gl.js has changed here ({text.count(old)} found): {old[:90]!r}')
+        text = text.replace(old, new)
+    return text

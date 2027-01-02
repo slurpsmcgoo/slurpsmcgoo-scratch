@@ -22,6 +22,7 @@ def copy_game():
         if f.endswith(('.js', '.html', '.mp3', '.png')): shutil.copy(f'{GAME}/{f}', to)
     main = hooks.apply(open(f'{GAME}/main.js').read()); open(f'{to}/main.js', 'w').write(main)
     shutil.copy(f'{HERE}/rig.js', to)
+    look = hooks.apply_gl(open(f'{GAME}/gl.js').read()); open(f'{to}/gl.js', 'w').write(look)
 
 
 def setup():
