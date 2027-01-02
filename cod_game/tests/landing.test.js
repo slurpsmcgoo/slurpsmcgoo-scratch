@@ -371,3 +371,10 @@ test('bots can walk to every gun that the defenders have, in every assault', asy
     });
   }
 });
+test('whoever is aboard is told when the ramp drops, and it does', async () => {
+  const { ashore } = await import('../landing.js');
+  const g = createGame({ map: 'codmandy', rules: { mode: 'landing', cods: 32, tour: 0 } }), e = g.ents.find((q) => q.boat), left = ashore(g, e.boat), from = g.t;
+  assert.ok(left > 5);
+  while (e.boat) { step(g, { x: 0, z: 0, yaw: 0, pitch: 0 }, 1 / 60); assert.ok(g.t - from < left + 1); }
+  assert.ok(Math.abs(g.t - from - left) < 0.1);
+});

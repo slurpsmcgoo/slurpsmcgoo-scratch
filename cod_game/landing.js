@@ -69,6 +69,8 @@ export function seatFor(g, e, luck) {
     if (!taken.has(seat)) return seat;
   }
 }
+/** How long until the ramp drops for whoever sits in `seat`, in seconds. */
+export const ashore = (g, seat) => { const n = g.map.front.craft.lanes.length, k = seat - 1; return Math.max(0, craft(g, Math.floor(k / ABOARD / n), Math.floor(k / ABOARD) % n)?.in ?? 0); };
 export const isSeat = (v) => Number.isInteger(v) && v > 0 && v < 1e6;
 /** Keep somebody in their seat. True while they are aboard; the moment the ramp is down they are on their own. */
 export function ferry(g, e) {
