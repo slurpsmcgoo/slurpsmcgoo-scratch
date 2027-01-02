@@ -1199,7 +1199,7 @@ function hit(g, e, s) {
   if (s.copter) pop(g, s, e.id);
   if (s.spit) return wound(g, e, s.by, 1, Math.atan2(s.vx, s.vz), 'spit');
   const gun = s.arm === undefined ? null : byCode(s.arm), with2 = gun ? { arm: gun.i } : {}, war = gun ? { how: gun.how, hurt: (d) => hurtAt(gun, d) * bite(g) } : WARLIKE.find((q) => s[q.how]);
-  wound(g, e, s.by, (s.thru ? BLUNT : 1) * (war ? war.hurt(Math.hypot(s.x - (s.x0 ?? s.x), s.z - (s.z0 ?? s.z))) : s.mini ? 0.5 : s.mg ? (s.slow ? 1 : 0.65) : s.copter ? 0.35 : s.smg ? hushed(g, Math.hypot(s.x - s.x0, s.z - s.z0)) : 1), Math.atan2(s.vx, s.vz), war ? war.how : s.mg ? 'mg' : s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot', with2);
+  wound(g, e, s.by, (s.thru ? BLUNT : 1) * (war ? war.hurt(Math.hypot(s.x - (s.x0 ?? s.x), s.z - (s.z0 ?? s.z))) : s.mini ? 0.4 : s.mg ? (s.slow ? 1 : 0.65) : s.copter ? 0.35 : s.smg ? hushed(g, Math.hypot(s.x - s.x0, s.z - s.z0)) : 1), Math.atan2(s.vx, s.vz), war ? war.how : s.mg ? 'mg' : s.mini ? 'mini' : s.smg ? 'smg' : s.copter ? 'copter' : 'shot', with2);
 }
 /** how: what did it, for the news. A guest's copy of the match never hurts anyone. */
 export function wound(g, e, by, amount, from, how = 'shot', more = {}) {

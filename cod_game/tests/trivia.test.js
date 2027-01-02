@@ -53,9 +53,9 @@ test('you wait until you have answered, and what you get depends on how you did'
     const grade = run(g, 3).find((e) => e.type === 'grade');
     assert.ok(!me.dead && grade.n === n);
     assert.deepEqual([me.nades, me.armor], [n ? 2 : 0, n > 1 ? ARMOR : 0]);
-    const guns = ['rails', 'rockets', 'shells', 'plates', 'watts', 'belt', 'slugs', 'rounds'].filter((k) => me[k] > 0);
+    const guns = ['rails', 'rockets', 'shells', 'plates', 'watts', 'belt', 'slugs', 'rounds', 'bolts'].filter((k) => me[k] > 0);
     assert.equal(guns.length, n > 1 ? 1 : 0);
-    assert.ok(n < 2 || (n === 3 ? ['rocket', 'mini', 'snipe', 'rail'] : ['smg', 'plate', 'shell', 'zap']).includes(grade.kind));
+    assert.ok(n < 2 || (n === 3 ? ['rocket', 'mini', 'snipe', 'bow', 'rail'] : ['smg', 'plate', 'shell', 'zap']).includes(grade.kind));
   }
 });
 test('nobody is in the water until they have answered, not even at the start', () => {
@@ -117,7 +117,7 @@ test('online: the host marks it, and both know what was won', () => {
   b.send({ k: 'quiz', a: [[5, 0], [40, 0], [80, 0]] });
   pass(1);
   assert.ok(!there.dead && !here.dead);
-  const held = (e) => ['rails', 'rockets', 'belt', 'rounds'].filter((k) => e[k] > 0).join();
+  const held = (e) => ['rails', 'rockets', 'belt', 'rounds', 'bolts'].filter((k) => e[k] > 0).join();
   assert.ok(held(there) && held(there) === held(here), `${held(there)} ${held(here)}`);
   assert.deepEqual([here.nades, here.armor], [2, ARMOR]);
   const late = [[], []], [c, d] = [0, 1].map((i) => ({ send: (m) => air.push({ at: now + 0.05, go: () => late[1 - i].forEach((f) => f(JSON.parse(JSON.stringify(m)))) }), onMessage: (f) => late[i].push(f), onClose() {}, close() {} }));

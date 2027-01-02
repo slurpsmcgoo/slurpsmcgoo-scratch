@@ -200,7 +200,7 @@ test('a railcod needs its charge, then kills at once and leaves them where they 
   assert.deepEqual([c.how, c.at], ['deep', undefined]);
   assert.equal(g.ents[0].rails, RAILS - 1);
 });
-test('a railcod goes through a crowd but not through a box', () => {
+test('a railcod goes through a crowd, and a box', () => {
   const g = createGame({ bots: 2, rules: ALL });
   const [a, b, c] = g.ents;
   Object.assign(a, { x: -12, y: 0, z: 18, yaw: 0 });
@@ -212,7 +212,7 @@ test('a railcod goes through a crowd but not through a box', () => {
   Object.assign(h.ents[0], { x: 0, y: 0, z: 8 });
   Object.assign(h.ents[1], { x: 0, y: 0, z: -8, shield: 0 });
   rail(h, h.ents[0], heading(0));
-  assert.equal(h.ents[0].score, 0);
+  assert.equal(h.ents[0].score, 1);
 });
 test('a slap hurts from the front and is fatal from behind', () => {
   for (const [yaw, hp] of [[Math.PI, MAX_HP - 3], [0, 0]]) {
@@ -329,7 +329,7 @@ test('rules: ammo, damage, speed, gravity, sliding, goal and time all do what th
 });
 test('rules from elsewhere are cleaned, and presets are valid', () => {
   assert.deepEqual(cleanRules({ goal: 1e9, guns: '<b>', speed: '1.3', extra: 1 }), cleanRules());
-  for (const o of OPTIONS) assert.ok(o.id === 'silly' ? o.normal === 0 && o.flags.length > 9 : o.flags ? o.normal === 2 ** 11 - 1 && o.flags.length === 15 : // the guns of 1944 are for C-Day, unless somebody ticks them
+  for (const o of OPTIONS) assert.ok(o.id === 'silly' ? o.normal === 0 && o.flags.length > 9 : o.flags ? o.normal === 2 ** 11 - 1 + 2 ** 17 && o.flags.length === 18 : // the guns of 1944 are for C-Day, unless somebody ticks them
      o.choices.some(([v]) => v === o.normal), o.id);
   for (const [name, r] of PRESETS) assert.equal(describeRules(cleanRules(r)).length, Object.keys(cleanRules(r)).filter((k) => cleanRules(r)[k] !== cleanRules()[k]).length, name);
 });
@@ -725,11 +725,12 @@ test('without the cod gun you slap until you find something, and fall back on wh
 });
 test('settings saved before there were checkboxes still work', () => {
   for (const [guns, arms] of [['gun', 1], ['rails', 2], ['slaps', 0]]) assert.equal(cleanRules({ guns }).arms, arms);
-  for (const arms of [2 ** 15, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, 2047);
+  const all = 2047 + 2 ** 17;
+  for (const arms of [2 ** 15, 2 ** 18, -1, 1.5, '3', null]) assert.equal(cleanRules({ arms }).arms, all);
   assert.equal(cleanRules({ arms: 0 }).arms, 0);
-  assert.equal(keptRules({ arms: 63 }).arms, 2047, 'all of them then is all of them now');
+  assert.equal(keptRules({ arms: 63 }).arms, all, 'all of them then is all of them now');
   assert.equal(keptRules(toKeep(cleanRules({ arms: 63 }))).arms, 63, 'but leaving out the minigun is remembered');
-  assert.equal(keptRules({ arms: 2047, weapons: 11 }).arms, 2047);
+  assert.equal(keptRules({ arms: 2047, weapons: 11 }).arms, all);
   for (const arms of [2 ** 15 - 1, 2047, 2048]) assert.equal(keptRules(toKeep(cleanRules({ arms }))).arms, arms, 'and so is ticking the guns of 1944, or not');
   assert.equal(keptRules({ arms: 9 }).arms, 9);
   assert.deepEqual(keptRules(null), cleanRules());
