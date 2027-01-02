@@ -75,8 +75,9 @@ test('a juggernaut has room for many holes, each the size the bullet makes, and 
 
 test('a gilled suit stays on a body, and on each piece of one', () => {
   const weed = { tints: [[0.3, 0.4, 0.2], [0.5, 0.5, 0.2]], tall: 1, wide: 1, suit: [0.3, 0.3, 0.2] };
-  for (const how of ['shot', 'huge', 'plate', 'nade']) {
-    const drawn = (suit) => { const gore = createGore(); gore.kill({ ...cod }, how, 0, 1, [0.3, 0.3, 0.2], how === 'shot' ? 9 : 1, suit ? { suit: weed, build: 0 } : null); const list = []; gore.draw(list, [], []); return list.length / 24; };
-    assert.ok(drawn(true) > drawn(false) + 12, how);
+  for (const how of ['shot', 'huge', 'plate', 'nade']) for (let luck = 1; luck <= 20; luck++) {
+    const drawn = (suit) => { const real = Math.random; let k = luck * 7919; Math.random = () => (k = (k * 16807) % 2147483647) / 2147483647; try { return count(suit); } finally { Math.random = real; } }; // the same luck for both, or one may fly into more pieces
+    const count = (suit) => { const gore = createGore(); gore.kill({ ...cod }, how, 0, 1, [0.3, 0.3, 0.2], how === 'shot' ? 9 : 1, suit ? { suit: weed, build: 0 } : null); const list = []; gore.draw(list, [], []); return list.length / 24; };
+    assert.ok(drawn(true) > drawn(false) + 12, `${how} ${luck}`);
   }
 });
