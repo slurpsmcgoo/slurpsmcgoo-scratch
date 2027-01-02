@@ -1,4 +1,4 @@
-// What goes in the Tackle Box's guns, the old guns, and what can be thrown, set down or stuck on (arsenal.js and sim.js).
+// What goes in the Codern Warfare's guns, the old guns, and what can be thrown, set down or stuck on (arsenal.js and sim.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIDEARM, holds, ARMS, CHARGE, CODOTOV, FLASH, FRAG, NADES, OWN, PRIMARY, TELLER, byCode, cleanLoadout, cleanParts, fits, fitted, gunWith, hurtAt, isGun, parts, stock } from '../arsenal.js';

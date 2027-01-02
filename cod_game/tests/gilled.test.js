@@ -122,7 +122,7 @@ test('the practice range with a loadout: just those guns, changed at once, and n
   assert.ok(me.nades + me.nades2 > 1 && !g.ents.slice(1).some((e) => e.bot));
   assert.ok(createRange(3).ents[0].rockets > 0, 'and every weapon without one');
 });
-test('Hard Tackle Box is Tackle Box with the rules of Hard Cod', () => {
+test('Hard Codern Warfare is Codern Warfare with the rules of Hard Cod', () => {
   for (const [i, [r]] of LISTS.hardbox.of.entries()) { const [easy] = LISTS.tackle.of[i]; assert.ok(tackled(cleanRules(r)) && r.hard === 1 && r.mode === easy.mode); }
   const g = createGame({ map: 'harbour', bots: 11, seed: 3, rules: cleanRules(LISTS.hardbox.of[0][0]) });
   g.ents[0].bot = true;
