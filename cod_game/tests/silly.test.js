@@ -1,4 +1,5 @@
 // The silly stuff: switches for a match that work in any mode, and for guests too.
+import './plain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LISTS, upNext } from '../lists.js';

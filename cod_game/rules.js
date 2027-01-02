@@ -177,7 +177,7 @@ const usual = (rules, o) => rules[o.id] === o.normal || (!['cods', 'sides'].incl
 export const standard = (rules) => OPTIONS.every((o) => (o.id === 'silly' ? !gamey(rules.silly) : false) || ['mode', 'sides', 'tour', 'dark', 'bots'].includes(o.id) || usual(rules, o) || settled(rules, o.id));
 /** What differs from normal, in words. */
 export const describeRules = (rules, mode = true) => OPTIONS.filter((o) => (o.id === 'mode' ? rules.mode !== o.normal : !usual(rules, o)) && !settled(rules, o.id) && (mode || o.id !== 'mode')).map((o) => `${o.name}: ${said(o, rules[o.id])}`);
-const ORDINARY = ['mode', 'goal', 'caps', 'rounds', 'tickets', 'time', 'cods', 'bots', 'squad', 'foes', 'tour', 'song', 'sides', 'kits', 'silly']; // said elsewhere, or seen at once
+const ORDINARY = ['mode', 'goal', 'caps', 'rounds', 'tickets', 'time', 'cods', 'bots', 'squad', 'foes', 'tour', 'song', 'sides', 'kits', 'silly', 'elite', 'rabble', 'odds']; // said elsewhere, or seen at once
 /** What is out of the ordinary in a match, for before it starts: [is it a silly one, in words]. */
 export const oddities = (rules) => [
   ...OPTIONS.filter((o) => !ORDINARY.includes(o.id) && !usual(rules, o) && !settled(rules, o.id) && !(o.id === 'respawn' && (rules.kits || rules.mode === 'rally'))).map((o) => { const v = said(o, rules[o.id]); return [false, o.id === 'hard' ? (rules.hard === 2 ? 'Codskets only' : 'Hard Cod') : o.id === 'dark' ? v[0].toUpperCase() + v.slice(1) : o.id === 'arms' ? `Weapons: ${v}` : `${o.name}: ${v}`]; }),

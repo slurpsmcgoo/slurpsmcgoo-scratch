@@ -1,4 +1,5 @@
 // The small games: Food Chain and Juggernaut (food.js), Murk and Spot the Cod (murk.js).
+import './plain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FULL, KING, grow, hide, isKing, pace, sizeOf } from '../food.js';

@@ -1,4 +1,5 @@
 // All Gilled Up and what came with it: ghillie suits, bots that stalk, mines, bullets through walls, the big guns and their skins.
+import './plain.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, createRange, equip, eyes, fire, flood, flyShots, flyable, helps, inRange, placeAt, punch, rayWorld, spawn, spots, step, target } from '../sim.js';

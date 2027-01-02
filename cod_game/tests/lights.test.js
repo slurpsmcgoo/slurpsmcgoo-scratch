@@ -1,4 +1,5 @@
 // Lights Out: who can see whom when it is as good as black (sim.js), the night scope, and the flashlight.
+import './plain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { byCode, cleanLoadout, fits, fitted, gunWith } from '../arsenal.js';

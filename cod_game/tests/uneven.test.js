@@ -1,4 +1,5 @@
 // Asymmetric Codfare: who is on which side, what they are given, and what the settings say.
+import './plain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARMS, PRIME, SIDE, gunOf } from '../arsenal.js';

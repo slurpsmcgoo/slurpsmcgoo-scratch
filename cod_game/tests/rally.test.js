@@ -1,4 +1,5 @@
 // How a codvee slides (car.js), the course, and the race (rally.js).
+import './plain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SURFACES, drift, moving, parked } from '../car.js';

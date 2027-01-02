@@ -1,4 +1,5 @@
 // Riders, the codvee, and the Haul (tank.js and haul.js).
+import './plain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LOADING, carries, depotsOf, sitesOf } from '../haul.js';
