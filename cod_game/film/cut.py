@@ -76,7 +76,8 @@ def cuts():
 TITLES = [
     (1.3, 3.4, 'Deep in the sea, all was calm.', 46, 610, 'cap'),
     (4.0, 6.2, 'The cod lived a dull life.', 46, 610, 'cap'),
-    (9.3, 11.3, 'Then somebody found a gun.', 46, 610, 'cap'),
+    (9.3, 11.3, 'Until someone found Cod.', 46, 610, 'cap'),
+    (K(0)+.15, K(2), 'DEATHMATCH', 100, 600, 'big'),
     (K(3)+.1, K(4), 'COLD COD STEEL', 96, 600, 'big'),
     (K(6)+1.3, K(8), 'CODDAYUM!', 104, 600, 'gold'),
     (K(8)+.08, K(9), 'CODERN WARFARE', 100, 600, 'big'),

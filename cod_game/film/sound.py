@@ -50,7 +50,7 @@ for q in (1.15,2.25,3.5): splat(at('jump',q),.7)
 mg(at('jump',.1),at('jump',4),.19,.2,r=.8);put(at('jump',1.35),tone(120,50,.14,.05),.6)
 put(at('slice',.4),noise(.25,1800,8000,.08,.05),.4);put(at('slice',.52),s('GUNS_slice',.9),1.2);splat(at('slice',.6),.5)
 q=at('frag',.5);put(q,s('GUNS_boom',1.5),1.1);put(q,noise(.06,2500,9000,.02),.8);put(q,tone(125,26,.3,.12),1.1);put(q+.05,noise(1.6,60,300,.8),.35)
-put(at('pin',.5),s('GUNS_launch',1.0),.9);put(at('pin',.5),tone(900,120,.35,.15),.4);put(at('pin',1.55),s('GUNS_smash',.9),1.1);splat(at('pin',1.56),.9);solo(at('pin',1.3),s('DAYUM'),1.25)
+put(at('pin',.42),tone(190,84,.16,.08),.8);put(at('pin',.42),noise(.16,600,2600,.05,.02),.5);put(at('pin',1.55),s('GUNS_smash',.9),1.1);splat(at('pin',1.56),.9);solo(at('pin',1.3),s('DAYUM'),1.25)
 # what there is to play
 mg(at('modern',.2),at('modern',1.55),.085,.6,r=1.12)
 for i in range(1,5): q=at('crush',(17-2.6-(3.5+i*1.9))/9+.05);splat(q,.9);put(q,s('SLAP',.8),.7)

@@ -210,6 +210,27 @@ export function charge(list, [x, y, z], yaw, time, k = 1) {
   put(list, [x, y, z], [yaw + HALF, 0, 0], [0.1 * k, 0.2 * k, 0.34 * k], [0.14, 0.15, 0.17], { plain: 1 });
   put(list, [x, y + 0.12 * k, z], [time, 0, 0], [0.06 * k, 0.06 * k, 0.07 * k], [1, 0.14, 0.1], { plain: 1, flash: time % 1 < 0.5 ? 0.8 : 0.05 });
 }
+/** A sticky grenade: a fat green one with spines all round it, and a light that hurries. left: seconds to go, or undefined while it is in the air. */
+export function spiny(list, [x, y, z], time, left, k = 1) {
+  const on = left === undefined ? 0 : Math.sin(time * (14 + 22 * Math.max(0, 1.6 - left))) > 0 ? 0.9 : 0.05;
+  put(list, [x, y, z], [time * (left === undefined ? 6 : 0), 0.4, 0], [0.26 * k, 0.28 * k, 0.36 * k], [0.36, 0.62, 0.34], { plain: 0.5 });
+  for (let i = 0; i < 9; i++) { const a = i * 2.4, u = Math.asin(((i + 0.5) / 9) * 2 - 1), c = Math.cos(u), o = [Math.sin(a) * c, Math.sin(u), Math.cos(a) * c]; put(list, [x + o[0] * 0.13 * k, y + o[1] * 0.13 * k, z + o[2] * 0.13 * k], [a, -u, 0], [0.03 * k, 0.03 * k, 0.17 * k], [0.84, 0.9, 0.62], { plain: 1 }); }
+  put(list, [x, y + 0.15 * k, z], [time, 0, 0], [0.07 * k, 0.07 * k, 0.08 * k], [1, 0.14, 0.1], { plain: 1, flash: on });
+}
+const YEW = [0.56, 0.34, 0.16], STRING = [0.95, 0.93, 0.85], SHAFT = [0.95, 0.62, 0.2];
+/** The codbow: a stock, a limb to each side, a string, and a bolt on top. load: 0 to 1 how far it is drawn, and there is no bolt until it is. */
+export function codbow(list, [x, y, z], yaw, pitch, k, { load = 1, wounds = 0 } = {}) {
+  const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)], f = [-sy * cp, sp, -cy * cp], u = [sy * sp, cp, cy * sp], at = (r, up, d) => [x + (cy * r + u[0] * up + f[0] * d) * k, y + (u[1] * up + f[1] * d) * k, z + (-sy * r + u[2] * up + f[2] * d) * k];
+  const drawn = Math.min(1, load / 0.75), back = 0.42 - 0.36 * drawn, bend = 0.1 + 0.1 * drawn;
+  put(list, at(0, 0, 0), [yaw, pitch, 0], [0.13 * k, 0.17 * k, 1.15 * k], YEW, { wiggle: 0.04, speed: 5, wounds });
+  put(list, at(0, -0.1, -0.4), [yaw, pitch + 0.2, 0], [0.1 * k, 0.2 * k, 0.4 * k], YEW.map((v) => v * 0.8), { plain: 0.6 });
+  for (const s of [-1, 1]) {
+    put(list, at(s * 0.2, 0.04, 0.48 - bend * 0.3), [yaw + s * (1.57 - bend * 2), pitch * 0.3, 0], [0.07 * k, 0.1 * k, 0.5 * k], [0.72, 0.46, 0.2], { plain: 0.5 }); // the limbs: two cod, tails out
+    const end = [s * 0.42, 0.04, 0.44 - bend], mid = [0, 0.07, back], d = end.map((v, i) => v - mid[i]), l = Math.hypot(...d);
+    put(list, at(...end.map((v, i) => (v + mid[i]) / 2)), [yaw - Math.atan2(d[0], d[2]), pitch * 0.5, 0], [0.014 * k, 0.014 * k, l * k], STRING, { plain: 1 });
+  }
+  if (load > 0.75) put(list, at(0, 0.11, 0.36 - (1 - load) * 1.2), [yaw, pitch, 0], [0.06 * k, 0.07 * k, 0.8 * k], SHAFT, { plain: 0.3, flash: 0.12 });
+}
 /** A bottle with a tail of cod burning in its neck. */
 export function bottle(list, [x, y, z], [yaw, pitch], time, k = 1) {
   const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], at = (d) => [x + f[0] * d * k, y + f[1] * d * k, z + f[2] * d * k];
@@ -217,7 +238,7 @@ export function bottle(list, [x, y, z], [yaw, pitch], time, k = 1) {
   for (let i = 0; i < 3; i++) put(list, at(0.38 + i * 0.06), [yaw + Math.sin(time * 6 + i) * 0.4, pitch + 0.5, 0], [0.13 * k, 0.15 * k, 0.3 * k], i % 2 ? [1, 0.82, 0.3] : [1, 0.45, 0.1], { plain: 1, flash: 0.5, wiggle: 1, speed: 14, phase: i });
 }
 /** A mine where it lies: a Codmore on two little legs, or a bouncing one with only its prongs out of the ground. hop: how high it has jumped. ours: ours to know about. */
-export function drawMine(list, { kind, x, y, z, yaw }, { hop = 0, ours = false, time = 0 } = {}) {
+export function drawMine(list, { kind, x, y, z, yaw }, { hop = 0, ours = false, time = 0, left = 2 } = {}) {
   const [s, c] = [Math.sin(yaw), Math.cos(yaw)], at = (r, u, a) => [x + r * c - a * s, y + u, z - r * s - a * c], green = [0.32, 0.38, 0.22];
   if (kind === 4) {
     for (const q of [-1, 0, 1]) put(list, at(q * 0.13, 0.27, 0.03 - Math.abs(q) * 0.05), [yaw - q * 0.35 + HALF, 0, 0], [0.09, 0.3, 0.24], green, { plain: 0.6 });
@@ -228,6 +249,7 @@ export function drawMine(list, { kind, x, y, z, yaw }, { hop = 0, ours = false, 
     for (const t of [0, HALF]) put(list, [x, y + 0.15, z], [t, 0, 0], [0.26, 0.07, 0.3], [0.2, 0.22, 0.16], { plain: 1 });
     if (ours) put(list, [x, y + 0.26, z], [time, 0, 0], [0.06, 0.06, 0.06], [1, 0.16, 0.1], { plain: 1, flash: 0.4 });
   } else if (kind === 8) charge(list, [x, y, z], yaw, time);
+  else if (kind === 10) spiny(list, [x, y, z], time, left);
   else {
     put(list, [x, y + 0.05 + hop, z], [time * hop * 12, HALF, 0], [0.24, 0.24, 0.26], [0.3, 0.3, 0.24], { plain: 0.6 });
     for (let i = 0; i < 3; i++) put(list, [x + Math.cos(i * 2.1) * 0.05, y + 0.22 + hop, z + Math.sin(i * 2.1) * 0.05], [i * 2.1, HALF - 0.4, 0], [0.018, 0.02, 0.14], [0.5, 0.5, 0.44], { plain: 1 });

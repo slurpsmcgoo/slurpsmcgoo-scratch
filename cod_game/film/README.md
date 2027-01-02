@@ -78,11 +78,11 @@ The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, 
 | From | Shot | What happens | Words |
 |---|---|---|---|
 | 0:00 | `life` | A cod, near the bottom of the sea. Nothing happens. | Deep in the sea, all was calm. / The cod lived a dull life. |
-| 0:06 | `barbel` | Through its eyes: the barbel on its chin feels something, it turns, and there is a cod gun on the sand. | Then somebody found a gun. |
+| 0:06 | `barbel` | Through its eyes: the barbel on its chin feels something, it turns, and there are a computer and a tablet on the sand, of cod, with the game on them. | Until someone found Cod. |
 | 0:11 | `jump` | Off a ledge with the cod gun, firing all the way down into a fight. |  |
 | 0:15 | `slice` | A codsaber, and a cod in two. | COLD COD STEEL |
 | 0:17 | `frag` | Slow motion: a frag between three cod. |  |
-| 0:20 | `pin` | Slow motion: one railcod takes three cod into the wall, and they stay there, one behind the other. | CODDAYUM! |
+| 0:20 | `pin` | Slow motion: one bolt from a codbow takes three cod into the wall, and they stay there, one behind the other. | CODDAYUM! |
 | 0:22 | `modern` | An M4 Codbine in the mall. | CODERN WARFARE |
 | 0:24 | `crush` | A codtrack drives over four of them. |  |
 | 0:25 | `king` | Rockets take most of a juggernaut away. |  |

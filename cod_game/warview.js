@@ -40,12 +40,21 @@ export function warGun(list, w, [x, y, z], yaw, pitch, k, { kick = 0, load = 1, 
 export const SIGHTED = { 11: 0.135, 12: 0.125, 13: 0.135, 14: 0.125 };
 
 /** A machine gun on three legs, or up on a vehicle. at(right, up, ahead) → a place. */
-export function gunner(list, at, yaw, pitch, hot, change = 1) { // change: 0 to 1, how far through changing the belt
+export function gunner(list, at, yaw, pitch, hot, change = 1, thirty = false) { // thirty: the American one, with a fat sleeve full of holes and a square body
+  // change: 0 to 1, how far through changing the belt
   const c = Math.cos(pitch), s = Math.sin(pitch), root = at(0, 0, 0), f = [-Math.sin(yaw) * c, s, -Math.cos(yaw) * c], on = (d, up = 0, side = 0) => [root[0] + f[0] * d + Math.cos(yaw) * side, root[1] + f[1] * d + up, root[2] + f[2] * d - Math.sin(yaw) * side];
   put(list, on(0), [yaw, pitch, 0], [0.17, 0.22, 0.75], STEEL, { plain: 0.6, wiggle: 0.03 });
-  put(list, on(0.72, 0.03), [yaw, pitch, 0], [0.13, 0.14, 1], PALE, { plain: 0.6, flash: hot * 0.3 });
-  put(list, on(1.2, 0.03), [yaw, pitch, 0], [0.17, 0.18, 0.2], STEEL, { plain: 1 });
-  put(list, on(-0.48, -0.05), [yaw, pitch, 0], [0.13, 0.22, 0.45], [0.3, 0.2, 0.13], { plain: 0.6 });
+  if (thirty) {
+    put(list, on(0.02, 0.01), [yaw, pitch, UP], [0.2, 0.2, 0.7], [0.3, 0.32, 0.28], { plain: 1 });
+    put(list, on(0.74, 0.03), [yaw, pitch, 0], [0.19, 0.2, 0.86], [0.3, 0.32, 0.28], { plain: 1, flash: hot * 0.12 });
+    for (let i = 0; i < 5; i++) for (const q of [-1, 1]) put(list, on(0.5 + i * 0.12, 0.05, q * 0.062), [yaw, pitch, 0], [0.03, 0.05, 0.07], [0.06, 0.06, 0.06], { plain: 1 }); // the holes in it
+    put(list, on(1.2, 0.03), [yaw, pitch, 0], [0.09, 0.1, 0.24], STEEL, { plain: 1 });
+    put(list, on(-0.42, -0.07), [yaw, pitch + 1.1, 0], [0.08, 0.1, 0.26], [0.16, 0.16, 0.16], { plain: 1 }); // a grip, and no butt
+  } else {
+    put(list, on(0.72, 0.03), [yaw, pitch, 0], [0.13, 0.14, 1], PALE, { plain: 0.6, flash: hot * 0.3 });
+    put(list, on(1.2, 0.03), [yaw, pitch, 0], [0.17, 0.18, 0.2], STEEL, { plain: 1 });
+    put(list, on(-0.48, -0.05), [yaw, pitch, 0], [0.13, 0.22, 0.45], [0.3, 0.2, 0.13], { plain: 0.6 });
+  }
   const lid = change < 1 ? smooth(change, 0.03, 0.15) * (1 - smooth(change, 0.82, 0.92)) : 0, laid = change < 1 ? smooth(change, 0.4, 0.78) : 1, box = change < 1 ? smooth(change, 0.15, 0.3) * (1 - smooth(change, 0.36, 0.55)) : 0;
   put(list, on(0.1 - lid * 0.1, 0.13 + lid * 0.14), [yaw, pitch + lid * 1.2, 0], [0.13, 0.06, 0.34], STEEL, { plain: 0.6 }); // the lid over the belt
   put(list, on(0.02, -0.42 - box * 0.7, -0.3), [yaw, 0, 0], [0.2, 0.24, 0.3], [0.3, 0.33, 0.22], { plain: 1 }); // and the box it comes out of
@@ -60,7 +69,7 @@ export function vehicle(list, t, at, flat, { aim, hot, gone, own, glow, crew, mi
   const wheelAt = (r, a, big, i) => { for (let k = 0; k < 3; k++) put(list, at(r, big, a), [flat[0], gone / big + (k * PI) / 3 + i, 0], [0.3, big * 0.75, big * 2.15], k ? [0.16, 0.16, 0.17] : [0.24, 0.24, 0.24], { plain: 1, flash: glow }); };
   if (t.kind === 'nest') {
     for (const a of [0.5, 2.6, 4.7]) put(list, at(Math.cos(a) * 0.26, 0.24, Math.sin(a) * 0.3), [a - UP, 0.95, 0], [0.09, 0.09, 0.66], STEEL, more);
-    if (!mine) gunner(list, (r, u, a) => at(r, 0.62 + u, a), aim[0], aim[1], hot);
+    if (!mine) gunner(list, (r, u, a) => at(r, 0.62 + u, a), aim[0], aim[1], hot, 1, t.slow);
     return;
   }
   if (t.kind === 'gun') { // a shield, two wheels, a long barrel, and a pair of legs behind

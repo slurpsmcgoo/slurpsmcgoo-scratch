@@ -227,8 +227,11 @@ export const war = gunfire((how, near) => {
   if (how === 'karbine') { clip('gun1', 0.8 * near, 0.6); clip('boom', 0.22 * near, 2); wet(3600, 0.05, 0.7 * near); setTimeout(() => wet(600, 0.2, 0.2 * near), 240); }
   if (how === 'tommy') clip('gun2', 0.62 * near, 0.95 + Math.random() * 0.08);
   if (how === 'mp') { clip('gun3', 0.55 * near, 1.12 + Math.random() * 0.08); wet(1100, 0.04, 0.25 * near); }
+  if (how === 'slow') { clip('gun2', 0.72 * near, 0.82 + Math.random() * 0.05); tone(120, 52, 0.07, 0.3 * near, 'triangle'); } // the .30: you can count them
   if (how === 'nest') { clip('gun2', 0.5 * near, 1.5 + Math.random() * 0.1); wet(1900, 0.03, 0.4 * near); } // so fast that it tears
 });
+/** The codbow: the string, and what it sends on its way. */
+export const bow = gunfire((near) => { tone(190, 84, 0.16, 0.7 * near, 'triangle'); tone(96, 60, 0.22, 0.4 * near, 'sine'); wet(2600, 0.05, 0.6 * near); wet(900, 0.16, 0.35 * near); });
 /** A ship's guns, a long way off: hardly a crack, and then a roll. */
 export const naval = gunfire((near) => { boom(near, 1.6); wet(120, 0.9, 0.7 * near); roll(180, 40, 2, 0.8 * near, 0.3); });
 export const ping = gunfire((near) => { for (const [f, v, len] of [[2950, 0.22, 0.55], [4430, 0.12, 0.4], [6210, 0.06, 0.25]]) tone(f, f * 0.995, len, v * near, 'sine'); });
@@ -502,7 +505,7 @@ export function announce(n) {
 export const splash = gunfire((near) => { tone(90, 38, 0.35, 0.7 * near); wet(500, 0.5, 1.4 * near); setTimeout(() => { wet(1800, 0.9, 0.9 * near); wet(3600, 1.2, 0.45 * near); }, 260); });
 /** Hot ground: the hiss of fish in a pan. */
 export const sizzle = gunfire((near) => { wet(4200, 0.9, 0.5 * near); wet(2600, 0.5, 0.3 * near); });
-export const charge = gunfire((near, deep) => { if (deep) { tone(55, 900, 2.2, 0.32 * near, 'sawtooth'); tone(82, 1350, 2.2, 0.2 * near, 'square'); tone(40, 120, 2.2, 0.4 * near); return; } tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); });
+export const charge = gunfire((near, deep) => { if (deep) { tone(55, 900, 2, 0.32 * near, 'sawtooth'); tone(82, 1350, 2, 0.2 * near, 'square'); tone(40, 120, 2, 0.4 * near); return; } tone(140, 1500, 0.75, 0.28 * near, 'sawtooth'); tone(70, 750, 0.75, 0.3 * near); });
 export const rail = gunfire((near, deep) => clip(deep ? 'through' : 'snap', 1.18 * near));
 /** A body arriving at a wall. */
 export const spike = gunfire((near) => { setTimeout(() => { wet(500, 0.12, 1.2 * near); tone(160, 60, 0.18, 0.7 * near, 'square'); }, 110); });
