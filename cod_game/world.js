@@ -78,7 +78,7 @@ const cooked = (color, dent) => (lv > 1 ? mix(mix(color, EARTH, Math.min(1, dent
 export function buildArena(map, look = level()) {
   lv = look;
   const plants = []; // weed: where each stands in `solid`
-  const floor = [], solid = [], roof = [], tiles = [], spans = [], broken = [];
+  const floor = [], solid = [], roof = [], tiles = [], spans = [], broken = [], sooty = [];
   floor.ground = true;
   const hills = !!map.land;
   const k = map.tile ?? (hills ? (map.size > 30 ? 1.5 : 1) : map.size > 30 ? 1.3 : 1); // big arenas have gentler hills, so bigger cod will do
@@ -168,7 +168,7 @@ export function buildArena(map, look = level()) {
   } else if (map.front) surround(); else if (map.border) for (const s of map.border) stack(solid, ...s, 3.3 + map.rim, map.wall, 0, 1.6);
   else for (const [a, b, c, d] of [[-e, -e, e, -e], [e, -e, e, e], [e, e, -e, e], [-e, e, -e, -e]]) stack(solid, a, b, c, d, 3.3 + map.rim, map.wall);
   const originals = (map.whole ?? mapById(map.id)).boxes; // those already broken are drawn too, then hidden by mend
-  const colorOf = (of) => map.crates[(originals[of].look ?? of) % map.crates.length];
+  const plainOf = (of) => map.crates[(originals[of].look ?? of) % map.crates.length], colorOf = (of) => (map.burnt?.has(of) ? plainOf(of).map((v) => v * 0.13 + 0.025) : plainOf(of));
   const SNOW = [0.93, 0.95, 0.98], bare = (b) => map.snow && !originals.some((o) => o.under !== undefined && o.under > b.h - 0.2 && !o.leaf && Math.abs(o.x - b.x) < o.w && Math.abs(o.z - b.z) < o.d); // open to the sky
   const panes = [], trims = [], base = [], env = { trims, war: !!map.front, colorOf, snow: !!map.snow, leaves: map.leaves, roof, panes, covered: (x, z, y) => originals.some((o) => o.under !== undefined && !o.leaf && o.under > y - 0.2 && Math.abs(x - o.x) < o.w && Math.abs(z - o.z) < o.d) };
   /** Draw one box, whole: a thin wall, a floor, or four walls and a lid. */
@@ -295,6 +295,18 @@ export function buildArena(map, look = level()) {
   lv = 0; // the title and the rest are always the same
   return {
     floor, solid, roof, heaps, get rubble() { return [...heaps.values()].flat(); }, colorOf, panes, base,
+    /** Piece `of` turns black, from [x, y, z] out to r metres. Returns what of the walls and roofs has changed, as `mend` does, or null. */
+    char(of, x, y, z, r) {
+      const s = spans[of];
+      if (!s) { if (broken[of] && map.burnt?.has(of) && !broken[of].black) { broken[of].black = true; broken[of].seen = -1; return { again: true }; } return null; }
+      const [list, from, to] = s, done = (sooty[of] ??= new Uint8Array((to - from) / FLOATS)); let any = false;
+      for (let i = from; i < to; i += FLOATS) {
+        const n = (i - from) / FLOATS, far = Math.hypot(list[i + 12] - x, list[i + 13] - y, list[i + 14] - z); if (done[n] || far > r) continue;
+        done[n] = 1; any = true;
+        for (const v of [0, 1, 2]) list[i + 16 + v] = list[i + 16 + v] * (0.12 + hash(n, of) * 0.1) + 0.02;
+      }
+      return any ? { solid: list === roof ? [] : [[from, to]], roof: list === roof ? [[from, to]] : [] } : null;
+    },
     mend(x, z, reach) {
       lv = look;
       const changed = { floor: [], solid: [], roof: [], glass: [], heaps: new Set() }; // which cod, as [from, to] in the list, which panes, and which heaps

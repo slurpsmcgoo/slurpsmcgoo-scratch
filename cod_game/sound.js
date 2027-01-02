@@ -557,6 +557,8 @@ export const frost = gunfire((near, cold) => { wet(5200 + cold * 2200, 0.16, 0.5
 export const freeze = gunfire((near) => { tone(900, 2600, 0.13, 0.16 * near, 'triangle'); setTimeout(() => { wet(6800, 0.05, 1.1 * near); tone(3100, 2500, 0.09, 0.12 * near, 'sine'); }, 90); });
 /** And to pieces. */
 export const shatter = gunfire((near) => { wet(5600, 0.07, 1.6 * near); wet(2600, 0.2, 0.8 * near); [3520, 4180, 2790, 4950, 3320, 2210].forEach((f, i) => setTimeout(() => tone(f, f * 0.97, 0.16, 0.1 * near, 'sine'), 30 + i * 42)); });
+/** Wood on fire. */
+export const crackle = gunfire((near) => { wet(1400 + Math.random() * 2600, 0.018 + Math.random() * 0.03, (0.25 + Math.random() * 0.5) * near); if (Math.random() < 0.3) wet(240, 0.3, 0.22 * near); });
 export const ding = gunfire((near) => { clip('pop', 1.12 * near); setTimeout(() => clip('ding', 0.7 * near), 260); });
 /** The bomb, counting down. */
 export const beep = (near, high) => tone(high ? 1320 : 990, high ? 1320 : 990, 0.07, 0.3 * near, 'square');

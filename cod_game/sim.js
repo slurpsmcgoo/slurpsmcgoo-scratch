@@ -7,6 +7,7 @@ import { DULL, SEEN, aboard, begin as muster, creeping, facing, flownIn, heli, h
 import { layOut, lose, placesAt, returnTo, runSectors, sectorOrders, settleIn, outFor } from './sectors.js';
 import { EACH, LESSON, QUESTIONS, mark } from './trivia.js';
 import { girth, silly, sized } from './silly.js';
+import { MOST as ALIGHT, blaze, jumps, kindle, lasts, nearest } from './fire.js';
 import { dealt, evener, issue, uneven } from './uneven.js';
 import { lurk, stalk } from './stalk.js';
 import { newStash, runStash, stashOrders } from './deaddrop.js';
@@ -22,7 +23,7 @@ import { songOf } from './party.js';
 import { BOSS, BREAK as LULL, CRAB, EEL, FIRST, JELLY, KINDS as BREEDS, LOOKS, PUFFER, RISE, SPITTER, TIERS, waveOf } from './zombies.js';
 import { PLAIN, styled } from './habits.js';
 import { atWheel, cabbed, halts, modelOf as kindOfTank, part, beside, board, boardable, botAlong, botDrive, botGun, leave, man, circle, dent, dodge, drive, metTank, offTank, usable as drivable, park, rayGround, rayTank, rideOf, riding, rock, runTanks, skewer, spare, walled } from './tank.js';
-import { HEADS, headOf, CHARGE as STICKY, CLINGER, CODOTOV, FLASH, TELLER, BLAST as HE, CODMORE, DUST, FRAG, HOPPER, NADES as KNACKS, LASTS, PHOSPHOR, PRIME, SIDE, SMOKE, botTackle, byCode, cleanLoadout, cleanParts, cloudSize, gunOf, hurtAt, smoked, stock, holds as sprays } from './arsenal.js';
+import { SOOT, HEADS, headOf, CHARGE as STICKY, CLINGER, CODOTOV, FLASH, TELLER, BLAST as HE, CODMORE, DUST, FRAG, HOPPER, NADES as KNACKS, LASTS, PHOSPHOR, PRIME, SIDE, SMOKE, botTackle, byCode, cleanLoadout, cleanParts, cloudSize, gunOf, hurtAt, smoked, stock, holds as sprays } from './arsenal.js';
 import { BARRAGE, DONE, HOLE, HUGE, shellOf } from './salvo.js';
 import { CLASSES, armsOf, classOf, ferry, front, sheltering, landAt, seatFor, stray as strayShell, SHARE, inbound } from './landing.js';
 import { storm } from './storm.js';
@@ -285,7 +286,7 @@ export function createGame({ level = 'medium', rules, bots = played(cleanRules(r
   const place = ownMap(mapById(placeFor(rules.mode, map)));
   place.pads = rules.pads ? (place.jumps ?? []).map(([x, z, tx, tz, time]) => ({ x, z, y: groundAt(place, x, z), tx, tz, ty: groundAt(place, tx, tz), time })) : [];
   place.kegs = rules.kegs ? (place.kegs ?? []).map(([x, z, y = groundAt(place, x, z)], i) => ({ i, x, y, z, hp: KEG, wait: 0, fuse: 0, by: 0, heat: 0 })) : [];
-  const g = { t: 0, falls: [], seed, shotId: 0, past: [], nades: [], drops: [], copters: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], clouds: [], mines: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies', 'school', ...ALONE].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, stash: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
+  const g = { t: 0, falls: [], seed, shotId: 0, past: [], nades: [], drops: [], copters: [], fires: [], kindling: [], map: place, level: LEVELS[rules.mode === 'zombies' || !Object.hasOwn(LEVELS, level) ? 'medium' : level], grade: { easy: 0, medium: 1 }[level] ?? 2, ents: [], shots: [], events: [], clouds: [], mines: [], tanks: [], winner: null, rules, song: rules.mode === 'party' ? songOf(rules.song) : null, teams: ['solo', 'party', 'zombies', 'school', ...ALONE].includes(rules.mode) ? null : Array.from({ length: rules.sides }, () => 0), won: null, bomb: null, stash: null, salvo: null, wave: rules.mode === 'zombies' ? { n: 0, left: 0, rest: 7, wait: 0, alive: 0 } : null, flags: [], golds: rules.gold ? place.golds.map(([x, z, y = groundAt(place, x, z)]) => ({ x, y, z, wait: 0 })) : [], picks: place.picks.map(([kind, ...at]) => [rules.few && !((rules.arms >> KINDS.snipe) & 1) && kind === 'snipe' ? 'rail' : kind, ...at]).filter(([kind]) => (kind === 'armor' ? rules.armor : rules.guns === 'pickups' && (rules.arms >> KINDS[kind]) & 1)).map(([kind, x, z, y = groundAt(place, x, z)]) => ({ kind, x, y, z, wait: 0 })) };
   for (let i = 0; i < seats; i++) {
     g.ents.push({ id: i, name: i ? NAMES[i - 1] : 'You', bot: i > 0 && i <= bots, remote: false, off: false, life: 0, score: 0, lost: 0, streak: 0, team: sides[i] ?? 0 });
     if (i ? open || i > bots : ghost) empty(g.ents[i]);
@@ -1774,9 +1775,55 @@ function runClouds(g) {
     if ((c.kind !== PHOSPHOR && !fire) || g.t < (c.due ?? 0)) continue;
     c.due = g.t + 0.5;
     const r = cloudSize(c, g.t);
+    if (random(g) < (fire ? 0.3 : 0.18)) { const caught = kindle(g.map, c.x, c.y, c.z, r, random(g)); if (caught) ignite(g, ...caught, c.by); } // boards and timber
     if (fire) { for (const k of kegs(g)) if (k.hp === KEG && Math.hypot(k.x - c.x, k.z - c.z) < r) hurtKeg(g, k, c.by, 1); for (const t of g.tanks) if (drivable(t) && Math.abs(t.y - c.y) < 2 && offTank(t, c.x, c.z) < r * 0.6) dent(g, t, c.by, 'codotov'); }
     for (const e of g.ents) if (!e.dead && !e.off && !e.boat && Math.hypot(e.x - c.x, e.z - c.z) < r && Math.abs(e.y - c.y) < (fire ? 1.5 : 2.6)) { g.events.push({ type: 'splat', x: r2(e.x), y: r2(e.y + 0.8), z: r2(e.z), id: e.id, by: c.by, shot: -4, hurt: hurts(g, e, c.by) }); wound(g, e, c.by, fire ? 1 : 0.75, Math.atan2(e.x - c.x, e.z - c.z), fire ? 'codotov' : 'phosphor'); }
   }
+}
+// ---------- fire ----------
+/** Piece `of` of the arena catches, at x, y, z. by: whose doing it is. */
+export function ignite(g, of, x, y, z, by = 0) {
+  if (!g.rules.dig || g.map.burnt?.has(of) || g.fires.length >= ALIGHT || g.fires.some((f) => f.of === of)) return false;
+  const f = { of, x: r2(x), y: r2(y), z: r2(z), t: r2(g.t), by };
+  g.fires.push(f);
+  g.events.push({ type: 'fire', id: by, of, x: f.x, y: f.y, z: f.z });
+  return true;
+}
+/** What fire there is goes on to its end. The host does the rest: it jumps, hurts, smokes and weakens. */
+function runFires(g) {
+  for (const k of g.kindling.filter((q) => q.at <= g.t)) { g.kindling.splice(g.kindling.indexOf(k), 1); ignite(g, k.of, k.x, k.y, k.z, k.by); }
+  for (const f of [...g.fires]) {
+    const age = g.t - f.t;
+    if (age > lasts(g.map, f)) {
+      g.fires.splice(g.fires.indexOf(f), 1);
+      (g.map.burnt ??= new Set()).add(f.of);
+      continue;
+    }
+    if (g.guest || g.t < (f.due ?? 0)) continue;
+    f.due = g.t + 0.5;
+    for (const [of, x, y, z, wait] of jumps(g.map, f, g.t, (n) => g.fires.some((q) => q.of === n) || g.kindling.some((q) => q.of === n), () => random(g))) g.kindling.push({ of, x, y, z, by: f.by, at: g.t + wait });
+    if (age > 5 + 9 * (f.puffs ?? 0) && g.clouds.filter((c) => c.kind === SOOT).length < 7) { f.puffs = (f.puffs ?? 0) + 1; const c = { x: f.x, y: r2(f.y + 1.1), z: f.z, t: g.t, kind: SOOT, by: f.by }; g.clouds.push(c); g.events.push({ type: 'cloud', id: f.by, x: c.x, y: c.y, z: c.z, kind: SOOT }); }
+    if (age > 6 && random(g) < 0.035) { // a board or two burns through
+      const b = (around(g.map, f.x, f.z) ?? []).find((q) => q.of === f.of);
+      if (b) { const [x, y, z] = nearest(b, f.x + (random(g) - 0.5) * 4, f.y, f.z + (random(g) - 0.5) * 4).map(r2); g.blame = f.by; g.events.push({ type: 'chip', id: f.by, x, y, z, k: 0.55 }); blow(g, x, y, z, false, 0.55); }
+    }
+  }
+  if (!g.guest && g.fires.length) for (const e of g.ents) if (!e.dead && !e.off && !e.tank && g.t >= (e.singed ?? 0) && burning(g, e.x, e.y + 0.5, e.z, 0.85) > 0.4) {
+    e.singed = g.t + 0.5;
+    const f = g.fires[0], by = burning.by ?? f.by;
+    g.events.push({ type: 'splat', x: r2(e.x), y: r2(e.y + 0.8), z: r2(e.z), id: e.id, by, shot: -4, hurt: hurts(g, e, by) });
+    wound(g, e, by, 0.7, e.yaw, 'codotov');
+  }
+}
+/** How fierce the fire is within reach of a place: 0 to 1. */
+export function burning(g, x, y, z, reach) {
+  let most = 0; burning.by = undefined;
+  for (const b of around(g.map, x, z)) {
+    const f = g.fires.find((q) => q.of === b.of); if (!f) continue;
+    const p = nearest(b, x, y, z); if (Math.hypot(p[0] - x, p[1] - y, p[2] - z) > reach) continue;
+    const k = blaze(f, g.t, ...p); if (k > most) [most, burning.by] = [k, f.by];
+  }
+  return most;
 }
 // ---------- buildings coming down ----------
 // When less than half is left of what holds up a storey (fall.js), it groans, and then it falls. The host says so; `g.falls` is what is on its way.
@@ -2265,6 +2312,7 @@ function danger(g, e) {
   if (jump) return jump;
   for (const f of g.falls) { const s = storeysOf(g.map)[f.n]; if (inside(s, e, 1) > 0 && e.y < s.h) { const u = (e.x - s.x) / s.w, v = (e.z - s.z) / s.d; return Math.abs(u) > Math.abs(v) ? [Math.sign(u), 0] : [0, Math.sign(v) || 1]; } } // out from under it
   for (const c of g.clouds) if (c.kind === CODOTOV && Math.hypot(c.x - e.x, c.z - e.z) < cloudSize(c, g.t) + 0.5 && Math.abs(c.y - e.y) < 1.5) { const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; } // out of the fire
+  if (g.fires.length && burning(g, e.x, e.y + 0.5, e.z, 1.4) > 0.1) { const out = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [Math.cos(i * 0.785), Math.sin(i * 0.785)]).sort((p, q) => burning(g, e.x + p[0] * 2.5, e.y + 0.5, e.z + p[1] * 2.5, 1.2) - burning(g, e.x + q[0] * 2.5, e.y + 0.5, e.z + q[1] * 2.5, 1.2))[0]; return out; }
   for (const n of g.nades) if (Math.hypot(n.x - e.x, n.z - e.z) < 4.5 && Math.abs(n.y - e.y) < 3 && n.by !== undefined) { const dx = e.x - n.x, dz = e.z - n.z, d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; }
   for (const s of g.shots) {
     if (!s.rocket || s.by === e.id || (e.only !== undefined && (e.id * 7 + s.id) % 10 < 7) || (g.teams && !g.rules.friendly && g.ents[s.by]?.team === e.team)) continue;
@@ -3052,6 +3100,7 @@ export function step(g, input, dt) {
   if (g.mines.length && !g.guest) runMines(g, dt);
   if (g.falls.length && !g.guest) runFalls(g);
   if (g.clouds.length) runClouds(g);
+  if (g.fires.length || g.kindling.length) runFires(g);
   if (six(g) && !g.winner && !g.guest) runSix(g, dt);
   if (g.wave && !g.winner) runWaves(g, dt);
   if (g.drops.length) { g.drops = g.drops.filter((s) => g.t - s.t < LAST); for (const s of g.drops) s.y = Math.max(floorAt(g.map, s.x, s.z, s.y), s.y - 9 * dt); }

@@ -21,7 +21,7 @@ import { FELL, inside as beneath, storeysOf } from './fall.js';
 import { AMMO, bursts, createGore, manner } from './gore.js';
 import { CRATER, bore } from './harm.js';
 import { createIntro, createShoal } from './intro.js';
-import { actionOf, AMMO as LOADS, CODMORE, FRAG, HOPPER, CODOTOV, BLAST, CLINGER, KINDS_OF, SHOT, HEADS, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudLook, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
+import { actionOf, AMMO as LOADS, CODMORE, FRAG, HOPPER, CODOTOV, BLAST, CLINGER, KINDS_OF, SHOT, HEADS, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, SOOT, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudLook, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
 import { inkPicture } from './ink.js';
 import { ragsOf, shroud, tuft } from './ghillie.js';
 import { OPENING, REACH, beside, falling as dropFalls } from './deaddrop.js';
@@ -50,6 +50,7 @@ import { openReal } from './realview.js';
 import { KEYS, bindKey, cleanKeys, free, meant, nameOn, namesOn, walking } from './keys.js';
 import { ACTIONS, bind, cleanPad, nameOf as buttonName, nextBox, readPad, wants } from './pad.js';
 import { STEPS, chip, crack, growth, shards, sheets, level as lookOf, setLevel, slab } from './looks.js';
+import { CREEP, blaze } from './fire.js';
 import { LISTS, ROOM, SHELVES, fullest, isList, roomy, upNext } from './lists.js';
 import { counts, explain, oddities, seated, ALONE, OPTIONS, PRESETS, cleanRules, tackled, played as playedRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
@@ -202,6 +203,7 @@ function build(map) {
 
 /** Catch up with the holes in the arena. */
 function mend(map) {
+  blacken(map);
   const n = map.digs.length - mended;
   if (n <= 0) return;
   const [x, , z, power] = n === 1 ? map.digs.at(-1) : [0, 0, 0, 50];
@@ -215,6 +217,38 @@ function mend(map) {
   for (const k of changed.heaps) { if (!rubble.has(k)) rubble.set(k, gfx.rough(false)); rubble.get(k).set(arena.heaps.get(k), lookOf() > 1 ? 0.42 : 0.8); }
   debris(map, map.digs.at(-1));
   if (n === 1) for (const p of changed.glass) smash(p, [p.at[0] - x, 0.4, p.at[2] - z]);
+}
+let sooted = 0, crackled = 0;
+/** What is burning goes black, a little at a time, and what had burnt before we came is black already. */
+function blacken(map) {
+  if (!arena || built !== map || (!g.fires.length && !map.burnt?.size) || clock - sooted < 0.3) return;
+  sooted = clock;
+  const dark = (of, ...how) => { const now = arena.char(of, ...how); if (now?.again) { const b = map.whole.boxes[of], more = arena.mend(b.x, b.z, 0.1); for (const k of more.heaps) rubble.get(k)?.set(arena.heaps.get(k), lookOf() > 1 ? 0.42 : 0.8); } else if (now) { solid.patch(arena.solid, now.solid); roof.patch(arena.roof, now.roof); } };
+  for (const f of g.fires) dark(f.of, f.x, f.y, f.z, (g.t - f.t) * CREEP - 0.8);
+  for (const of of map.burnt ?? []) if (!(map.black ??= new Set()).has(of)) { map.black.add(of); dark(of, 0, 0, 0, Infinity); }
+}
+/** Flames along whatever is burning, sparks, and the sound of it. */
+function alight(list) {
+  let near = 0;
+  for (const f of g.fires) {
+    if (f.cut !== g.map.digs.length) { f.cut = g.map.digs.length; f.parts = g.map.boxes.filter((b) => b.of === f.of); } // what is left of it
+    const many = touch ? 10 : 24;
+    if (Math.hypot(f.x - lens[0], f.z - lens[2]) > 75) continue;
+    for (const [n, b] of f.parts.entries()) {
+      const low = b.under ?? b.base ?? groundAt(g.map, b.x, b.z), flat = b.h - low < 0.6, k = Math.max(1, Math.round(many / f.parts.length));
+      for (let i = 0; i < k; i++) {
+        const [u, v, w] = [0, 1, 2].map((j) => { const q = Math.sin((i * 3 + j + n * 7) * 12.9898 + f.of) * 43758.5453; return q - Math.floor(q); }), side = flat ? 0 : i % 3;
+        const at = [b.x + (side === 1 ? Math.sign(u - 0.5) * (b.w + 0.05) : (u * 2 - 1) * b.w), side === 0 ? (flat && i % 2 ? low - 0.1 : b.h) : low + v * (b.h - low), b.z + (side === 2 ? Math.sign(w - 0.5) * (b.d + 0.05) : (w * 2 - 1) * b.d)];
+        const fierce = blaze(f, g.t, ...at); if (fierce <= 0.02) continue;
+        const lick = calm ? 1 : 0.8 + 0.35 * Math.sin(clock * (9 + u * 5) + i * 2), tall = (0.9 + v * 1.1) * fierce * lick, lean = calm ? 0 : Math.sin(clock * 5 + i) * 0.2;
+        put(list, [at[0], at[1] + tall * 0.38, at[2]], [i * 2.4, HALF_PI + lean, 0], [0.42 * fierce, 0.46 * fierce, tall], i % 3 ? [1.25, 0.5, 0.06] : [1.1, 0.24, 0.03], { flash: g.rules.dark ? 0.1 : 0.04, plain: 1, wiggle: 0.5, speed: 14, phase: i });
+        put(list, [at[0], at[1] + tall * 0.24, at[2]], [i * 1.7, HALF_PI - lean, 0], [0.24 * fierce, 0.27 * fierce, tall * 0.62], [1.35, 0.98, 0.3], { flash: g.rules.dark ? 0.14 : 0.08, plain: 1, wiggle: 0.5, speed: 17, phase: i });
+        if (!calm && Math.random() < 0.012 * fierce) bits.push(Math.random() < 0.4 ? { x: at[0], y: at[1] + 0.5, z: at[2], vx: (Math.random() - 0.5) * 1.4, vy: 2.5 + Math.random() * 2, vz: (Math.random() - 0.5) * 1.4, spin: i, life: 1, tint: [1, 0.65, 0.2], size: 0.1, flash: 0.6, lift: 11 } : { x: at[0], y: at[1] + 0.8, z: at[2], vx: (Math.random() - 0.5) * 0.5, vy: 1.3, vz: (Math.random() - 0.5) * 0.5, spin: i, life: 2, tint: [0.2, 0.19, 0.19], size: 0.55, clear: true, plain: -1, swell: 1.3, lift: 12.6, shape: [0.8, 0.9] });
+        near = Math.max(near, fierce * (1 - Math.hypot(at[0] - lens[0], at[1] - lens[1], at[2] - lens[2]) / 26));
+      }
+    }
+  }
+  if (near > 0 && playingNow() && clock - crackled > 0.06 + Math.random() * 0.16) { crackled = clock; sound.crackle(near); }
 }
 let tinkled = 0;
 /** Panes that are no longer whole aren't drawn as if they were. */
@@ -4026,7 +4060,7 @@ function reactAll(events, playing) {
       const i = e.hit.findIndex((v, k) => k % 2 === 0 && v === seat);
       sound.flashbang(playing ? Math.max(near(e.x, e.z, 70), i >= 0 ? 0.9 : 0) : 0, playing && i >= 0 ? e.hit[i + 1] : 0);
       heatUp(e.x, e.y + 0.4, e.z, 7, 5); for (let k = 0; k < 22; k++) { const a = k * 2.4, u = 3 + Math.random() * 7; bits.push({ x: e.x, y: e.y + 0.3, z: e.z, vx: Math.cos(a) * u, vy: 1 + Math.random() * 5, vz: Math.sin(a) * u, spin: a, life: 0.3, tint: [1, 1, 0.95], size: 0.24, flash: 0.8 }); }
-    } else if (e.type === 'hop') { if (playing) sound.spring(Math.max(0, 1 - Math.hypot(e.x - me.x, e.z - me.z) / 30)); } else if (e.type === 'cloud' && e.kind === DUST) { /* the blast has said it all */ } else if (e.type === 'cloud') { sound.fizz(playing ? Math.max(0, 1 - Math.hypot(e.x - me.x, e.z - me.z) / 45) : 0, e.kind === PHOSPHOR || e.kind === CODOTOV); if (e.kind === CODOTOV) { sound.clink(playing ? near(e.x, e.z) : 0, true); heatUp(e.x, e.y + 0.5, e.z, 3.5, 6); for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 1 + Math.random() * 5; bits.push({ x: e.x, y: e.y + 0.3, z: e.z, vx: Math.cos(a) * u, vy: 2 + Math.random() * 4, vz: Math.sin(a) * u, spin: a, life: 0.5 + Math.random() * 0.5, tint: i % 2 ? [1, 0.55, 0.12] : [1, 0.85, 0.35], size: 0.28, flash: 0.5 }); } } if (e.kind === PHOSPHOR) { heatUp(e.x, e.y + 1, e.z, 4.5, 8); for (let i = 0; i < 40; i++) { const a = i * 2.4, u = 2 + Math.random() * 5; bits.push({ x: e.x, y: e.y + 0.3, z: e.z, vx: Math.cos(a) * u, vy: 4 + Math.random() * 6, vz: Math.sin(a) * u, spin: a, life: 1 + Math.random(), tint: [1, 1, 0.92], size: 0.3, flash: 0.4 }); } } } else if (e.type === 'boom') {
+    } else if (e.type === 'hop') { if (playing) sound.spring(Math.max(0, 1 - Math.hypot(e.x - me.x, e.z - me.z) / 30)); } else if (e.type === 'cloud' && [DUST, SOOT].includes(e.kind)) { /* the blast has said it all, or the fire */ } else if (e.type === 'cloud') { sound.fizz(playing ? Math.max(0, 1 - Math.hypot(e.x - me.x, e.z - me.z) / 45) : 0, e.kind === PHOSPHOR || e.kind === CODOTOV); if (e.kind === CODOTOV) { sound.clink(playing ? near(e.x, e.z) : 0, true); heatUp(e.x, e.y + 0.5, e.z, 3.5, 6); for (let i = 0; i < 26; i++) { const a = i * 2.4, u = 1 + Math.random() * 5; bits.push({ x: e.x, y: e.y + 0.3, z: e.z, vx: Math.cos(a) * u, vy: 2 + Math.random() * 4, vz: Math.sin(a) * u, spin: a, life: 0.5 + Math.random() * 0.5, tint: i % 2 ? [1, 0.55, 0.12] : [1, 0.85, 0.35], size: 0.28, flash: 0.5 }); } } if (e.kind === PHOSPHOR) { heatUp(e.x, e.y + 1, e.z, 4.5, 8); for (let i = 0; i < 40; i++) { const a = i * 2.4, u = 2 + Math.random() * 5; bits.push({ x: e.x, y: e.y + 0.3, z: e.z, vx: Math.cos(a) * u, vy: 4 + Math.random() * 6, vz: Math.sin(a) * u, spin: a, life: 1 + Math.random(), tint: [1, 1, 0.92], size: 0.3, flash: 0.4 }); } } } else if (e.type === 'boom') {
       explosion(e);
       sharp = splinters(e);
       if (scarred && !sunk(e.x, e.y, e.z)) scars.scorch(g.map, e.x, e.y, e.z, e.huge ? 2.3 : e.big || e.tank ? 1.35 : e.rocket ? 0.95 : splinters(e) ? 0.5 : 0.85);
@@ -4398,6 +4432,7 @@ function nightLights(eye) {
     const [x, , z] = heading(e.yaw);
     all.push([e.x + x * 1.2, e.y + 0.8, e.z + z * 1.2, 5.5 * f.k]);
   }
+  for (const f of g.fires) { const k = Math.min(1, (g.t - f.t) / 2); all.push([f.x, f.y + 1, f.z, k * (6 + (calm ? 0 : Math.sin(clock * 11 + f.of) * 0.7))]); }
   for (const c of g.clouds) if (c.kind === CODOTOV) all.push([c.x, c.y + 0.9, c.z, cloudSize(c, g.t) * 3.2]);
   for (const s of streaks.filter((q) => !q.hue && !q.hop).slice(-3)) { const d = Math.min(s.far, (clock - s.t) * 260); all.push([...[0, 1, 2].map((i) => s.from[i] + s.d[i] * d), 5]); }
   for (const c of g.clouds) if (c.kind === PHOSPHOR) all.push([c.x, c.y + 1.4, c.z, cloudSize(c, g.t) * 3]);
@@ -4719,13 +4754,14 @@ function draw() {
   for (const n of g.mines) drawMine(list, n, { hop: n.hop ? (hops.get(n.id) ?? (hops.set(n.id, clock), clock), Math.min(1.1, (clock - hops.get(n.id)) * 3)) : 0, ours: n.by === seat || (!!g.ents[n.by] && allies(g, g.ents[n.by], self())), time: clock, left: n.stuck === undefined ? 2 : 2 - (clock - n.stuck) });
   const haze = [], smoke = [], going = waning.map(() => []); // what one can see through: half, hardly, and less and less
   let gone = 0;
+  if (g.fires.length) alight(list);
   for (const c of g.clouds) { // a crowd of fat grey ones, turning slowly. In phosphorus they glow, thinly, and white sparks jump out
     if (c.kind === CODOTOV) { flames(list, c); continue; }
-    const [r, left] = cloudLook(c, g.t), hot = c.kind === PHOSPHOR, dust = c.kind === DUST, n = hot ? 22 : dust ? 15 : 46, slow = calm ? 0 : clock, lane = gone % waning.length; // it fades as it drifts up. With more than four at it at once, some go together
-    if (left < 1) { const much = (hot ? mist.solid : dust ? 1 : fume.solid) * left * (2 - left); waning[lane].solid = gone < waning.length ? much : Math.min(waning[lane].solid, much); gone++; }
+    const [r, left] = cloudLook(c, g.t), hot = c.kind === PHOSPHOR, dust = c.kind === DUST, soot = c.kind === SOOT ? 0.42 : 1, n = hot ? 22 : dust ? 15 : soot < 1 ? 20 : 46, slow = calm ? 0 : clock, lane = gone % waning.length; // it fades as it drifts up. With more than four at it at once, some go together
+    if (left < 1) { const much = (hot || soot < 1 ? mist.solid : dust ? 1 : fume.solid) * left * (2 - left); waning[lane].solid = gone < waning.length ? much : Math.min(waning[lane].solid, much); gone++; }
     for (let i = 0; i < n; i++) {
-      const u = (i + 0.5) / n, a = i * 2.4 + slow * (i % 2 ? 0.08 : -0.06), out = Math.sqrt(1 - (1 - u) ** 2) * r * (0.72 + 0.2 * Math.sin(slow * 0.5 + i)), up = (1 - u) * r * 0.8, grey = 0.5 + ((i * 7) % 10) * 0.028, big = r * (hot ? 0.62 : dust ? 0.66 : 0.56);
-      put(left < 1 ? going[lane] : hot ? haze : dust ? list : smoke, [c.x + Math.cos(a) * out, c.y + 0.35 + up + (1 - left) * 1.5, c.z + Math.sin(a) * out], [a + 1.2, 0.2 * Math.sin(i), 0], [big, big * 0.95, big * 1.7], hot ? [0.95, 0.94, 0.86] : dust ? [grey * 0.86, grey * 0.79, grey * 0.7] : [grey, grey * 1.02, grey * 1.05], { plain: 1, wiggle: 0.12, speed: 1.2, phase: i, flash: hot ? (dark ? 0.045 : 0.18) : 0 });
+      const u = (i + 0.5) / n, a = i * 2.4 + slow * (i % 2 ? 0.08 : -0.06), out = Math.sqrt(1 - (1 - u) ** 2) * r * (0.72 + 0.2 * Math.sin(slow * 0.5 + i)), up = (1 - u) * r * 0.8, grey = (0.5 + ((i * 7) % 10) * 0.028) * soot, big = r * (hot ? 0.62 : dust ? 0.66 : 0.56);
+      put(left < 1 ? going[lane] : hot || soot < 1 ? haze : dust ? list : smoke, [c.x + Math.cos(a) * out, c.y + 0.35 + up + (1 - left) * 1.5, c.z + Math.sin(a) * out], [a + 1.2, 0.2 * Math.sin(i), 0], [big, big * 0.95, big * 1.7], hot ? [0.95, 0.94, 0.86] : dust ? [grey * 0.86, grey * 0.79, grey * 0.7] : [grey, grey * 1.02, grey * 1.05], { plain: 1, wiggle: 0.12, speed: 1.2, phase: i, flash: hot ? (dark ? 0.045 : 0.18) : 0 });
     }
     if (hot && !calm && Math.random() < 0.6) { const a = Math.random() * TAU, u = Math.random() * r; bits.push({ x: c.x + Math.cos(a) * u, y: c.y + 0.4, z: c.z + Math.sin(a) * u, vx: Math.cos(a) * 2, vy: 3 + Math.random() * 4, vz: Math.sin(a) * 2, spin: a, life: 0.8, tint: [1, 0.97, 0.8], size: 0.22, flash: 0.4 }); }
   }
