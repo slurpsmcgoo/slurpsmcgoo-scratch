@@ -28,8 +28,9 @@ In this order unless they say otherwise, each in a pull request of its own. Take
 ## 3. Fire that spreads
 
 **Asked for:** wooden buildings catch fire from Codotovs and white phosphocod. It spreads slowly through the building, makes it smoky, and leaves it black when it has gone out.
+- Whether it spreads from one part to the next is a matter of chance, so that no two fires go the same way.
 
-**Notes:** Few buildings say what they are made of: `bark` and `leaf` are trees. Mark wooden boxes first. Fire has to be the same for everybody online, so let the host say which box catches and when, and have the rest follow from the clock, as with `g.falls`. `g.clouds` has the smoke, and bots already can't see through it. Burning bricks away can go through `dig.js`, so that floors come down as they do now. Limit how much burns at once, for phones.
+**Notes:** Few buildings say what they are made of: `bark` and `leaf` are trees. Mark wooden boxes first. Fire has to be the same for everybody online, so let the host throw the dice and say which box catches and when, and have the rest follow from the clock, as with `g.falls`. `g.clouds` has the smoke, and bots already can't see through it. Burning bricks away can go through `dig.js`, so that floors come down as they do now. Limit how much burns at once, for phones.
 
 ## 4. Split screen on a PC
 
