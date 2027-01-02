@@ -1,7 +1,7 @@
 // The arena, built out of cod.
 import { strand, tuft, weedOf } from './ghillie.js';
 import { FELL, storeysOf } from './fall.js';
-import { around, brickAt, brickPlace, dentAt, dug, hash, holds } from './dig.js';
+import { GATE, around, brickAt, brickPlace, dentAt, dug, hash, holds } from './dig.js';
 import { groundAt, mapById, slopeAt } from './maps.js';
 import { put as lay0 } from './gl.js';
 import { car, dress, fittings, level, openings, remains as leftovers } from './looks.js';
@@ -176,7 +176,7 @@ export function buildArena(map, look = level()) {
     if (b.rock) return;
     if (lv > 1) return void dress(solid, b, env, lv);
     if (b.car && lv) return void car(solid, b, colorOf(b.of), lv);
-    if (b.leaf) return void foliage(solid, b, map.leaves ?? [colorOf(b.of)]);
+    if (b.leaf) return void foliage(solid, b, b.pale ?? map.leaves ?? [colorOf(b.of)]);
     if (b.bark) return void bark(solid, b, colorOf(b.of));
     const color = colorOf(b.of), grain = (map.grain ?? 1) * (b.coarse ?? 1);
     const lid = bare(b) ? SNOW : color, w = b.w - 0.2, d = b.d - 0.2, low = b.under ?? b.base ?? 0, tall = b.h - 0.12 - low;
@@ -272,7 +272,7 @@ export function buildArena(map, look = level()) {
     }
     return out;
   };
-  const wreckedBy = (y, p) => { const s = storeysOf(map)[FELL - y]; return !!s && Math.abs(p.at[0] - s.x) < s.w + 0.6 && Math.abs(p.at[2] - s.z) < s.d + 0.6 && p.at[1] > s.low; };
+  const wreckedBy = (y, p) => { const s = y > GATE && storeysOf(map)[FELL - y]; return !!s && Math.abs(p.at[0] - s.x) < s.w + 0.6 && Math.abs(p.at[2] - s.z) < s.d + 0.6 && p.at[1] > s.low; };
   const scarOf = (d, i) => {
     if (scars.has(d)) return scars.get(d);
     const [x, y, z, power] = d, out = [], base = map.land ? map.land(x, z) : 0, r = 1.75 * power, soil = map.paint?.(x, z) ?? map.floor;
@@ -344,7 +344,7 @@ export function buildArena(map, look = level()) {
         changed.heaps.add(heap);
         for (const p of t.panes) p.gone = p.broken = 1;
       }
-      const from = map.digs.length - SCARS, latest = map.digs.filter((d, i) => i >= from || d[1] <= FELL); // and every building that fell, however long ago
+      const from = map.digs.length - SCARS, latest = map.digs.filter((d, i) => d[1] > GATE && (i >= from || d[1] <= FELL)); // and every building that fell, however long ago
       for (const d of scars.keys()) if (!latest.includes(d)) { scars.delete(d); changed.heaps.add(heapAt(d[0], d[2])); }
       latest.forEach((d) => { if (!scars.has(d) || Math.hypot(d[0] - x, d[2] - z) < reach + 5) { scars.delete(d); changed.heaps.add(heapAt(d[0], d[2])); } }); // new, or the ground there has changed
       for (const heap of changed.heaps) {

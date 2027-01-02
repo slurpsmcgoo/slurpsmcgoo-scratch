@@ -1,4 +1,5 @@
 import { course } from './course.js';
+import { layRoad } from './roed.js';
 // The arenas: square, `size` metres from the middle to a wall. Boxes are centre, half sizes and height; a jump
 // clears 1.2 m, so stacks that rise in steps of 1.1 can be climbed. Bots stay on the ground.
 const box = (x, z, w, d, h) => ({ x, z, w, d, h });
@@ -1659,9 +1660,12 @@ export const RALLY = {
   floor: [0.42, 0.6, 0.28], wall: [0.4, 0.46, 0.34], leaves: [[0.32, 0.56, 0.24], [0.42, 0.62, 0.24], [0.62, 0.56, 0.2], [0.3, 0.5, 0.28]], crates: HUGE.find((m) => m.id === 'farm').crates,
 };
 RALLY.boxes.push(...RALLY.rock);
-for (const m of [...MAPS, RANGE, ...ASSAULTS, ...RAIDS, RALLY]) {
+/** The mountain The Roe-d goes up. */
+export const ROAD = layRoad({ house, hall, barn, lookout, tree, hedge, log, boulder, car, fence, tent, crate, bale, silo, wallOf });
+ROAD.crates = [...HUGE.find((m) => m.id === 'farm').crates];
+for (const m of [...MAPS, RANGE, ...ASSAULTS, ...RAIDS, RALLY, ROAD]) {
   m.jumps = (JUMPS[m.id] ?? []).flatMap(([x, z, tx, tz, time]) => [[x, z, tx, tz, time], [-x, -z, -tx, -tz, time]]);
-  finish(m);
+  finish(m, m === ROAD ? 0.5 : undefined);
 }
 RANGE.spawns = [[0, 24]];
 RANGE.jumps = [[-10.5, 26.5, -24.5, -6.5, 1.9]];
@@ -1673,8 +1677,8 @@ export function keepMap(map) {
   return map;
 }
 /** Where a mode is played, when an arena has been picked: parties at the club, microwave dinners where there are tanks, and the Haul where there are farms. */
-export const placeFor = (mode, id) => (mode === 'six' ? (RAIDS.find((m) => m.id === id) ?? STAR).id : mode === 'landing' ? (ASSAULTS.find((m) => m.id === id) ?? BEACH).id : mode === 'party' ? 'club' : mode === 'rally' ? RALLY.id : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : mode === 'haul' && !mapById(id).haul ? 'farm' : id);
-export const mapById = (id) => MAPS.find((m) => m.id === id) ?? [RANGE, ...ASSAULTS, ...RAIDS, RALLY].find((m) => m.id === id) ?? made.get(id)?.deref() ?? MAPS[0];
+export const placeFor = (mode, id) => (mode === 'road' ? ROAD.id : mode === 'six' ? (RAIDS.find((m) => m.id === id) ?? STAR).id : mode === 'landing' ? (ASSAULTS.find((m) => m.id === id) ?? BEACH).id : mode === 'party' ? 'club' : mode === 'rally' ? RALLY.id : mode === 'dinner' && !mapById(id).tanks && !mapById(id).feast ? 'city' : mode === 'haul' && !mapById(id).haul ? 'farm' : id);
+export const mapById = (id) => MAPS.find((m) => m.id === id) ?? [RANGE, ...ASSAULTS, ...RAIDS, RALLY, ROAD].find((m) => m.id === id) ?? made.get(id)?.deref() ?? MAPS[0];
 /** Is there an arena of that name here? */
 export const hasMap = (id) => typeof id === 'string' && mapById(id).id === id;
 /** For made.js. */

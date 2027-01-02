@@ -2,6 +2,8 @@
 // they are, and what they look like. Pure; sim.js moves them.
 export const FIRST = 8; // seats before this one are only for defenders
 export const HELPERS = 4; // bots make up the numbers to this many defenders
+/** Is it one of the modes with waves of them? */
+export const undead = (rules) => ['zombies', 'road'].includes(rules?.mode);
 export const BREAK = 9; // seconds between waves
 export const RISE = 1.1; // seconds they take to climb out of the ground
 /** What there is: size, health, speed and bite, each next to an ordinary one's; how near it has to be; the wave it first

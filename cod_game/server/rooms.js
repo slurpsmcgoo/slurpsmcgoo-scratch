@@ -103,7 +103,7 @@ export class Room extends Host {
   }
   step(input, dt) {
     const was = this.g.winner, ev = super.step(input, dt);
-    for (const e of ev) if (e.type === 'wave' && e.what === 'start' && standard(this.g.rules) && !this.g.map.doc) this.reached(e.n);
+    for (const e of ev) if (e.type === 'wave' && e.what === 'start' && !this.g.road && standard(this.g.rules) && !this.g.map.doc) this.reached(e.n);
     if (!was) count(this.tallies, ev, this.g.ents, this.g.teams, standard(this.g.rules) && !this.g.map.doc);
     if (!was) fought(this.fights, ev, this.g);
     if (this.fights.size && ((!was && this.g.winner) || ++this.noted > 3600)) this.note();

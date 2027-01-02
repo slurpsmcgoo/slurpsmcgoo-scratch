@@ -176,7 +176,7 @@ export function collapse(map, which) {
   for (const o of s.above) map.down.add(o.n);
   map.digs.push([s.x, FELL - which, s.z, (Math.max(s.w, s.d) + 3) / 2.5]);
   const props = new Set(s.props.map(([of]) => of)), hit = new Set();
-  for (const b of map.boxes) if (!b.rock && !b.leaf && !b.bark && !b.car && b.h > s.low + (props.has(b.of) ? 0.5 : 1.5) && Math.abs(b.x - s.x) < s.w + b.w + 0.1 && Math.abs(b.z - s.z) < s.d + b.d + 0.1) hit.add(b.of);
+  for (const b of map.boxes) if (!b.rock && !rocky(map, b.of) && !b.leaf && !b.bark && !b.car && b.h > s.low + (props.has(b.of) ? 0.5 : 1.5) && Math.abs(b.x - s.x) < s.w + b.w + 0.1 && Math.abs(b.z - s.z) < s.d + b.d + 0.1) hit.add(b.of);
   for (const of of hit) {
     const w = (map.walls[of] ??= bricksOf(map.boxes.find((b) => b.of === of))), before = w.left;
     w.fresh = true;
@@ -194,6 +194,23 @@ export function collapse(map, which) {
   }
   return true;
 }
+/** Rocks across a road (`gate` on a box: road.js), which nothing but a charge will shift: blown out of the way, or come down again. Written among the blasts as [x, GATE - 2n - open, z, how wide]. */
+export const GATE = -1e6;
+const rocky = (map, of) => (map.whole ?? map).boxes[of]?.gate !== undefined;
+export function swing(map, n, open) {
+  const mine = (map.whole ?? map).boxes.map((b, of) => ({ ...b, of })).filter((b) => b.gate === n);
+  if (!mine.length) return null;
+  const x = mine.reduce((s, b) => s + b.x, 0) / mine.length, z = mine.reduce((s, b) => s + b.z, 0) / mine.length;
+  map.digs.push([x, GATE - 2 * n - +open, z, 5]);
+  for (const b of mine) {
+    const w = open ? (map.walls[b.of] ??= bricksOf(b)) : bricksOf(b), { seen } = map.walls[b.of] ?? {};
+    if (!open) map.walls[b.of] = Object.assign(w, { seen });
+    w.fresh = true;
+    if (open) each(w, (m, i, j, k) => lose(map, w, m, i, j, k, false));
+  }
+  rebuild(map);
+  return [x, z];
+}
 /** One blast at a point. power: 1 normal, more for bigger holes. Returns whether anything broke. */
 export function dig(map, x, y, z, power = 1) {
   if (map.digs.length >= MOST) return false;
@@ -202,7 +219,7 @@ export function dig(map, x, y, z, power = 1) {
   // It takes a ragged ball out of every wall in reach, wherever on the wall it went off.
   const bite = 1.75 * power, hit = new Set();
   for (const b of map.boxes) {
-    if (b.rock) continue; // the edge of the world
+    if (b.rock || rocky(map, b.of)) continue; // the edge of the world, and what only a charge will shift
     const dx = Math.max(0, Math.abs(x - b.x) - b.w), dz = Math.max(0, Math.abs(z - b.z) - b.d), dy = Math.max(0, y - b.h, (b.under ?? -9) - y);
     if (dx * dx + dy * dy + dz * dz < bite * bite) hit.add(b.of);
   }
