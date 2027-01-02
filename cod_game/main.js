@@ -34,7 +34,7 @@ import { DROP, LOADING, NEAR as BESIDE, cargoOf, depotsOf, falling as crateFalls
 import { enlarge, drawOwnWard, drawPad, drawWard, longCod, drawMine, bottle, charge as block, modernGun, sightLine, rifle, flyingRocket, launcher } from './props.js';
 import { fought } from './fights.js';
 import { PALE, drawPlan, offPlan, onPlan, tapped } from './plan.js';
-import { tourAt, tourOf } from './tour.js';
+import { howTo, tourAt, tourOf } from './tour.js';
 import { rankOf, battle as pitched, letter, returnTo, ringOf } from './sectors.js';
 import { begin, createEditor } from './editor.js';
 import { cleanMade, openMade } from './made.js';
@@ -49,7 +49,7 @@ import { KEYS, bindKey, cleanKeys, free, meant, nameOn, namesOn, walking } from 
 import { ACTIONS, bind, cleanPad, nameOf as buttonName, nextBox, readPad, wants } from './pad.js';
 import { STEPS, chip, crack, growth, shards, sheets, level as lookOf, setLevel, slab } from './looks.js';
 import { LISTS, ROOM, SHELVES, fullest, isList, roomy, upNext } from './lists.js';
-import { counts, seated, ALONE, OPTIONS, PRESETS, cleanRules, tackled, played as playedRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
+import { counts, explain, oddities, seated, ALONE, OPTIONS, PRESETS, cleanRules, tackled, played as playedRules, RANKED, describeRules, keptRules, settled, standard, toKeep } from './rules.js';
 import { STAY, sway } from './copter.js';
 import { sight as gunSight, HIGH, LONG, loadOf, TOUGH as TANK, WIDE as BROAD, DART, boardable, job, lean, lookout, pierces, rayGround, rideOf, sighted, skewer, tankOf, modelOf, usable as runs, liftOf as seatIn, crewOf, outside, seatOf } from './tank.js';
 import { BARRAGE, FALL, HUGE, WIDE, falling, guns, shellOf } from './salvo.js';
@@ -230,7 +230,7 @@ function windows() {
   if (!arena?.panes.length || built !== g.map) return;
   const through = (a, b) => { for (const p of crack(arena.panes, a, b)) smash(p, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]); };
   for (const p of pellets) if (!p.cracked) { p.cracked = true; through(p.from, p.to); }
-  for (const s of g.shots) if (!(s.wait > 0)) through([s.x - s.vx * 0.05, s.y - s.vy * 0.05, s.z - s.vz * 0.05], [s.x, s.y, s.z]);
+  for (const s of [...g.shots, ...g.nades]) if (!(s.wait > 0)) through([s.x - s.vx * 0.05, s.y - s.vy * 0.05, s.z - s.vz * 0.05], [s.x, s.y, s.z]);
   for (const e of g.ents) if (!e.dead && !e.off && (e.x !== e.px || e.z !== e.pz)) { const y = e.y + middle(e), k = 0.4 / (Math.hypot(e.x - e.px, e.z - e.pz) || 1); through([e.px, y, e.pz], [e.x + (e.x - e.px) * k, y, e.z + (e.z - e.pz) * k]); }
 }
 let grown = '';
@@ -637,8 +637,8 @@ const soloNow = (l) => {
   game.ents[0].skin = skin; enter(game, 0);
 };
 // ---------- how many bots, and friends ----------
-/** May friends join a match against bots? Then it runs where they can get to it. */
-const canJoin = () => !!SERVER && !ALPHA && !trying, joinable = () => canJoin() && store('cod-friendly') === '1';
+/** Who may join a match by our own rules? If anybody may, it runs where they can get to it. */
+const canJoin = () => !!SERVER && !ALPHA && !trying, welcome = () => (canJoin() ? { 1: 1, 2: 2 }[store('cod-friendly')] ?? 0 : 0), joinable = () => welcome() > 0; // 1: friends, 2: anybody
 const people1 = () => g.ents.filter((e) => !e.off && !e.bot && !e.zombie).length;
 /** The number of bots: as the match is now, or as it will be. */
 const botsNow = () => (mode === 'paused' ? g.ents.filter((e) => !e.off && e.bot && !e.zombie).length : rules.bots >= 0 ? rules.bots : Math.max(0, playedRules(rules).cods - (net ? people1() : 1)));
@@ -647,9 +647,9 @@ function showCrew(on) {
   $('crew').hidden = !on || !(counts(rules) || live);
   if ($('crew').hidden) return;
   if (document.activeElement !== $('crew-n')) $('crew-n').value = botsNow();
-  $('friendly').hidden = live || !!net || !canJoin();
-  $('friendly').setAttribute('aria-checked', joinable());
-  $('friendly').textContent = `Friends can join while you play: ${joinable() ? 'on' : 'off'}`;
+  $('friendly').hidden = $('friendly-say').hidden = live || !!net || !canJoin();
+  for (const b of $('friendly').querySelectorAll('button')) b.setAttribute('aria-checked', +b.dataset.w === welcome());
+  $('friendly-say').textContent = ['On this device, with bots.', 'Starts at once, online. Friends can come and go.', 'Starts at once, online. Anyone can join from the front page.'][welcome()];
   $('invite').hidden = !live || !code;
 }
 function setCrew(n) {
@@ -664,14 +664,14 @@ $('crew').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   sound.change();
   if (b.dataset.d) setCrew((Number($('crew-n').value) || 0) + +b.dataset.d);
-  if (b.id === 'friendly') { store('cod-friendly', joinable() ? '0' : '1'); showCrew(true); }
+  if (b.dataset.w) { store('cod-friendly', b.dataset.w); showCrew(true); }
   if (b.id === 'invite') share();
 });
 $('crew-n').addEventListener('change', (e) => setCrew(e.target.value));
-/** Against bots, in a match that friends can join: it begins at once, and isn't listed for strangers. */
+/** Against bots, in a match that others can join: it begins at once, and is listed for strangers only if anybody may come. */
 let atOnce = null;
-function hostNow(l) { atOnce = l; botLevel = l; showMenu('Opening the match…', 'Friends can join once it has begun. The code is in the pause menu.', 'leave'); mode = 'menu'; $('host').click(); }
-const startAtOnce = () => { if (!atOnce || !leading()) return; atOnce = null; if (!(net instanceof Host)) net.link.send({ k: 'open', open: false, pals: true }); $('start').click(); };
+function hostNow(l) { atOnce = l; botLevel = l; showMenu('Opening the match…', `${welcome() === 2 ? 'Anyone' : 'Friends'} can join once it has begun. The code is in the pause menu.`, 'leave'); mode = 'menu'; $('host').click(); }
+const startAtOnce = () => { if (!atOnce || !leading()) return; atOnce = null; if (!(net instanceof Host)) net.link.send({ k: 'open', open: welcome() === 2, pals: true }); $('start').click(); };
 let viewing = false; // is a difficulty being picked for watching, not for playing?
 $('watch').addEventListener('click', () => {
   backTo = openSolo;
@@ -1636,7 +1636,7 @@ $('host').addEventListener('click', async () => {
     lobby();
     startAtOnce();
     if (server === 'behind') rankNews = 'The server is still updating, so this match runs on your phone and isn’t ranked.';
-  } catch { if (mine === attempt) { busy(false, WHY.offline); if (atOnce) { const l = atOnce; atOnce = null; soloNow(l); tell('No connection, so friends can’t join this one'); } } return; }
+  } catch { if (mine === attempt) { busy(false, WHY.offline); if (atOnce) { const l = atOnce; atOnce = null; soloNow(l); tell('No connection, so nobody can join this one'); } } return; }
   busy(false, rankNews);
 });
 $('join').addEventListener('submit', (e) => { e.preventDefault(); joinMatch($('code').value); });
@@ -2108,6 +2108,7 @@ const KINDS = [['Made for ranked', (m) => m.tight], ['Huge', vast], ['Close quar
 const showMap = () => {
   const songs = rules.mode === 'party';
   $('arena').parentElement.hidden = !songs;
+  $('mode-say').textContent = explain(playedRules(rules));
   $('arena-open').hidden = songs;
   if (!songs) { const m = mapById(arenaId()); $('arena-open').innerHTML = `<span>Arena${['', ', at night', ', lights out'][rules.dark]}<b>${safe(m.name)}</b></span>`; $('arena-open').prepend(pictured(m.id)); }
   if (songs) $('arena').innerHTML = SONGS.map((q) => `<option value="${q.id}"${q.id === rules.song ? ' selected' : ''}>${q.name}</option>`).join('');
@@ -3036,9 +3037,14 @@ function lookRound(me) {
   document.body.classList.toggle('touring', on);
   $('tour').hidden = !on;
   if (!on) { trip = null; return null; }
-  if (trip?.game !== g || trip.life !== me.life) trip = { game: g, life: me.life, shown: -1, list: tourOf(g, me, g.map.name ?? '', OPTIONS[0].choices.find(([v]) => v === g.rules.mode)[1]) };
+  if (trip?.game !== g || trip.life !== me.life) trip = { game: g, life: me.life, shown: -1, list: tourOf(g, me) };
   const at = tourAt(trip.list, Math.max(0, TOUR - (g.head - g.t)), calm), s = trip.list[at.i], secs = Math.ceil(g.head - g.t);
-  if (trip.shown !== at.i) { trip.shown = at.i; $('tour').querySelector('b').textContent = s.say; $('tour').querySelector('small').textContent = s.small ?? ''; }
+  if (trip.shown < 0) { // the same all the way through: what we are about to play, and what is different about it
+    trip.shown = 0;
+    $('tour').querySelector('b').textContent = (front(g) && Object.values(LISTS).find((l) => l.of[0][1][0] === g.map.id)?.name) || OPTIONS[0].choices.find(([v]) => v === g.rules.mode)[1];
+    $('tour').querySelector('small').textContent = front(g) ? g.map.front.words.say[me.team] : howTo(g, me);
+    $('tour').querySelector('ul').innerHTML = oddities(g.rules).map(([silly, text]) => `<li${silly ? ' class="silly"' : ''}>${text}</li>`).join('');
+  }
   $('tour').querySelector('i').textContent = secs > 0 ? secs : '';
   $('skip').hidden = !alone(g);
   $('skip').textContent = document.pointerLockElement ? 'Click to skip' : 'Skip'; // the mouse is ours by then, and there is no cursor
@@ -3382,14 +3388,11 @@ let mate = -1; // whose eyes we look through once we are out, if we have picked 
 const upYet = (e) => !e.off && !e.dead && e !== self() && allies(g, e, self());
 /** Out for good, or for now: look through the eyes of another of ours. */
 function nextMate(way) { const at = watched(), all = g.ents.filter(upYet); if (at && all.length > 1) { mate = all[(all.indexOf(at) + way + all.length) % all.length].id; sound.change(); } }
-let hush = 0;
-/** A killstreak, shouted to everyone. */
+/** A killstreak of ours. Nobody else's is called out: with this many bots about, somebody always has one. */
 function shout(e, n) {
-  const mine = e.id === seat;
   const rush = n === 'dayum';
   banner(rush ? 'Coddayum!' : `${STREAKS[n]}!`, `${label(e)}: ${rush ? 'three in two seconds' : `${n} in a row`}`);
-  if (!g.wave && (mine || (clock > hush && !partying()))) sound.announce(n); // yours is never talked over
-  if (mine) hush = clock + 2;
+  if (!g.wave) sound.announce(n);
 }
 function banner(big, small) {
   $('shout').innerHTML = `<b>${safe(big)}</b>${safe(small)}`;
@@ -3734,6 +3737,7 @@ function react(events, playing) {
     const who = g.ents[e.id], by = g.ents[e.by];
     if (['shot', 'scatter', 'rail', 'snipe'].includes(e.type) && !hushedGun(e)) noises.set(e.id, clock);
     if (e.type === 'load' && e.belt) { if (e.id === seat && playing) { sound.reopen(); setTimeout(() => sound.fuss('slurp'), 1600); setTimeout(() => sound.fuss('clunk'), 3600); } } else if (e.type === 'load' && e.id === seat && playing) { sound.reopen(); tell(tankOf(g, who)?.ap ? 'Loading armour-piercing: for tanks, and through walls' : 'Loading high explosive: for cod and buildings'); }
+    if (['shot', 'scatter', 'rail', 'snipe'].includes(e.type)) letOff.set(e.id, clock);
     if (['shot', 'scatter', 'rail', 'snipe', 'zap', 'saw'].includes(e.type) && who && !hushedGun(e)) { const [fx, , fz] = heading(who.yaw); const f = firing.get(who.id); if (f) f.t = clock; else firing.set(who.id, { t: clock, k: 0 }); heatUp(who.x + fx * 1.2, who.y + 0.8, who.z + fz * 1.2, e.type === 'shot' && e.shot?.smg ? 0.5 : e.type === 'scatter' || e.type === 'snipe' ? 1.9 : 1.2, 0.16); } // a muzzle
     if (e.type === 'splat' && e.id === -1 && g.copters.length && !e.pop) heatUp(e.x, e.y, e.z, 0.9, 3);
     if (e.type === 'shot') {
@@ -3831,7 +3835,7 @@ function react(events, playing) {
       sound.parry([e.id, e.o].includes(seat) ? +playing : near(e.x, e.z), !!e.saw, light);
       for (let i = 0; i < (e.saw ? 16 : 11); i++) bits.push({ x: e.x, y: e.y, z: e.z, vx: (Math.random() - 0.5) * 9, vy: 1 + Math.random() * 5, vz: (Math.random() - 0.5) * 9, spin: Math.random() * TAU, life: 0.35 + Math.random() * 0.2, tint: light ? [0.6, 1, 1] : i % 3 ? [1, 0.8, 0.3] : [1, 1, 0.9], size: 0.12, plain: 1 });
       if ([e.id, e.o].includes(seat) && e.id !== e.o) { swing = Math.min(swing, 0.25); recoil(0.8, 0.02, 0, ''); }
-    } else if (['streak', 'rush', 'ended'].includes(e.type) && playing && e.id !== seat && e.who !== seat && !(e.n >= 7 && e.type === 'streak') && folk(g).length > 16) { /* in a crowd somebody always has one: only yours, and the great ones */
+    } else if (['streak', 'rush', 'ended'].includes(e.type) && (fly || (e.id !== seat && e.who !== seat))) { /* only our own are called out */
     } else if (e.type === 'streak') { if (playing && !events.some((o) => o.type === 'rush' && o.id === e.id)) shout(who, e.n); } else if (e.type === 'rush') { if (playing) shout(who, 'dayum'); } else if (e.type === 'ended') {
       if (playing) tell(`${label(who)} ended ${e.who === seat ? 'your' : `${g.ents[e.who].name}’s`} streak of ${e.n}`);
     } else if (e.type === 'six') { if (playing) sixNews(e); } else if (e.type === 'wave') { if (playing) waveNews(e); } else if (e.type === 'bite') {
@@ -4183,6 +4187,7 @@ function night(menu) {
 }
 // ---------- infrared, from behind the copter's gun ----------
 const MOON = [2.25, 0, 0, 0], PITCH = [2.25, 1, 0, 0],  GREEN = [2.45, 0, 0, 0]; // the last: through a night scope
+const letOff = new Map(); // id → when somebody last fired anything, for their hands when we look through their eyes
 const firing = new Map(); // who has just fired, for the light of it at night: id → { t, k }
 let lamps = null; // where they hang on this arena: { map, list: [[x, y, z]] }
 /** Lamps for the night: over the places cod come back to and the golden cod, not too close together. */
@@ -4257,6 +4262,7 @@ function draw() {
   const mix = (a, b) => a + (b - a) * f;
   const me = self();
   const menu = demo(), followed = !menu && fly ? g.ents[fly.on] : null, cam = (!menu && watched()) || (followed && fly.eyes && !followed.dead ? followed : me);
+  const theirs = !menu && cam !== me ? cam : null; // whose hands we see instead of ours
   const talking = !menu && partying() && cutscene(g) && !g.winner, dark = !g.map.night && !!(menu ? rules.dark && !net : g.rules.dark), club = g.map.night ? night(menu) : dark ? (!menu && cam === me && scoped && zoom > 0.75 && gunOf(me)?.nv ? GREEN : (menu ? rules.dark : g.rules.dark) === 2 && !fly ? used2dark(me) : MOON) : g.wave && !menu ? [2, 0.35, 0, clock] : null; // zombies come at dusk
   const wide = aspect > 1 ? 1.12 : 2 * Math.atan(Math.tan(0.56) / aspect), fov = menu ? wide : 2 * Math.atan(Math.tan(wide / 2) * (1 - closer()) * rush());
   const tour = menu ? null : lookRound(me);
@@ -4765,9 +4771,19 @@ function draw() {
     const from = [0, -up, far];
     if (room > 50) gfx.draw(viewProjection(from, 0, 0, 0, 1, aspect, 0.5, 80), from, clock, { inked: [title], onTop: true, fog: 0, ink: 0.005 });
   } else if (tour) { /* no gun in the way */ } else if (me.tank && !me.dead && !fly) aimAt(me, fov);
-  else if (!me.dead && !talking && !(scoped && through(me) && (me.w === 8 || zoom > 0.75))) {
-    aimAt(me, fov);
-    // The gun: a cod, mouth forward. While reloading it gulps down a smaller one.
+  else if (theirs ? !theirs.dead && !theirs.tank && !theirs.zombie && !talking : !me.dead && !talking && !(scoped && through(me) && (me.w === 8 || zoom > 0.75))) {
+    if (!theirs) aimAt(me, fov);
+    drawHands(theirs ?? me, { aspect, aloftNow, dark, club, ...(theirs ? handling(theirs) : { seat, kick, flare, swing, zoom, bob }) });
+  }
+}
+/** How the hands of somebody we look through the eyes of move: from when we saw them fire, slap and walk. */
+function handling(e) {
+  const shot = clock - (letOff.get(e.id) ?? -9), slap = clock - (slaps.get(e.id) ?? -9);
+  return { seat: e.id, kick: Math.max(0, 1.2 - shot * 8), flare: Math.max(0, 1 - shot * 11), swing: Math.max(0, 1 - slap * 2.6), zoom: 0, bob: Math.hypot(e.vx, e.vz) > 1 ? clock * 6 : 0 };
+}
+/** What `me` holds, in front of our eyes: ours, or that of whoever we look through the eyes of. A cod, mouth forward. While reloading it
+ *  gulps down a smaller one. */
+function drawHands(me, { aspect, aloftNow, dark, club, seat, kick, flare, swing, zoom, bob }) {
     const gun = [];
     const up = !!me.ride, w = aloftNow || up ? 6 : me.w ?? 0, nest = up && !!rideOf(g, me)?.kind; // an MG cod, and not what is on a tank
     const load = !w && me.reload > 0 ? 1 - me.reload / 1.1 : 1;
@@ -4776,7 +4792,7 @@ function draw() {
     const hum = me.charge > 0 ? 1 - me.charge / chargeOf(me) : 0; // the railcod shakes and glows as it charges
     const jolt = () => (calm ? 0 : (Math.random() - 0.5) * 0.014 * hum);
     const gx0 = (aspect > 1 ? 0.3 : 0.17) + sway + jolt(), gy0 = -0.25 - dip * 0.05 + Math.abs(sway) * 0.6 + jolt() - swing * 0.12, gx = gx0, gy = gy0;
-    const hurt = gory ? (MAX_HP - me.hp) * 0.17 : 0, q = aloftNow || up ? 1 : fuss(me, w), lift = q < 1 ? Math.sin(Math.min(1, q * 1.15) * Math.PI) : 0; // q: being put together
+    const hurt = gory ? (MAX_HP - me.hp) * 0.17 : 0, q = aloftNow || up || me !== self() ? 1 : fuss(me, w), lift = q < 1 ? Math.sin(Math.min(1, q * 1.15) * Math.PI) : 0; // q: being put together
     if (w === 1) put(gun, [gx, gy, -0.95 + kick * 0.12], [0.07, 0.04 + kick * 0.12, -0.12], [0.15, 0.2, 1.4], me.deep && me.charge > 0 ? DEEPLY : [0.4, 0.86, 1], { wiggle: 0.08 + hum * 0.5, speed: 6 + hum * 50, flash: hum * 1.1 });
     if (w === 1 && q < 1) for (let i = 0; i < 3; i++) { const u = part(q, i * 0.18, 0.4 + i * 0.18), z = -1.95 + u * (0.95 - i * 0.3); for (let n = 0; n < 5; n++) { const a = (n / 5) * TAU + (1 - u) * 9 + i; put(gun, [gx - 0.03 + Math.cos(a) * 0.1, gy + 0.02 + Math.sin(a) * 0.12, z], [a, HALF_PI, 0], [0.045, 0.05, 0.13], [0.3, 0.75, 1], { flash: 0.1 + 0.25 * u, plain: 1 }); } } // rings slide on along the barrel, and light up
     const held2 = gunOf(me, w), swapping = held2 && me.cool > held2.every + 0.05 ? 1 - me.cool / held2.load : 1;
@@ -4879,7 +4895,6 @@ function draw() {
     ownGlass.set(front);
     const o = [0, 0, 0];
     gfx.draw(viewProjection(o, 0, 0, 0, touch ? 1.22 : 1, aspect, 0.05, 10), o, clock, { inked: [hand], glass: [ownGlass], onTop: true, fog: 0, ink: 0.006, club: aloftNow ? INFRARED : dark ? MOON : club && [2, club[1], 0, 0], hot: aloftNow ? COLD : dark ? LAMP : null });
-  }
 }
 
 /** Small white ones coming down all round us, wherever we go. Not where there is a roof. */

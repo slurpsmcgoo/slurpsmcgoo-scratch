@@ -37,7 +37,7 @@ export const LISTS = {
   drop: { name: 'The Night Drop', says: 'By parachute, to silence the guns. 1944', most: 64, dark: 1, of: [[{ mode: 'landing', cods: 64, hard: 1, friendly: 0, time: 10 }, ['morue']]] },
   terloo: { name: 'Codterloo', says: 'Codskets, codonets, and ground to take', most: 24, dark: 0, of: [[{ mode: 'sectors', cods: 24, time: 10, hard: 2, friendly: 1 }, ['trenches', 'seamount', 'caldera', 'fort', 'highlands', 'dunes', 'terraces', 'trench']]] },
   school: { name: 'Cod School', says: 'Answer cod questions to get guns', most: 10, dark: 0, of: [[{ mode: 'school', cods: 10, time: 15 }, TIGHT]] },
-  party: { name: 'Cod party', says: 'Fire on the beat. Experimental', most: 12, dark: 0, of: [[{ mode: 'party', cods: 12, song: 'techno' }, ['club']], [{ mode: 'party', cods: 12, song: 'breaks' }, ['club']]] },
+  party: { name: 'Cod party', says: 'Fire on the beat', most: 12, dark: 0, of: [[{ mode: 'party', cods: 12, song: 'techno' }, ['club']], [{ mode: 'party', cods: 12, song: 'breaks' }, ['club']]] },
 };
 // One game type at a time in ghillie suits, for whoever wants just that. kind: what to call it on the page of All Gilled Up.
 for (const [k, kind, rules, most = 16] of [['stash', 'Dead drop', { caps: 5, time: 15 }], ['teams', 'Team deathmatch', { goal: 50, time: 10 }], ['flag', 'Capture the cod', { caps: 3, time: 15 }], ['sectors', 'Sectors', { time: 10 }], ['bomb', 'Search and destroy', { cods: 12 }, 12], ['solo', 'Every cod for itself', { cods: 12, time: 10 }, 12], ['zombies', 'Zombies', {}, 8]]) LISTS[`gilled-${k}`] = { name: 'All Gilled Up', kind, says: kind, most, dark: 0, of: [[{ mode: k, ...(k === 'zombies' ? {} : { cods: 16 }), kits: 2, ...rules }, WILDS]] };

@@ -613,6 +613,7 @@ export function spawn(g, e) {
   Object.assign(e, { ...kit(g, e), broken: false, dazed: 0, mass: 0, ...(g.food || g.king ? { big: 1 } : {}), hunger: undefined, boat: 0, x: best[0], y, z: best[1], px: best[0], py: y, pz: best[1], vy: 0, vx: 0, vz: 0, hp: MAX_HP, dead: 0, shield: SHIELD, hurt: 0, pitch: 0, yaw: Math.atan2(best[0], best[1]), aim: null, seen: 0, think: 0, side: 1, field: null, goal: null });
   if (e.dummy) Object.assign(e, { yaw: Math.PI, shield: 0, armor: e.dummy.armor ?? 0, y: e.dummy.at[2] ?? y });
   e.off = false;
+  firstAgain(e);
   if (lamped(g, e)) e.torch ??= true; else e.torch = undefined;
   e.came = g.t;
   if (sea) { e.boat = seatFor(g, e, () => random(g)); ferry(g, e); Object.assign(e, { px: e.x, py: e.y, pz: e.z, yaw: Math.PI }); } else if (front(g)) e.yaw = e.team ? 0 : Math.PI;
@@ -1582,6 +1583,9 @@ export function toss(g, e, dir, power = 11.5) {
   g.events.push({ type: 'toss', id: e.id, nade: { ...n } });
   return n;
 }
+/** With none left of the kind in hand, the other kind is, if there is any. */
+function otherKind(g, e) { if (carries(g, e) && e.lo && !(e[e.second ? 'nades2' : 'nades'] > 0) && e[e.second ? 'nades' : 'nades2'] > 0) Object.assign(e, { second: e.second ? 0 : 1, flipped: !e.flipped }); } // flipped: not by choice, so the next life starts with the first again
+export function firstAgain(e) { if (e.flipped) Object.assign(e, { second: e.second ? 0 : 1, flipped: false }); }
 const BREAKS = [STICKY, CODOTOV]; // what stays where it lands, or is in pieces there
 /** What something thrown has met, if anything: { on } for a cod, or 100 and up for something to drive. */
 function meetsOne(g, n) {
@@ -2492,7 +2496,10 @@ export function act(g, e, input, dt, told = () => {}) {
   if (tank) { if (!g.guest) return board(g, e, tank); told('grab'); }
   if (lying) { if (!g.guest) swapGun(g, e, lying); told('grab'); }
   if (input.refill && refill(g, e)) told('refill');
-  if (input.toss && toss(g, e, dir)) told('toss', e.lo ? { o: e.second ? 1 : 0 } : undefined);
+  if (input.toss) {
+    const o = e.second ? 1 : 0; // as it is before the throw: with the last of one kind gone, the other is next
+    if (toss(g, e, dir)) { told('toss', e.lo ? { o } : undefined); otherKind(g, e); }
+  }
   if (input.slap && slap(g, e)) told('slap');
   if (input.blast && detonate(g, e)) told('blast');
   if (input.torch && torch(g, e)) told('torch', { on: +e.torch });
