@@ -4,7 +4,7 @@ import { WEAPONS } from './sim.js';
 /** Where each stretch of distance ends, in metres. The last goes on for ever. */
 export const BANDS = [4, 8, 14, 22, Infinity];
 export const bandOf = (d) => BANDS.findIndex((far) => d < far);
-const WITH = { shot: 0, rail: 1, deep: 1, rocket: 2, lob: 2, shell: 3, both: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9, musket: 10, codonet: 10, garand: 11, tommy: 12, karbine: 13, mp: 14, bow: 17 };
+const WITH = { shot: 0, rail: 1, deep: 1, rocket: 2, lob: 2, shell: 3, both: 3, plate: 4, zap: 5, mini: 6, smg: 7, snipe: 8, saw: 9, musket: 10, codonet: 10, garand: 11, tommy: 12, karbine: 13, mp: 14, bow: 17, shatter: 18 };
 /** Who fought: two people, somebody who beat a bot, or somebody who lost to one. */
 export const KINDS = ['p', 'b', 'l'];
 /** Do these rules say anything about the weapons? */

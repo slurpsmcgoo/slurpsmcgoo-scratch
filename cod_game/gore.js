@@ -30,6 +30,7 @@ export function manner(how, gun = null, cuts = false) {
   if (cuts || ['plate', 'saw', 'dart'].includes(how)) return 'plate';
   if (how === 'bow') return 'rail'; // spiked to a wall
   if (how === 'deep') return 'hole';
+  if (how === 'shatter') return 'zap'; // ice, so nothing wet: main.js has the pieces
   if (['rocket', 'keg', 'lob', 'salvo', 'tank', 'pop', 'charge', 'sticky', 'teller'].includes(how)) return 'rocket';
   if (['nade', 'codmore', 'codty'].includes(how)) return 'nade';
   if (how === 'shotgun') return 'shell';

@@ -25,9 +25,9 @@ import { HEADS, NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
 import { silly, sized } from './silly.js';
 import { evener } from './uneven.js';
 import { HOLE } from './salvo.js';
-import { firstAgain, PARRIED, resize, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeBy, paired, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { firstAgain, freeze, PARRIED, resize, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeBy, paired, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 79; // raise when the messages change
+export const VERSION = 80; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -351,6 +351,7 @@ export class Host {
       }
       const two = silly(g.rules, 'twins') ? 2 : 1;
       if (two === 2 && m.k === 'fire' && m.h === 0) e.hand = 1; // theirs was the one that costs something. The other way round, we go by our own count
+      if (e.frozen > 0.15) return; // solid
       // Messages bunch up on the way, so allow things that are a hair early.
       if (e.w === 6 && w === 6 && m.k === 'fire') { // so fast that being early can't be told from cheating: count them instead
         if (e.due > g.t) return;
@@ -482,7 +483,7 @@ export class Host {
 }
 
 /** Things a guest shows for itself without waiting for the host. */
-const OWN = ['load', 'shot', 'reload', 'toss', 'charge', 'rail', 'slap', 'scatter', 'break', 'zap', 'snipe', 'saw', 'press', 'torch'];
+const OWN = ['load', 'shot', 'reload', 'toss', 'charge', 'rail', 'slap', 'scatter', 'break', 'zap', 'frost', 'snipe', 'saw', 'press', 'torch'];
 
 /** Other people's shots reach us late. In a party they are shown on the note they were for. */
 const onBeat = (song, e, t) => { const w = { rail: 1, scatter: 3, zap: 5, shot: e.shot?.rocket ? 2 : e.shot?.plate ? 4 : e.shot?.mini ? 6 : 0 }[e.type]; return w === undefined ? t : song.noteBefore(w, t); };
@@ -580,7 +581,7 @@ export class Guest {
     if (e.type === 'ended') return seat(e.id) && seat(e.who) && Number.isInteger(e.n);
     if (e.type === 'spawn') return seat(e.id) && at(e) && Number.isFinite(e.yaw) && (e.y === undefined || Number.isFinite(e.y)) && Number.isInteger(e.life) && (e.boat === undefined || isSeat(e.boat)) && (e.chute === undefined || e.chute === 1);
     if (e.type === 'grade') return seat(e.id) && Number.isInteger(e.n) && e.n >= 0 && e.n <= 3 && (e.kind === undefined || isPick(e.kind));
-    if (e.type === 'six') return seat(e.id) && ['alarm', 'clear', 'lift', 'away'].includes(e.what);
+    if (e.type === 'six') return seat(e.id) && (['alarm', 'clear', 'lift', 'away'].includes(e.what) || (e.what === 'set' && !!this.g.tanks[e.tank] && e.s > 0 && e.s < 30));
     if (e.type === 'wave') return seat(e.id) && ['start', 'clear', 'lost'].includes(e.what) && Number.isInteger(e.n);
     if (e.type === 'copter') return seat(e.id) && ['give', 'call', 'gone', 'down', 'lies'].includes(e.what) && (e.what !== 'down' || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
     if (e.type === 'tank') return seat(e.id) && ['in', 'gun', 'seat', 'out', 'down', 'back'].includes(e.what) && !!this.g.tanks[e.tank] && (e.what !== 'seat' || this.g.tanks[e.tank].crew?.[e.seat] !== undefined) && (e.from === undefined || e.from === -1 || seat(e.from)) && (!['out', 'down'].includes(e.what) || ['x', 'y', 'z'].every((k) => Number.isFinite(e[k])));
@@ -595,6 +596,8 @@ export class Guest {
     if (e.type === 'flash') return seat(e.id) && at(e) && Number.isFinite(e.y) && Array.isArray(e.hit) && e.hit.length <= SEATS * 2 && e.hit.every((v, i) => (i % 2 ? v > 0 && v < 9 : seat(v)));
     if (['mine', 'hop'].includes(e.type)) return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.type === 'hop' || !!NADES[e.kind]?.mine);
     if (e.type === 'zap') return seat(e.id) && (e.to === -1 || seat(e.to)) && Number.isFinite(e.heat);
+    if (e.type === 'frost') return seat(e.id) && (e.to === -1 || seat(e.to)) && Number.isFinite(e.cold);
+    if (e.type === 'freeze') return seat(e.id) && seat(e.by);
     if (e.type === 'jink') return seat(e.id) && at(e) && Number.isFinite(e.y);
     if (e.type === 'chip') return seat(e.id) && at(e) && Number.isFinite(e.y) && (e.k === undefined || (e.k > 0.1 && e.k <= 1));
     if (e.type === 'clink') return at(e) && Number.isFinite(e.y);
@@ -812,6 +815,9 @@ export class Guest {
     if (e.type === 'fall') bringDown(g, e.n);
     if (e.type === 'chip') blow(g, e.x, e.y, e.z, false, e.k ?? CHUNK);
     if (e.type === 'zap' && e.to >= 0) Object.assign(g.ents[e.to], { heat: Math.max(0, Math.min(1, e.heat)), warm: 0.25 });
+    if (e.type === 'frost' && e.to >= 0) Object.assign(g.ents[e.to], { cold: Math.max(0, Math.min(1, e.cold)), chilled: 0.25 });
+    if (e.type === 'freeze') freeze(g, who, e.by);
+    if (e.type === 'six' && e.what === 'set') g.tanks[e.tank].fuse = g.t + e.s;
     if (e.type === 'gold' && mine) who.nades = Math.max(who.nades, g.rules.nades);
     if (e.type === 'streak' && mine) restock(g, who);
     if (e.type === 'pick' && mine) {
