@@ -24,9 +24,9 @@ import { boardable, board, cannon, change, climb, leave, liftOf, mount, outside,
 import { HOLE } from './salvo.js';
 import { NADES, byCode, cleanLoadout, isGun } from './arsenal.js';
 import { sized } from './silly.js';
-import { PARRIED, resize, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
+import { firstAgain, PARRIED, resize, lamped, bringDown, torch, pitch as black, bear, detonate, carries, crossOver, equip, holeOf, warOf, pickClass, BOUNCES, CHUNK, NAMES, RAM, SHELLED, WAR, WEAPONS, act, blastOn, blow, bury, call, strikeAt, chargeOf, createGame, dropFlag, dropKegs, empty, fire, copterOf, gunning, refill, flyNades, flyShots, give, heading, isPick, kindOf, kit, numberOf, offered, swapGun, push, rail, roofGun, handIn, reward, school, restock, shove, sitOut, slap, spawn, step, tick, toss, usable, hop, party, strike, alone, cutShort, touring } from './sim.js';
 
-export const VERSION = 76; // raise when the messages change
+export const VERSION = 77; // raise when the messages change
 export const SEATS = 64;
 const MOST_GUESTS = 7; // the host's phone sends everything to each of them
 export const DELAY = 0.1; // seconds guests see other cod in the past, at the least
@@ -826,6 +826,7 @@ export class Guest {
     if (e.type === 'spawn') { who.broken = false; who.path = []; }
     if (e.type === 'spawn') who.chute = front(g) && e.chute ? 1 : 0;
     if (e.type === 'spawn' && mine) {
+      firstAgain(who);
       const y = e.y ?? groundAt(g.map, e.x, e.z);
       Object.assign(who, { ...kit(g, who), x: e.x, y, z: e.z, px: e.x, py: y, pz: e.z, vx: 0, vy: 0, vz: 0, yaw: e.yaw, life: e.life, dead: 0, shield: 1.3, boat: (front(g) || six(g)) && e.boat ? e.boat : 0, grounded: !e.chute });
     }

@@ -33,7 +33,7 @@ export const ARMS = [
   { name: 'Tommy cod', says: 'Heavy, slow to change, and it hits like a door', kind: 'smg', old: true, clip: 30, spare: 5, every: 0.086, load: 2.6, speed: 285, hurt: [12, 34, 0.76, 0.38], hip: 0.042, aim: 0.0145, climb: 0.0028, kick: 0.9, noise: 'tommy' },
   { name: 'Codabiner 98', says: 'A bolt and five. One hit close by, two from further off', kind: 'sniper', old: true, clip: 5, spare: 7, every: 1.2, load: 2.7, speed: 760, hurt: [60, 140, 3.9, 3], hip: 0.12, aim: 0.0016, climb: 0, kick: 3.2, bolt: true, noise: 'karbine' },
   { name: 'MP Cod 40', says: 'Slow and steady. Easier to hold on somebody than anything new', kind: 'smg', old: true, clip: 32, spare: 5, every: 0.118, load: 2.2, speed: 380, hurt: [15, 40, 0.8, 0.5], hip: 0.032, aim: 0.0105, climb: 0.0018, kick: 0.7, noise: 'mp' },
-  { name: 'Codsket', says: 'One ball, and then nine seconds of loading. Slap with the codonet on it meanwhile. It was the best there was in 1815', kind: 'sniper', old: true, clip: 1, spare: 24, every: 0.5, load: 9, speed: 450, hurt: [28, 75, 5, 2.4], hip: 0.055, aim: 0.012, climb: 0, kick: 3.8, noise: 'musket', stab: true },
+  { name: 'Codsket', says: 'One ball, which is the end of anybody, and then nine seconds of loading. Slap with the codonet on it meanwhile. It was the best there was in 1815', kind: 'sniper', old: true, clip: 1, spare: 24, every: 0.5, load: 9, speed: 450, hurt: [300, 400, 12, 12], hip: 0.055, aim: 0.012, climb: 0, kick: 3.8, noise: 'musket', stab: true },
   { name: 'Codvolver', says: 'Six in the wheel, two to do the job. Do you feel plucky, cod?', kind: 'pistol', wheel: true, clip: 6, spare: 6, every: 0.36, load: 2.5, speed: 430, hurt: [26, 60, 2.3, 1.5], hip: 0.045, aim: 0.0045, climb: 0.009, kick: 2.6, noise: 'cannon' },
 ];
 /** Does it keep firing while the trigger is held? The others fire once for each pull. */
@@ -166,6 +166,8 @@ export function bars(gun) {
 export const LASTS = { [SMOKE]: 15, [PHOSPHOR]: 8, [DUST]: 16, [CODOTOV]: 7 }, WIDTH = { [SMOKE]: 5.2, [PHOSPHOR]: 3.4, [CODOTOV]: 3.2, [DUST]: 5.4 };
 /** How big a cloud is now: it swells for a second or so, and thins at the end. */
 export const cloudSize = (c, t) => { const age = t - c.t, all = LASTS[c.kind]; return age < 0 || age > all ? 0 : WIDTH[c.kind] * Math.min(1, 0.25 + age * 0.6) * Math.min(1, (all - age) / 2 + 0.3); };
+/** How it goes, to look at: [how wide it is, how much of its last three seconds is left, 1 to 0]. It keeps its width to the end, and fades. */
+export const cloudLook = (c, t) => { const age = t - c.t, all = LASTS[c.kind]; return age < 0 || age > all ? [0, 0] : [WIDTH[c.kind] * Math.min(1, 0.25 + age * 0.6), Math.min(1, (all - age) / 3)]; };
 /** Is there smoke between two places? */
 export function smoked(clouds, t, a, b) {
   for (const c of clouds) {

@@ -125,7 +125,7 @@ test('tattoos: kept through a change of colours, cleaned when they come from str
   assert.ok(TATTOOS.length === 25 && TATTOOS.length + BADGES <= 32 && INKS.length === 8 && SPOTS.length === 4, 'what gl.js has room for');
   for (const badge of [0, 1, 7]) { const [, , , v] = packSkin({ ...s, eyes: '#ffffff', pattern: 24 }, undefined, badge); assert.ok(Math.fround(v) === v && Math.floor((v - 2) / 2097152) === badge && (v - 2) % 64 === 24); }
 });
-test('dressed for the arena in Hard Tackle Box: its colours, a badge a side, and rags for whoever has a sniper rifle', () => {
+test('dressed for the arena in Hard Codern Warfare: its colours, a badge a side, and rags for whoever has a sniper rifle', () => {
   const seen = new Set();
   for (const m of MAPS) for (const n of [0, 1, 5]) { const s = camouflage(m, n, { tattoo: 3, ink: 1, spot: 0, build: 2, gear: 5 }); assert.deepEqual(cleanSkin(s), { ...cleanSkin(s), pattern: 22, gear: 0, tattoo: 3, build: 2 }); seen.add(s.body); }
   assert.ok(seen.size > 40);
@@ -139,6 +139,6 @@ test('dressed for the arena in Hard Tackle Box: its colours, a badge a side, and
   assert.ok(!drab(h) && !suited(h, h.ents[1]) && suited(make({}, 'corn'), h.ents[0]));
 });
 test('how many fish there are in the sea: every choice there is, multiplied', () => {
-  const all = (2n ** 24n) ** 5n * BigInt(PATTERNS.length * 5 * GEAR.length * FACES.length) * BigInt(FINISHES.length * BURSTS.length * BLADES.length * EDGES.length) * BigInt(24 * 8 * 4 + 1);
-  assert.equal(allCod(), all); assert.match(fishInTheSea(), /^\d(\.\d)?×10[⁰¹²³⁴⁵⁶⁷⁸⁹]{2}$/); assert.ok(all > 10n ** 47n);
+  const all = 2279381n ** 5n * BigInt(PATTERNS.length * 5 * GEAR.length * FACES.length) * BigInt(FINISHES.length * BURSTS.length * BLADES.length * EDGES.length) * BigInt(24 * 8 * 4 + 1);
+  assert.equal(allCod(), all); assert.match(fishInTheSea(), /^\d(\.\d)?×10[⁰¹²³⁴⁵⁶⁷⁸⁹]{2}$/); assert.ok(all > 10n ** 43n);
 });

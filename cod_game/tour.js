@@ -1,6 +1,7 @@
 // The look round before a match: a handful of views, one after another, for TOUR seconds, while everybody waits at their start.
 // Worked out on each device from the match as it stands. Pure.
 import { groundAt } from './maps.js';
+import { explain } from './rules.js';
 import { battle, homeward, letter } from './sectors.js';
 import { TOUR, allies, rayWorld, sitesOf, topAt } from './sim.js';
 import { usable } from './tank.js';
@@ -37,35 +38,30 @@ function crowd(g, list, from, most) {
   }
   return best;
 }
-/** What to show, in order: { at, a, far, high, say, small, tags: [[x, y, z, text, its class]] }. me: who is looking. */
-export function tourOf(g, me, title, kind) {
+/** What there is to do in this match, in a sentence or two. me: who is asking. */
+export const howTo = (g, me) => explain(g.rules, battle(g) ? 'middle' : g.bomb ? (me.team === g.bomb.attack ? 'attack' : 'defend') : me.team ? 'defend' : 'attack');
+/** What to show, in order: { at, a, far, high, tags: [[x, y, z, text, its class]] }. me: who is looking. Nothing is said about it: howTo is up all the while. */
+export function tourOf(g, me) {
   const { size } = g.map, out = [], near = (list, p = me) => [...list].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
   const here = g.ents.filter((e) => !e.off && !e.dead && !(e.zombie)), ours = here.filter((e) => e === me || (g.teams ? e.team === me.team : g.wave)), theirs = here.filter((e) => !allies(g, e, me) && e !== me);
   const tag = (s, text, up = 2.2) => [s.x, s.y + up, s.z, text], named = (e) => [e.x, e.y + 1.7, e.z, e === me ? 'You' : e.name, `name team${g.teams ? e.team : ''}`], home = g.teams ? homeward(g, me.team) : [0, 1], back = Math.atan2(home[0], home[1]);
   const wide = Math.min(70, size * 1.15);
-  out.push({ ...view(g, 0, 0, wide, wide * 0.62, back, 0), say: title, small: kind });
-  if (g.sectors.length) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: battle(g) ? 'The middle' : 'Sectors', small: battle(g) ? 'Take it, and hold it' : 'Hold more of them than the others', tags: g.sectors.map((s, i) => [s.x, s.y + 4, s.z, letter(i)]) });
-  if (g.flags.length) { const f = g.flags.find((q) => q.team !== me.team); out.push({ ...view(g, f.x, f.z, 9, 5, back + Math.PI), say: 'Their cod', small: 'Bring it home', tags: [tag(f, 'Their cod', 2.6)] }); }
-  if (g.stash) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Dead drop', small: 'Open the canister, then race to the next one' });
-  if (g.food) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Food Chain', small: 'Cod somebody and eat them to grow. Bigger is stronger but slower' });
-  if (g.king) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Juggernaut', small: 'The first to cod somebody is the juggernaut. Everyone else hunts them' });
-  if (g.crowd) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Spot the Cod', small: 'Eight players are hidden in the crowd. Cod the wrong one and you’re revealed' });
-  if (g.murk) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'Murk', small: 'You can’t see far. Rings show where others are' });
-  if (g.shoal) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), say: 'School Run', small: 'Cod you hit follow you. Take them to the ring to score' });
-  if (g.rally) out.push({ ...view(g, 0, 0, wide * 0.9, wide * 0.9, back, 0), say: 'The course', small: 'Points for gates, hits and spin-outs' });
-  if (g.haul) out.push({ ...view(g, 0, 0, wide * 0.8, wide * 0.8, back, 0), say: 'The Haul', small: 'Drive crates to your depots and stop the other team' });
-  if (g.bomb) { const s = sitesOf(g.map, 1 - g.bomb.attack), [a, b] = s; out.push({ ...view(g, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.max(16, Math.hypot(a[0] - b[0], a[1] - b[1])), 16, back, 0), say: 'Sites A and B', small: me.team === g.bomb.attack ? 'Plant the bomb at one of them' : 'Keep the bomb away from them', tags: s.map(([x, z], i) => [x, groundAt(g.map, x, z) + 2, z, 'AB'[i]]) }); }
+  out.push({ ...view(g, 0, 0, wide, wide * 0.62, back, 0) });
+  if (g.sectors.length) out.push({ ...view(g, 0, 0, wide * 0.7, wide * 0.75, back, 0), tags: g.sectors.map((s, i) => [s.x, s.y + 4, s.z, letter(i)]) });
+  if (g.flags.length) { const f = g.flags.find((q) => q.team !== me.team); out.push({ ...view(g, f.x, f.z, 9, 5, back + Math.PI), tags: [tag(f, 'Their cod', 2.6)] }); }
+  if (g.stash || g.food || g.king || g.crowd || g.murk || g.shoal || g.rally || g.haul) out.push({ ...view(g, 0, 0, wide * 0.8, wide * 0.8, back, 0) });
+  if (g.bomb) { const s = sitesOf(g.map, 1 - g.bomb.attack), [a, b] = s; out.push({ ...view(g, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.max(16, Math.hypot(a[0] - b[0], a[1] - b[1])), 16, back, 0), tags: s.map(([x, z], i) => [x, groundAt(g.map, x, z) + 2, z, 'AB'[i]]) }); }
   const tanks = g.tanks.filter(usable);
-  if (tanks.length) { const [t] = near(tanks); out.push({ ...view(g, t.x, t.z, 11, 5.5, t.hull + 0.7), say: g.ops ? 'Three guns' : tanks.length > 1 ? `${tanks.length} ${g.map.cars ? 'vehicles' : 'tanks'}` : 'A tank', small: g.ops ? (me.team ? 'Keep the Six away from them' : 'Get beside one to set a charge') : 'This one is nearest', tags: tanks.map((q) => tag(q, g.ops ? 'Gun' : 'Tank', g.ops ? 2.4 : 3.6)) }); }
+  if (tanks.length) { const [t] = near(tanks); out.push({ ...view(g, t.x, t.z, 11, 5.5, t.hull + 0.7), tags: tanks.map((q) => tag(q, g.ops ? 'Gun' : 'Tank', g.ops ? 2.4 : 3.6)) }); }
   const [copter, salvo] = ['copter', 'salvo'].map((k) => g.picks.find((s) => s.kind === k));
-  if (copter || salvo) { const both = [copter, salvo].filter(Boolean), s = copter ?? salvo; out.push({ ...view(g, s.x, s.z, 13, 9, back), say: copter ? 'Cod copter' : 'Artillery', small: g.wave && copter ? 'Lands here after every third wave' : copter && salvo ? 'Lands here now and then. Artillery off to the side' : 'Turns up here now and then', tags: both.map((q) => tag(q, NAMES[q.kind])) }); }
+  if (copter || salvo) { const both = [copter, salvo].filter(Boolean), s = copter ?? salvo; out.push({ ...view(g, s.x, s.z, 13, 9, back), tags: both.map((q) => tag(q, NAMES[q.kind])) }); }
   const guns = near(g.picks.filter((s) => !(s.wait > 0) && ['rocket', 'rail', 'snipe', 'mini', 'shell', 'zap'].includes(s.kind)));
   const inView = guns.slice(0, 12).sort((a, b) => (b.kind === 'rocket') - (a.kind === 'rocket')).map((s) => [s, view(g, s.x, s.z, 8, 4.5, back)]).find(([, v]) => v.far > 6); // not one with a roof over it
-  if (inView) { const [s, from] = inView; out.push({ ...from, say: NAMES[s.kind], small: 'One of the nearest to you', tags: near(g.picks, s).filter((q) => !(q.wait > 0) && Math.hypot(q.x - s.x, q.z - s.z) < 30).slice(0, 5).map((q) => tag(q, NAMES[q.kind], 1.8)), spare: true }); }
+  if (inView) { const [s, from] = inView; out.push({ ...from, tags: near(g.picks, s).filter((q) => !(q.wait > 0) && Math.hypot(q.x - s.x, q.z - s.z) < 30).slice(0, 5).map((q) => tag(q, NAMES[q.kind], 1.8)), spare: true }); }
   if (theirs.length) {
-    out.push({ ...crowd(g, g.teams ? theirs.filter((e) => e.team === theirs[0].team) : near(theirs).slice(0, 1), back, 18), say: g.teams ? 'The other side' : `${theirs.length} others`, small: g.teams ? `${theirs.length} cod` : 'Every one for itself', tags: theirs.map((e) => named(e)) });
+    out.push({ ...crowd(g, g.teams ? theirs.filter((e) => e.team === theirs[0].team) : near(theirs).slice(0, 1), back, 18), tags: theirs.map((e) => named(e)) });
   }
-  out.push({ ...crowd(g, ours, me.yaw, 16), say: ours.length > 1 ? 'Your side' : 'You', small: 'Get ready', tags: ours.map((e) => named(e)) });
+  out.push({ ...crowd(g, ours, me.yaw, 16), tags: ours.map((e) => named(e)) });
   while (out.length > MOST) out.splice(out.findIndex((s) => s.spare) >= 0 ? out.findIndex((s) => s.spare) : 1, 1);
   return out;
 }

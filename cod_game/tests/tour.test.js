@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAPS } from '../maps.js';
 import { Guest, Host } from '../online.js';
-import { cleanRules, standard } from '../rules.js';
+import { OPTIONS, cleanRules, oddities, standard } from '../rules.js';
 import { PICKS, TOUR, alone, createGame, cutShort, step, touring } from '../sim.js';
-import { NAMES, tourAt, tourOf } from '../tour.js';
+import { NAMES, howTo, tourAt, tourOf } from '../tour.js';
 
 const DT = 1 / 60, idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 const run = (g, s, input = {}) => { for (let i = 0; i < s * 60; i++) step(g, { ...idle, ...input }, DT); return g; };
@@ -34,13 +34,22 @@ test('only somebody alone with bots can skip it', () => {
 });
 test('the views: a few, all sound, on every arena in every mode, ending with your own side', () => {
   for (const m of MAPS) for (const mode of ['solo', 'teams', 'sectors', 'flag', 'bomb', 'zombies']) {
-    const g = createGame({ map: m.id, tour: true, rules: { mode, cods: 8 } }), list = tourOf(g, g.ents[0], m.name, mode);
+    const g = createGame({ map: m.id, tour: true, rules: { mode, cods: 8 } }), list = tourOf(g, g.ents[0]);
     assert.ok(list.length >= 2 && list.length <= 6, `${m.name} ${mode}: ${list.length}`);
-    assert.equal(list[0].say, m.name);
-    assert.match(list.at(-1).say, /^You/);
-    if (g.tanks.length && !(mode === 'bomb')) assert.ok(list.some((s) => /tank|vehicle/.test(s.say)), `${m.name} ${mode}`);
+    assert.ok(list.at(-1).tags.some((q) => q[3] === 'You') && list.every((q) => q.say === undefined));
+    if (g.tanks.length && !(mode === 'bomb')) assert.ok(list.some((s) => s.tags?.some((q) => q[3] === 'Tank')), `${m.name} ${mode}`);
     for (let t = 0; t <= TOUR; t += 0.5) { const { eye, yaw, pitch, i } = tourAt(list, t); assert.ok([...eye, yaw, pitch].every(Number.isFinite) && list[i] && Math.abs(pitch) < 1.4 && Math.abs(eye[0]) < m.size + 40 && Math.abs(eye[2]) < m.size + 40, `${m.name} ${mode} ${list[i].say} ${eye}`); }
   }
+});
+test('every mode says how it is won, and whatever is out of the ordinary is listed', () => {
+  for (const [mode] of OPTIONS[0].choices) if (mode !== 'landing') { // whose own words are on its map
+    const g = createGame({ map: mode === 'six' ? 'city' : mode === 'rally' || mode === 'haul' ? 'farm' : 'flats', tour: true, rules: { mode, cods: 8 } });
+    assert.match(howTo(g, g.ents[0]), /\.$/, mode);
+    assert.ok(!/undefined|NaN/.test(howTo(g, g.ents[0])), mode);
+    assert.deepEqual(oddities(g.rules), [], `${mode}: nothing odd about it`);
+  }
+  const odd = oddities(createGame({ rules: { mode: 'teams', gravity: 0.3, nades: 0, silly: 1 | 4 } }).rules);
+  assert.deepEqual(odd, [[false, 'Grenades: none'], [false, 'Gravity: moon'], [true, 'Big eyes'], [true, 'Long cod']]);
 });
 test('online: they all look round together, a second person stops it being skipped, and alone you may', () => {
   const start = (n) => {

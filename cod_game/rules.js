@@ -5,7 +5,7 @@ import { SILLY, gamey, sillies } from './silly.js';
 import { HELPERS } from './zombies.js';
 
 export const OPTIONS = [
-  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['stash', 'Dead drop'], ['haul', 'The Haul'], ['rally', 'Rally'], ['shoal', 'School Run'], ['food', 'Food Chain'], ['king', 'Juggernaut'], ['murk', 'Murk'], ['crowd', 'Spot the Cod'], ['party', 'Cod party (experimental)'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Cod School'], ['landing', 'Assault, 1944'], ['six', 'Cod Team Six']] },
+  { id: 'mode', name: 'Mode', normal: 'solo', choices: [['solo', 'Every cod for itself'], ['teams', 'Team deathmatch'], ['flag', 'Capture the cod'], ['sectors', 'Sector capture'], ['bomb', 'Search and destroy'], ['stash', 'Dead drop'], ['haul', 'The Haul'], ['rally', 'Rally'], ['shoal', 'School Run'], ['food', 'Food Chain'], ['king', 'Juggernaut'], ['murk', 'Murk'], ['crowd', 'Spot the Cod'], ['party', 'Cod party'], ['dinner', 'Microwave dinner'], ['zombies', 'Zombies'], ['school', 'Cod School'], ['landing', 'Assault, 1944'], ['six', 'Cod Team Six']] },
   { id: 'sides', name: 'Teams', normal: 2, choices: [[2, 'Two'], [3, 'Three'], [4, 'Four']] }, // in team matches and sector capture
   { id: 'song', name: 'Song', normal: 'techno', choices: SONGS.map((q) => [q.id, q.name]) },
   { id: 'caps', name: 'Captures to win', normal: 3, choices: [[1, '1'], [3, '3'], [5, '5'], [10, '10']] },
@@ -42,7 +42,7 @@ export const OPTIONS = [
   { id: 'tour', name: 'Show the arena first', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'hard', name: 'Hard Cod', normal: 0, choices: [[0, 'Off'], [1, 'On'], [2, 'Codterloo: codskets only']] }, // see HARD
-  { id: 'kits', name: 'Loadouts', normal: 0, choices: [[0, 'Normal'], [1, '1944: pick a class'], [2, 'Tackle box: pick your guns']] }, // what everybody has on C-Day, in other modes
+  { id: 'kits', name: 'Loadouts', normal: 0, choices: [[0, 'Normal'], [1, '1944: pick a class'], [2, 'Codern: pick your guns']] }, // what everybody has on C-Day, in other modes
   { id: 'silly', name: 'Silly modifiers', normal: 0, flags: SILLY.map((s) => s.name) }, // one bit each: silly.js
   { id: 'heavy', name: 'Allow in Hard Cod', normal: 0, choices: [[0, 'No cod copters or tanks'], [1, 'Cod copters'], [2, 'Tanks'], [3, 'Cod copters and tanks']] },
 ];
@@ -168,3 +168,24 @@ const usual = (rules, o) => rules[o.id] === o.normal || (!['cods', 'sides'].incl
 export const standard = (rules) => OPTIONS.every((o) => (o.id === 'silly' ? !gamey(rules.silly) : false) || ['mode', 'sides', 'tour', 'dark', 'bots'].includes(o.id) || usual(rules, o) || settled(rules, o.id));
 /** What differs from normal, in words. */
 export const describeRules = (rules, mode = true) => OPTIONS.filter((o) => (o.id === 'mode' ? rules.mode !== o.normal : !usual(rules, o)) && !settled(rules, o.id) && (mode || o.id !== 'mode')).map((o) => `${o.name}: ${said(o, rules[o.id])}`);
+const ORDINARY = ['mode', 'goal', 'caps', 'rounds', 'tickets', 'time', 'cods', 'bots', 'squad', 'foes', 'tour', 'song', 'sides', 'kits', 'silly']; // said elsewhere, or seen at once
+/** What is out of the ordinary in a match, for before it starts: [is it a silly one, in words]. */
+export const oddities = (rules) => [
+  ...OPTIONS.filter((o) => !ORDINARY.includes(o.id) && !usual(rules, o) && !settled(rules, o.id) && !(o.id === 'respawn' && (rules.kits || rules.mode === 'rally'))).map((o) => { const v = said(o, rules[o.id]); return [false, o.id === 'hard' ? (rules.hard === 2 ? 'Codskets only' : 'Hard Cod') : o.id === 'dark' ? v[0].toUpperCase() + v.slice(1) : o.id === 'arms' ? `Weapons: ${v}` : `${o.name}: ${v}`]; }),
+  ...SILLY.filter((_, i) => (rules.silly >> i) & 1).map((q) => [true, q.name]),
+];
+const ONE = (n, what, many = `${what}s`) => `${n} ${n === 1 ? what : many}`;
+/** What there is to do in a mode, in a sentence or two. side: for one side of a match, 'attack' or 'defend', or 'middle' where there is only that to hold. */
+export function explain(rules, side = '') {
+  const { mode, goal, caps, rounds } = rules, last = (n, what, many) => `First to ${ONE(n, what, many)} wins.`, team = `First team to ${ONE(goal, 'kill')} wins.`;
+  return {
+    solo: last(goal, 'kill'), teams: team, dinner: `Microwaves, sniper rifles and tanks. ${team}`, flag: `Steal their cod and bring it home. ${last(caps, 'capture')}`,
+    sectors: side === 'middle' ? 'Take the middle and hold it.' : 'Hold more sectors than they do and their tickets run out.',
+    bomb: `${{ attack: 'Plant the bomb at A or B.', defend: 'Keep the bomb away from A and B.' }[side] ?? 'One side plants the bomb at A or B. The other stops them.'} One life a round. ${last(rounds, 'round')}`,
+    stash: `Open the canister, then race to where the next one drops. ${last(caps, 'canister')}`, haul: `Drive crates to your depot. ${last(caps, 'crate')}`,
+    rally: 'Race round the course. Gates, hits and spin-outs all score.', shoal: 'Cod you hit follow you. Lead them to the ring to score.', food: 'Cod somebody and eat them to grow. Bigger is stronger, and slower.',
+    king: 'First to cod somebody becomes the juggernaut. Everyone else hunts them.', murk: 'You can’t see far. Rings show where others are.', crowd: 'Eight of these cod are players. Cod the wrong one and you’re revealed.',
+    party: 'Every gun is an instrument, and fires on the beat.', zombies: 'They keep coming. Hold out as long as you can.', school: `No guns until you answer three questions about cod. ${last(goal, 'kill')}`,
+    landing: 'One side storms the place line by line. The other holds on to it.', six: { attack: 'Blow up the three guns, then get out.', defend: 'Protect the three guns.' }[side] ?? 'A few against a garrison: blow up their three guns, then get out.',
+  }[mode] ?? '';
+}

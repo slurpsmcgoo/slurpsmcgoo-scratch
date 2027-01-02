@@ -73,7 +73,7 @@ for (const song of SONGS) {
   test(`${song.name}: ` + 'you can’t hurt yourself, and other rules can’t spoil it', () => {
     const g = createGame({ map: 'reef', rules: { mode: 'party', song: id, cods: 32, arms: 1, nades: 5, time: 3, goal: 5 } });
     assert.deepEqual([g.map.id, g.ents.filter((e) => !e.off).length, g.rules.arms, g.rules.nades, g.teams], ['club', 12, 123, 0, null]);
-    assert.deepEqual(describeRules(cleanRules({ mode: 'party', arms: 1, goal: 5, gravity: 0.3 })), ['Mode: cod party (experimental)', 'Gravity: moon']);
+    assert.deepEqual(describeRules(cleanRules({ mode: 'party', arms: 1, goal: 5, gravity: 0.3 })), ['Mode: cod party', 'Gravity: moon']);
     assert.deepEqual([g.map.kegs.length, g.ents[0].rockets], [0, 0]);
     for (const e of g.ents) if (e.id) e.off = true;
     g.ents[0].shield = 0;

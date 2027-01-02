@@ -30,3 +30,16 @@ export function tuft(list, x, z, ground, seed, { turn = 0, low = 0, over = null,
     strand(list, px, over ?? ground(px, pz), pz, (1.28 + luck(seed + i * 0.37) * 0.62) * (1 - d * 0.22) * (1 - low * 0.45), seed * 31 + i, seed + i * 0.2, weed);
   }
 }
+
+/** The suit on somebody who is no longer standing in it: strands all over a body, or what is left of one, hanging whichever way is down.
+ *  at, rot: as for `put`. long: of a whole cod, in metres. [a, b]: which part of it there is, from -0.5 at the nose to 0.5, and mid, where the middle of the piece is. */
+export function shroud(list, at, [yaw, pitch, roll], long, [a, b], mid, seed, w = PLAIN) {
+  const [cy, sy, cp, sp, cr, sr] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch), Math.cos(roll), Math.sin(roll)];
+  const back = [sy * cp, -sp, cy * cp], side = [cy, 0, -sy], up = [sy * sp, cp, cy * sp], n = Math.round(STRANDS * 0.9 * (b - a) + 4);
+  for (let i = 0; i < n; i++) {
+    const z = a + ((i + 0.5) / n) * (b - a), turn = i * 2.4 + luck(seed) * 6 + roll, c = Math.cos(turn), s = Math.sin(turn), fat = 0.13 * (1 - Math.abs(z + 0.12) * 1.3), tall = long * (0.3 + luck(seed + i * 0.37) * 0.2) * Math.min(w.tall, 1.2);
+    const out = [0, 1, 2].map((k) => side[k] * c * (cr + 0.001) + up[k] * s), d = out.map((v, k) => v * 0.75 + back[k] * (0.55 + luck(seed + i) * 0.4) + (k === 1 ? -0.3 : 0)), l = Math.hypot(...d) || 1, tint = w.tints[Math.floor(luck(seed * 31 + i) * w.tints.length)], v = 0.8 + luck(seed + i + 0.3) * 0.3;
+    for (let k = 0; k < 3; k++) d[k] /= l;
+    put(list, at.map((p, k) => p + long * (back[k] * (z - mid) + out[k] * fat) + d[k] * tall * 0.4), [Math.atan2(-d[0], -d[2]), Math.asin(Math.max(-1, Math.min(1, d[1]))), sr], [tall * 0.17 * w.wide, tall * 0.23 * w.wide, tall], tint.map((q) => q * v), { wiggle: 0.2, phase: seed + i, speed: 0.6, plain: 0.94 });
+  }
+}

@@ -19,7 +19,7 @@ export const FACES = ['Nothing', 'Ski goggles', 'Sunglasses', 'Corn cod pipe', '
 export const TATTOOS = ['Nothing', 'Anchor', 'Star', 'Mum', 'Skull', 'Lightning', 'Hook', 'Fishbone', 'Dagger', 'Compass', 'Ship’s wheel', 'Trident', 'Waves', 'Tribal', 'Web', 'Rose', 'Crown', 'Eight ball', 'Moon and stars', 'Tally', 'Barcode', 'Smile', 'Two fish', 'Cod for life', 'Sea snake'];
 export const INKS = [['Ink', '#14202e'], ['White', '#f6f6f2'], ['Red', '#c4212b'], ['Blue', '#1f5fd0'], ['Green', '#17804a'], ['Gold', '#eab021'], ['Pink', '#f04fa0'], ['Teal', '#19b8b0']];
 export const SPOTS = ['Flank', 'Cheek', 'Tail', 'All over'];
-/** The badges of the sides in Hard Tackle Box, and of each cod where there are none: shape and colour go together. */
+/** The badges of the sides in Hard Codern Warfare, and of each cod where there are none: shape and colour go together. */
 export const BADGES = 7;
 /** Finishes for the cod gun, and what it fires: name, colour, and how much it glows. The last one changes colour. */
 export const FINISHES = [['Cod', null], ['Copper', '#d9743a'], ['Mint', '#7fe0b4'], ['Midnight', '#34407f'], ['Bubblegum', '#ff86c4'], ['Ice', '#a8ecff', 0.25], ['Toxic', '#7dff3a', 0.35], ['Magma', '#ff5a1f', 0.4], ['Chrome', '#e4ebf2', 0.12], ['Gold', '#ffc72e', 0.25], ['Rainbow', '#ff5fae', 0.3],
@@ -81,9 +81,11 @@ const isColour = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const within = (v, list) => (Number.isInteger(v) && v >= 0 && v < list.length ? v : 0);
 /** The tattoo, the gun's finish, the burst and the glasses, left out when there is none. They stay when the colours change. */
 export const extras = (from) => { const gun = within(from?.gun, FINISHES), burst = within(from?.burst, BURSTS), face = within(from?.face, FACES), blade = within(from?.blade, BLADES), edge = within(from?.edge, EDGES), tattoo = within(from?.tattoo, TATTOOS), ink = within(from?.ink, INKS), spot = within(from?.spot, SPOTS); return { ...(tattoo ? { tattoo, ...(ink ? { ink } : {}), ...(spot ? { spot } : {}) } : {}), ...(gun ? { gun } : {}), ...(burst ? { burst } : {}), ...(blade ? { blade } : {}), ...(edge ? { edge } : {}), ...(face ? { face } : {}) }; };
-/** How many different cod there can be: five colours of 16,777,216 each, times everything else that can be picked. A tattoo has an ink and a place; no tattoo has neither. */
-export const allCod = () => 2n ** (24n * BigInt(COLOURS.length)) * [PATTERNS, BUILDS, GEAR, FACES, FINISHES, BURSTS, BLADES, EDGES].reduce((n, l) => n * BigInt(l.length), 1n) * BigInt(1 + (TATTOOS.length - 1) * INKS.length * SPOTS.length);
-/** The same, short enough to read: 1.1×10⁴⁸. */
+/** About how many colours people can tell apart: Pointer and Attridge, 1998. A screen has 16,777,216 numbers for them, but most of those look the same as the next. */
+const SEEN = 2279381n;
+/** How many different cod there can be, to look at: five colours, times everything else that can be picked. A tattoo has an ink and a place; no tattoo has neither. */
+export const allCod = () => SEEN ** BigInt(COLOURS.length) * [PATTERNS, BUILDS, GEAR, FACES, FINISHES, BURSTS, BLADES, EDGES].reduce((n, l) => n * BigInt(l.length), 1n) * BigInt(1 + (TATTOOS.length - 1) * INKS.length * SPOTS.length);
+/** The same, short enough to read: 5.1×10⁴³. */
 export function fishInTheSea() { const s = String(allCod()), lead = Math.round(Number(s.slice(0, 3)) / 10) / 10; return `${lead}×10${[...String(s.length - 1)].map((d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]).join('')}`; }
 /** The name of a level's reward. */
 export const rewardName = ([, part, i]) => ({ gun: `${FINISHES[i]?.[0]} cod gun`, burst: `${BURSTS[i]?.[0]} when you cod someone`, gear: GEAR[i], face: FACES[i], blade: BLADES[i]?.name, edge: `${EDGES[i]?.name} blade`, pattern: `${PATTERNS[i]} pattern` })[part];
