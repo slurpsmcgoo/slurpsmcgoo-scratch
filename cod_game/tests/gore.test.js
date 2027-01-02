@@ -72,3 +72,11 @@ test('a juggernaut has room for many holes, each the size the bullet makes, and 
   assert.equal(large.harm.count(1), EACH); assert.ok(large.harm.kinds(1).every((k) => k === THROUGH)); assert.ok(Math.abs(large.harm.data[large.harm.row(1) * EACH * 4 + 2] * dims[2] - r1) < 1e-6, 'the same width in metres');
   large.clear(); for (let i = 0; i < 12; i++) large.hit(big, 'slap', 0.3, 1.6, 0, -1, 0, [1, 1, 1], [1, 1, 1], 1, undefined, { dims, mid: 1.4, cuts: true }); assert.ok(large.harm.kinds(1).includes(SLICE) && !large.harm.tailless(1));
 });
+
+test('a gilled suit stays on a body, and on each piece of one', () => {
+  const weed = { tints: [[0.3, 0.4, 0.2], [0.5, 0.5, 0.2]], tall: 1, wide: 1, suit: [0.3, 0.3, 0.2] };
+  for (const how of ['shot', 'huge', 'plate', 'nade']) {
+    const drawn = (suit) => { const gore = createGore(); gore.kill({ ...cod }, how, 0, 1, [0.3, 0.3, 0.2], how === 'shot' ? 9 : 1, suit ? { suit: weed, build: 0 } : null); const list = []; gore.draw(list, [], []); return list.length / 24; };
+    assert.ok(drawn(true) > drawn(false) + 12, how);
+  }
+});

@@ -2,7 +2,7 @@
 """Films the intro. From cod_game/:
 
   python3 film/make.py setup              a copy of the game to film, the title font and the sounds
-  python3 film/make.py try pin 3 17 40    quick look: those frames of a shot, side by side in try.jpg
+  python3 film/make.py try pin 3 17 40    quick look: those frames of a shot, side by side in try.jpg (or several: try pin:3,17 slice:20)
   python3 film/make.py render pin slice   film those shots in full (no names: every shot not filmed yet)
   python3 film/make.py build              words, sound and cut: writes intro.mp4, and storyboard.jpg
 
@@ -42,8 +42,9 @@ save('SLAP', V.SLAP); save('DAYUM', V.DAYUM);'''], check=True)
 
 
 def source(name):
-    js = open(f'{HERE}/shots/{name}.js').read()
-    return (open(f'{HERE}/shots/_scene.js').read() if js.startswith('// @scene') else '') + js
+    """A shot, after the file it says it starts from, if it does: // @scene is shots/_scene.js."""
+    js = open(f'{HERE}/shots/{name}.js').read(); first = js.split('\n', 1)[0]
+    return (open(f'{HERE}/shots/_{first[4:].strip()}.js').read() if first.startswith('// @') else '') + js
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -66,11 +67,13 @@ async def film(jobs):
             await p.add_script_tag(url='/rig.js', type='module'); await p.wait_for_function('!!window.F')
             shutil.rmtree(out, ignore_errors=True); os.makedirs(out); began = time.time()
             await p.evaluate("()=>{window.CAM=window.SCENE=window.EACH=null;window.NOGUN=true}")
-            await p.evaluate('async()=>{' + source(name) + '\n}')
+            try: await p.evaluate('async()=>{' + source(name) + '\n}')
+            except Exception as x: print(f'{name}: {str(x)[:500]}', flush=True); await p.context.close(); continue
             for i in range(frames):
                 d = await p.evaluate("([i,step,want])=>{window.EACH?.(i*step,i);if(window.BUMP){window.BUMP=false;FILMUPD(1/60)}const n=step*(window.RATE?.(i*step)??1);if(!want){FILMUPD(n);return ''}FILMSTEP(n);return document.querySelector('#view').toDataURL('image/jpeg',.95)}", [i, 1 / FPS, i in keep])
-                if d: open(f'{out}/{i:04d}.jpg', 'wb').write(base64.b64decode(d.split(',')[1]))
-            print(f'{name}: {len(keep)} frames in {time.time() - began:.0f} s', *wrong[:2], flush=True)
+                if d and await p.evaluate('!!window.PAGE'): await p.screenshot(path=f'{out}/{i:04d}.jpg', type='jpeg', quality=95)  # the shot wants the page too, not only what is drawn on the canvas
+                elif d: open(f'{out}/{i:04d}.jpg', 'wb').write(base64.b64decode(d.split(',')[1]))
+            print(f'{name}: {len(keep)} frames in {time.time() - began:.0f} s', *wrong[:2], await p.evaluate('window.say') or '', flush=True)
             await p.context.close()
         await b.close()
 
@@ -88,10 +91,10 @@ def build():
     run = [subprocess.Popen([sys.executable, f'{HERE}/titles.py', str(a), str(b), out]) for a, b in ((0, half), (half, n))]
     if any(r.wait() for r in run): sys.exit(1)
     subprocess.run([sys.executable, f'{HERE}/sound.py'], check=True)
-    pics = ['-framerate', str(FPS), '-i', f'{out}/%05d.jpg']; code = ['-c:v', 'libx264', '-preset', 'slower', '-b:v', '1420k', '-maxrate', '2600k', '-bufsize', '5200k', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-g', '90']
+    pics = ['-framerate', str(FPS), '-i', f'{out}/%05d.jpg']; code = ['-c:v', 'libx264', '-preset', 'slower', '-b:v', '1080k', '-maxrate', '2400k', '-bufsize', '4800k', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-g', '90']
     ff = ['ffmpeg', '-y', '-v', 'error']; log = ['-passlogfile', f'{WORK}/pass']
     subprocess.run([*ff, *pics, *code, '-pass', '1', *log, '-an', '-f', 'mp4', os.devnull], check=True)
-    subprocess.run([*ff, *pics, '-i', f'{WORK}/mix.wav', *code, '-pass', '2', *log, '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-shortest', f'{GAME}/intro.mp4'], check=True)
+    subprocess.run([*ff, *pics, '-i', f'{WORK}/mix.wav', *code, '-pass', '2', *log, '-c:a', 'aac', '-b:a', '112k', '-movflags', '+faststart', '-shortest', f'{GAME}/intro.mp4'], check=True)
     board = [(f'{out}/{at + int(length * q):05d}.jpg', f'{(at + int(length * q)) / FPS:.1f} s {name}') for name, at, length, _ in cuts() for q in ((.12, .3, .5, .7, .92) if length > 150 else (.3, .75))]
     sheet(board, f'{HERE}/storyboard.jpg', 6, 300, 169)
     print(f'{os.path.getsize(f"{GAME}/intro.mp4") / 1e6:.1f} MB')
@@ -101,8 +104,9 @@ if __name__ == '__main__':
     what, names = (sys.argv[1] if len(sys.argv) > 1 else ''), sys.argv[2:]
     if what == 'setup': setup()
     elif what == 'try' and names:
-        keep = [int(v) for v in names[1:]] or [3, 15, 30, 45]; copy_game(); out = f'{WORK}/try'
-        asyncio.run(film([(names[0], max(keep) + 1, keep, out)])); sheet([(f'{out}/{i:04d}.jpg', f'{names[0]} {i}') for i in keep], f'{WORK}/try.jpg'); print(f'{WORK}/try.jpg')
+        if ':' not in names[0]: names = [f'{names[0]}:{",".join(names[1:]) or "3,15,30,45"}']
+        want = [(n, [int(v) for v in f.split(',')]) for n, f in (q.split(':') for q in names)]; copy_game()
+        asyncio.run(film([(n, max(k) + 1, k, f'{WORK}/try/{n}') for n, k in want])); sheet([(f'{WORK}/try/{n}/{i:04d}.jpg', f'{n} {i}') for n, k in want for i in k if os.path.exists(f'{WORK}/try/{n}/{i:04d}.jpg')], f'{WORK}/try.jpg'); print(f'{WORK}/try.jpg')
     elif what == 'render':
         done = lambda n, l: os.path.isdir(f'{WORK}/shots/{n}') and len(os.listdir(f'{WORK}/shots/{n}')) >= l
         jobs = [(n, s + l, range(s, s + l), f'{WORK}/shots/{n}') for n, _, l, s in cuts() if (n in names if names else not done(n, l))]

@@ -9,7 +9,8 @@ SWAPS = [
     ("  else if (!me.dead && !talking && !(scoped && through(me)", "  else if (!me.dead && !talking && !window.NOGUN && !(scoped && through(me)"),
     ("function draw() {\n", "function draw() {\n  if (window.SCENE) return window.SCENE(canvas.width = 1280, canvas.height = 720, clock);\n"),
     ("const w = Math.round(innerWidth * quality), h = Math.round(tall * quality);", "const w = 1280, h = 720;"),
-    ("window.__cod = {", "window.__film = { gfx, put, title, aloft, solid, dress, rgb, packSkin, writeTitle, viewProjection, enter, TINTS, drawBlade, rifle, BUILDS, get clock() { return clock; } };\nwindow.__cod = {"),
+    ("window.__cod = {", "window.__film = { gfx, put, title, aloft, solid, dress, rgb, packSkin, writeTitle, viewProjection, enter, TINTS, drawBlade, rifle, BUILDS, streaks, openArms, showArms, edit, onwards, reply, set lo(v) { lo = v; }, set tray(v) { tray = v; }, get study() { return study; }, modernGun, get clock() { return clock; } };\nwindow.__cod = {"),
+    ("  if (dark && g.map.front?.lights) drawLights(", "  window.EXTRA?.(list, glassy, clock);\n  if (dark && g.map.front?.lights) drawLights("),
 ]
 
 def apply(text):

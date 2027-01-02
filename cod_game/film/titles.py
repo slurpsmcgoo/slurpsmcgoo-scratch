@@ -26,22 +26,29 @@ def scoped(im):
         for k in range(1,5): d.line((W/2-10,360+k*40,W/2+10,360+k*40),fill=(5,9,13,235),width=2)
         d.ellipse((W/2-3,357,W/2+3,363),fill=(225,50,40,255))
     im.alpha_composite(scope)
+def sighted(im):
+    d=ImageDraw.Draw(im);c=(235,240,235,255);x,y=W/2,H/2
+    for a,b in [((x-90,y),(x-22,y)),((x+22,y),(x+90,y)),((x,y+22),(x,y+70))]: d.line((*a,*b),fill=c,width=3)
+    for q in (-1,1):
+        for r in (-1,1): d.line((x+q*230,y+r*150,x+q*190,y+r*150),fill=c,width=3);d.line((x+q*230,y+r*150,x+q*230,y+r*115),fill=c,width=3)
+    d.rectangle((x-3,y-3,x+3,y+3),fill=c)
 def frame(n,name,at,i,skip):
     t=(at+i)/30;src=f'{WORK}/shots/{name}/{skip+i:04d}.jpg';im=Image.open(src).convert('RGB')
     if at>=343 and i<7 and name not in('logo',):
         z=1+.07*(1-ease(i/7));w,h=W/z,H/z;im=im.resize((W,H),Image.BICUBIC,box=((W-w)/2,(H-h)/2,(W+w)/2,(H+h)/2))
+    if name=='kit': im=im.crop((60,0,1280,686)).resize((W,H),Image.LANCZOS)
     im=im.convert('RGBA')
-    if name=='scope': scoped(im)
-    if name=='deep' and i<15: im=Image.blend(Image.new('RGBA',im.size,(4,18,28,255)),im,i/15)
-    if name=='ramp' and i<5: im=Image.blend(Image.new('RGBA',im.size,(0,0,0,255)),im,i/5)
+    if name=='field': scoped(im)
+    if name=='copterin': sighted(im)
+    if name=='life' and i<15: im=Image.blend(Image.new('RGBA',im.size,(4,18,28,255)),im,i/15)
     if name=='dress':
         u=i/172;lv=min(100,1+int(99*ease(u*1.06)));who=[q for l,q in TL if l<=lv][-1];word=WARDROBE[min(2,i//57)]
         j=i%57 if i<114 else i-114;text(im,word,100,612,'big',1,1+.25*(1-ease(j/5)));text(im,f'Level {lv}: {who}',54,80,'gold',1,1)
-    for a,b,s,size,y,k in TX:
+    for a,b,s,size,y,k,*x in TX:
         if a<=t<b:
             u=t-a
-            if k=='cap': text(im,s,size,y,k,min(1,u/.25,(b-t)/.15 if b<END else 1),1)
-            else: text(im,s,size,y,k,1,1+.3*(1-ease(u/.17)))
+            if k=='cap': text(im,s,size,y,k,min(1,u/.25,(b-t)/.15 if b<END else 1),1,*x)
+            else: text(im,s,size,y,k,1,1+.3*(1-ease(u/.17)),*x)
     if t>END-.4: im=Image.blend(Image.new('RGBA',im.size,(4,18,28,255)),im,max(0,(END-t)/.4))
     return im.convert('RGB')
 if __name__=='__main__':

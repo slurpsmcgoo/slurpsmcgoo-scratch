@@ -1,38 +1,12 @@
+// The Codder of Doom, and what a couple of rockets take out of it.
 const g = F.stage({ map: 'arena', rules: { mode: 'solo', cods: 10, gold: 0, kegs: 0, armor: 0, pads: 0 }, need: 14, wide: 4 });
-let T0 = 0;
-const spots = [
-  [0.5, 0.12],
-  [-0.15, 0.18],
-  [0.15, -0.12],
-  [-0.5, 0.02],
-  [0.3, 0.25],
-];
+let T0 = 0; const { THROUGH, CRATER, HOLE } = F.H;
+window.RATE = (t) => (t > 0.5 && t < 1.5 ? 0.55 : 1);
 window.EACH = (s) => {
   T0 = s;
-  const e = F.put(1, 7, 0.3, 1.5 + Math.sin(s * 2) * 0.1, { big: 2.7, team: 1, w: 0 });
-  e.skin = { ...F.SK.THEMES[3][1], gear: 24 };
-  e.copter = false;
-  e.salvo = 0;
-  window.info = JSON.stringify([e.w, e.skin, Object.keys(e).filter((k) => e[k] === true)]);
-  F.put(2, 2.9, -2.6, -0.5, { w: 1, team: 0 });
-  F.put(3, 3.2, 2.9, 0.5, { w: 1, team: 0 });
-  spots.forEach((q, i) => {
-    if (s > 0.15 + i * 0.22)
-      F.once('r' + i, () => {
-        const by = 2 + (i % 2),
-          b = g.ents[by],
-          k = 2.7,
-          fx = -Math.sin(e.yaw),
-          fz = -Math.cos(e.yaw),
-          x = e.x + fx * q[0] * k,
-          y = e.y + 0.8 * k + q[1] * k,
-          z = e.z + fz * q[0] * k,
-          d = [x - b.x, y - b.y - 1, z - b.z],
-          l = Math.hypot(...d);
-        g.events.push({ type: 'rail', id: by, x: b.x, y: b.y + 1, z: b.z, tx: x + (d[0] / l) * 9, ty: y + (d[1] / l) * 9, tz: z + (d[2] / l) * 9 });
-        g.events.push({ type: 'splat', id: 1, by, shot: -1, hurt: true, x, y, z });
-        window.BUMP = true;
-      });
-  });
+  const e = F.put(1, 7, 0.3, 1.5 + Math.sin(s * 2) * 0.1, { big: 2.7, team: 1, w: 0 }); e.skin = { ...F.SK.THEMES[3][1], gear: 24 }; e.copter = false; e.salvo = 0;
+  F.put(2, 2.6, -3.4, -0.5, { w: 2, team: 0 }); F.put(3, 2.9, 3.4, 0.5, { w: 2, team: 0 });
+  const bite = (k, when, z, y, r) => { if (s > when) F.once(k, () => { const at = [e.x - Math.sin(e.yaw) * -z * 5.6, e.y + 0.8 * 2.7 + y * 5, e.z - Math.cos(e.yaw) * -z * 5.6]; F.boom(...at, 0); for (let i = 0; i < 5; i++) F.hit(1, -z * 2 + (i - 2) * 0.12, y * 2 + (i % 2) * 0.15, 2, { n: 12, blast: true }); for (const side of [1, -1]) F.C.gore.harm.add(1, r[0], { z, y, side }, r[1], 0.4, 24); }); };
+  bite('a', 0.45, 0.02, 0.01, [THROUGH, 0.13]); bite('b', 1.25, 0.2, 0.09, [CRATER, 0.16]); bite('c', 1.95, -0.16, 0.13, [CRATER, 0.12]);
 };
-window.CAM = () => F.cam([1.2 + T0 * 0.4, 0, 1.2], [7, 0.2, 2.3], 0.03, 1.2);
+window.CAM = () => F.cam([1.5 + T0 * 0.5, 0, 1.3], [7, 0.2, 2.2], 0.03 + Math.sin(T0 * 31) * 0.006, 1.15);

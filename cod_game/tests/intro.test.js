@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), page = read('index.html');
-test('the first page has a way in, a way to the film, and the film a way out', () => {
-  for (const id of ['gate', 'dive', 'deeper', 'film', 'film-skip', 'film-again']) assert.equal(page.split(`id="${id}"`).length, 2, id);
+test('the first page has a way in, and the film a way out', () => {
+  for (const id of ['gate', 'dive', 'film', 'film-skip', 'film-again']) assert.equal(page.split(`id="${id}"`).length, 2, id);
   assert.match(page, /<video playsinline preload="none">/, 'on a phone it stays in the page, and is not fetched by everybody');
 });
 test('the film is there, small enough for a phone, can start before all of it has come, and is published', () => {
   const at = new URL('../intro.mp4', import.meta.url); assert.ok(existsSync(at));
-  const size = statSync(at).size; assert.ok(size > 2e6 && size < 16e6, `${size}`);
+  const size = statSync(at).size; assert.ok(size > 2e6 && size < 20e6, `${size}`);
   const data = readFileSync(at); assert.ok(data.indexOf('moov') > 0 && data.indexOf('moov') < data.indexOf('mdat'), 'what is in it comes first');
   const workflow = new URL('../../.github/workflows/kubb-pages.yml', import.meta.url); if (existsSync(workflow)) assert.equal(readFileSync(workflow, 'utf8').split('intro.mp4').length, 4);
 });

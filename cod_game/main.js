@@ -20,10 +20,10 @@ import { around, floorAt, ownMap } from './dig.js';
 import { FELL, inside as beneath, storeysOf } from './fall.js';
 import { AMMO, bursts, createGore, manner } from './gore.js';
 import { bore } from './harm.js';
-import { createIntro } from './intro.js';
+import { createIntro, createShoal } from './intro.js';
 import { actionOf, AMMO as LOADS, CODMORE, FRAG, HOPPER, CODOTOV, KINDS_OF, SHOT, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
 import { inkPicture } from './ink.js';
-import { ragsOf, tuft } from './ghillie.js';
+import { ragsOf, shroud, tuft } from './ghillie.js';
 import { OPENING, REACH, beside, falling as dropFalls } from './deaddrop.js';
 import { BLADES, EDGES, drawBlade, lookOf as bladeLook } from './melee.js';
 import { isKing, KING } from './food.js';
@@ -528,17 +528,17 @@ function alongside(list, last, why) {
   if (why) tell(why);
 }
 // ---------- the first page, and the film (intro.js) ----------
+const shoal = gfx && createShoal(gfx);
 const intro = createIntro({ film: $('film'), video: $('film').querySelector('video'), skip: $('film-skip') }, { muted: () => !loud, volume: () => feel.sound / 100, over: () => { last = performance.now(); if (!document.body.classList.contains('loading')) $('play').focus({ preventScroll: true }); } });
-/** Two buttons before anything else, since browsers keep quiet until something is pressed. The first time, the film comes before the game. */
+/** One button before anything else, since browsers keep quiet until something is pressed. Then the film, and then the menu. */
 function gate() {
-  const seen = store('cod-intro') === '1' || calm;
   document.body.classList.add('gated'); $('gate').hidden = false;
-  if (!seen) intro.fetch();
+  if (store('cod-intro') !== '1' && !calm) intro.fetch(); // after the first time, only once it is asked for
   $('dive').focus({ preventScroll: true });
 }
+const gated = () => document.body.classList.contains('gated');
 const startCod = (film) => { document.body.classList.remove('gated'); $('gate').hidden = true; if (film) { store('cod-intro', '1'); sound.music(null); intro.play(); } };
-$('dive').addEventListener('click', () => startCod(store('cod-intro') !== '1' && !calm));
-$('deeper').addEventListener('click', () => startCod(true));
+$('dive').addEventListener('click', () => startCod(!calm));
 $('film-again').addEventListener('click', () => startCod(true));
 let backTo = goHome; // where Back and Done go: the lobby, or a page of the menu
 $('back').addEventListener('click', () => backTo());
@@ -3923,7 +3923,8 @@ const gun = gunOf(by), cuts = e.shot === -3 || (e.shot === -4 && by.w === 9) || 
         if (e.ward !== undefined && e.how !== 'zap' && !six(g)) gore.ward(who, e.ward);
         const b = blasts.at(-1), from = ['rocket', 'lob', 'nade', 'keg', 'salvo', 'tank', 'codmore', 'codty', 'charge', 'teller'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : d;
 const end = manner(e.how, ARMS[e.arm], clean), reach = end === 'plate' ? (e.edge || ((clean || e.how === 'saw') && who.id % 2) ? 1 : 0) : e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, way = e.how === 'rail' ? [e.dir[0], e.dir[2]] : end === 'plate' ? [Number(e.dx) || dx / d, Number(e.dz) || dz / d] : [dx / d, dz / d];
-        gore.kill(who, end, ...way, tint(e.id), reach, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
+const weeds = suited(g, who) && ragsOf(g.map); // a gilled suit stays on, whatever becomes of who is in it
+        gore.kill(who, end, ...way, weeds ? weeds.suit : tint(e.id), reach, weeds ? { suit: weeds, build: who.skin?.build ?? 0 } : who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
         if (e.how === 'rail') gore.smear(g.map, e.at, e.dir);
         if (e.how === 'zap') { feedCod(); continue; } // cooked: nothing wet about it
         if (e.how !== 'codonet' && (gore.level || end === 'plate' || end === 'squash' || bursts(end, reach))) sound.gore(e.id === seat ? +playing : near(who.x, who.z)); // that has a sound of its own
@@ -4061,7 +4062,7 @@ function update(dt) {
   kick = Math.max(0, kick - dt * 8);
   punch *= Math.exp(-dt * 9);
   flare = Math.max(0, flare - dt * 11);
-  sound.music(demo() && !document.body.classList.contains('gated') ? tuneful : null);
+  sound.music(demo() && !gated() ? tuneful : null);
   sound.wind(mode === 'play' && g.map.wind ? 1 : 0);
   const live = !!net?.playing && mode !== 'menu' && mode !== 'lobby'; // an online match never stops
   const stage = live ? net.g : g; // the one in a party, not the menu's
@@ -4514,8 +4515,9 @@ function draw() {
     const t = Math.min(1, (clock - p.t) / 0.12), gone = Math.min(1, Math.max(0, (12 - clock + p.t) * 2));
     const at = p.from.map((v, i) => v + (p.at[i] - v) * t);
     const shake = Math.max(0, 1 - (clock - p.t) * 1.6);
-    outfit(list, p.id, at, [p.yaw, -p.hang * t, 0], shape(p.id, gone), { bare: gory });
-    put(list, at, [p.yaw, -p.hang * t, 0], shape(p.id, gone), tint(p.id), { skin: paint(p.id), wiggle: shake * 1.6, speed: 34, row: p.row, wounds: gory ? (gore.level ? 0.75 : 0.3) : 0 });
+    const weeded = suited(g, g.ents[p.id]), turn = [p.yaw, -p.hang * t, 0];
+    if (weeded) shroud(list, at, turn, shape(p.id, gone)[2], [-0.42, 0.34], 0, p.id, weeds); else outfit(list, p.id, at, turn, shape(p.id, gone), { bare: gory });
+    put(list, at, turn, shape(p.id, gone), weeded ? weeds.suit : tint(p.id), { skin: weeded ? null : paint(p.id), wiggle: shake * 1.6, speed: 34, row: p.row, wounds: gory ? (gore.level ? 0.75 : 0.3) : 0 });
     // The spike: a long thin cod, right through the middle.
     put(list, at.map((v, i) => v - p.dir[i] * 0.45), [Math.atan2(-p.dir[0], -p.dir[2]), Math.asin(Math.max(-1, Math.min(1, p.dir[1]))), 0], [0.12 * gone, 0.16 * gone, 1.9 * gone], [0.45, 0.95, 1], { flash: 0.25 + shake * 0.6, wiggle: shake, speed: 40 });
   }
@@ -4941,6 +4943,7 @@ function gauge(now) {
 function frame(now) {
   requestAnimationFrame(frame); // first, so that one bad frame can't stop the game
   if (intro.on) { last = now; return sound.music(null); } // nothing of ours can be seen
+  if (gated()) { last = now; canvas.classList.add('tall'); return shoal.draw(Math.round(innerWidth * quality), Math.round((canvas.clientHeight || innerHeight) * quality), calm ? 20 : now / 1000); }
   gauge(now);
   const dt = Math.min(0.1, (now - last) / 1000 || 0);
   last = now;
