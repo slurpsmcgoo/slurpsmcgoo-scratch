@@ -3251,9 +3251,10 @@ let swung; // and with what
 const slaps = new Map(); // who is slapping → when they started
 /** Whoever a railcod catches flies to the wall and stays there. */
 function pin(e, { at, dir }) {
-  const back = 0.3 + 0.75 * Math.abs(Math.cos(e.yaw - Math.atan2(-dir[0], -dir[2]))) * (e.big ?? 1); // nose or tail first, it sticks out of the wall
+  const before = pinned.filter((p) => clock - p.t < 0.1 && Math.hypot(p.wall[0] - at[0], p.wall[1] - at[1], p.wall[2] - at[2]) < 0.3).length; // by the same spike: they are stacked along it
+  const back = before * 0.62 * (e.big ?? 1) + 0.3 + 0.75 * Math.abs(Math.cos(e.yaw - Math.atan2(-dir[0], -dir[2]))) * (e.big ?? 1); // nose or tail first, it sticks out of the wall
   if (gory) for (const side of [1, -1]) gore.harm.add(e.id, CRATER, { z: 0, y: 0.005, side }, 0.085); // torn open where the spike goes in, and where it comes out
-  pinned.push({ id: e.id, row: gory ? gore.harm.row(e.id) : 0, t: clock, from: [e.x, e.y + 0.8, e.z], at: at.map((v, i) => v - dir[i] * back), dir, yaw: e.yaw, hang: 0.25 + Math.random() * 0.5, wet: 0 });
+  pinned.push({ wall: at, id: e.id, row: gory ? gore.harm.row(e.id) : 0, t: clock, from: [e.x, e.y + 0.8, e.z], at: at.map((v, i) => v - dir[i] * back), dir, yaw: e.yaw, hang: 0.25 + Math.random() * 0.5, wet: 0 });
   if (pinned.length > 8) pinned.shift();
 }
 /** Someone took, dropped, returned or captured a team's cod. */

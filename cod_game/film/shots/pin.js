@@ -8,18 +8,13 @@ const W = (() => {
 window.info = String(W);
 let T0 = 0;
 window.RATE = (t) => (t > 0.5 && t < 1.9 ? 0.11 : 1);
+// three of them, which is what a Coddayum is, in a row before the wall
+const trio = [[1, 3.6, 7, 31, -0.95], [3, 5.2, 2, 7, 0.9], [4, 6.9, 5, 10, -0.7]];
 window.EACH = (s) => {
   T0 = s;
-  const e = F.put(1, W - 3.6 - Math.sin(s * 3) * 0.2, 0, -0.95 + Math.sin(s * 2) * 0.1, { team: 1 });
-  e.skin = { ...F.SK.THEMES[7][1], gear: 31 };
-  const b = F.put(2, W - 8.5, 0, 0, { w: 1, rails: 5, team: 0 });
-  if (s > 0.5)
-    F.once('r', () => {
-      F.S.rail(g, b, [-Math.sin(F.O.a), 0, -Math.cos(F.O.a)]);
-      e.fin = true;
-      e.out = e.dead = 60;
-      window.BUMP = true;
-    });
+  for (const [i, out, theme, gear, face] of trio) F.put(i, W - out - Math.sin(s * 3 + i) * 0.15, 0, face * 1.5 + Math.sin(s * 2 + i) * 0.1, { team: 1 }).skin = { ...F.SK.THEMES[theme][1], gear };
+  const b = F.put(2, W - 12, 0, 0, { w: 1, rails: 5, team: 0 });
+  if (s > 0.5) F.once('r', () => { F.S.rail(g, b, [-Math.sin(F.O.a), 0, -Math.cos(F.O.a)]); for (const [i] of trio) { const e = g.ents[i]; e.fin = true; e.out = e.dead = 60; } window.BUMP = true; });
 };
-window.CAM = () => F.cam([W - 4.2 + T0 * 0.3, 2.9 - T0 * 0.25, 1.15], [W - 2.0 + E0(T0) * 1.2, 0, 1.0], -0.04, 1.2);
+window.CAM = () => F.cam([W - 4.6 + T0 * 0.5, 4.1 - T0 * 0.35, 1.3], [W - 4.0 + E0(T0) * 2.3, 0, 0.95], -0.04, 1.2);
 window.E0 = (t) => F.ease((t - 0.5) * 2);

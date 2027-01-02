@@ -28,7 +28,7 @@ It needs Python with `playwright` (and its Chromium), `pillow`, `numpy` and `fon
 
 ## Storyboard
 
-The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, and from there every cut is on a kick, 1.43 s apart (`K(n)` in `cut.py`). The film skips parts of the song: `SONG` in `cut.py` says which beat plays when, and `FADES` where it goes down to black and silence and up again. The order is a hook, what there is to play, what is yours, C-Day on the drop at 1:20, what breaks and what is cod, and then, on the biggest drop, six quick kills and the microwave.
+The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, and from there every cut is on a kick, 1.43 s apart (`K(n)` in `cut.py`). The film skips 32 beats of the song, which goes round in eights, so that it stays in step: `SONG` in `cut.py` says which beat plays when, and `FADES` where it goes down to black and silence and up again. The order is a hook, what there is to play, what is yours, C-Day on the drop at 1:20, what breaks and what is cod, and then, on the song’s last phrase, seven quick kills and the microwave, which end where it does.
 
 | From | Shot | What happens | Words |
 |---|---|---|---|
@@ -37,7 +37,7 @@ The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, 
 | 0:11 | `jump` | Off a ledge with the cod gun, firing all the way down into a fight. |  |
 | 0:15 | `slice` | A codsaber, and a cod in two. | COLD COD STEEL |
 | 0:17 | `frag` | Slow motion: a frag between three cod. |  |
-| 0:20 | `pin` | Slow motion: a railcod carries a cod in a sombrero into the wall, and it stays there. | CODDAYUM! |
+| 0:20 | `pin` | Slow motion: one railcod takes three cod into the wall, and they stay there, one behind the other. | CODDAYUM! |
 | 0:22 | `modern` | An M4 Codbine in the mall. | CODERN WARFARE |
 | 0:24 | `crush` | A codtrack drives over four of them. |  |
 | 0:25 | `king` | Rockets take most of a juggernaut away. |  |
@@ -59,20 +59,21 @@ The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, 
 | 1:14 | `battle` | Sixty-four of them, tanks, rockets and all. | 64 COD. ONE POND. |
 | 1:17 | `ramp` | In the landing craft, heads down. The ramp falls on the drop, and we follow those who were aboard up the beach. |  |
 | 1:24 | `nestpov` | Behind the Cod 42, looking down at the same beach. |  |
-| 1:27 | `shelled` | The tallest house in the city, with cod on every floor and the roof, and artillery. | EVERYTHING BREAKS |
-| 1:31 | `c4` | Two C-Cods on a wall, and then no wall. |  |
-| 1:32 | `hole` | A rocket makes a new window beside somebody at the old one. |  |
-| 1:34 | `sawn` | Through a wall with a codsaw, to whoever was behind it. |  |
-| 1:35 | `plume` | Into a plume of smoke: cod. | SMOKE? COD. |
-| 1:37 | `gunzoom` | Into a rifle: cod. | GUN? COD. |
-| 1:38 | `brick` | Up to a wall. One of its own bricks wriggles out, turns into a cod and swims off. | BRICKS? TECHNICALLY STILL COD. |
-| 1:41 | `gorezoom` | A cod, a frag, and into one of the pieces: cod. | BITS OF COD? COD. |
-| 1:43 | `tankzoom` | Into a tank: cod. | TANK? STILL COD. |
-| 1:45 | `ksmg` | Silenced SMG. |  |
-| 1:46 | `kdouble` | Both barrels. |  |
-| 1:47 | `kplate` | A plate, and two halves. |  |
-| 1:48 | `krocket` | A rocket. |  |
-| 1:49 | `kbetty` | A bouncing codty. |  |
+| 1:25 | `shelled` | The tallest house in the city, with cod on every floor and the roof, and artillery. | EVERYTHING BREAKS |
+| 1:29 | `c4` | Two C-Cods on a wall, and then no wall. |  |
+| 1:30 | `hole` | A rocket makes a new window beside somebody at the old one. |  |
+| 1:32 | `sawn` | Through a wall with a codsaw, to whoever was behind it. |  |
+| 1:33 | `plume` | Into a plume of smoke: cod. | SMOKE? COD. |
+| 1:35 | `gunzoom` | Into a rifle: cod. | GUN? COD. |
+| 1:36 | `brick` | Up to a wall. One of its own bricks wriggles out, turns into a cod and swims off. | BRICKS? TECHNICALLY STILL COD. |
+| 1:39 | `gorezoom` | A cod, a frag, and into one of the pieces: cod. | BITS OF COD? COD. |
+| 1:41 | `tankzoom` | Into a tank: cod. | TANK? STILL COD. |
+| 1:42 | `ksmg` | Silenced SMG. |  |
+| 1:44 | `kdouble` | Both barrels. |  |
+| 1:45 | `kplate` | A plate, and two halves. |  |
+| 1:46 | `krocket` | A rocket. |  |
+| 1:47 | `kbetty` | A bouncing codty. |  |
+| 1:48 | `ksaw` | A codsaw, all the way through. |  |
 | 1:50 | `kmini` | The minigun, along a row. |  |
 | 1:52 | `zap` | The microwave, from behind it, until it is done. |  |
 | 1:54 | `logo` | The name, in cod. | Get codded. / Free in your browser. |
