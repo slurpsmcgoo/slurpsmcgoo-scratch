@@ -166,7 +166,7 @@ export function bars(gun) {
 export const LASTS = { [SMOKE]: 15, [PHOSPHOR]: 8, [DUST]: 16, [CODOTOV]: 7 }, WIDTH = { [SMOKE]: 5.2, [PHOSPHOR]: 3.4, [CODOTOV]: 3.2, [DUST]: 5.4 };
 /** How big a cloud is now: it swells for a second or so, and thins at the end. */
 export const cloudSize = (c, t) => { const age = t - c.t, all = LASTS[c.kind]; return age < 0 || age > all ? 0 : WIDTH[c.kind] * Math.min(1, 0.25 + age * 0.6) * Math.min(1, (all - age) / 2 + 0.3); };
-/** How it goes, to look at: [how wide it is, how much of its last three seconds is left, 1 to 0]. It keeps its width to the end, and thins out from the bottom. */
+/** How it goes, to look at: [how wide it is, how much of its last three seconds is left, 1 to 0]. It keeps its width to the end, and fades. */
 export const cloudLook = (c, t) => { const age = t - c.t, all = LASTS[c.kind]; return age < 0 || age > all ? [0, 0] : [WIDTH[c.kind] * Math.min(1, 0.25 + age * 0.6), Math.min(1, (all - age) / 3)]; };
 /** Is there smoke between two places? */
 export function smoked(clouds, t, a, b) {

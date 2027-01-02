@@ -166,6 +166,7 @@ function finest() {
 finest();
 
 const floor = gfx?.rough(false), big = gfx?.rough(), small = gfx?.bricks(), crowd = gfx?.fine(true), aloft = gfx?.fine(true), hand = gfx?.fine(true), glass = gfx?.fine(true), faint = gfx && Object.assign(gfx.fine(true), { solid: 0.24 }), mist = gfx && Object.assign(gfx.fine(true), { solid: 0.52 }), ownGlass = gfx?.fine(true), title = gfx?.fine(true), pools = gfx?.rough(false, true), loose = gfx?.rough(false, true), turf = gfx?.rough(false, true), windowed = gfx?.panes(), war = gfx?.fine(true), outfits = gfx?.rough(true, true), roof = gfx?.rough(false);
+const waning = gfx ? Array.from({ length: 4 }, () => Object.assign(gfx.fine(true), { solid: 0 })) : []; // clouds on their way out, each fading by itself
 const marked = gfx?.bed(), fume = gfx && Object.assign(gfx.fine(true), { solid: 0.88 }); // what battle leaves on walls and floors, and smoke, which one can just about see through
 const scars = newScars(around, matchMedia('(pointer: coarse)').matches ? 150 : 300);
 let scarred = true; // shall they be drawn?
@@ -4524,14 +4525,15 @@ function draw() {
     put(list, [n.x, n.y, n.z], [n.id + clock * 7, clock * 5, 0], [0.4, 0.44, 0.5], n.kind === undefined ? [0.56, 0.82, 0.42] : rgb(POUCH[n.kind]), { flash: blink ? 0.6 : 0 });
   }
   for (const n of g.mines) drawMine(list, n, { hop: n.hop ? (hops.get(n.id) ?? (hops.set(n.id, clock), clock), Math.min(1.1, (clock - hops.get(n.id)) * 3)) : 0, ours: n.by === seat || (!!g.ents[n.by] && allies(g, g.ents[n.by], self())), time: clock });
-  const haze = [], smoke = []; // what one can see through: half, and hardly
+  const haze = [], smoke = [], going = waning.map(() => []); // what one can see through: half, hardly, and less and less
+  let gone = 0;
   for (const c of g.clouds) { // a crowd of fat grey ones, turning slowly. In phosphorus they glow, thinly, and white sparks jump out
     if (c.kind === CODOTOV) { flames(list, c); continue; }
-    const [r, left] = cloudLook(c, g.t), hot = c.kind === PHOSPHOR, dust = c.kind === DUST, n = hot ? 22 : dust ? 15 : 46, slow = calm ? 0 : clock;
+    const [r, left] = cloudLook(c, g.t), hot = c.kind === PHOSPHOR, dust = c.kind === DUST, n = hot ? 22 : dust ? 15 : 46, slow = calm ? 0 : clock, lane = gone % waning.length; // it fades as it drifts up. With more than four at it at once, some go together
+    if (left < 1) { const much = (hot ? mist.solid : dust ? 1 : fume.solid) * left * (2 - left); waning[lane].solid = gone < waning.length ? much : Math.min(waning[lane].solid, much); gone++; }
     for (let i = 0; i < n; i++) {
-      const u = (i + 0.5) / n, a = i * 2.4 + slow * (i % 2 ? 0.08 : -0.06), out = Math.sqrt(1 - (1 - u) ** 2) * r * (0.72 + 0.2 * Math.sin(slow * 0.5 + i)), up = (1 - u) * r * 0.8, grey = 0.5 + ((i * 7) % 10) * 0.028, here = Math.max(0, Math.min(1, left * 2 - u)), big = r * (hot ? 0.62 : dust ? 0.66 : 0.56) * here; // the lowest go first (u is 1 at the bottom), and all of it drifts up as it thins
-      if (!here) continue;
-      put(hot ? haze : dust ? list : smoke, [c.x + Math.cos(a) * out, c.y + 0.35 + up + (1 - left) * (1 - left * 0.3) * 1.8, c.z + Math.sin(a) * out], [a + 1.2, 0.2 * Math.sin(i), 0], [big, big * 0.95, big * 1.7], hot ? [0.95, 0.94, 0.86] : dust ? [grey * 0.86, grey * 0.79, grey * 0.7] : [grey, grey * 1.02, grey * 1.05], { plain: 1, wiggle: 0.12, speed: 1.2, phase: i, flash: hot ? (dark ? 0.045 : 0.18) : 0 });
+      const u = (i + 0.5) / n, a = i * 2.4 + slow * (i % 2 ? 0.08 : -0.06), out = Math.sqrt(1 - (1 - u) ** 2) * r * (0.72 + 0.2 * Math.sin(slow * 0.5 + i)), up = (1 - u) * r * 0.8, grey = 0.5 + ((i * 7) % 10) * 0.028, big = r * (hot ? 0.62 : dust ? 0.66 : 0.56);
+      put(left < 1 ? going[lane] : hot ? haze : dust ? list : smoke, [c.x + Math.cos(a) * out, c.y + 0.35 + up + (1 - left) * 1.5, c.z + Math.sin(a) * out], [a + 1.2, 0.2 * Math.sin(i), 0], [big, big * 0.95, big * 1.7], hot ? [0.95, 0.94, 0.86] : dust ? [grey * 0.86, grey * 0.79, grey * 0.7] : [grey, grey * 1.02, grey * 1.05], { plain: 1, wiggle: 0.12, speed: 1.2, phase: i, flash: hot ? (dark ? 0.045 : 0.18) : 0 });
     }
     if (hot && !calm && Math.random() < 0.6) { const a = Math.random() * TAU, u = Math.random() * r; bits.push({ x: c.x + Math.cos(a) * u, y: c.y + 0.4, z: c.z + Math.sin(a) * u, vx: Math.cos(a) * 2, vy: 3 + Math.random() * 4, vz: Math.sin(a) * 2, spin: a, life: 0.8, tint: [1, 0.97, 0.8], size: 0.22, flash: 0.4 }); }
   }
@@ -4546,6 +4548,7 @@ function draw() {
   faint.set(lines2);
   mist.set(haze);
   fume.set(smoke);
+  waning.forEach((b, i) => b.set(going[i]));
   if (scars.changed()) { const on = []; for (const [at, pose, size, tint, kind] of scars.list()) put(on, at, pose, size, tint, { plain: kind === 'cut' || kind === 'melt' ? 1 : 0.96, flash: kind === 'melt' ? 0.35 : 0 }); marked.set(on); }
   const spot = g.salvo ?? (pointing && !menu ? offPlan(g, side(), ...mark2) : null);
   if (spot && !menu) { // a ring of red cod round where they will land, and a tall one in the middle
@@ -4719,7 +4722,7 @@ function draw() {
   document.body.classList.toggle('hard', hard() && !menu);
   if (!aloftNow && (!g.murk || menu)) gfx.draw(vp, eye, clock, { plain: [aloft], fog: 0, club: dark ? club : null, hot: dark ? COLD : null });
   if (!aloftNow && (!g.murk || menu)) gfx.draw(vp, eye, clock, { plain: [war], fog: 0.12, club: dark ? club : null, hot: dark ? COLD : null });
-  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > roofOf(g.map) - 0.3) ? [floor, ...rubble.values(), pools, loose, turf, marked] : [floor, ...rubble.values(), pools, loose, turf, roof, marked], inked: [solid, crowd, outfits], glass: [windowed, glass, fume, mist, faint], fog: g.map.wind ? 1.15 : vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null, beams: dark && !aloftNow && !menu ? torches(eye) : null, ...(g.murk && !menu ? { fog: 2, club: null, hot: null } : {}) });
+  gfx.draw(vp, eye, clock, { plain: menu || (fly && eye[1] > roofOf(g.map) - 0.3) ? [floor, ...rubble.values(), pools, loose, turf, marked] : [floor, ...rubble.values(), pools, loose, turf, roof, marked], inked: [solid, crowd, outfits], glass: [windowed, glass, fume, ...waning, mist, faint], fog: g.map.wind ? 1.15 : vast(g.map) ? 0.5 : 1, club: light, hot: aloftNow ? heatMap() : dark ? nightLights(eye) : null, beams: dark && !aloftNow && !menu ? torches(eye) : null, ...(g.murk && !menu ? { fog: 2, club: null, hot: null } : {}) });
   if (g.murk && !menu && rings.length) drawRings(vp, eye, yaw);
 
   if (arming && (demo() || mode === 'paused') && !champion) { // the gun, turning a little above the page, or the grenades

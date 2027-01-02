@@ -121,7 +121,7 @@ test('a ball from a Codsket is always the end, from any distance, and slower tha
   for (const d of [1, 30, 75, 250]) for (const ammo of [0, 1, 2, 3]) assert.ok(hurtAt(gunWith(24, fitted(1, 2, 0, ammo)), d) >= MAX_HP, `${d} m, ammunition ${ammo}`);
   for (const a of ARMS) if (['rifle', 'dmr', 'sniper'].includes(a.kind) && a.name !== ball.name) assert.ok(a.speed > ball.speed, a.name);
 });
-test('a cloud keeps its width to the end, and only thins', () => {
+test('a cloud keeps its width to the end, and only fades', () => {
   const c = { kind: 3, t: 10 }, end = 10 + LASTS[3];
   assert.deepEqual(cloudLook(c, end - 5), [WIDTH[3], 1]);
   const [wide, left] = cloudLook(c, end - 1);
