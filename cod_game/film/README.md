@@ -86,6 +86,7 @@ The music decides the cuts. It is quiet for 11 seconds, then the drum comes in, 
 | 0:22 | `modern` | An M4 Codbine in the mall. | CODERN WARFARE |
 | 0:24 | `crush` | A codtrack drives over four of them. |  |
 | 0:25 | `king` | Rockets take most of a juggernaut away. |  |
+| 0:28 | `through` | One shot from a railcod, and we go along with it: through somebody in the street, a wall, somebody indoors, the other wall, and somebody behind. |  |
 | 0:30 | `gillface` | A heap of bracken with eyes and a rifle. | ALL GILLED UP |
 | 0:31 | `field` | Down a scope over the corncod. Some of it moves. A cough from the rifle. |  |
 | 0:35 | `lightsout` | Dark. Something running. The light on the gun goes on, and it is much too close. Shotgun. | LIGHTS OUT |

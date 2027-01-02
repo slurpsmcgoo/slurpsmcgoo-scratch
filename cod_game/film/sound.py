@@ -55,7 +55,9 @@ put(at('pin',.42),tone(190,84,.16,.08),.8);put(at('pin',.42),noise(.16,600,2600,
 mg(at('modern',.2),at('modern',1.55),.085,.6,r=1.12)
 for i in range(1,5): q=at('crush',(17-2.6-(3.5+i*1.9))/9+.05);splat(q,.9);put(q,s('SLAP',.8),.7)
 put(T['crush'][0],(tone(55,70,1.43,3,lambda x:np.sign(np.sin(x))*.5)),.18)
-for q in (.45,1.25,1.95): boom(at('king',q),.9,.8);splat(at('king',q+.05),.9);put(at('king',q+.1),tone(95,48,.7,.3,lambda x:np.sign(np.sin(x))*(.6+.4*np.sin(x*.13))),.3)
+put(at('through',.1),tone(60,900,.32,.3),.35);put(at('through',.42),s('GUNS_through',1),1.2)
+for q in (.46,1.05,1.75): splat(at('through',q),.8)
+for q in (.45,1.25): boom(at('king',q),.9,.8);splat(at('king',q+.05),.9);put(at('king',q+.1),tone(95,48,.7,.3,lambda x:np.sign(np.sin(x))*(.6+.4*np.sin(x*.13))),.3)
 put(T['gillface'][0],noise(1.4,1500,7000,2,.3),.05)
 put(T['field'][0],noise(4.2,1200,6000,6,.3),.06);cough(at('field',3.0),1.0);put(at('field',3.0),tone(95,35,.25,.09),.5);splat(at('field',3.07),.8);put(at('field',3.45),s('SHOTGUN_reload',1.3),.4)
 for i in range(7): put(at('lightsout',.25+i*.36),tone(85,60,.09,.03),.35+.05*i) # it runs

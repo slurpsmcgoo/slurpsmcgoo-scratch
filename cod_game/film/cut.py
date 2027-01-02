@@ -25,6 +25,7 @@ EDL = [
     ('modern', K(8), 5),
     ('crush', K(9), 8),
     ('king', K(10), 4),
+    ('through', K(11.5), 3),
     ('gillface', K(13), 4),
     ('field', K(14), 4),
     ('lightsout', K(17), 4),
