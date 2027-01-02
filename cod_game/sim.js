@@ -220,9 +220,9 @@ export const unheard = (g, e, o) => {
 /** Is it in a bed of weed, and keeping quiet? Bots don't notice it unless they are close. A silenced gun doesn't give it away. */
 /** Would e notice o, d metres off? Anybody, but for where everybody wears a ghillie suit (`ghillie` in maps.js): there one who keeps still is a tuft of weed. What
  *  gives them away is moving, or a shot while somebody looks their way, and with a silencer that somebody has to be near as well. */
-/** Is everybody dressed for the arena: Hard Tackle Box, where nobody wears their team's colour? */
+/** Is everybody dressed for the arena: Hard Codern Warfare, where nobody wears their team's colour? */
 export const drab = (g) => g.rules.hard === 1 && g.rules.kits === 2 && !six(g);
-/** Does e wear a ghillie suit? Everybody, where the weed is made for it. In Hard Tackle Box, whoever has a sniper rifle, anywhere. */
+/** Does e wear a ghillie suit? Everybody, where the weed is made for it. In Hard Codern Warfare, whoever has a sniper rifle, anywhere. */
 export const suited = (g, e) => !e.zombie && (!!g.map.ghillie || (drab(g) && !!e.lo && gunOf(e, PRIME)?.kind === 'sniper'));
 export function spots(g, e, o, d) {
   if (!suited(g, o) || o.tank || d < (g.map.ghillie ? 2 : 13)) return true; // rags are not weed: from near, one sees through them

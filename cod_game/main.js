@@ -20,9 +20,10 @@ import { around, floorAt, ownMap } from './dig.js';
 import { FELL, inside as beneath, storeysOf } from './fall.js';
 import { AMMO, bursts, createGore, manner } from './gore.js';
 import { bore } from './harm.js';
+import { createIntro, createShoal } from './intro.js';
 import { actionOf, AMMO as LOADS, CODMORE, FRAG, HOPPER, CODOTOV, KINDS_OF, SHOT, ARMS, cleanParts, familyOf, fits, WRAPS, wrapOf, wrapped, MUZZLES, NADES, OPTICS, DUST, PHOSPHOR, PRIMARY, PRIME, RAILS, SIDEARM, bars, byCode, cleanFavourites, cleanLoadout, cloudLook, cloudSize, fitted as fitOut, gunOf, gunWith, parts, stock } from './arsenal.js';
 import { inkPicture } from './ink.js';
-import { ragsOf, tuft } from './ghillie.js';
+import { ragsOf, shroud, tuft } from './ghillie.js';
 import { OPENING, REACH, beside, falling as dropFalls } from './deaddrop.js';
 import { BLADES, EDGES, drawBlade, lookOf as bladeLook } from './melee.js';
 import { isKing, KING } from './food.js';
@@ -84,7 +85,7 @@ const hiding = () => !!g?.crowd && mode !== 'menu', plain = (id) => PLAIN[(id * 
 const tint = (id) => { const e = g?.ents[id]; return hiding() ? rgb(plain(id).body) : g?.teams ? TEAMS[e.team].tints[Math.floor(id / g.teams.length) % 6] : e?.skin ? rgb(e.skin.body) : TINTS[id]; };
 /** The rest of its skin, for put. In team matches the body and fins stay the team's colour. */
 const paint = (id) => { const e = g.ents[id]; return hiding() ? packSkin(plain(id)) : drabbed(e) ? packSkin(camouflage(g.map.whole ?? g.map, id >> 1, e.skin), undefined, g.teams ? e.team + 1 : (id % BADGES) + 1) : packSkin(e.skin, g.teams ? coat(id) : undefined); };
-/** Dressed to blend in, with a badge to know them by (Hard Tackle Box). */
+/** Dressed to blend in, with a badge to know them by (Hard Codern Warfare). */
 const drabbed = (e) => !demo() && drab(g) && !e.zombie;
 /** The Six are nearly black, with only a hint of their colour. */
 const special = (id) => six(g) && !g.ents[id].team, coat = (id) => (drabbed(g.ents[id]) ? rgb(camouflage(g.map.whole ?? g.map, id >> 1).body) : special(id) ? tint(id).map((v) => 0.08 + v * 0.05) : tint(id));
@@ -513,9 +514,10 @@ async function renewed(list) {
 function resumed() {
   try {
     const list = sessionStorage.getItem(ONWARD);
-    if (!list) return;
+    if (!list) return false;
     if (list === 'any' || isList(list)) quickPlay(list).then(() => sessionStorage.removeItem(ONWARD)); else sessionStorage.removeItem(ONWARD);
-  } catch { /* no storage, and so nothing to go on with */ }
+    return true;
+  } catch { return false; /* no storage, and so nothing to go on with */ }
 }
 /** The same, on this device: only bots to play with. */
 function alongside(list, last, why) {
@@ -526,6 +528,19 @@ function alongside(list, last, why) {
   enter(game, 0);
   if (why) tell(why);
 }
+// ---------- the first page, and the film (intro.js) ----------
+const shoal = gfx && createShoal(gfx);
+const intro = createIntro({ film: $('film'), video: $('film').querySelector('video'), skip: $('film-skip') }, { muted: () => !loud, volume: () => feel.sound / 100, over: () => { last = performance.now(); if (!document.body.classList.contains('loading')) $('play').focus({ preventScroll: true }); } });
+/** One button before anything else, since browsers keep quiet until something is pressed. Then the film, and then the menu. */
+function gate() {
+  document.body.classList.add('gated'); $('gate').hidden = false;
+  if (store('cod-intro') !== '1' && !calm) intro.fetch(); // after the first time, only once it is asked for
+  $('dive').focus({ preventScroll: true });
+}
+const gated = () => document.body.classList.contains('gated');
+const startCod = (film) => { document.body.classList.remove('gated'); $('gate').hidden = true; if (film) { store('cod-intro', '1'); sound.music(null); intro.play(); } };
+$('dive').addEventListener('click', () => startCod(!calm));
+$('film-again').addEventListener('click', () => startCod(true));
 let backTo = goHome; // where Back and Done go: the lobby, or a page of the menu
 $('back').addEventListener('click', () => backTo());
 /** Sound, gore and so on: for this device, not the match. */
@@ -900,7 +915,7 @@ function lookFeats() {
   for (const w of fresh) prized.add(w);
   store('cod-feats', JSON.stringify([...prized].filter((w) => w !== `face:${GOGGLES}` || founder())));
   const names = fresh.map((w) => w.split(':')).map(([part, i]) => rewardName([0, part, +i]).toLowerCase());
-  const says = fresh.includes(`face:${GOGGLES}`) ? `You had an account early on, so you get ski goggles nobody else can have.${names.length > 1 ? ` Also new: ${names.filter((n) => n !== 'ski goggles').join(', ')}.` : ''} Put them on in My cod.` : `You won ${names.length > 1 ? names.join(', ') : `the ${names[0]}`}. Put it on in My cod.`;
+  const says = fresh.includes(`face:${GOGGLES}`) ? `You had an account early on, so you get ski goggles nobody else can have.${names.length > 1 ? ` Also new: ${names.filter((n) => n !== 'ski goggles').join(', ')}.` : ''} Put them on in your Tackle Box.` : `You won ${names.length > 1 ? names.join(', ') : `the ${names[0]}`}. Put it on in your Tackle Box.`;
   levelNews = [levelNews, says].filter(Boolean).join(' ');
   sound.trophy();
   if (['over', 'menu'].includes(mode) && !$('menu').hidden && ($('nav').hidden === false || mode === 'over')) { $('note').textContent = [rankNews, levelNews].filter(Boolean).join(' '); if (mode === 'menu') levelNews = ''; }
@@ -910,16 +925,16 @@ function lookLaude() {
   if (!theirs() || laude() === (store('cod-laude') === account.id)) return;
   store('cod-laude', laude() ? account.id : '');
   if (!laude() && skin?.gear === LAUDE) wear(skin);
-  levelNews = [levelNews, laude() ? 'You’re top of the world at Cod School: summa cod laude! You can wear the gown in My cod until somebody passes you.' : 'Somebody has passed you at Cod School. They have the gown and title now.'].filter(Boolean).join(' ');
+  levelNews = [levelNews, laude() ? 'You’re top of the world at Cod School: summa cod laude! You can wear the gown in your Tackle Box until somebody passes you.' : 'Somebody has passed you at Cod School. They have the gown and title now.'].filter(Boolean).join(' ');
   if (laude()) sound.trophy();
 }
-const showLevel = () => { $('dress').innerHTML = `My cod<small>Level ${levelOf(allPoints()).level}</small>`; };
+const showLevel = () => { $('dress').innerHTML = `Tackle Box<small>Level ${levelOf(allPoints()).level}</small>`; };
 /** Say what a match was worth. was: the points before it. */
 function levelled(points, was) {
   const a = levelOf(was), b = levelOf(allPoints());
   levelNews = points ? `+${points} points. ${b.level > a.level ? `Level up! You’re level ${b.level}${b.title === a.title ? '' : `: ${b.title}`}.` : `Level ${b.level}, ${b.span - b.into} to the next.`}` : '';
   const got = points ? REWARDS.filter(([n]) => n > a.level && n <= b.level).map(rewardName) : [];
-  if (got.length) levelNews += ` Unlocked: ${got.join(', ')}. Find it in My cod.`;
+  if (got.length) levelNews += ` Unlocked: ${got.join(', ')}. Find it in your Tackle Box.`;
   if (b.level > a.level) sound.trophy();
   showLevel();
   lookFeats();
@@ -965,7 +980,7 @@ function deeds(stats) {
   return { main, rest, guns };
 }
 let allDeeds = false; // is the full list open?
-/** Our level and what we have done, at the top of My cod. */
+/** Our level and what we have done, at the top of Tackle Box. */
 function levelCard() {
   const p = allPoints(), { level, title, into, span } = levelOf(p), { main, rest, guns } = deeds(together(career.stats, theirs()?.stats));
   return `<section id="level"><div><b aria-hidden="true">${level}</b><span><strong>Level ${level}: ${title}</strong><progress max="${span}" value="${into}"></progress><small>${p.toLocaleString('en')} points · ${(span - into).toLocaleString('en')} to level ${level + 1}</small></span></div><details${allDeeds ? ' open' : ''}><summary>My stats</summary>${rowsOf(main)}${rowsOf(rest)}${guns.length ? `<small>Codded with</small>${rowsOf(guns)}` : ''}<small>From every match on this device${theirs() ? ', and all your matches on the server' : SERVER && !account ? '. Sign in, and matches on the server count on your other devices too' : ''}.</small></details></section>`;
@@ -1283,7 +1298,7 @@ const LABELS = [['Cod gun', 'shot'], ['Railcod', 'rail', 'deep'], ['Rockets', 'r
 /** Your points and what you have done, above the rankings. Only you are shown them. */
 function statsCard({ points, stats, owner }) {
   const { main, rest, guns } = deeds(stats);
-  return `<section id="mine">${owner ? '<a class="alt" href="usage.html">How much Cod is played</a>' : ''}<b>${Number(points) || 0} points</b><small>From online matches on the server, while you’re signed in. Your level, under My cod, counts the rest as well.</small>${rowsOf([...main, ...rest])}${guns.length ? `<small>Codded with</small>${rowsOf(guns)}` : ''}</section>`;
+  return `<section id="mine">${owner ? '<a class="alt" href="usage.html">How much Cod is played</a>' : ''}<b>${Number(points) || 0} points</b><small>From online matches on the server, while you’re signed in. Your level, in your Tackle Box, counts the rest as well.</small>${rowsOf([...main, ...rest])}${guns.length ? `<small>Codded with</small>${rowsOf(guns)}` : ''}</section>`;
 }
 // The world leaderboard: a podium on the first page, and the whole of it on its own.
 let world = null, worldAt = -Infinity; // { today, ever, top, of, me }, as last heard
@@ -2055,7 +2070,7 @@ function showSkin() {
 for (const id of ['dress', 'dress-too']) $(id).addEventListener('click', () => {
   const [was, over] = [mode, mode === 'over'];
   backTo = net ? () => lobby(over) : () => goHome();
-  showMenu('My cod', net ? 'In team matches your body stays your team’s colour.' : '', 'skin');
+  showMenu('Tackle Box', net ? 'In team matches your body stays your team’s colour.' : '', 'skin');
   mode = net ? was : 'menu';
   if (over && !net) { seat = 0; watch(); }
   showSkin();
@@ -2900,7 +2915,7 @@ function waveNews({ what, n }) {
   if (what === 'clear') {
     const skin = won(n);
     sound.horn(true);
-    if (skin) { sound.trophy(); banner(`${skin[1]} unlocked!`, 'A new skin, for beating ten more waves. Put it on under My cod'); } else banner(`Wave ${n} beaten`, `Everyone is patched up${n % 2 ? '' : ', with a new weapon each'}`);
+    if (skin) { sound.trophy(); banner(`${skin[1]} unlocked!`, 'A new skin, for beating ten more waves. Put it on in your Tackle Box'); } else banner(`Wave ${n} beaten`, `Everyone is patched up${n % 2 ? '' : ', with a new weapon each'}`);
   }
 }
 function hud(me) {
@@ -3234,9 +3249,8 @@ let swung; // and with what
 const slaps = new Map(); // who is slapping → when they started
 /** Whoever a railcod catches flies to the wall and stays there. */
 function pin(e, { at, dir }) {
-  const flat = Math.hypot(dir[0], dir[2]) || 1;
-  const back = 0.3;
-  pinned.push({ id: e.id, row: gory ? gore.harm.row(e.id) : 0, t: clock, from: [e.x, e.y + 0.8, e.z], at: at.map((v, i) => v - dir[i] * back), dir, yaw: Math.atan2(-dir[0] / flat, -dir[2] / flat), side: Math.random() < 0.5 ? 1 : -1, hang: 0.25 + Math.random() * 0.5, wet: 0 });
+  const back = 0.3 + 0.75 * Math.abs(Math.cos(e.yaw - Math.atan2(-dir[0], -dir[2]))) * (e.big ?? 1); // nose or tail first, it sticks out of the wall
+  pinned.push({ id: e.id, row: gory ? gore.harm.row(e.id) : 0, t: clock, from: [e.x, e.y + 0.8, e.z], at: at.map((v, i) => v - dir[i] * back), dir, yaw: e.yaw, hang: 0.25 + Math.random() * 0.5, wet: 0 });
   if (pinned.length > 8) pinned.shift();
 }
 /** Someone took, dropped, returned or captured a team's cod. */
@@ -3660,7 +3674,7 @@ function flash(s) {
   pellets.push({ by: s.by, from, to: from.map((n, i) => n + d[i] * far), t: clock, v, long: [size[0], size[1], s.smg ? 0.9 : 1.5] });
 }
 /** Where a dart goes in and out of things, worked out now and shown as it gets there. */
-function through2(s) {
+function letIn(s) {
   const v = Math.hypot(s.vx, s.vy, s.vz), d = [s.vx / v, s.vy / v, s.vz / v], from = [s.x, s.y, s.z], far = rayGround(g.map, ...from, d, v * s.life);
   [...pierces(g.map, from, d, far).slice(0, 24), far].forEach((k, n) => punches.push({ t: clock + k / v, at: from.map((q, i) => q + d[i] * (k + (n % 2 && k !== far ? 0.35 : -0.35))), d, end: k === far }));
 }
@@ -3743,7 +3757,7 @@ function react(events, playing) {
     if (e.type === 'splat' && e.id === -1 && g.copters.length && !e.pop) heatUp(e.x, e.y, e.z, 0.9, 3);
     if (e.type === 'shot') {
       if (e.shot.tank || (e.shot.dart && e.shot.arm === undefined)) { cannonShot(e, playing, near); continue; }
-      if (e.shot.dart) through2(e.shot);
+      if (e.shot.dart) letIn(e.shot);
       if (quick(e.shot)) flash(e.shot);
       if (!e.shot.plate) duck(e.id, e.shot, e.shot.mg || e.shot.mini ? 0.34 : e.shot.smg || e.shot.tommy || e.shot.mp ? 0.24 : e.shot.rocket ? 0.6 : 0.4);
       if (six(g) && e.shot.big && who.team) { for (const t of g.tanks) if (Math.hypot(t.x - e.shot.x, t.z - e.shot.z) < 3) { const r = rolled.get(t.i); if (r) r.fired = clock; } if (playing) sound.farGun(); continue; }
@@ -3914,7 +3928,8 @@ const gun = gunOf(by), cuts = e.shot === -3 || (e.shot === -4 && by.w === 9) || 
         if (e.ward !== undefined && e.how !== 'zap' && !six(g)) gore.ward(who, e.ward);
         const b = blasts.at(-1), from = ['rocket', 'lob', 'nade', 'keg', 'salvo', 'tank', 'codmore', 'codty', 'charge', 'teller'].includes(e.how) && b ? b : by, dx = who.x - from.x, dz = who.z - from.z, d = Math.hypot(dx, dz) || 1, far = from === b ? Math.hypot(dx, who.y + 0.8 - b.y, dz) : d;
 const end = manner(e.how, ARMS[e.arm], clean), reach = end === 'plate' ? (e.edge || ((clean || e.how === 'saw') && who.id % 2) ? 1 : 0) : e.how === 'lob' ? far / BIG : e.how === 'salvo' ? far / HUGE : far, way = e.how === 'rail' ? [e.dir[0], e.dir[2]] : end === 'plate' ? [Number(e.dx) || dx / d, Number(e.dz) || dz / d] : [dx / d, dz / d];
-        gore.kill(who, end, ...way, tint(e.id), reach, who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
+const weeds = suited(g, who) && ragsOf(g.map); // a gilled suit stays on, whatever becomes of who is in it
+        gore.kill(who, end, ...way, weeds ? weeds.suit : tint(e.id), reach, weeds ? { suit: weeds, build: who.skin?.build ?? 0 } : who.skin && { paint: paint(e.id), build: who.skin.build, gear: who.skin.gear, face: who.skin.face, team: g.teams ? tint(e.id) : undefined });
         if (e.how === 'rail') gore.smear(g.map, e.at, e.dir);
         if (e.how === 'zap') { feedCod(); continue; } // cooked: nothing wet about it
         if (e.how !== 'codonet' && (gore.level || end === 'plate' || end === 'squash' || bursts(end, reach))) sound.gore(e.id === seat ? +playing : near(who.x, who.z)); // that has a sound of its own
@@ -4052,7 +4067,7 @@ function update(dt) {
   kick = Math.max(0, kick - dt * 8);
   punch *= Math.exp(-dt * 9);
   flare = Math.max(0, flare - dt * 11);
-  sound.music(demo() ? tuneful : null);
+  sound.music(demo() && !gated() ? tuneful : null);
   sound.wind(mode === 'play' && g.map.wind ? 1 : 0);
   const live = !!net?.playing && mode !== 'menu' && mode !== 'lobby'; // an online match never stops
   const stage = live ? net.g : g; // the one in a party, not the menu's
@@ -4507,8 +4522,9 @@ function draw() {
     const t = Math.min(1, (clock - p.t) / 0.12), gone = Math.min(1, Math.max(0, (12 - clock + p.t) * 2));
     const at = p.from.map((v, i) => v + (p.at[i] - v) * t);
     const shake = Math.max(0, 1 - (clock - p.t) * 1.6);
-    outfit(list, p.id, at, [p.yaw + 1.57 * p.side, -p.hang * t, 0], shape(p.id, gone), { bare: gory });
-    put(list, at, [p.yaw + 1.57 * p.side, -p.hang * t, 0], shape(p.id, gone), tint(p.id), { skin: paint(p.id), wiggle: shake * 1.6, speed: 34, row: p.row, wounds: gory ? (gore.level ? 0.75 : 0.3) : 0 });
+    const weeded = suited(g, g.ents[p.id]), turn = [p.yaw, -p.hang * t, 0];
+    if (weeded) shroud(list, at, turn, shape(p.id, gone)[2], [-0.42, 0.34], 0, p.id, weeds); else outfit(list, p.id, at, turn, shape(p.id, gone), { bare: gory });
+    put(list, at, turn, shape(p.id, gone), weeded ? weeds.suit : tint(p.id), { skin: weeded ? null : paint(p.id), wiggle: shake * 1.6, speed: 34, row: p.row, wounds: gory ? (gore.level ? 0.75 : 0.3) : 0 });
     // The spike: a long thin cod, right through the middle.
     put(list, at.map((v, i) => v - p.dir[i] * 0.45), [Math.atan2(-p.dir[0], -p.dir[2]), Math.asin(Math.max(-1, Math.min(1, p.dir[1]))), 0], [0.12 * gone, 0.16 * gone, 1.9 * gone], [0.45, 0.95, 1], { flash: 0.25 + shake * 0.6, wiggle: shake, speed: 40 });
   }
@@ -4945,6 +4961,8 @@ function gauge(now) {
 }
 function frame(now) {
   requestAnimationFrame(frame); // first, so that one bad frame can't stop the game
+  if (intro.on) { last = now; return sound.music(null); } // nothing of ours can be seen
+  if (gated()) { last = now; canvas.classList.add('tall'); return shoal.draw(Math.round(innerWidth * quality), Math.round((canvas.clientHeight || innerHeight) * quality), calm ? 20 : now / 1000); }
   gauge(now);
   const dt = Math.min(0.1, (now - last) / 1000 || 0);
   last = now;
@@ -4997,7 +5015,7 @@ if (gfx) {
   if (life) codLife(LIVES[location.hash]); // from /codlife or /codlifetrivia
   arrive();
   if (assault) askLevel(field); // from /assault
-  else if (!life && !shown && !invited) resumed();
+  else if (!life && !shown && !invited && !resumed()) gate();
   if (tuneful && !sound.isMuted()) sound.unlock(); // most browsers wait for a tap, but not all, and it can be fetched meanwhile
   requestAnimationFrame((t) => { try { frame(t); } finally { document.body.classList.remove('loading'); } }); // with something behind it
 } else {

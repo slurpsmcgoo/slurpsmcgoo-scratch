@@ -122,6 +122,8 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
 .touch #perks{top:calc(max(10px,var(--t)) + 88px)}.touch #perks button{padding:3px 9px 3px 6px;gap:6px;border-width:2px}.touch #perks svg{width:34px}.touch #perks b{font-size:13px}.touch #perks small{font-size:11px}
 @media(orientation:landscape) and (max-height:520px){.touch #guns{right:auto;left:50%;translate:-50% 0;bottom:max(8px,var(--b))}.touch #guns button{width:40px;height:34px}}
 @media(orientation:landscape){.dress #card{margin:auto 4% auto auto;width:min(calc(440px*var(--text,1)),50%)}.champ #card{margin:auto 4% auto auto;width:min(calc(420px*var(--text,1)),46%);grid-template-columns:1fr}.champ #board{grid-template-columns:1fr}}@media(orientation:portrait){.champ #board{max-height:26vh}}
+.gated #menu{visibility:hidden}#gate{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 20px}#gate .big{font-size:30px;padding:14px 46px;min-width:min(320px,80vw)}
+#film{position:fixed;inset:0;z-index:60;background:#04121c}#film video{width:100%;height:100%;object-fit:contain;display:block;opacity:0;transition:opacity .3s}#film.rolling video{opacity:1}#film-skip{position:absolute;right:calc(max(14px,var(--r)) + 4px);bottom:calc(max(14px,var(--b)) + 4px);padding:10px 24px;min-height:46px;border-radius:14px;background:#04121cb8;font-size:18px}
 #editor{position:absolute;inset:0;pointer-events:none;text-shadow:0 2px 0 #0006;--in:max(10px,var(--l))}#editor button,#editor label,#ed-sheet,#ed-one{pointer-events:auto}#editor button{min-height:42px;padding:4px 13px;border-radius:13px;background:#04121cc8;font-size:15px;line-height:1.1}#editor button:disabled{opacity:.4}#editor [aria-pressed=true],#editor [aria-selected=true],#editor [aria-checked=true]:not(.alt){background:#ffd76a;color:#23180a;text-shadow:none}#editor .big{background:#ffd76a;color:#23180a;text-shadow:none}
 #editor header{position:absolute;inset:max(8px,var(--t)) max(10px,var(--r)) auto var(--in);display:flex;gap:6px}#ed-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}#ed-name:after{content:' ✎'}#ed-side{position:absolute;left:var(--in);top:calc(max(8px,var(--t)) + 50px);display:flex;gap:6px;flex-wrap:wrap}#editor #ed-side button{min-height:36px;font-size:14px}#ed-wrong{background:#8a5a00e0!important}#ed-wrong.bad{background:#c22a1ee0!important}
 #ed-key{position:absolute;left:var(--in);top:calc(max(8px,var(--t)) + 92px);display:flex;flex-wrap:wrap;gap:2px 9px;font-size:12px;padding:1px 9px;border-radius:9px;background:#04121c90}#ed-key:empty{display:none}#ed-key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px}#ed-say{position:absolute;left:0;right:0;top:calc(max(8px,var(--t)) + 122px);text-align:center;padding:4px 14px;font-size:16px;line-height:1.2;width:fit-content;max-width:calc(100% - 24px);margin:0 auto;border-radius:12px;background:#04121cc8}#ed-say:empty{display:none}
@@ -163,6 +165,8 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
 </div>
 <section id="editor" aria-label="Arena editor" hidden></section>
 <div id="real" hidden><canvas></canvas><div id="real-ask" role="status"></div><p role="status"></p><button type="button" id="real-stop" aria-label="Stop">❚❚</button><div><button type="button" id="real-on">Carry on</button><button type="button" id="real-off">Stop being a cod</button></div></div>
+<section id="gate" aria-label="Start" hidden><button type="button" class="big" id="dive">Play Cod</button></section>
+<div id="film" role="dialog" aria-label="The Cod film" hidden><video playsinline preload="none"></video><button type="button" id="film-skip">Skip</button></div>
 <div id="menu"><div id="card">
   <h1 id="head"></h1>
   <p id="help"></p>
@@ -181,7 +185,7 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
     <section id="live" aria-label="Matches going on now" hidden></section>
     <div id="lists"></div>
     <button id="rankings"><b>World leaderboard</b><ol id="podium"></ol><small id="cooked">Who has cooked the most cod?</small></button>
-    <div><button id="dress">My cod</button><button id="friends">Friends</button><button id="options">Settings</button></div>
+    <div><button id="dress">Tackle Box</button><button id="friends">Friends</button><button id="options">Settings</button></div>
     <p id="support">Cod is free to play. To help with the costs: <a href="https://ko-fi.com/slurpsmcgoo" target="_blank" rel="noopener">support Cod</a>.</p>
   </nav>
   <div id="shelf" hidden></div>
@@ -234,13 +238,13 @@ input{font:inherit;font-size:18px;min-width:0;width:100%;padding:8px 14px;border
   <div id="map"><button id="arena-open"></button><label hidden>Song<select id="arena"></select></label><label>Mode<select id="mode"></select></label><p id="mode-say"></p><label hidden>Teams<select id="sides"></select></label><p id="far" hidden></p></div>
   <button class="alt" id="tune"></button>
   <button class="alt" id="find" hidden>Popular and saved settings</button>
-  <div id="row"><button class="alt" id="auto" role="switch" aria-checked="true">Auto-fire: on</button><button class="alt" id="mute" role="switch" aria-checked="true">Sound: on</button><button class="alt" id="music">Menu music: Dive</button><button class="alt" id="look">Buildings: Classic</button><button class="alt" id="gore" role="switch" aria-checked="true">Gore: on</button><button class="alt" id="harm" role="switch" aria-checked="true">Body damage: on</button><button class="alt" id="finger" role="switch" aria-checked="false">Fire at the top right, with a finger: off</button><button class="alt" id="mates" role="switch" aria-checked="true">Team mates’ names: on</button><button class="alt" id="flak" role="switch" aria-checked="true">Sky battle and flak: on</button><button class="alt" id="scars" role="switch" aria-checked="true">Bullet holes and scars: on</button><button class="alt" id="full"></button></div>
+  <div id="row"><button class="alt" id="auto" role="switch" aria-checked="true">Auto-fire: on</button><button class="alt" id="mute" role="switch" aria-checked="true">Sound: on</button><button class="alt" id="music">Menu music: Dive</button><button class="alt" id="film-again">Watch the intro</button><button class="alt" id="look">Buildings: Classic</button><button class="alt" id="gore" role="switch" aria-checked="true">Gore: on</button><button class="alt" id="harm" role="switch" aria-checked="true">Body damage: on</button><button class="alt" id="finger" role="switch" aria-checked="false">Fire at the top right, with a finger: off</button><button class="alt" id="mates" role="switch" aria-checked="true">Team mates’ names: on</button><button class="alt" id="flak" role="switch" aria-checked="true">Sky battle and flak: on</button><button class="alt" id="scars" role="switch" aria-checked="true">Bullet holes and scars: on</button><button class="alt" id="full"></button></div>
   <div id="keys" class="panel" hidden></div>
   <div id="feel" class="panel" hidden></div>
   <div id="sizes" class="panel" hidden></div>
   <div id="pads" class="panel" hidden></div>
   <button class="alt" id="account-too" hidden></button>
-  <div id="extras" hidden><button class="alt" id="dress-too">My cod</button><button class="alt" id="options-too">Settings</button></div>
+  <div id="extras" hidden><button class="alt" id="dress-too">Tackle Box</button><button class="alt" id="options-too">Settings</button></div>
   <button class="alt" id="back" hidden>Back</button>
 </div></div>
 <button id="version" aria-label="Version"></button>

@@ -9,6 +9,7 @@ import { put } from './gl.js';
 import { lie } from './world.js';
 import { WARD, drawWard } from './props.js';
 import { COVER } from './sim.js';
+import { shroud } from './ghillie.js';
 import { BURN, CRATER, CUT, HOLE, STUMP, SLICE, TAILLESS as NO_TAIL, THROUGH, USUAL, EACH, newHarm, placeOn, tall } from './harm.js';
 /** How big each kind of shot is, [w, h, l]: the same in the air and stuck in somebody. */
 export const AMMO = { shot: [0.11, 0.145, 0.38], mini: [0.085, 0.11, 0.3], smg: [0.065, 0.085, 0.24], pellet: [0.09, 0.115, 0.32], copter: [0.1, 0.12, 1.3], spit: [0.3, 0.34, 0.5] };
@@ -36,6 +37,7 @@ export function manner(how, gun = null, cuts = false) {
 /** Does that blow somebody to pieces, or only knock them over? far: metres. */
 export const bursts = (how, far = 0) => how === 'huge' || (how === 'shell' && far < 4) || (how === 'both' && far < 6) || (['rocket', 'nade'].includes(how) && far <= 1.7);
 // Parts of the body: the kind gl.js knows, and where along the cod its middle is.
+const WORN = { 0: [-0.42, 0.34], 4: [-0.45, -0.24], 5: [-0.22, -0.02], 6: [-0.02, 0.14], 7: [0.16, 0.36], 8: [-0.2, 0.34], 14: [-0.42, 0.34], 15: [-0.42, 0.34], 17: [-0.42, 0.34], 18: [-0.42, 0.14], 19: [-0.42, -0.04], 20: [0.02, 0.34], 21: [-0.42, 0.34], 22: [-0.42, 0.34] }; // how much of a gilled suit is still on each piece
 const HEAD = [4, -0.35], CHEST = [5, -0.13], BELLY = [6, 0.06], TAIL = [7, 0.32], HEADLESS = [8, 0.1], LUMP = [9, 0], LEFT = [14, 0], RIGHT = [15, 0], BACKLESS = [17, 0], TAILLESS = [18, -0.12], FRONT_HALF = [19, -0.24], BACK_HALF = [20, 0.16], WHOLE = [0, 0], TOP = [21, 0], BOTTOM = [22, 0];
 const COOKED = [0.98, 0.95, 0.87], CHAR = [0.14, 0.1, 0.09];
 
@@ -79,7 +81,7 @@ export function createGore() {
   function chunk(part, tint, size, at, v, more) {
     const whole = size === 2.1; if (whole) size *= girth;
     if (whole && !more?.shape && look) { const [, w, h, l] = BUILDS[look.build]; more = { ...more, shape: [(0.343 * w) / l, (0.452 * h) / l] }; size *= l; }
-    const c = { kind: part[0], mid: part[1], blind: whole || corpseLike(more) ? blind : 0, row: whole || corpseLike(more) ? row : 0, skin: look?.paint, tint, size, x: at[0], y: at[1], z: at[2], vx: held(v[0], 2.5, 0.35), vy: held(v[1], 4, 0.5), vz: held(v[2], 2.5, 0.35), rot: [rnd(0, TAU), rnd(0, TAU), rnd(0, TAU)], turn: [rnd(-9, 9), rnd(-12, 12), rnd(-7, 7)], life: rnd(9, 14), spurt: 0, wet: 0, phase: rnd(0, 50), hits: 0, ...more };
+    const c = { suit: whole ? look?.suit : undefined, kind: part[0], mid: part[1], blind: whole || corpseLike(more) ? blind : 0, row: whole || corpseLike(more) ? row : 0, skin: look?.paint, tint, size, x: at[0], y: at[1], z: at[2], vx: held(v[0], 2.5, 0.35), vy: held(v[1], 4, 0.5), vz: held(v[2], 2.5, 0.35), rot: [rnd(0, TAU), rnd(0, TAU), rnd(0, TAU)], turn: [rnd(-9, 9), rnd(-12, 12), rnd(-7, 7)], life: rnd(9, 14), spurt: 0, wet: 0, phase: rnd(0, 50), hits: 0, ...more };
     chunks.push(c);
     trim(chunks, q.most.chunks);
     return c;
@@ -247,6 +249,7 @@ const s = dims[2] / 2.1, most = Math.max(USUAL, Math.min(EACH, Math.round(USUAL 
       const lodged = stuck.get(e.id) ?? [];
       stuck.delete(e.id);
       const corpse = (part, v, more) => chunk(part, tint, 2.1, at, v, { ...facing, wounds: level ? 0.62 : row ? 0.12 : 0.35, corpse: true, twitch: rnd(1.5, 4), lodged, life: rnd(12, 16), gear: part === WHOLE ? theirs?.gear : 0, face: part === WHOLE ? theirs?.face : 0, team: theirs?.team, ...more });
+      if (theirs?.suit) for (let i = 0; i < 9 * Math.min(1.5, 0.5 + q.bits); i++) chunk(WHOLE, theirs.suit.tints[i % theirs.suit.tints.length], rnd(0.5, 0.8), spot(rnd(-0.5, 0.5)), go(rnd(-2, 2), rnd(1, 3), 3), { skin: null, shape: [0.16, 0.22], plain: 0.94 }); // and some of it comes loose
       for (const [colour, size, form] of loosened(theirs?.gear, theirs?.team)) chunk(WHOLE, colour, size, spot(rnd(0.4, 0.8)), go(rnd(0, 2), rnd(1, 3), 4.5), { skin: null, shape: form, plain: 0 }); // the hat comes off, whatever happens
       const { along: where = 0, up: high = 0 } = struck.get(e.id) ?? {};
       struck.delete(e.id);
@@ -537,6 +540,7 @@ const s = dims[2] / 2.1, most = Math.max(USUAL, Math.min(EACH, Math.round(USUAL 
           put(loose, [c.x + Math.sin(yaw) * Math.cos(pitch) * along, c.y - Math.sin(pitch) * along, c.z + Math.cos(yaw) * Math.cos(pitch) * along], c.rot, [k * w * 1.25, k * h * 1.25, 0.004], c.tint, { cut: kind, phase: c.phase });
         }
         const flash = c.glow > 0 ? c.glow * 1.2 : 0;
+        if (c.suit && WORN[c.kind] && !c.flat) shroud(solid, at, c.rot, k, WORN[c.kind], c.mid, c.phase, c.suit);
         if (c.slab) put(solid, at, c.rot, [k * w * 0.98, 0.012, k * 0.98], c.tint, { cut: 23, phase: c.phase }); // the same, for a cut along the level
         if (c.open) put(solid, at, c.rot, [0.012, k * h, k], c.tint, { cut: 16, phase: c.phase, flash }); // the inside, on show
         put(solid, at, c.rot, [k * w, k * h, k], c.tint, { cut: c.kind, mid: c.mid, blind: c.blind, row: c.row, phase: c.phase, skin: c.skin && !c.plain && c.kind !== 9 ? c.skin : null, wiggle: c.twitch > 0 && !c.gear ? Math.min(0.32, c.twitch * 0.2) : 0, speed: 26, wounds: c.wounds ?? ((c.kind && c.kind < 9) || c.kind > 16 ? 0.55 : 0), plain: c.plain ?? 0, flash });

@@ -1,0 +1,3 @@
+// Put in front of every shot that starts with `// @kill`: our own view, one victim, half a beat.
+const kill = (map, rules, w, lo, need = 9) => { const g = F.stage({ map, ghost: false, rules: { cods: 6, gold: 0, kegs: 0, pads: 0, ...rules }, need, wide: 1.6 }); window.NOGUN = false; if (lo) g.ents[0].lo = F.A.cleanLoadout(lo); F.skins(g, 31); return g; };
+const mine = (w, s, from, to, sway = 0.02) => { const m = F.me(0, 0, Math.sin(s * 9) * sway, -0.05); Object.assign(m, { w, hp: 5, mag: 20, clip: 30, spin: 1, belt: 99, slugs: 30, shells: 2, rockets: 3, watts: 99, rails: 5, prime: 30 }); Object.assign(F.C.input, { w, fire: s > from && s < to }); return m; };

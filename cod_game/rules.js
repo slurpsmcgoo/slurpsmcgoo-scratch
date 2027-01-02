@@ -42,7 +42,7 @@ export const OPTIONS = [
   { id: 'tour', name: 'Show the arena first', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'streaks', name: 'Killstreaks', normal: 1, choices: [[1, 'On'], [0, 'Off']] },
   { id: 'hard', name: 'Hard Cod', normal: 0, choices: [[0, 'Off'], [1, 'On'], [2, 'Codterloo: codskets only']] }, // see HARD
-  { id: 'kits', name: 'Loadouts', normal: 0, choices: [[0, 'Normal'], [1, '1944: pick a class'], [2, 'Tackle box: pick your guns']] }, // what everybody has on C-Day, in other modes
+  { id: 'kits', name: 'Loadouts', normal: 0, choices: [[0, 'Normal'], [1, '1944: pick a class'], [2, 'Codern: pick your guns']] }, // what everybody has on C-Day, in other modes
   { id: 'silly', name: 'Silly modifiers', normal: 0, flags: SILLY.map((s) => s.name) }, // one bit each: silly.js
   { id: 'heavy', name: 'Allow in Hard Cod', normal: 0, choices: [[0, 'No cod copters or tanks'], [1, 'Cod copters'], [2, 'Tanks'], [3, 'Cod copters and tanks']] },
 ];
