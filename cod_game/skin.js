@@ -85,7 +85,7 @@ export const extras = (from) => { const gun = within(from?.gun, FINISHES), burst
 const SEEN = 2279381n;
 /** How many different cod there can be, to look at: five colours, times everything else that can be picked. A tattoo has an ink and a place; no tattoo has neither. */
 export const allCod = () => SEEN ** BigInt(COLOURS.length) * [PATTERNS, BUILDS, GEAR, FACES, FINISHES, BURSTS, BLADES, EDGES].reduce((n, l) => n * BigInt(l.length), 1n) * BigInt(1 + (TATTOOS.length - 1) * INKS.length * SPOTS.length);
-/** The same, short enough to read: 5.2×10⁴³. */
+/** The same, short enough to read: 5.1×10⁴³. */
 export function fishInTheSea() { const s = String(allCod()), lead = Math.round(Number(s.slice(0, 3)) / 10) / 10; return `${lead}×10${[...String(s.length - 1)].map((d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]).join('')}`; }
 /** The name of a level's reward. */
 export const rewardName = ([, part, i]) => ({ gun: `${FINISHES[i]?.[0]} cod gun`, burst: `${BURSTS[i]?.[0]} when you cod someone`, gear: GEAR[i], face: FACES[i], blade: BLADES[i]?.name, edge: `${EDGES[i]?.name} blade`, pattern: `${PATTERNS[i]} pattern` })[part];
